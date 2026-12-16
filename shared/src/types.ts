@@ -62,6 +62,10 @@ export interface ItemDef {
   defenseBonus?: number;
   hpBonus?: number;
   luckBonus?: number;
+  /** Weapon damage dice (e.g. "1d10"). Without a weapon players roll 1d8. */
+  damageDice?: string;
+  /** Extra crit chance in percent, rolled only when the 2d6 was not a crit. */
+  critBonus?: number;
 }
 
 export interface ChestDef {
@@ -153,9 +157,14 @@ export interface PlayerState {
   regionId: string;
   hp: number;
   maxHp: number;
+  /** DEF stat (damage reduction = min(0.5, DEF/(DEF+60))). Field name kept from the old CA. */
   ac: number;
+  /** ATK stat (+2% damage per point). */
   attackMod: number;
+  /** Current weapon dice (informational, set by the server). */
   damageDice: string;
+  /** Extra crit chance in percent (separate roll when the 2d6 was not a crit). */
+  critBonus?: number;
   gold: number;
   xp: number;
   level: number;
@@ -191,12 +200,15 @@ export interface CombatEnemy {
   statuses?: CombatStatus[];
   hp: number;
   maxHp: number;
+  /** DEF stat. */
   ac: number;
-  attackMod: number;
+  level: number;
+  /** Base damage per hit before the 0.7-1.3 spread. */
+  dmg: number;
   initiativeMod: number;
-  damageDice: string;
-  xpReward: number;
-  goldReward: number;
+  role?: 'normal' | 'tank' | 'glass';
+  /** Attacks made so far; every 3rd one is heavy. */
+  attacksMade?: number;
 }
 
 export interface CombatTurnEntry {
@@ -227,6 +239,8 @@ export interface DiceRollBreakdown {
   luckOutcome?: 'jackpot' | 'backfire';
   headline?: string;
   d20?: number;
+  /** 2d6 attack dice. */
+  dice?: [number, number];
   attackMod?: number;
   attackTotal?: number;
   targetAc?: number;
@@ -252,8 +266,12 @@ export interface CombatState {
   turnIndex: number;
   defendingIds: string[];
   potionsLeftByPlayer: Record<string, number>;
-  specialUsedByPlayer: Record<string, boolean>;
-  unlockedSpecialsUsedByPlayer?: Record<string, string[]>;
+  /** Turns left before each skill is ready again, per player. Key: special | skill_safe | skill_pierce | skill_shield. */
+  cooldownsByPlayer: Record<string, Record<string, number>>;
+  /** Suerte wins in a row, per player. Ends with the fight. */
+  luckStreakByPlayer: Record<string, number>;
+  /** Boss: players still to be attacked this round. */
+  bossQueue?: string[];
   mythicsUsedByPlayer?: Record<string, MythicId[]>;
   urielRoundsByPlayer?: Record<string, number>;
   raphaelChargeByPlayer?: Record<string, number>;
@@ -310,6 +328,9 @@ export interface CombatEndedPayload {
   summary: string;
   xpGained: number;
   goldGained: number;
+  /** Per-player rewards (EXP and gold depend on each player's level). */
+  xpByPlayer?: Record<string, number>;
+  goldByPlayer?: Record<string, number>;
   lastRoll?: DiceRollBreakdown | null;
   room: PublicRoomState;
 }
@@ -349,6 +370,8 @@ export interface ActiveEventState {
 export interface EventEffectsSummary {
   hpDelta?: number;
   xpDelta?: number;
+  /** EXP given as a share of each player's next level (0.2 = 20%). */
+  xpShare?: number;
   goldDelta?: number;
   summary: string;
 }
@@ -434,6 +457,8 @@ export interface ServerToClientEvents {
     targetPlayerId: string;
     targetPlayerName: string;
     windowMs: number;
+    heavy?: boolean;
+    area?: boolean;
   }) => void;
   combat_ended: (payload: CombatEndedPayload) => void;
   tavern_result: (payload: TavernResultPayload) => void;

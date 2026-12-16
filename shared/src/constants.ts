@@ -90,7 +90,7 @@ export const ITEMS_BY_ID: Record<string, ItemDef> = {
     name: 'Poción de vida',
     kind: 'consumable',
     rarity: 'comun',
-    description: 'Cura 1d4 más un 20% de tu Vida máxima.',
+    description: 'Cura un 30% de tu Vida máxima.',
   },
   bomb: {
     id: 'bomb',
@@ -196,7 +196,7 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     category: 'consumable',
     price: 12,
     maxOwned: 5,
-    description: 'Cura 1d4 más un 20% de tu Vida máxima (en combate o fuera de él).',
+    description: 'Cura un 30% de tu Vida máxima (en combate o fuera de él).',
   },
   {
     id: 'bomb',
@@ -212,7 +212,7 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     category: 'gear',
     price: 30,
     maxOwned: 2,
-    description: '+2 permanente a tus tiradas de ataque.',
+    description: '+2 Ataque permanente.',
   },
   {
     id: 'armor_upgrade',
@@ -220,7 +220,7 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     category: 'gear',
     price: 30,
     maxOwned: 2,
-    description: '+2 permanente a tu Clase de Armadura (CA).',
+    description: '+2 Defensa permanente.',
   },
   {
     id: 'luck_charm',
@@ -228,7 +228,7 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     category: 'charm',
     price: 35,
     maxOwned: 2,
-    description: '+2 permanente a tus tiradas de Suerte.',
+    description: '+2 Suerte permanente (más daño en las rachas de Suerte).',
   },
   {
     id: 'sanctum_key',
@@ -245,17 +245,17 @@ export const RACE_LIST: Race[] = ['Human', 'Elf', 'Dwarf'];
 export const RACES: Record<Race, { name: string; perk: string; colorHex: string }> = {
   Human: {
     name: 'Humano',
-    perk: '+10% EXP y 1 punto de habilidad extra al empezar.',
+    perk: '24 Vida, 15 Defensa, 4 Ataque. +10% EXP y 1 punto de habilidad extra al empezar.',
     colorHex: '#e7c27a',
   },
   Elf: {
     name: 'Elfo',
-    perk: '+3 Suerte y la zona de esquiva perfecta es más ancha.',
+    perk: '22 Vida, 13 Defensa, 6 Ataque. +3 Suerte y la zona de esquiva perfecta es más ancha.',
     colorHex: '#6ee7b7',
   },
   Dwarf: {
     name: 'Enano',
-    perk: '+8 Vida máxima y +2 Defensa.',
+    perk: '28 Vida, 17 Defensa, 4 Ataque. El más resistente.',
     colorHex: '#f0a08a',
   },
 };
@@ -294,7 +294,7 @@ export const SKILL_TREE: SkillNodeDef[] = [
     cost: 2,
     requires: 'martial_1',
     combatAction: 'skill_safe',
-    description: 'Activa (1/combate): Nunca falla. Inflige 10 + Ataque + 10% de tu Vida.',
+    description: 'Activa (recarga 4 turnos): Nunca falla. Inflige x1.5 de tu daño.',
   },
   {
     id: 'guard_1',
@@ -314,7 +314,7 @@ export const SKILL_TREE: SkillNodeDef[] = [
     cost: 2,
     requires: 'guard_1',
     combatAction: 'skill_shield',
-    description: 'Activa (1/combate): Cura al grupo según tu Vida y da +2 Defensa.',
+    description: 'Activa (recarga 5 turnos): Cura al grupo según tu Vida y reduce un 20% el daño que recibe hasta su próximo turno.',
   },
   {
     id: 'focus_1',
@@ -334,7 +334,7 @@ export const SKILL_TREE: SkillNodeDef[] = [
     cost: 2,
     requires: 'focus_1',
     combatAction: 'skill_pierce',
-    description: 'Activa (1/combate): Ignora Defensa e inflige 14 + mitad de Ataque + 10% de tu Vida.',
+    description: 'Activa (recarga 4 turnos): Nunca falla. Inflige x1.4 de tu daño e ignora la Defensa.',
   },
   {
     id: 'martial_3',
@@ -372,11 +372,7 @@ export interface ClassTemplate {
   id: PlayerClass;
   name: string;
   initial: string;
-  maxHp: number;
-  ac: number;
-  attackMod: number;
   initiativeMod: number;
-  damageDice: string;
   specialName: string;
   specialDesc: string;
   colorHex: string;
@@ -389,60 +385,199 @@ export const PLAYER_CLASSES: Record<PlayerClass, ClassTemplate> = {
     id: 'Fighter',
     name: 'Guerrero',
     initial: 'G',
-    maxHp: 24,
-    ac: 15,
-    attackMod: 4,
     initiativeMod: 1,
-    damageDice: '1d8+3',
     specialName: 'Tajo Sísmico',
-    specialDesc: 'Golpea a todos los enemigos',
+    specialDesc: 'x1.0 a todos (x1.6 si queda uno)',
     colorHex: '#e05a47',
     colorNum: 0xe05a47,
-    shortDesc: 'Alta vida y armadura (PV 24, CA 15)',
+    shortDesc: 'Golpea a todo el grupo enemigo',
   },
   Wizard: {
     id: 'Wizard',
     name: 'Mago',
     initial: 'M',
-    maxHp: 16,
-    ac: 12,
-    attackMod: 5,
     initiativeMod: 2,
-    damageDice: '1d10+2',
     specialName: 'Bola de Fuego',
-    specialDesc: 'Daño directo (ignora CA)',
+    specialDesc: 'x1.6 de daño + Quemadura',
     colorHex: '#4a90e2',
     colorNum: 0x4a90e2,
-    shortDesc: 'Poder arcano (PV 16, CA 12)',
+    shortDesc: 'Poder arcano y quemaduras',
   },
   Rogue: {
     id: 'Rogue',
     name: 'Pícaro',
     initial: 'P',
-    maxHp: 19,
-    ac: 14,
-    attackMod: 5,
     initiativeMod: 3,
-    damageDice: '1d6+4',
     specialName: 'Golpe Furtivo',
-    specialDesc: 'Crítico fácil (15–20)',
+    specialDesc: 'x1.8 de daño a un objetivo',
     colorHex: '#48b878',
     colorNum: 0x48b878,
-    shortDesc: 'Atacante ágil (PV 19, CA 14)',
+    shortDesc: 'Atacante ágil (+1 daño base)',
   },
 };
 
 export const PLAYER_CLASS_LIST: PlayerClass[] = ['Fighter', 'Wizard', 'Rogue'];
 
-/** Extra damage added to the player's attacks, based on max HP. */
-export function lifeDamageBonus(maxHp: number): number {
-  return Math.max(1, Math.round(maxHp * 0.1));
+
+// ---------------------------------------------------------------------------
+// CORE RULES (phase 1)
+// ---------------------------------------------------------------------------
+
+/** Save format version for rooms on disk and save codes. */
+export const SAVE_VERSION = 2;
+export const SAVE_CODE_PREFIX = 'TBD2-';
+
+/** Attack roll: 2d6. Total <= MISS_MAX misses, total >= CRIT_MIN is a player crit. */
+export const ATTACK_MISS_MAX = 3;
+export const ATTACK_CRIT_MIN = 11;
+export const CRIT_MULTIPLIER = 1.75;
+
+/** Defense: damage reduction = min(DR_CAP, DEF / (DEF + DR_K)). */
+export const DR_CAP = 0.5;
+export const DR_K = 60;
+export const DEFEND_DAMAGE_MULT = 0.8;
+/** Ventisca map modifier: extra DEF for players. */
+export const FROST_DEF_BONUS = 1;
+
+export function damageReduction(def: number): number {
+  const d = Math.max(0, def);
+  return Math.min(DR_CAP, d / (d + DR_K));
 }
 
-/** Flat part of a potion heal, based on max HP. A 1d4 is rolled on top. */
-export function potionHealFlat(maxHp: number): number {
-  return Math.max(2, Math.round(maxHp * 0.2));
+/** Player damage. */
+export const DEFAULT_WEAPON_DICE = '1d8';
+export const CLASS_DAMAGE_MOD: Record<PlayerClass, number> = { Fighter: 3, Wizard: 3, Rogue: 4 };
+export const DMG_MAXHP_PCT = 0.05;
+export const DMG_PER_ATK = 0.02;
+/** Every N levels adds 1d6 to player damage. */
+export const LEVEL_DICE_STEP = 5;
+
+/** Level 1 stats by race, and per-level growth. */
+export const RACE_BASE_STATS: Record<Race, { hp: number; def: number; atk: number }> = {
+  Human: { hp: 24, def: 15, atk: 4 },
+  Elf: { hp: 22, def: 13, atk: 6 },
+  Dwarf: { hp: 28, def: 17, atk: 4 },
+};
+export const HP_PER_LEVEL = 4;
+export const ATK_PER_LEVEL = 1;
+/** +1 DEF every N levels. */
+export const DEF_LEVEL_STEP = 2;
+export const ELF_LUCK_BONUS = 3;
+export const HUMAN_XP_MULT = 1.1;
+
+/** Skill cooldowns, counted in the player's own turns. */
+export type SkillCooldownKey = 'special' | 'skill_safe' | 'skill_pierce' | 'skill_shield';
+export const SKILL_COOLDOWNS: Record<SkillCooldownKey, number> = {
+  special: 3,
+  skill_safe: 4,
+  skill_pierce: 4,
+  skill_shield: 5,
+};
+export const SKILL_QTE_BONUS_PER_POINT = 0.05;
+export const SPECIAL_MULT = {
+  fighterAll: 1.0,
+  fighterSingle: 1.6,
+  rogue: 1.8,
+  wizard: 1.6,
+};
+export const SKILL_SAFE_MULT = 1.5;
+export const SKILL_PIERCE_MULT = 1.4;
+
+/** Suerte (streak). */
+export const LUCK_CHANCE = 0.5;
+export const LUCK_STREAK_MULTS = [2, 3, 4, 5];
+export const LUCK_PER_POINT = 0.02;
+export const LUCK_FAIL_HP_PCT = 0.05;
+
+export function luckStreakMultiplier(streak: number): number {
+  const idx = Math.max(0, Math.min(LUCK_STREAK_MULTS.length - 1, streak));
+  return LUCK_STREAK_MULTS[idx];
 }
+
+/** Dodge reductions (percent). */
+export const DODGE_PERFECT_PCT = 30;
+export const DODGE_MEDIUM_PCT = 15;
+
+/** Status damage per turn as a share of the victim's max HP. */
+export const STATUS_TURNS = 2;
+export const STATUS_DOT_PCT: Record<'burn' | 'poison', { normal: number; boss: number }> = {
+  burn: { normal: 0.04, boss: 0.015 },
+  poison: { normal: 0.03, boss: 0.01 },
+};
+
+/** Enemies. x = average party level - 1. */
+export function enemyDefense(level: number): number {
+  return Math.round(10 + 0.6 * level);
+}
+export function normalEnemyHp(x: number): number {
+  return 42 + 6.8 * x + 0.023 * x * x;
+}
+export function normalEnemyDmg(x: number): number {
+  return 6.2 + 1.33 * x + 0.011 * x * x;
+}
+export function bossHp(x: number, players: number): number {
+  return (79 + 12.78 * x + 0.044 * x * x) * (1 + 0.75 * (Math.max(1, players) - 1));
+}
+export function bossDmg(x: number): number {
+  return 4.8 + 1.04 * x + 0.008 * x * x;
+}
+/** Damage factor by party size (index = players - 1). */
+export const NORMAL_DMG_PARTY_FACTOR = [0.9, 1, 1.2];
+export const BOSS_DMG_PARTY_FACTOR = [0.9, 1, 0.97];
+export function partyFactor(table: number[], players: number): number {
+  return table[Math.max(0, Math.min(table.length - 1, players - 1))];
+}
+export const ENEMY_HIT_MIN = 0.7;
+export const ENEMY_HIT_MAX = 1.3;
+export const HEAVY_EVERY = 3;
+export const HEAVY_MULT = 1.6;
+export const BOSS_PHASE2_AT = 0.5;
+export const BOSS_PHASE2_DMG_MULT = 1.2;
+export const BOSS_AREA_MULT = 0.7;
+export type EnemyRole = 'normal' | 'tank' | 'glass';
+export const ENEMY_ROLES: Record<EnemyRole, { hp: number; dmg: number }> = {
+  normal: { hp: 1, dmg: 1 },
+  tank: { hp: 1.15, dmg: 0.9 },
+  glass: { hp: 0.88, dmg: 1.1 },
+};
+export const CELESTIAL_HP_MULT = [1.1, 1.2, 1.3];
+
+/** Healing. */
+export const BOSS_WIN_HEAL_FLOOR = 0.5;
+export const DEFEAT_HP_PCT = 0.5;
+export const POTION_HEAL_PCT = 0.3;
+export const FREE_POTIONS_PER_FIGHT = 2;
+export const SPRING_HEAL_PCT = 0.2;
+export const SPRING_COOLDOWN_MS = 60_000;
+
+export function potionHeal(maxHp: number): number {
+  return Math.max(1, Math.round(maxHp * POTION_HEAL_PCT));
+}
+
+/** EXP as a share of what the player needs for the next level. */
+export const XP_SHARE = {
+  normal: 0.4,
+  boss: 1.2,
+  quest: 0.35,
+  event: 0.2,
+};
+export const XP_SHARE_BY_RARITY: Record<ItemRarity, number> = {
+  comun: 0.05,
+  raro: 0.08,
+  epico: 0.12,
+  legendario: 0.18,
+};
+
+/** Gold per player. */
+export function normalFightGold(level: number): number {
+  return 20 + 4 * level;
+}
+export const BOSS_GOLD_MULT = 5;
+
+/** Tavern dice. */
+export const TAVERN_WIN_MIN = 8;
+export const TAVERN_WIN_MULT = 2;
+export const TAVERN_JACKPOT_MULT = 4;
 
 export const BOSS_KEY_BY_REGION: Record<string, { id: string; label: string }> = {
   valderroble: { id: 'key_valderroble', label: 'Llave de Valderroble' },

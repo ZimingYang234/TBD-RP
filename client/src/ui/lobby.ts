@@ -172,7 +172,7 @@ export class LobbyUI {
               <div>
                 <strong>${this.escapeHtml(p.name)}</strong><span style="color: var(--muted); font-size: 0.85rem;">${hostTag}${meTag}</span>
                 <div style="font-size: 0.8rem; color: var(--muted)">
-                  ${race.name} • ${sub} • ${p.hp}/${p.maxHp} PV • CA ${p.ac}
+                  ${race.name} • ${sub} • ${p.hp}/${p.maxHp} PV • Defensa ${p.ac}
                 </div>
               </div>
             </div>

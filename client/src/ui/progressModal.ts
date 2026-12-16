@@ -116,7 +116,7 @@ export class ProgressModal {
         <div class="tutorial-section">
           <h3>2. Cargar Progreso</h3>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <input id="prog-code-in" class="input" type="text" placeholder="Pega tu código TBD1-..." style="flex:1; min-width:180px; font-size:0.85rem;" />
+            <input id="prog-code-in" class="input" type="text" placeholder="Pega tu código TBD2-..." style="flex:1; min-width:180px; font-size:0.85rem;" />
             <button type="button" id="prog-load-btn" class="btn btn-secondary">Cargar</button>
           </div>
           ${

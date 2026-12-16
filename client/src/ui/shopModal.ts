@@ -1,4 +1,4 @@
-import { SHOP_ITEMS, type PublicRoomState } from '@tbd/shared';
+import { SHOP_ITEMS, damageReduction, type PublicRoomState } from '@tbd/shared';
 import { ICON_COIN, ICON_ECLIPSE_KEY, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './icons';
 
 export interface ShopModalCallbacks {
@@ -112,7 +112,7 @@ export class ShopModal {
         <div class="shop-stats-bar">
           <span class="stat-row-inline">${ICON_HEART} Vida: <strong>${me.hp}/${me.maxHp}</strong></span>
           <span class="stat-row-inline">${ICON_SWORD} Ataque: <strong>+${me.attackMod}</strong></span>
-          <span class="stat-row-inline">${ICON_SHIELD} Defensa: <strong>${me.ac}</strong></span>
+          <span class="stat-row-inline">${ICON_SHIELD} Defensa: <strong>${me.ac} (-${Math.round(damageReduction(me.ac) * 100)}%)</strong></span>
           <span class="stat-row-inline">${ICON_LUCK} Suerte: <strong>+${me.luckBonus ?? 0}</strong></span>
         </div>
 

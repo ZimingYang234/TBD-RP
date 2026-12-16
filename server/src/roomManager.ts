@@ -2,6 +2,59 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  ATK_PER_LEVEL,
+  ATTACK_CRIT_MIN,
+  ATTACK_MISS_MAX,
+  BOSS_AREA_MULT,
+  BOSS_GOLD_MULT,
+  BOSS_PHASE2_AT,
+  BOSS_PHASE2_DMG_MULT,
+  BOSS_WIN_HEAL_FLOOR,
+  CLASS_DAMAGE_MOD,
+  CRIT_MULTIPLIER,
+  DEFAULT_WEAPON_DICE,
+  DEFEAT_HP_PCT,
+  DEFEND_DAMAGE_MULT,
+  DEF_LEVEL_STEP,
+  DMG_MAXHP_PCT,
+  DMG_PER_ATK,
+  DODGE_MEDIUM_PCT,
+  DODGE_PERFECT_PCT,
+  ELF_LUCK_BONUS,
+  ENEMY_HIT_MAX,
+  ENEMY_HIT_MIN,
+  FREE_POTIONS_PER_FIGHT,
+  FROST_DEF_BONUS,
+  HEAVY_EVERY,
+  HEAVY_MULT,
+  HP_PER_LEVEL,
+  HUMAN_XP_MULT,
+  LEVEL_DICE_STEP,
+  LUCK_CHANCE,
+  LUCK_FAIL_HP_PCT,
+  LUCK_PER_POINT,
+  RACE_BASE_STATS,
+  SAVE_CODE_PREFIX,
+  SAVE_VERSION,
+  SKILL_COOLDOWNS,
+  SKILL_PIERCE_MULT,
+  SKILL_QTE_BONUS_PER_POINT,
+  SKILL_SAFE_MULT,
+  SPECIAL_MULT,
+  SPRING_COOLDOWN_MS,
+  SPRING_HEAL_PCT,
+  STATUS_DOT_PCT,
+  STATUS_TURNS,
+  TAVERN_JACKPOT_MULT,
+  TAVERN_WIN_MIN,
+  TAVERN_WIN_MULT,
+  XP_SHARE,
+  XP_SHARE_BY_RARITY,
+  damageReduction,
+  luckStreakMultiplier,
+  normalFightGold,
+  potionHeal,
+  type SkillCooldownKey,
   BOSS_KEY_BY_REGION,
   CHEST_RESPAWN_MS,
   COMBAT_TILE_COOLDOWN_MS,
@@ -10,8 +63,6 @@ import {
   LOCAL_BOSS_KEY_IDS,
   MYTHICS,
   SLOT_COST_GOLD,
-  lifeDamageBonus,
-  potionHealFlat,
   MAX_INVENTORY_SLOTS,
   MAX_PLAYERS,
   MINIGAME_COOLDOWN_MS,
@@ -91,6 +142,8 @@ export interface InternalActiveEvent {
 }
 
 export interface InternalRoom {
+  /** Save format version. Rooms without v: 2 are ignored when loading. */
+  v?: number;
   code: string;
   hostId: string;
   phase: RoomPhase;
@@ -208,9 +261,22 @@ function createQuestByIndex(idx: number): QuestState {
 }
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const BOSS_AREA_TOKEN = '__area__';
+
+interface EnemyAttackPlan {
+  enemyId: string;
+  targetId: string;
+  dodgeReduction: number;
+  heavy: boolean;
+  area: boolean;
+  /** First attack of this enemy's turn (statuses tick, Raphael heals). */
+  turnStart: boolean;
+}
 
 export class RoomManager {
   private rooms = new Map<string, InternalRoom>();
+  /** Rooms saved before v: 2. Not loaded, but written back so the file keeps them. */
+  private legacyRooms: unknown[] = [];
   private socketToBinding = new Map<string, SocketBinding>();
   private lastMoveAt = new Map<string, number>();
   private lastPortalAt = new Map<string, number>();
@@ -223,7 +289,7 @@ export class RoomManager {
   private secretPortalCooldowns = new Map<string, number>();
   private boardCooldowns = new Map<string, number>();
   private pendingEventRooms = new Set<string>();
-  private pendingEnemyTarget = new Map<string, { targetId: string; dodgeReduction: 0 | 15 | 30 }>();
+  private pendingEnemyTarget = new Map<string, EnemyAttackPlan>();
   private saveTimer: NodeJS.Timeout | null = null;
   private readonly storePath: string;
   private readonly secretQuestionPath: string;
@@ -276,8 +342,15 @@ export class RoomManager {
       const parsed = JSON.parse(raw) as InternalRoom[];
       if (!Array.isArray(parsed)) return;
 
+      let skipped = 0;
       for (const room of parsed) {
         if (!room?.code || !Array.isArray(room.players)) continue;
+        if (room.v !== SAVE_VERSION) {
+          // Old format: ignored, but kept in the file untouched.
+          this.legacyRooms.push(room);
+          skipped += 1;
+          continue;
+        }
         if (!REGIONS[room.regionId]) {
           room.regionId = STARTING_REGION_ID;
         }
@@ -333,6 +406,11 @@ export class RoomManager {
         if (room.combat && !room.combat.mode) {
           room.combat.mode = 'pve';
         }
+        if (room.combat) {
+          room.combat.cooldownsByPlayer = room.combat.cooldownsByPlayer ?? {};
+          room.combat.luckStreakByPlayer = room.combat.luckStreakByPlayer ?? {};
+          room.combat.bossQueue = [];
+        }
 
         if (
           room.phase !== 'lobby' &&
@@ -374,7 +452,10 @@ export class RoomManager {
 
         this.rooms.set(room.code, room);
       }
-      console.log(`[RoomManager] Loaded ${this.rooms.size} room(s) from ${this.storePath}`);
+      console.log(
+        `[RoomManager] Loaded ${this.rooms.size} room(s) from ${this.storePath}` +
+          (skipped > 0 ? ` (ignored ${skipped} old room(s) without v: ${SAVE_VERSION})` : '')
+      );
     } catch (err) {
       console.error('[RoomManager] Failed to load rooms from disk:', err);
     }
@@ -390,7 +471,7 @@ export class RoomManager {
   private async saveAsync(): Promise<void> {
     try {
       await fs.promises.mkdir(path.dirname(this.storePath), { recursive: true });
-      const data = Array.from(this.rooms.values());
+      const data = [...this.legacyRooms, ...Array.from(this.rooms.values())];
       await fs.promises.writeFile(this.storePath, JSON.stringify(data), 'utf-8');
     } catch (err) {
       console.error('[RoomManager] Failed to save rooms to disk:', err);
@@ -400,7 +481,7 @@ export class RoomManager {
   public saveNow(): void {
     try {
       fs.mkdirSync(path.dirname(this.storePath), { recursive: true });
-      const data = Array.from(this.rooms.values());
+      const data = [...this.legacyRooms, ...Array.from(this.rooms.values())];
       fs.writeFileSync(this.storePath, JSON.stringify(data, null, 2), 'utf-8');
     } catch (err) {
       console.error('[RoomManager] Failed to save rooms to disk:', err);
@@ -428,12 +509,12 @@ export class RoomManager {
     regionId: string,
     indexInRoom: number
   ): PlayerState {
-    const archetype: PlayerClass = race === 'Elf' ? 'Rogue' : 'Fighter';
-    const template = PLAYER_CLASSES[archetype];
+    const archetype = this.defaultClassForRace(race);
+    const base = RACE_BASE_STATS[race] ?? RACE_BASE_STATS.Human;
     const region = getRegion(regionId);
     const pos = findWalkableNearby(region, region.spawn.x, region.spawn.y, indexInRoom);
-    const maxHp = template.maxHp + (race === 'Dwarf' ? 8 : 0);
-    const ac = template.ac + (race === 'Dwarf' ? 2 : 0);
+    const maxHp = base.hp;
+    const ac = base.def;
 
     return {
       id: crypto.randomUUID(),
@@ -448,15 +529,16 @@ export class RoomManager {
       hp: maxHp,
       maxHp,
       ac,
-      attackMod: template.attackMod,
-      damageDice: template.damageDice,
+      attackMod: base.atk,
+      damageDice: DEFAULT_WEAPON_DICE,
+      critBonus: 0,
       gold: STARTING_GOLD,
       xp: 0,
       level: 1,
       skillPoints: race === 'Human' ? 2 : 1,
       unlockedSkills: [],
       unlockedMythics: [],
-      luckBonus: race === 'Elf' ? 3 : 0,
+      luckBonus: race === 'Elf' ? ELF_LUCK_BONUS : 0,
       inventory: {},
       shopUpgrades: {},
       equippedWeaponId: null,
@@ -465,6 +547,10 @@ export class RoomManager {
       tavernPlays: [],
       connected: true,
     };
+  }
+
+  private defaultClassForRace(race: Race): PlayerClass {
+    return race === 'Elf' ? 'Rogue' : 'Fighter';
   }
 
   private toPublicActiveEvent(active: InternalActiveEvent | null): ActiveEventState | null {
@@ -532,6 +618,7 @@ export class RoomManager {
     const code = this.generateRoomCode();
     const player = this.createPlayer(name, race, STARTING_REGION_ID, 0);
     const room: InternalRoom = {
+      v: SAVE_VERSION,
       code,
       hostId: player.id,
       phase: 'lobby',
@@ -969,14 +1056,17 @@ export class RoomManager {
       const springKey = `${room.code}:${room.regionId}:${nextX},${nextY}`;
       const readyAt = this.springCooldowns.get(springKey) ?? 0;
       if (now >= readyAt) {
-        this.springCooldowns.set(springKey, now + 30_000);
-        const before = player.hp;
-        player.hp = Math.min(player.maxHp, player.hp + 8);
-        const healed = player.hp - before;
+        this.springCooldowns.set(springKey, now + SPRING_COOLDOWN_MS);
+        let healedTotal = 0;
+        for (const member of room.players) {
+          const before = member.hp;
+          member.hp = Math.min(member.maxHp, member.hp + Math.max(1, Math.round(member.maxHp * SPRING_HEAL_PCT)));
+          healedTotal += member.hp - before;
+        }
         mapNotice =
-          healed > 0
-            ? `Fuente Curativa: ${player.name} recuperó +${healed} de Vida.`
-            : `Fuente Curativa: ${player.name} ya tiene la Vida al máximo.`;
+          healedTotal > 0
+            ? `Fuente Curativa: ${player.name} cura al grupo un 20% de su Vida máxima.`
+            : `Fuente Curativa: el grupo ya tiene la Vida al máximo.`;
       }
     } else if ((landedTile === 'grass' || landedTile === 'path') && !hitRoamingMonster) {
       const surpriseReadyAt = this.surpriseCooldowns.get(room.code) ?? 0;
@@ -1042,9 +1132,9 @@ export class RoomManager {
     };
   }
 
-  private grantXp(player: PlayerState, amount: number): number {
-    if (amount <= 0) return 0;
-    const gained = player.race === 'Human' ? Math.round(amount * 1.1) : amount;
+  private grantXp(player: PlayerState, amount: number): { levels: number; gained: number } {
+    if (amount <= 0) return { levels: 0, gained: 0 };
+    const gained = player.race === 'Human' ? Math.round(amount * HUMAN_XP_MULT) : amount;
     player.xp = (player.xp ?? 0) + gained;
     player.level = player.level ?? 1;
     let gainedLevels = 0;
@@ -1055,13 +1145,13 @@ export class RoomManager {
       if (skillPointOnLevel(player.level)) {
         player.skillPoints = (player.skillPoints ?? 0) + 1;
       }
-      player.maxHp += 2;
-      player.hp = Math.min(player.maxHp, player.hp + 2);
-      player.attackMod += 1;
-      player.ac += 1;
+      player.maxHp += HP_PER_LEVEL;
+      player.hp = Math.min(player.maxHp, player.hp + HP_PER_LEVEL);
+      player.attackMod += ATK_PER_LEVEL;
+      if (player.level % DEF_LEVEL_STEP === 0) player.ac += 1;
       gainedLevels += 1;
     }
-    return gainedLevels;
+    return { levels: gainedLevels, gained };
   }
 
   private countInventorySlots(player: PlayerState): number {
@@ -1082,16 +1172,16 @@ export class RoomManager {
   }
 
   private grantChestReward(player: PlayerState, rarity: ItemRarity) {
-    const rewards: Record<ItemRarity, { gold: number; xp: number; items: string[] }> = {
-      comun: { gold: 15, xp: 30, items: ['potion', 'weapon_rusty', 'armor_leather'] },
-      raro: { gold: 30, xp: 60, items: ['bomb', 'weapon_elven', 'armor_steel', 'potion'] },
-      epico: { gold: 55, xp: 100, items: ['elixir', 'weapon_fiery', 'armor_glacial', 'bomb'] },
-      legendario: { gold: 100, xp: 180, items: ['weapon_astral', 'armor_eternal', 'elixir'] },
+    const rewards: Record<ItemRarity, { gold: number; items: string[] }> = {
+      comun: { gold: 15, items: ['potion', 'weapon_rusty', 'armor_leather'] },
+      raro: { gold: 30, items: ['bomb', 'weapon_elven', 'armor_steel', 'potion'] },
+      epico: { gold: 55, items: ['elixir', 'weapon_fiery', 'armor_glacial', 'bomb'] },
+      legendario: { gold: 100, items: ['weapon_astral', 'armor_eternal', 'elixir'] },
     };
 
     const table = rewards[rarity];
     player.gold = (player.gold ?? 0) + table.gold;
-    this.grantXp(player, table.xp);
+    const xp = this.grantXp(player, this.xpShare(player, XP_SHARE_BY_RARITY[rarity])).gained;
 
     const pickedId = table.items[Math.floor(Math.random() * table.items.length)];
     const itemDef = ITEMS_BY_ID[pickedId];
@@ -1102,7 +1192,7 @@ export class RoomManager {
       playerName: player.name,
       rarity,
       gold: table.gold,
-      xp: table.xp,
+      xp,
       itemId: itemDef?.id,
       itemName: itemDef?.name,
       inventoryFull: itemDef ? !added : false,
@@ -1371,8 +1461,8 @@ export class RoomManager {
       if (hpDelta !== 0) {
         p.hp = Math.max(1, Math.min(p.maxHp, p.hp + hpDelta));
       }
-      if (xpDelta !== 0) {
-        this.grantXp(p, xpDelta);
+      if (xpDelta > 0) {
+        this.grantXp(p, this.xpShare(p, XP_SHARE.event));
       }
       if (goldDelta !== 0) {
         p.gold = Math.max(0, (p.gold ?? 0) + goldDelta);
@@ -1395,7 +1485,8 @@ export class RoomManager {
       outcomeNarration: winningChoice.outcomeNarration,
       effects: {
         hpDelta: winningChoice.effects.hpDelta,
-        xpDelta: winningChoice.effects.xpDelta,
+        xpDelta: xpDelta > 0 ? undefined : winningChoice.effects.xpDelta,
+        xpShare: xpDelta > 0 ? XP_SHARE.event : undefined,
         goldDelta: winningChoice.effects.goldDelta,
         summary: winningChoice.effects.summary,
       },
@@ -1499,12 +1590,12 @@ export class RoomManager {
     const completed = room.quest;
     for (const p of room.players) {
       p.gold = (p.gold ?? 0) + completed.rewardGold;
-      this.grantXp(p, completed.rewardXp);
+      this.grantXp(p, this.xpShare(p, XP_SHARE.quest));
     }
 
     const currentIdx = QUEST_ROTATION.findIndex((q) => q.id === completed.id);
     room.quest = createQuestByIndex((currentIdx + 1) % QUEST_ROTATION.length);
-    return `¡Misión completada: "${completed.title}"! (+${completed.rewardGold} monedas, +${completed.rewardXp} EXP). Nueva misión: "${room.quest.title}".`;
+    return `¡Misión completada: "${completed.title}"! (+${completed.rewardGold} monedas, +${Math.round(XP_SHARE.quest * 100)}% de EXP de nivel). Nueva misión: "${room.quest.title}".`;
   }
 
   public startCombatBySocket(socketId: string): { room: InternalRoom } | { error: string } {
@@ -1562,15 +1653,16 @@ export class RoomManager {
     const avgLevel =
       room.players.reduce((sum, p) => sum + (p.level ?? 1), 0) /
       Math.max(1, room.players.length);
+    const partySize = room.players.length;
     const enemies = isBlueCreature
-      ? [spawnBlueCreatureEnemy((room.celestialDefeated ?? 0) + 1)]
+      ? [spawnBlueCreatureEnemy((room.celestialDefeated ?? 0) + 1, partySize, avgLevel)]
       : isBoss
-        ? [spawnBossForRegion(room.regionId, room.players.length, Math.round(avgLevel))]
-        : spawnEnemiesForParty(room.regionId, room.players.length, Math.round(avgLevel));
+        ? [spawnBossForRegion(room.regionId, partySize, avgLevel)]
+        : spawnEnemiesForParty(room.regionId, partySize, avgLevel);
     const turnEntries: CombatTurnEntry[] = [];
 
     for (const p of room.players) {
-      if (p.hp <= 0) p.hp = Math.max(1, Math.ceil(p.maxHp * 0.5));
+      if (p.hp <= 0) p.hp = Math.max(1, Math.ceil(p.maxHp * DEFEAT_HP_PCT));
       const d20 = rollD20();
       const mod = PLAYER_CLASSES[p.playerClass].initiativeMod;
       turnEntries.push({
@@ -1596,10 +1688,8 @@ export class RoomManager {
     turnEntries.sort((a, b) => b.initiative - a.initiative || b.initiativeRoll - a.initiativeRoll);
 
     const potionsLeftByPlayer: Record<string, number> = {};
-    const specialUsedByPlayer: Record<string, boolean> = {};
     for (const p of room.players) {
-      potionsLeftByPlayer[p.id] = 2;
-      specialUsedByPlayer[p.id] = false;
+      potionsLeftByPlayer[p.id] = FREE_POTIONS_PER_FIGHT;
     }
 
     const initSummary = turnEntries
@@ -1617,8 +1707,9 @@ export class RoomManager {
       turnIndex: 0,
       defendingIds: [],
       potionsLeftByPlayer,
-      specialUsedByPlayer,
-      unlockedSpecialsUsedByPlayer: {},
+      cooldownsByPlayer: {},
+      luckStreakByPlayer: {},
+      bossQueue: [],
       lastRoll: null,
       log: [
         isBoss
@@ -1648,12 +1739,10 @@ export class RoomManager {
 
     const turnEntries: CombatTurnEntry[] = [];
     const potionsLeftByPlayer: Record<string, number> = {};
-    const specialUsedByPlayer: Record<string, boolean> = {};
 
     for (const p of room.players) {
       p.hp = p.maxHp;
-      potionsLeftByPlayer[p.id] = 2;
-      specialUsedByPlayer[p.id] = false;
+      potionsLeftByPlayer[p.id] = FREE_POTIONS_PER_FIGHT;
       const d20 = rollD20();
       const mod = PLAYER_CLASSES[p.playerClass].initiativeMod;
       turnEntries.push({
@@ -1680,8 +1769,8 @@ export class RoomManager {
       turnIndex: 0,
       defendingIds: [],
       potionsLeftByPlayer,
-      specialUsedByPlayer,
-      unlockedSpecialsUsedByPlayer: {},
+      cooldownsByPlayer: {},
+      luckStreakByPlayer: {},
       lastRoll: null,
       log: [`¡Duelo PvP iniciado! Orden de iniciativa: ${initSummary}.`],
     };
@@ -1747,7 +1836,7 @@ export class RoomManager {
     qteScore = 0
   ): CombatStepOutcome | { error: string } {
     const qte = Math.max(0, Math.min(3, Math.floor(Number(qteScore) || 0)));
-    const qteBonusDmg = qte * 3;
+    const qteBonus = qte * SKILL_QTE_BONUS_PER_POINT;
     const binding = this.socketToBinding.get(socketId);
     if (!binding) return { error: 'No estás en ninguna sala.' };
 
@@ -1757,6 +1846,8 @@ export class RoomManager {
     }
 
     const combat = room.combat;
+    combat.cooldownsByPlayer = combat.cooldownsByPlayer ?? {};
+    combat.luckStreakByPlayer = combat.luckStreakByPlayer ?? {};
     const activeTurn = combat.turnOrder[combat.turnIndex];
     if (!activeTurn || activeTurn.kind !== 'player' || activeTurn.id !== binding.playerId) {
       return { error: 'Aún no es tu turno.' };
@@ -1765,6 +1856,23 @@ export class RoomManager {
     const player = room.players.find((p) => p.id === binding.playerId);
     if (!player || player.hp <= 0) {
       return { error: 'Tu personaje no puede actuar ahora.' };
+    }
+
+    // Validate cooldowns before anything changes
+    const myCooldowns = combat.cooldownsByPlayer[player.id] ?? {};
+    const cooldownKey: SkillCooldownKey | null =
+      action === 'special' || action === 'skill_safe' || action === 'skill_pierce' || action === 'skill_shield'
+        ? action
+        : null;
+    if (cooldownKey && (myCooldowns[cooldownKey] ?? 0) > 0) {
+      const left = myCooldowns[cooldownKey];
+      return { error: `Esa habilidad se está recargando (${left} turno${left === 1 ? '' : 's'}).` };
+    }
+    if (action === 'skill_safe' || action === 'skill_shield' || action === 'skill_pierce') {
+      const node = SKILL_TREE.find((n) => n.combatAction === action);
+      if (!node || !(player.unlockedSkills ?? []).includes(node.id)) {
+        return { error: 'No has desbloqueado esa habilidad en el Árbol de Habilidades.' };
+      }
     }
 
     // Clear previous defending stance when player's new turn begins
@@ -1782,8 +1890,7 @@ export class RoomManager {
       let dotTotal = 0;
       const nextStatuses: CombatStatus[] = [];
       for (const st of myStatuses) {
-        if (st.kind === 'burn') dotTotal += 3;
-        else if (st.kind === 'poison') dotTotal += 2;
+        dotTotal += this.statusDot(st.kind, player.maxHp, false);
         if (st.turns - 1 > 0) nextStatuses.push({ ...st, turns: st.turns - 1 });
       }
       combat.playerStatuses[player.id] = nextStatuses;
@@ -1793,16 +1900,23 @@ export class RoomManager {
       }
     }
 
-    const resolveTarget = (): { id: string; name: string; ac: number; applyDamage: (dmg: number) => void } | { error: string } => {
+    type ResolvedTarget = {
+      id: string;
+      name: string;
+      def: number;
+      defending: boolean;
+      applyDamage: (dmg: number) => void;
+    };
+    const resolveTarget = (): ResolvedTarget | { error: string } => {
       if (combat.mode === 'pvp') {
         const livingRivals = room.players.filter((p) => p.id !== player.id && p.hp > 0);
         const target = livingRivals.find((p) => p.id === targetId) ?? livingRivals[0];
         if (!target) return { error: 'No quedan rivales en pie.' };
-        const isDefending = combat.defendingIds.includes(target.id);
         return {
           id: target.id,
           name: target.name,
-          ac: target.ac + (isDefending ? 2 : 0),
+          def: this.playerDef(room, target),
+          defending: combat.defendingIds.includes(target.id),
           applyDamage: (dmg: number) => {
             target.hp = Math.max(0, target.hp - dmg);
           },
@@ -1815,11 +1929,16 @@ export class RoomManager {
       return {
         id: target.id,
         name: target.name,
-        ac: target.ac,
+        def: target.ac,
+        defending: false,
         applyDamage: (dmg: number) => {
           target.hp = Math.max(0, target.hp - dmg);
         },
       };
+    };
+    const hitFor = (raw: number, target: { def: number; defending: boolean }, ignoreDef = false): number => {
+      const dr = ignoreDef ? 0 : damageReduction(target.def);
+      return Math.max(1, Math.round(raw * (1 - dr) * (target.defending ? DEFEND_DAMAGE_MULT : 1)));
     };
 
     let roll: DiceRollBreakdown;
@@ -1828,22 +1947,23 @@ export class RoomManager {
       const target = resolveTarget();
       if ('error' in target) return target;
 
-      const d20 = rollD20();
-      const attackTotal = d20 + player.attackMod;
-      const critical = d20 === 20;
-      const fumble = d20 === 1;
-      const hit = critical || (!fumble && attackTotal >= target.ac);
+      const dice: [number, number] = [rollDie(6), rollDie(6)];
+      const diceTotal = dice[0] + dice[1];
+      const miss = diceTotal <= ATTACK_MISS_MAX;
 
-      if (hit) {
-        const dmg = rollDiceExpression(player.damageDice, critical);
-        const total = this.scaleDamageByDefense(
-          dmg.total + lifeDamageBonus(player.maxHp),
-          target.ac,
-          player.attackMod
-        );
+      if (!miss) {
+        let critical = diceTotal >= ATTACK_CRIT_MIN;
+        const critBonus = Math.max(0, player.critBonus ?? 0);
+        let bonusCrit = false;
+        if (!critical && critBonus > 0 && Math.random() * 100 < critBonus) {
+          critical = true;
+          bonusCrit = true;
+        }
+        const dmg = this.rollPlayerDamage(player, 0);
+        const total = hitFor(dmg.raw * (critical ? CRIT_MULTIPLIER : 1), target);
         target.applyDamage(total);
         const headline = critical
-          ? `¡Crítico devastador! ${total} de daño`
+          ? `¡Crítico${bonusCrit ? ' extra' : ''} x${CRIT_MULTIPLIER}! ${total} de daño`
           : `¡Golpe certero! ${total} de daño`;
         roll = {
           actorId: player.id,
@@ -1853,54 +1973,23 @@ export class RoomManager {
           targetName: target.name,
           actionType: 'attack',
           headline,
-          d20,
-          attackMod: player.attackMod,
-          attackTotal,
-          targetAc: target.ac,
+          dice,
+          attackTotal: diceTotal,
+          targetAc: target.def,
           hit: true,
           critical,
           fumble: false,
-          damageDice: player.damageDice,
+          damageDice: dmg.expr,
           damageRolls: dmg.rolls,
-          damageMod: dmg.modifier + lifeDamageBonus(player.maxHp),
+          damageMod: dmg.flat,
           damageTotal: total,
-          summary: `${headline} — ${player.name} golpea a ${target.name}.`,
-        };
-      } else if (!fumble) {
-        // Consistent grazing damage on non-fumble misses so combat never stalls on bad RNG
-        const grazeDmg = this.scaleDamageByDefense(
-          Math.max(2, Math.floor(player.attackMod / 2) + 1) + lifeDamageBonus(player.maxHp),
-          target.ac,
-          player.attackMod
-        );
-        target.applyDamage(grazeDmg);
-        const headline = `¡Roce! ${grazeDmg} de daño`;
-        roll = {
-          actorId: player.id,
-          actorName: player.name,
-          actorKind: 'player',
-          targetId: target.id,
-          targetName: target.name,
-          actionType: 'attack',
-          headline,
-          d20,
-          attackMod: player.attackMod,
-          attackTotal,
-          targetAc: target.ac,
-          hit: true,
-          critical: false,
-          fumble: false,
-          damageDice: 'roce',
-          damageRolls: [grazeDmg],
-          damageMod: 0,
-          damageTotal: grazeDmg,
-          summary: `¡Roce! ${target.name} intentó esquivar, pero ${player.name} le rasguña con ${grazeDmg} de daño.`,
+          summary: `${headline} — ${player.name} golpea a ${target.name} (2d6: ${dice[0]}+${dice[1]}=${diceTotal}).`,
         };
       } else {
         const missChoices = [
           {
-            headline: '¡Pifia legendaria!',
-            summary: `¡Pifia legendaria! ${player.name} tropezó con su propia sombra y saludó al suelo.`,
+            headline: '¡Fallo!',
+            summary: `¡Fallo! ${player.name} tropezó con su propia sombra y saludó al suelo.`,
           },
           {
             headline: '¡Desastre total!',
@@ -1920,37 +2009,29 @@ export class RoomManager {
           targetName: target.name,
           actionType: 'attack',
           headline: chosen.headline,
-          d20,
-          attackMod: player.attackMod,
-          attackTotal,
-          targetAc: target.ac,
+          dice,
+          attackTotal: diceTotal,
+          targetAc: target.def,
           hit: false,
           critical: false,
           fumble: true,
-          summary: chosen.summary,
+          summary: `${chosen.summary} (2d6: ${dice[0]}+${dice[1]}=${diceTotal})`,
         };
       }
     } else if (action === 'luck') {
       const target = resolveTarget();
       if ('error' in target) return target;
 
-      const d20 = rollD20();
-      const luckTotal = d20 + (player.luckBonus ?? 0);
-      if (luckTotal >= 11) {
-        const isNat20 = d20 === 20;
-        const baseDmg = rollDiceExpression(player.damageDice, true);
-        let rolls = [...baseDmg.rolls];
-        let totalDmg = baseDmg.total + lifeDamageBonus(player.maxHp);
-        if (isNat20) {
-          const extra = rollDiceExpression(player.damageDice, false);
-          rolls = [...rolls, ...extra.rolls];
-          totalDmg += extra.rolls.reduce((acc, n) => acc + n, 0);
-          player.gold = (player.gold ?? 0) + 5;
-        }
+      const streak = combat.luckStreakByPlayer[player.id] ?? 0;
+      const luck = Math.max(0, player.luckBonus ?? 0);
+      if (Math.random() < LUCK_CHANCE) {
+        const streakMult = luckStreakMultiplier(streak);
+        const mult = streakMult * (1 + LUCK_PER_POINT * luck);
+        const dmg = this.rollPlayerDamage(player, 0);
+        const totalDmg = hitFor(dmg.raw * mult, target);
         target.applyDamage(totalDmg);
-        const headline = isNat20
-          ? `¡Suerte legendaria! ${totalDmg} de daño (+5 monedas)`
-          : `¡Golpe de suerte! ${totalDmg} de daño`;
+        combat.luckStreakByPlayer[player.id] = streak + 1;
+        const headline = `¡Racha x${streakMult}! ${totalDmg} de daño`;
         roll = {
           actorId: player.id,
           actorName: player.name,
@@ -1960,26 +2041,24 @@ export class RoomManager {
           actionType: 'luck',
           luckOutcome: 'jackpot',
           headline,
-          d20,
-          targetAc: target.ac,
+          targetAc: target.def,
           hit: true,
-          critical: isNat20,
+          critical: streakMult >= 5,
           fumble: false,
-          damageDice: player.damageDice,
-          damageRolls: rolls,
-          damageMod: baseDmg.modifier + lifeDamageBonus(player.maxHp),
+          damageDice: dmg.expr,
+          damageRolls: dmg.rolls,
+          damageMod: dmg.flat,
           damageTotal: totalDmg,
-          summary: isNat20
-            ? `¡Suerte legendaria! ${player.name} arrasa a ${target.name} con ${totalDmg} de daño y gana +5 monedas.`
-            : `¡Golpe de suerte! ${player.name} acierta de lleno a ${target.name} con ${totalDmg} de daño.`,
+          summary: `¡Suerte! ${player.name} acierta ${streak + 1} seguida${streak + 1 === 1 ? '' : 's'} y golpea a ${target.name} con ${totalDmg} de daño (x${streakMult}).`,
         };
       } else {
-        const selfDmg = rollDiceExpression('1d4');
+        const selfDmg = Math.max(1, Math.round(player.maxHp * LUCK_FAIL_HP_PCT));
         player.hp =
           combat.mode === 'pvp'
-            ? Math.max(0, player.hp - selfDmg.total)
-            : Math.max(1, player.hp - selfDmg.total);
-        const headline = `¡Mala suerte! ${selfDmg.total} de daño propio`;
+            ? Math.max(0, player.hp - selfDmg)
+            : Math.max(1, player.hp - selfDmg);
+        combat.luckStreakByPlayer[player.id] = 0;
+        const headline = `¡Mala suerte! -${selfDmg} PV y racha perdida`;
         roll = {
           actorId: player.id,
           actorName: player.name,
@@ -1989,31 +2068,21 @@ export class RoomManager {
           actionType: 'luck',
           luckOutcome: 'backfire',
           headline,
-          d20,
-          targetAc: target.ac,
+          targetAc: target.def,
           hit: false,
           critical: false,
           fumble: true,
-          damageDice: '1d4',
-          damageRolls: selfDmg.rolls,
-          damageMod: 0,
-          damageTotal: selfDmg.total,
-          summary: `¡Mala suerte! ${player.name} tropieza y recibe ${selfDmg.total} de daño.`,
+          damageTotal: selfDmg,
+          summary: `¡Mala suerte! ${player.name} tropieza, pierde ${selfDmg} PV y su racha vuelve a empezar.`,
         };
       }
     } else if (action === 'special') {
-      combat.specialUsedByPlayer = combat.specialUsedByPlayer ?? {};
-      if (combat.specialUsedByPlayer[player.id]) {
-        return { error: 'Ya usaste tu habilidad especial en este combate.' };
-      }
-      combat.specialUsedByPlayer[player.id] = true;
-
       if (player.playerClass === 'Fighter') {
-        const dmg = rollDiceExpression('1d8+4');
-        const total = dmg.total + qteBonusDmg + lifeDamageBonus(player.maxHp);
+        const dmg = this.rollPlayerDamage(player, qteBonus);
         if (combat.mode === 'pvp') {
           const target = resolveTarget();
           if ('error' in target) return target;
+          const total = hitFor(dmg.raw * SPECIAL_MULT.fighterSingle, target);
           target.applyDamage(total);
           const headline = `¡Tajo Sísmico! ${total} de daño`;
           roll = {
@@ -2025,18 +2094,23 @@ export class RoomManager {
             actionType: 'special',
             headline,
             hit: true,
-            damageDice: '1d8+4',
+            damageDice: dmg.expr,
             damageRolls: dmg.rolls,
-            damageMod: dmg.modifier,
+            damageMod: dmg.flat,
             damageTotal: total,
             summary: `${headline} — ${player.name} sacude el suelo bajo ${target.name}.`,
           };
         } else {
           const living = combat.enemies.filter((e) => e.hp > 0);
+          const mult = living.length === 1 ? SPECIAL_MULT.fighterSingle : SPECIAL_MULT.fighterAll;
+          let sum = 0;
           for (const e of living) {
-            e.hp = Math.max(0, e.hp - total);
+            const hit = hitFor(dmg.raw * mult, { def: e.ac, defending: false });
+            e.hp = Math.max(0, e.hp - hit);
+            sum += hit;
           }
-          const headline = `¡Tajo Sísmico! ${total} a todos`;
+          const headline =
+            living.length === 1 ? `¡Tajo Sísmico! ${sum} de daño (x${mult})` : `¡Tajo Sísmico! ${sum} en total a todos`;
           roll = {
             actorId: player.id,
             actorName: player.name,
@@ -2045,20 +2119,22 @@ export class RoomManager {
             actionType: 'special',
             headline,
             hit: true,
-            damageDice: '1d8+4',
+            damageDice: dmg.expr,
             damageRolls: dmg.rolls,
-            damageMod: dmg.modifier,
-            damageTotal: total,
+            damageMod: dmg.flat,
+            damageTotal: sum,
             summary: `${headline} — ${player.name} golpea la tierra e impacta a todos los enemigos.`,
           };
         }
-      } else if (player.playerClass === 'Wizard') {
+      } else {
         const target = resolveTarget();
         if ('error' in target) return target;
-        const dmg = rollDiceExpression('2d8+3');
-        const total = dmg.total + qteBonusDmg + lifeDamageBonus(player.maxHp);
+        const isWizard = player.playerClass === 'Wizard';
+        const mult = isWizard ? SPECIAL_MULT.wizard : SPECIAL_MULT.rogue;
+        const dmg = this.rollPlayerDamage(player, qteBonus);
+        const total = hitFor(dmg.raw * mult, target);
         target.applyDamage(total);
-        const headline = `¡Bola de Fuego! ${total} de daño`;
+        const headline = isWizard ? `¡Bola de Fuego! ${total} de daño` : `¡Golpe Furtivo! ${total} de daño`;
         roll = {
           actorId: player.id,
           actorName: player.name,
@@ -2069,76 +2145,23 @@ export class RoomManager {
           headline,
           hit: true,
           critical: true,
-          damageDice: '2d8+3',
+          damageDice: dmg.expr,
           damageRolls: dmg.rolls,
-          damageMod: dmg.modifier,
+          damageMod: dmg.flat,
           damageTotal: total,
-          summary: `${headline} — ${player.name} incinera a ${target.name} sin piedad.`,
+          summary: isWizard
+            ? `${headline} — ${player.name} incinera a ${target.name}.`
+            : `${headline} — ${player.name} aparece por la espalda de ${target.name}.`,
         };
-      } else {
-        const target = resolveTarget();
-        if ('error' in target) return target;
-        const d20 = rollD20();
-        const isCrit = d20 >= 15;
-        const hit = isCrit || d20 + player.attackMod >= target.ac;
-        if (hit) {
-          const dmg = rollDiceExpression('2d6+5', isCrit);
-          const total = dmg.total + qteBonusDmg + lifeDamageBonus(player.maxHp);
-          target.applyDamage(total);
-          const headline = isCrit
-            ? `¡Golpe Furtivo Letal! ${total} de daño`
-            : `¡Golpe Furtivo! ${total} de daño`;
-          roll = {
-            actorId: player.id,
-            actorName: player.name,
-            actorKind: 'player',
-            targetId: target.id,
-            targetName: target.name,
-            actionType: 'special',
-            headline,
-            d20,
-            hit: true,
-            critical: isCrit,
-            damageDice: '2d6+5',
-            damageRolls: dmg.rolls,
-            damageMod: dmg.modifier,
-            damageTotal: total,
-            summary: `${headline} — ${player.name} aparece por la espalda de ${target.name}.`,
-          };
-        } else {
-          const headline = '¡Esquivado por los pelos!';
-          roll = {
-            actorId: player.id,
-            actorName: player.name,
-            actorKind: 'player',
-            targetId: target.id,
-            targetName: target.name,
-            actionType: 'special',
-            headline,
-            d20,
-            hit: false,
-            summary: `${headline} — ${target.name} detectó la sombra de ${player.name}.`,
-          };
-        }
       }
     } else if (action === 'skill_safe' || action === 'skill_shield' || action === 'skill_pierce') {
-      const node = SKILL_TREE.find((n) => n.combatAction === action);
-      if (!node || !(player.unlockedSkills ?? []).includes(node.id)) {
-        return { error: 'No has desbloqueado esa habilidad en el Árbol de Habilidades.' };
-      }
-      combat.unlockedSpecialsUsedByPlayer = combat.unlockedSpecialsUsedByPlayer ?? {};
-      const usedList = combat.unlockedSpecialsUsedByPlayer[player.id] ?? [];
-      if (usedList.includes(node.id)) {
-        return { error: `Ya usaste "${node.name}" en este combate.` };
-      }
-      combat.unlockedSpecialsUsedByPlayer[player.id] = [...usedList, node.id];
-
       if (action === 'skill_safe') {
         const target = resolveTarget();
         if ('error' in target) return target;
-        const fixedDmg = 10 + player.attackMod + qteBonusDmg + lifeDamageBonus(player.maxHp);
-        target.applyDamage(fixedDmg);
-        const headline = `¡Golpe Seguro! ${fixedDmg} de daño`;
+        const dmg = this.rollPlayerDamage(player, qteBonus);
+        const total = hitFor(dmg.raw * SKILL_SAFE_MULT, target);
+        target.applyDamage(total);
+        const headline = `¡Golpe Seguro! ${total} de daño`;
         roll = {
           actorId: player.id,
           actorName: player.name,
@@ -2148,11 +2171,14 @@ export class RoomManager {
           actionType: 'skill_safe',
           headline,
           hit: true,
-          damageTotal: fixedDmg,
+          damageDice: dmg.expr,
+          damageRolls: dmg.rolls,
+          damageMod: dmg.flat,
+          damageTotal: total,
           summary: `${headline} — ${player.name} impacta con precisión total a ${target.name}.`,
         };
       } else if (action === 'skill_shield') {
-        const healVal = 8 + qte * 2 + potionHealFlat(player.maxHp);
+        const healVal = 8 + qte * 2 + Math.round(player.maxHp * 0.2);
         if (combat.mode === 'pvp') {
           player.hp = Math.min(player.maxHp, player.hp + healVal);
           combat.defendingIds.push(player.id);
@@ -2166,7 +2192,7 @@ export class RoomManager {
             }
           }
         }
-        const headline = `¡Escudo de Grupo! +${healVal} Vida y +2 Defensa`;
+        const headline = `¡Escudo de Grupo! +${healVal} Vida y -20% daño recibido`;
         roll = {
           actorId: player.id,
           actorName: player.name,
@@ -2180,9 +2206,10 @@ export class RoomManager {
       } else {
         const target = resolveTarget();
         if ('error' in target) return target;
-        const fixedDmg = 14 + Math.floor(player.attackMod / 2) + qteBonusDmg + lifeDamageBonus(player.maxHp);
-        target.applyDamage(fixedDmg);
-        const headline = `¡Descarga Certera! ${fixedDmg} de daño`;
+        const dmg = this.rollPlayerDamage(player, qteBonus);
+        const total = hitFor(dmg.raw * SKILL_PIERCE_MULT, target, true);
+        target.applyDamage(total);
+        const headline = `¡Descarga Certera! ${total} de daño`;
         roll = {
           actorId: player.id,
           actorName: player.name,
@@ -2193,7 +2220,10 @@ export class RoomManager {
           headline,
           hit: true,
           critical: true,
-          damageTotal: fixedDmg,
+          damageDice: dmg.expr,
+          damageRolls: dmg.rolls,
+          damageMod: dmg.flat,
+          damageTotal: total,
           summary: `${headline} — ${player.name} atraviesa la defensa de ${target.name}.`,
         };
       }
@@ -2236,7 +2266,8 @@ export class RoomManager {
       player.inventory.bomb = owned - 1;
       if (player.inventory.bomb <= 0) delete player.inventory.bomb;
       const dmg = rollDiceExpression('2d6+4');
-      const bombTotal = dmg.total + lifeDamageBonus(player.maxHp);
+      const lifePart = Math.max(1, Math.round(player.maxHp * 0.1));
+      const bombTotal = hitFor(dmg.total + lifePart, target);
       target.applyDamage(bombTotal);
       const headline = `¡Explosión arcana! ${bombTotal} de daño`;
       roll = {
@@ -2252,7 +2283,7 @@ export class RoomManager {
         fumble: false,
         damageDice: '2d6+4',
         damageRolls: dmg.rolls,
-        damageMod: dmg.modifier + lifeDamageBonus(player.maxHp),
+        damageMod: dmg.modifier + lifePart,
         damageTotal: bombTotal,
         summary: `¡Explosión arcana! ${player.name} lanza una bomba a ${target.name} e inflige ${bombTotal} de daño.`,
       };
@@ -2263,8 +2294,8 @@ export class RoomManager {
         actorName: player.name,
         actorKind: 'player',
         actionType: 'defend',
-        headline: '¡Guardia alta! (+2 CA)',
-        summary: `${player.name} adopta postura defensiva (+2 CA hasta su próximo turno).`,
+        headline: '¡Guardia alta! (-20% daño)',
+        summary: `${player.name} adopta postura defensiva (recibe un 20% menos de daño hasta su próximo turno).`,
       };
     } else {
       const freeLeft = combat.potionsLeftByPlayer[player.id] ?? 0;
@@ -2278,8 +2309,7 @@ export class RoomManager {
         player.inventory.potion = bagLeft - 1;
         if (player.inventory.potion <= 0) delete player.inventory.potion;
       }
-      const heal = rollDiceExpression('1d4');
-      const healTotal = heal.total + potionHealFlat(player.maxHp);
+      const healTotal = potionHeal(player.maxHp);
       const before = player.hp;
       player.hp = Math.min(player.maxHp, player.hp + healTotal);
       const healed = player.hp - before;
@@ -2289,13 +2319,15 @@ export class RoomManager {
         actorKind: 'player',
         actionType: 'potion',
         headline: `¡Curación! +${healed} PV`,
-        damageDice: `1d4+${potionHealFlat(player.maxHp)}`,
-        damageRolls: heal.rolls,
-        damageMod: potionHealFlat(player.maxHp),
         healAmount: healed,
-        summary: `¡Curación! ${player.name} bebe una poción y recupera ${healed} PV (escala con su vida).`,
+        summary: `¡Curación! ${player.name} bebe una poción y recupera ${healed} PV (30% de su vida).`,
       };
     }
+
+    // Cooldowns: the used skill starts its cooldown, then this own turn counts down every skill.
+    const nextCooldowns: Record<string, number> = { ...myCooldowns };
+    if (cooldownKey) nextCooldowns[cooldownKey] = SKILL_COOLDOWNS[cooldownKey];
+    combat.cooldownsByPlayer[player.id] = this.countDownCooldowns(nextCooldowns);
 
     // Apply Co-op Combos & Statuses on hit
     if (combat.mode === 'pve' && roll.hit && roll.targetId) {
@@ -2318,7 +2350,7 @@ export class RoomManager {
         ) {
           hitEnemy.statuses = [
             ...hitEnemy.statuses.filter((s) => s.kind !== 'marked'),
-            { kind: 'marked', turns: 2 },
+            { kind: 'marked', turns: STATUS_TURNS },
           ];
         } else if (
           player.playerClass === 'Wizard' &&
@@ -2326,26 +2358,13 @@ export class RoomManager {
         ) {
           hitEnemy.statuses = [
             ...hitEnemy.statuses.filter((s) => s.kind !== 'burn'),
-            { kind: 'burn', turns: 2 },
+            { kind: 'burn', turns: STATUS_TURNS },
           ];
         }
       }
     }
 
-    // Check Boss Phase 2 transition
-    if (combat.mode === 'pve') {
-      for (const e of combat.enemies) {
-        if (e.isBoss && e.hp > 0 && e.hp <= e.maxHp * 0.5 && e.bossPhase !== 2) {
-          e.bossPhase = 2;
-          e.attackMod += 2;
-          e.ac += 2;
-          combat.log = [
-            ...combat.log,
-            `¡FASE 2! ${e.name} entra en furia (+2 Ataque, +2 Defensa y ataques en área).`,
-          ].slice(-20);
-        }
-      }
-    }
+    this.checkBossPhase(combat);
 
     combat.lastRoll = roll;
     combat.log = [...combat.log, roll.summary].slice(-20);
@@ -2368,6 +2387,71 @@ export class RoomManager {
     this.advanceTurnIndex(room);
     this.scheduleSave();
     return { type: 'updated', room, roll };
+  }
+
+  /** DEF of a player, including map modifiers. */
+  private playerDef(room: InternalRoom, player: PlayerState): number {
+    return player.ac + (room.regionId === 'ventisca' ? FROST_DEF_BONUS : 0);
+  }
+
+  private weaponDice(player: PlayerState): string {
+    const weapon = player.equippedWeaponId ? ITEMS_BY_ID[player.equippedWeaponId] : undefined;
+    return weapon?.damageDice ?? DEFAULT_WEAPON_DICE;
+  }
+
+  /**
+   * One player-damage roll before the target's defense:
+   * (weaponDice + floor(level/5)d6 + classMod + 5% maxHP) * (1 + ATK*0.02) * (1 + bonuses)
+   */
+  private rollPlayerDamage(
+    player: PlayerState,
+    bonuses: number
+  ): { raw: number; rolls: number[]; flat: number; expr: string } {
+    const weapon = rollDiceExpression(this.weaponDice(player));
+    const levelDice = Math.floor((player.level ?? 1) / LEVEL_DICE_STEP);
+    const extra: number[] = [];
+    for (let i = 0; i < levelDice; i++) extra.push(rollDie(6));
+    const classMod = CLASS_DAMAGE_MOD[player.playerClass] ?? 3;
+    const lifePart = Math.round(player.maxHp * DMG_MAXHP_PCT);
+    const flat = weapon.modifier + classMod + lifePart;
+    const base =
+      weapon.rolls.reduce((a, n) => a + n, 0) + extra.reduce((a, n) => a + n, 0) + flat;
+    const atkMult = Math.max(0, 1 + (player.attackMod ?? 0) * DMG_PER_ATK);
+    const raw = Math.max(1, base * atkMult * Math.max(0, 1 + bonuses));
+    const expr = `${this.weaponDice(player)}${levelDice > 0 ? `+${levelDice}d6` : ''}`;
+    return { raw, rolls: [...weapon.rolls, ...extra], flat, expr };
+  }
+
+  private countDownCooldowns(cooldowns: Record<string, number>): Record<string, number> {
+    const next: Record<string, number> = {};
+    for (const [key, left] of Object.entries(cooldowns)) {
+      if (left - 1 > 0) next[key] = left - 1;
+    }
+    return next;
+  }
+
+  private statusDot(kind: StatusKind, maxHp: number, isBoss: boolean): number {
+    if (kind !== 'burn' && kind !== 'poison') return 0;
+    const pct = isBoss ? STATUS_DOT_PCT[kind].boss : STATUS_DOT_PCT[kind].normal;
+    return Math.max(1, Math.round(maxHp * pct));
+  }
+
+  private checkBossPhase(combat: CombatState): void {
+    if (combat.mode !== 'pve') return;
+    for (const e of combat.enemies) {
+      if (e.isBoss && e.hp > 0 && e.hp <= e.maxHp * BOSS_PHASE2_AT && e.bossPhase !== 2) {
+        e.bossPhase = 2;
+        combat.log = [
+          ...combat.log,
+          `¡FASE 2! ${e.name} entra en furia (daño x${BOSS_PHASE2_DMG_MULT} y un ataque en área cada ronda).`,
+        ].slice(-20);
+      }
+    }
+  }
+
+  /** EXP worth a share of what the player needs for the next level. */
+  private xpShare(player: PlayerState, share: number): number {
+    return Math.max(1, Math.round(xpForNextLevel(player.level ?? 1) * share));
   }
 
   public skipCombatTurn(socketId: string): CombatStepOutcome | { error: string } {
@@ -2396,6 +2480,11 @@ export class RoomManager {
       actionType: 'skip',
       summary: `Se saltó el turno de ${activeTurn.name}.`,
     };
+    combat.cooldownsByPlayer = combat.cooldownsByPlayer ?? {};
+    combat.cooldownsByPlayer[activeTurn.id] = this.countDownCooldowns(
+      combat.cooldownsByPlayer[activeTurn.id] ?? {}
+    );
+    combat.defendingIds = combat.defendingIds.filter((id) => id !== activeTurn.id);
     combat.lastRoll = roll;
     combat.log = [...combat.log, roll.summary].slice(-20);
     this.advanceTurnIndex(room);
@@ -2407,32 +2496,90 @@ export class RoomManager {
     enemyName: string;
     targetPlayerId: string;
     targetPlayerName: string;
+    heavy: boolean;
+    area: boolean;
   } | null {
     const room = this.rooms.get(roomCode);
     if (!room || room.phase !== 'combat' || !room.combat) return null;
+    const plan = this.planEnemyAttack(room);
+    if (!plan) return null;
+    const enemy = room.combat.enemies.find((e) => e.id === plan.enemyId);
+    const target = room.players.find((p) => p.id === plan.targetId);
+    return {
+      enemyName: enemy?.name ?? 'Enemigo',
+      targetPlayerId: plan.area ? '' : plan.targetId,
+      targetPlayerName: plan.area ? 'todo el grupo' : target?.name ?? '',
+      heavy: plan.heavy,
+      area: plan.area,
+    };
+  }
 
-    const activeTurn = room.combat.turnOrder[room.combat.turnIndex];
+  /**
+   * Decide who the active enemy hits next. Bosses attack once per living player each round;
+   * in phase 2 one of those attacks is replaced by an area attack. Every 3rd attack is heavy.
+   */
+  private planEnemyAttack(room: InternalRoom): EnemyAttackPlan | null {
+    const combat = room.combat;
+    if (!combat) return null;
+    const activeTurn = combat.turnOrder[combat.turnIndex];
     if (!activeTurn || activeTurn.kind !== 'enemy') return null;
-
-    const enemy = room.combat.enemies.find((e) => e.id === activeTurn.id && e.hp > 0);
+    const enemy = combat.enemies.find((e) => e.id === activeTurn.id && e.hp > 0);
     const livingPlayers = room.players.filter((p) => p.hp > 0);
     if (!enemy || livingPlayers.length === 0) return null;
 
-    const target = livingPlayers[Math.floor(Math.random() * livingPlayers.length)];
-    this.pendingEnemyTarget.set(roomCode, { targetId: target.id, dodgeReduction: 0 });
-    return {
-      enemyName: enemy.name,
-      targetPlayerId: target.id,
-      targetPlayerName: target.name,
+    const existing = this.pendingEnemyTarget.get(room.code);
+    if (existing && existing.enemyId === enemy.id) return existing;
+
+    let turnStart = true;
+    let area = false;
+    let targetId = livingPlayers[Math.floor(Math.random() * livingPlayers.length)].id;
+
+    if (enemy.isBoss) {
+      let queue = combat.bossQueue ?? [];
+      turnStart = queue.length === 0;
+      if (turnStart) {
+        queue = [...livingPlayers.map((p) => p.id)].sort(() => Math.random() - 0.5);
+        if (enemy.bossPhase === 2 && queue.length > 0) {
+          queue[Math.floor(Math.random() * queue.length)] = BOSS_AREA_TOKEN;
+        }
+      }
+      // Skip players that fell since the queue was built
+      while (
+        queue.length > 0 &&
+        queue[0] !== BOSS_AREA_TOKEN &&
+        !livingPlayers.some((p) => p.id === queue[0])
+      ) {
+        queue.shift();
+      }
+      const next = queue.shift();
+      combat.bossQueue = queue;
+      if (next === BOSS_AREA_TOKEN) {
+        area = true;
+      } else if (next) {
+        targetId = next;
+      }
+    }
+
+    const heavy = ((enemy.attacksMade ?? 0) + 1) % HEAVY_EVERY === 0;
+    const plan: EnemyAttackPlan = {
+      enemyId: enemy.id,
+      targetId,
+      dodgeReduction: 0,
+      heavy,
+      area,
+      turnStart,
     };
+    this.pendingEnemyTarget.set(room.code, plan);
+    return plan;
   }
 
   public markPlayerDodged(socketId: string, quality: 'perfect' | 'medium' | 'bad'): boolean {
     const binding = this.socketToBinding.get(socketId);
     if (!binding) return false;
     const pending = this.pendingEnemyTarget.get(binding.roomCode);
-    if (!pending || pending.targetId !== binding.playerId) return false;
-    pending.dodgeReduction = quality === 'perfect' ? 30 : quality === 'medium' ? 15 : 0;
+    if (!pending || pending.area || pending.targetId !== binding.playerId) return false;
+    pending.dodgeReduction =
+      quality === 'perfect' ? DODGE_PERFECT_PCT : quality === 'medium' ? DODGE_MEDIUM_PCT : 0;
     if (quality === 'perfect') {
       const room = this.rooms.get(binding.roomCode);
       const combat = room?.combat;
@@ -2462,7 +2609,7 @@ export class RoomManager {
     const avgLevel =
       room.players.reduce((sum, p) => sum + (p.level ?? 1), 0) /
       Math.max(1, room.players.length);
-    const boss = spawnBossForRegion(regionId || room.regionId, room.players.length, Math.round(avgLevel));
+    const boss = spawnBossForRegion(regionId || room.regionId, room.players.length, avgLevel);
 
     if (!victory) {
       const map = getRegion(room.regionId);
@@ -2470,7 +2617,7 @@ export class RoomManager {
         const pos = findWalkableNearby(map, map.spawn.x, map.spawn.y, idx);
         p.x = pos.x;
         p.y = pos.y;
-        p.hp = Math.max(1, Math.ceil(p.maxHp * 0.5));
+        p.hp = Math.max(1, Math.ceil(p.maxHp * DEFEAT_HP_PCT));
       });
       this.scheduleSave();
       return {
@@ -2484,11 +2631,7 @@ export class RoomManager {
       };
     }
 
-    for (const p of room.players) {
-      this.grantXp(p, boss.xpReward);
-      p.gold = (p.gold ?? 0) + boss.goldReward;
-      p.hp = Math.max(1, p.hp);
-    }
+    const rewards = this.grantFightRewards(room, true);
 
     const BOSS_KEY_BY_REGION: Record<string, { id: string; label: string }> = {
       valderroble: { id: 'key_valderroble', label: 'Llave del Roble' },
@@ -2511,9 +2654,11 @@ export class RoomManager {
     return {
       outcome: {
         victory: true,
-        xpGained: boss.xpReward,
-        goldGained: boss.goldReward,
-        summary: `¡Victoria en Tiempo Real! Derrotasteis a ${boss.name} (+${boss.xpReward} EXP, +${boss.goldReward} monedas).${keyNotice}`,
+        xpGained: rewards.xpGained,
+        goldGained: rewards.goldGained,
+        xpByPlayer: rewards.xpByPlayer,
+        goldByPlayer: rewards.goldByPlayer,
+        summary: `¡Victoria en Tiempo Real! Derrotasteis a ${boss.name} (EXP 120% de tu nivel y oro de jefe para cada uno).${keyNotice}`,
         room: this.toPublicRoom(room),
       },
     };
@@ -2527,47 +2672,68 @@ export class RoomManager {
     const activeTurn = combat.turnOrder[combat.turnIndex];
     if (!activeTurn || activeTurn.kind !== 'enemy') return null;
 
-    this.healRaphaelCharges(room);
-
     const enemy = combat.enemies.find((e) => e.id === activeTurn.id && e.hp > 0);
     if (!enemy) {
+      this.pendingEnemyTarget.delete(roomCode);
+      combat.bossQueue = [];
       this.advanceTurnIndex(room);
       this.scheduleSave();
       return null;
     }
 
-    // Tick enemy status effects (burn/poison) at start of enemy turn
-    if (enemy.statuses && enemy.statuses.length > 0) {
-      let dot = 0;
-      const next: CombatStatus[] = [];
-      for (const st of enemy.statuses) {
-        if (st.kind === 'burn') dot += 3;
-        else if (st.kind === 'poison') dot += 2;
-        if (st.turns - 1 > 0) next.push({ ...st, turns: st.turns - 1 });
+    const livingAtStart = room.players.filter((p) => p.hp > 0);
+    if (livingAtStart.length === 0) {
+      return { type: 'ended', outcome: this.finishCombat(room, false) };
+    }
+
+    const plan = this.planEnemyAttack(room);
+    this.pendingEnemyTarget.delete(roomCode);
+    if (!plan) return null;
+
+    const endEnemyTurn = (): void => {
+      if (!enemy.isBoss || (combat.bossQueue ?? []).length === 0) {
+        combat.bossQueue = [];
+        this.advanceTurnIndex(room);
       }
-      enemy.statuses = next;
-      if (dot > 0) {
-        enemy.hp = Math.max(0, enemy.hp - dot);
-        combat.log = [...combat.log, `${enemy.name} sufre ${dot} de daño por quemadura/veneno.`].slice(-20);
-        if (enemy.hp <= 0) {
-          const anyAlive = combat.enemies.some((e) => e.hp > 0);
-          if (!anyAlive) {
-            return { type: 'ended', outcome: this.finishCombat(room, true) };
+    };
+
+    if (plan.turnStart) {
+      this.healRaphaelCharges(room);
+
+      // Tick enemy status effects (burn/poison) at start of enemy turn
+      if (enemy.statuses && enemy.statuses.length > 0) {
+        let dot = 0;
+        const next: CombatStatus[] = [];
+        for (const st of enemy.statuses) {
+          dot += this.statusDot(st.kind, enemy.maxHp, Boolean(enemy.isBoss));
+          if (st.turns - 1 > 0) next.push({ ...st, turns: st.turns - 1 });
+        }
+        enemy.statuses = next;
+        if (dot > 0) {
+          enemy.hp = Math.max(0, enemy.hp - dot);
+          combat.log = [...combat.log, `${enemy.name} sufre ${dot} de daño por quemadura/veneno.`].slice(-20);
+          this.checkBossPhase(combat);
+          if (enemy.hp <= 0) {
+            const anyAlive = combat.enemies.some((e) => e.hp > 0);
+            if (!anyAlive) {
+              return { type: 'ended', outcome: this.finishCombat(room, true) };
+            }
+            combat.bossQueue = [];
+            this.advanceTurnIndex(room);
+            this.scheduleSave();
+            return {
+              type: 'updated',
+              room,
+              roll: {
+                actorId: enemy.id,
+                actorName: enemy.name,
+                actorKind: 'enemy',
+                actionType: 'skip',
+                headline: `¡Derrotado por estado!`,
+                summary: `${enemy.name} cae por quemadura/veneno.`,
+              },
+            };
           }
-          this.advanceTurnIndex(room);
-          this.scheduleSave();
-          return {
-            type: 'updated',
-            room,
-            roll: {
-              actorId: enemy.id,
-              actorName: enemy.name,
-              actorKind: 'enemy',
-              actionType: 'skip',
-              headline: `¡Derrotado por estado!`,
-              summary: `${enemy.name} cae por quemadura/veneno.`,
-            },
-          };
         }
       }
     }
@@ -2577,159 +2743,139 @@ export class RoomManager {
       return { type: 'ended', outcome: this.finishCombat(room, false) };
     }
 
-    // Boss Phase 2 Area Attack (35% chance)
-    if (enemy.isBoss && enemy.bossPhase === 2 && Math.random() < 0.35) {
-      const aoeDmg = rollDiceExpression('1d6+3');
-      for (const lp of livingPlayers) {
-        const hit = this.resolveIncomingDamage(room, lp, aoeDmg.total, 0, enemy.attackMod);
-        lp.hp = Math.max(0, lp.hp - hit.damage);
-        this.reflectUriel(room, hit.reflected);
-        combat.playerStatuses = combat.playerStatuses ?? {};
-        const cur = combat.playerStatuses[lp.id] ?? [];
-        combat.playerStatuses[lp.id] = [
-          ...cur.filter((s) => s.kind !== 'burn'),
-          { kind: 'burn', turns: 2 },
-        ];
+    enemy.attacksMade = (enemy.attacksMade ?? 0) + 1;
+    const phaseMult = enemy.isBoss && enemy.bossPhase === 2 ? BOSS_PHASE2_DMG_MULT : 1;
+    const heavyMult = plan.heavy ? HEAVY_MULT : 1;
+    const heavyNote = plan.heavy ? ' ¡Golpe pesado!' : '';
+    const dice: [number, number] = [rollDie(6), rollDie(6)];
+    const diceTotal = dice[0] + dice[1];
+    const miss = diceTotal <= ATTACK_MISS_MAX;
+    const spread = (): number => ENEMY_HIT_MIN + Math.random() * (ENEMY_HIT_MAX - ENEMY_HIT_MIN);
+
+    let roll: DiceRollBreakdown;
+
+    if (plan.area) {
+      let totalDealt = 0;
+      if (!miss) {
+        for (const lp of livingPlayers) {
+          const raw = enemy.dmg * BOSS_AREA_MULT * spread() * heavyMult * phaseMult;
+          const hit = this.resolveIncomingDamage(room, lp, raw, 0);
+          lp.hp = Math.max(0, lp.hp - hit.damage);
+          totalDealt += hit.damage;
+          this.reflectUriel(room, hit.reflected);
+          combat.playerStatuses = combat.playerStatuses ?? {};
+          const cur = combat.playerStatuses[lp.id] ?? [];
+          combat.playerStatuses[lp.id] = [
+            ...cur.filter((s) => s.kind !== 'burn'),
+            { kind: 'burn', turns: STATUS_TURNS },
+          ];
+        }
       }
-      const roll: DiceRollBreakdown = {
+      const headline = miss
+        ? '¡Furia del Jefe fallida!'
+        : `¡Furia del Jefe!${heavyNote} ${totalDealt} en total + Quemadura`;
+      roll = {
         actorId: enemy.id,
         actorName: enemy.name,
         actorKind: 'enemy',
         targetName: 'todo el grupo',
         actionType: 'attack',
-        headline: `¡Furia del Jefe! ${aoeDmg.total} a todos + Quemadura`,
-        hit: true,
-        critical: true,
-        damageTotal: aoeDmg.total,
-        summary: `¡Furia del Jefe! ${enemy.name} golpea a todo el grupo (${aoeDmg.total} de daño y Quemadura).`,
-      };
-      combat.lastRoll = roll;
-      combat.log = [...combat.log, roll.summary].slice(-20);
-      if (!room.players.some((p) => p.hp > 0)) {
-        return { type: 'ended', outcome: this.finishCombat(room, false) };
-      }
-      if (this.tickRaphaelCharges(room) || !combat.enemies.some((e) => e.hp > 0)) {
-        const outcome = this.finishCombat(room, true);
-        outcome.lastRoll = roll;
-        return { type: 'ended', outcome };
-      }
-      this.advanceTurnIndex(room);
-      this.scheduleSave();
-      return { type: 'updated', room, roll };
-    }
-
-    const pending = this.pendingEnemyTarget.get(roomCode);
-    this.pendingEnemyTarget.delete(roomCode);
-
-    const target =
-      (pending ? livingPlayers.find((p) => p.id === pending.targetId) : undefined) ??
-      livingPlayers[Math.floor(Math.random() * livingPlayers.length)];
-    const dodgeReduction = pending && pending.targetId === target.id ? pending.dodgeReduction : 0;
-
-    const isDefending = combat.defendingIds.includes(target.id);
-    const frostBonus = room.regionId === 'ventisca' ? 1 : 0;
-    const targetAc = target.ac + (isDefending ? 2 : 0) + frostBonus;
-
-    const d20 = rollD20();
-    const attackTotal = d20 + enemy.attackMod;
-    const critical = d20 === 20;
-    const fumble = d20 === 1;
-    const hit = critical || (!fumble && attackTotal >= targetAc);
-
-    let roll: DiceRollBreakdown;
-    if (hit) {
-      const dmg = rollDiceExpression(enemy.damageDice, critical);
-      const resolved = this.resolveIncomingDamage(room, target, dmg.total, dodgeReduction, enemy.attackMod);
-      const finalDmg = resolved.damage;
-      target.hp = Math.max(0, target.hp - finalDmg);
-      this.reflectUriel(room, resolved.reflected);
-      let statusNote = '';
-      if (Math.random() < 0.25) {
-        const applied: StatusKind =
-          room.regionId === 'pantano-bruma'
-            ? 'poison'
-            : room.regionId === 'solceniza'
-              ? 'burn'
-              : Math.random() < 0.5
-                ? 'poison'
-                : 'burn';
-        combat.playerStatuses = combat.playerStatuses ?? {};
-        const cur = combat.playerStatuses[target.id] ?? [];
-        combat.playerStatuses[target.id] = [
-          ...cur.filter((s) => s.kind !== applied),
-          { kind: applied, turns: 2 },
-        ];
-        statusNote = applied === 'poison' ? ' (+Veneno)' : ' (+Quemadura)';
-      }
-      const dodgeNote = resolved.notes ? ` (${resolved.notes})` : '';
-      const headline = critical
-        ? `¡Golpe crítico! ${finalDmg} de daño${dodgeNote}${statusNote}`
-        : `¡Impacto enemigo! ${finalDmg} de daño${dodgeNote}${statusNote}`;
-      roll = {
-        actorId: enemy.id,
-        actorName: enemy.name,
-        actorKind: 'enemy',
-        targetId: target.id,
-        targetName: target.name,
-        actionType: 'attack',
         headline,
-        d20,
-        attackMod: enemy.attackMod,
-        attackTotal,
-        targetAc,
-        hit: true,
-        critical,
-        fumble: false,
-        damageDice: enemy.damageDice,
-        damageRolls: dmg.rolls,
-        damageMod: dmg.modifier,
-        damageTotal: finalDmg,
-        summary: `${headline} — ${enemy.name} hiere a ${target.name}.`,
+        dice,
+        attackTotal: diceTotal,
+        hit: !miss,
+        critical: plan.heavy,
+        fumble: miss,
+        damageTotal: totalDealt,
+        summary: miss
+          ? `${enemy.name} desata su furia contra todo el grupo, pero falla (2d6: ${diceTotal}).`
+          : `¡Furia del Jefe! ${enemy.name} golpea a todo el grupo (${totalDealt} de daño en total y Quemadura).`,
       };
     } else {
-      const enemyMisses = fumble
-        ? [
-            {
-              headline: '¡Pifia enemiga!',
-              summary: `¡Qué papelón! ${enemy.name} se tropezó solo y casi se noquea.`,
-            },
-            {
-              headline: '¡Torpeza máxima!',
-              summary: `¡Torpeza máxima! ${enemy.name} atacó con furia a una piedra pensando que era ${target.name}.`,
-            },
-          ]
-        : [
-            {
-              headline: '¡Esquivado con estilo!',
-              summary: `¡Esquivado! ${target.name} bostezó, dio un pasito al lado y ${enemy.name} golpeó la nada.`,
-            },
-            {
-              headline: '¡Aire fresco!',
-              summary: `¡Jajaja! ${enemy.name} se mareó dando vueltas y le pegó al viento.`,
-            },
-            {
-              headline: '¡Ni lo tocó!',
-              summary: `¡Fallo cómico! ${enemy.name} apuntó tan mal que asustó a una ardilla.`,
-            },
+      const target =
+        livingPlayers.find((p) => p.id === plan.targetId) ??
+        livingPlayers[Math.floor(Math.random() * livingPlayers.length)];
+      const dodgeReduction = plan.targetId === target.id ? plan.dodgeReduction : 0;
+      const targetDef = this.playerDef(room, target);
+
+      if (!miss) {
+        const raw = enemy.dmg * spread() * heavyMult * phaseMult;
+        const resolved = this.resolveIncomingDamage(room, target, raw, dodgeReduction);
+        const finalDmg = resolved.damage;
+        target.hp = Math.max(0, target.hp - finalDmg);
+        this.reflectUriel(room, resolved.reflected);
+        let statusNote = '';
+        if (Math.random() < 0.25) {
+          const applied: StatusKind =
+            room.regionId === 'pantano-bruma'
+              ? 'poison'
+              : room.regionId === 'solceniza'
+                ? 'burn'
+                : Math.random() < 0.5
+                  ? 'poison'
+                  : 'burn';
+          combat.playerStatuses = combat.playerStatuses ?? {};
+          const cur = combat.playerStatuses[target.id] ?? [];
+          combat.playerStatuses[target.id] = [
+            ...cur.filter((s) => s.kind !== applied),
+            { kind: applied, turns: STATUS_TURNS },
           ];
-      const chosen = enemyMisses[Math.floor(Math.random() * enemyMisses.length)];
-      roll = {
-        actorId: enemy.id,
-        actorName: enemy.name,
-        actorKind: 'enemy',
-        targetId: target.id,
-        targetName: target.name,
-        actionType: 'attack',
-        headline: chosen.headline,
-        d20,
-        attackMod: enemy.attackMod,
-        attackTotal,
-        targetAc,
-        hit: false,
-        critical: false,
-        fumble,
-        summary: chosen.summary,
-      };
+          statusNote = applied === 'poison' ? ' (+Veneno)' : ' (+Quemadura)';
+        }
+        const dodgeNote = resolved.notes ? ` (${resolved.notes})` : '';
+        const headline = plan.heavy
+          ? `¡Golpe pesado! ${finalDmg} de daño${dodgeNote}${statusNote}`
+          : `¡Impacto enemigo! ${finalDmg} de daño${dodgeNote}${statusNote}`;
+        roll = {
+          actorId: enemy.id,
+          actorName: enemy.name,
+          actorKind: 'enemy',
+          targetId: target.id,
+          targetName: target.name,
+          actionType: 'attack',
+          headline,
+          dice,
+          attackTotal: diceTotal,
+          targetAc: targetDef,
+          hit: true,
+          critical: plan.heavy,
+          fumble: false,
+          damageTotal: finalDmg,
+          summary: `${headline} — ${enemy.name} hiere a ${target.name}.`,
+        };
+      } else {
+        const enemyMisses = [
+          {
+            headline: '¡Esquivado con estilo!',
+            summary: `¡Esquivado! ${target.name} bostezó, dio un pasito al lado y ${enemy.name} golpeó la nada.`,
+          },
+          {
+            headline: '¡Aire fresco!',
+            summary: `¡Jajaja! ${enemy.name} se mareó dando vueltas y le pegó al viento.`,
+          },
+          {
+            headline: '¡Ni lo tocó!',
+            summary: `¡Fallo cómico! ${enemy.name} apuntó tan mal que asustó a una ardilla.`,
+          },
+        ];
+        const chosen = enemyMisses[Math.floor(Math.random() * enemyMisses.length)];
+        roll = {
+          actorId: enemy.id,
+          actorName: enemy.name,
+          actorKind: 'enemy',
+          targetId: target.id,
+          targetName: target.name,
+          actionType: 'attack',
+          headline: chosen.headline,
+          dice,
+          attackTotal: diceTotal,
+          targetAc: targetDef,
+          hit: false,
+          critical: false,
+          fumble: true,
+          summary: `${chosen.summary} (2d6: ${dice[0]}+${dice[1]}=${diceTotal})`,
+        };
+      }
     }
 
     combat.lastRoll = roll;
@@ -2740,7 +2886,8 @@ export class RoomManager {
       return { type: 'ended', outcome: this.finishCombat(room, false) };
     }
 
-    if (this.tickRaphaelCharges(room)) {
+    const turnOver = !enemy.isBoss || (combat.bossQueue ?? []).length === 0;
+    if (turnOver && this.tickRaphaelCharges(room)) {
       const finalRoll = combat.lastRoll;
       const outcome = this.finishCombat(room, true);
       outcome.lastRoll = finalRoll;
@@ -2753,40 +2900,28 @@ export class RoomManager {
       return { type: 'ended', outcome };
     }
 
-    this.advanceTurnIndex(room);
+    endEnemyTurn();
     this.scheduleSave();
     return { type: 'updated', room, roll };
-  }
-
-  private scaleDamageByDefense(raw: number, defense: number, opponentAttack: number): number {
-    const gap = defense - opponentAttack;
-    let multiplier = 1;
-    if (gap > 1) {
-      multiplier = Math.max(0, 1 - gap / 100);
-    } else if (gap < 0) {
-      const behind = -gap;
-      if (behind <= 5) multiplier = 1.1;
-      else if (behind <= 10) multiplier = 1.2;
-      else if (behind <= 20) multiplier = 1.5;
-      else multiplier = 1.75;
-    }
-    return Math.max(0, Math.round(raw * multiplier));
   }
 
   private resolveIncomingDamage(
     room: InternalRoom,
     player: PlayerState,
     raw: number,
-    dodgeReduction: number,
-    opponentAttack: number
+    dodgeReduction: number
   ): { damage: number; notes: string; reflected: number } {
     const combat = room.combat;
-    const defended = this.scaleDamageByDefense(raw, player.ac, opponentAttack);
-    let damage =
-      dodgeReduction > 0 ? Math.max(1, Math.round(defended * (1 - dodgeReduction / 100))) : defended;
+    const dr = damageReduction(this.playerDef(room, player));
+    const defending = Boolean(combat?.defendingIds.includes(player.id));
+    let damage = raw * (1 - dr) * (defending ? DEFEND_DAMAGE_MULT : 1);
     const notes: string[] = [];
-    if (dodgeReduction === 30) notes.push('Esquiva perfecta, -30%');
-    else if (dodgeReduction === 15) notes.push('Esquiva media, -15%');
+    if (defending) notes.push('Defendiendo, -20%');
+    if (dodgeReduction > 0) {
+      damage *= 1 - dodgeReduction / 100;
+      notes.push(dodgeReduction === DODGE_PERFECT_PCT ? 'Esquiva perfecta, -30%' : 'Esquiva media, -15%');
+    }
+    damage = Math.max(1, Math.round(damage));
 
     if ((combat?.raphaelChargeByPlayer?.[player.id] ?? 0) > 0) {
       damage = Math.max(1, Math.round(damage * 0.7));
@@ -2799,8 +2934,8 @@ export class RoomManager {
 
     let reflected = 0;
     if ((combat?.urielRoundsByPlayer?.[player.id] ?? 0) > 0) {
-      if (dodgeReduction === 30 && (combat?.perfectDodgesByPlayer?.[player.id] ?? 0) >= 3) {
-        reflected = raw;
+      if (dodgeReduction === DODGE_PERFECT_PCT && (combat?.perfectDodgesByPlayer?.[player.id] ?? 0) >= 3) {
+        reflected = Math.max(1, Math.round(raw));
         notes.push('Uriel devuelve el golpe');
       }
       damage = 0;
@@ -2866,22 +3001,49 @@ export class RoomManager {
     return !combat.enemies.some((enemy) => enemy.hp > 0);
   }
 
+  /**
+   * Per-player fight rewards. Normal: 40% of next level EXP and 20 + 4*level gold.
+   * Boss: 120% EXP, 5x gold, and everyone below 50% HP is raised to 50%. No heal after normal wins.
+   */
+  private grantFightRewards(
+    room: InternalRoom,
+    bossFight: boolean
+  ): { xpByPlayer: Record<string, number>; goldByPlayer: Record<string, number>; xpGained: number; goldGained: number } {
+    const xpByPlayer: Record<string, number> = {};
+    const goldByPlayer: Record<string, number> = {};
+    for (const p of room.players) {
+      const xp = this.xpShare(p, bossFight ? XP_SHARE.boss : XP_SHARE.normal);
+      const gold = normalFightGold(p.level ?? 1) * (bossFight ? BOSS_GOLD_MULT : 1);
+      xpByPlayer[p.id] = this.grantXp(p, xp).gained;
+      goldByPlayer[p.id] = gold;
+      p.gold = (p.gold ?? 0) + gold;
+      if (bossFight) {
+        const floor = Math.ceil(p.maxHp * BOSS_WIN_HEAL_FLOOR);
+        if (p.hp < floor) p.hp = floor;
+      }
+      if (p.hp <= 0) p.hp = 1;
+    }
+    const n = Math.max(1, room.players.length);
+    const xpGained = Math.round(Object.values(xpByPlayer).reduce((a, b) => a + b, 0) / n);
+    const goldGained = Math.round(Object.values(goldByPlayer).reduce((a, b) => a + b, 0) / n);
+    return { xpByPlayer, goldByPlayer, xpGained, goldGained };
+  }
+
   private finishCombat(room: InternalRoom, victory: boolean): CombatEndedPayload {
     const combat = room.combat;
     let xpGained = 0;
     let goldGained = 0;
+    const xpByPlayer: Record<string, number> = {};
+    const goldByPlayer: Record<string, number> = {};
     let earnedBossKeyLabel: string | null = null;
+    const bossFight = Boolean(combat?.isBoss || combat?.isBlueCreature);
 
     if (victory && combat) {
-      for (const e of combat.enemies) {
-        xpGained += e.xpReward;
-        goldGained += e.goldReward;
-      }
-      for (const p of room.players) {
-        this.grantXp(p, xpGained);
-        p.gold = (p.gold ?? 0) + goldGained;
-        if (p.hp <= 0) p.hp = 1;
-      }
+      const rewards = this.grantFightRewards(room, bossFight);
+      Object.assign(xpByPlayer, rewards.xpByPlayer);
+      Object.assign(goldByPlayer, rewards.goldByPlayer);
+      xpGained = rewards.xpGained;
+      goldGained = rewards.goldGained;
       if (!combat.isBoss && !combat.isBlueCreature) {
         const slain = combat.enemies.filter((enemy) => !enemy.isBoss).length;
         if (slain > 0) {
@@ -2925,7 +3087,7 @@ export class RoomManager {
         const pos = findWalkableNearby(map, map.spawn.x, map.spawn.y, idx);
         p.x = pos.x;
         p.y = pos.y;
-        p.hp = Math.max(1, Math.ceil(p.maxHp * 0.5));
+        p.hp = Math.max(1, Math.ceil(p.maxHp * DEFEAT_HP_PCT));
       });
     }
 
@@ -2935,13 +3097,16 @@ export class RoomManager {
     this.scheduleSave();
 
     const keyPart = earnedBossKeyLabel ? ` Llave obtenida: ${earnedBossKeyLabel}.` : '';
+    const healPart = victory && bossFight ? ' Quien estaba por debajo del 50% de Vida sube al 50%.' : '';
     return {
       victory,
       xpGained,
       goldGained,
+      xpByPlayer,
+      goldByPlayer,
       lastRoll: finalRoll,
       summary: victory
-        ? `¡Victoria! El grupo derrotó a los enemigos (+${xpGained} EXP, +${goldGained} Oro).${keyPart}`
+        ? `¡Victoria! El grupo derrotó a los enemigos (EXP ${bossFight ? '120%' : '40%'} de tu nivel y oro para cada uno).${keyPart}${healPart}`
         : 'El grupo cayó en combate y despertó a salvo en la entrada del reino con 50% de PV.',
       room: this.toPublicRoom(room),
     };
@@ -3211,8 +3376,7 @@ export class RoomManager {
 
     player.inventory.potion = owned - 1;
     if (player.inventory.potion <= 0) delete player.inventory.potion;
-    const heal = rollDiceExpression('1d4');
-    const healTotal = heal.total + potionHealFlat(player.maxHp);
+    const healTotal = potionHeal(player.maxHp);
     const before = player.hp;
     player.hp = Math.min(player.maxHp, player.hp + healTotal);
     const healed = player.hp - before;
@@ -3230,6 +3394,10 @@ export class RoomManager {
     if (def.attackBonus) player.attackMod += sign * def.attackBonus;
     if (def.defenseBonus) player.ac += sign * def.defenseBonus;
     if (def.luckBonus) player.luckBonus = Math.max(0, (player.luckBonus ?? 0) + sign * def.luckBonus);
+    if (def.critBonus) player.critBonus = Math.max(0, (player.critBonus ?? 0) + sign * def.critBonus);
+    if (def.kind === 'weapon') {
+      player.damageDice = sign > 0 ? def.damageDice ?? DEFAULT_WEAPON_DICE : DEFAULT_WEAPON_DICE;
+    }
     if (def.hpBonus) {
       player.maxHp = Math.max(1, player.maxHp + sign * def.hpBonus);
       player.hp = Math.min(player.maxHp, Math.max(1, player.hp + (sign > 0 ? def.hpBonus : 0)));
@@ -3497,14 +3665,18 @@ export class RoomManager {
     if (!player) return { error: 'Personaje no encontrado.' };
 
     const payload = {
-      v: 1,
+      v: SAVE_VERSION,
+      r: player.race ?? 'Human',
+      sc: player.subclass ?? null,
       c: player.playerClass,
+      my: player.unlockedMythics ?? [],
       lv: player.level ?? 1,
       xp: player.xp ?? 0,
       g: player.gold ?? 0,
       sp: player.skillPoints ?? 0,
       sk: player.unlockedSkills ?? [],
       lk: player.luckBonus ?? 0,
+      cb: player.critBonus ?? 0,
       inv: player.inventory ?? {},
       up: player.shopUpgrades ?? {},
       ew: player.equippedWeaponId ?? null,
@@ -3517,7 +3689,7 @@ export class RoomManager {
     };
     const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
     const sig = this.signSavePayload(encoded);
-    return { saveCode: `TBD1-${encoded}.${sig}` };
+    return { saveCode: `${SAVE_CODE_PREFIX}${encoded}.${sig}` };
   }
 
   public loadSaveCode(
@@ -3536,11 +3708,14 @@ export class RoomManager {
     if (!player) return { error: 'Personaje no encontrado.' };
 
     const trimmed = rawCode.trim();
-    if (!trimmed.startsWith('TBD1-')) {
-      return { error: 'Código de guardado inválido (debe empezar por TBD1-).' };
+    if (trimmed.startsWith('TBD1-')) {
+      return { error: 'Los códigos TBD1- son de la versión anterior y ya no sirven. Empieza de nuevo.' };
+    }
+    if (!trimmed.startsWith(SAVE_CODE_PREFIX)) {
+      return { error: `Código de guardado inválido (debe empezar por ${SAVE_CODE_PREFIX}).` };
     }
 
-    const body = trimmed.slice(5);
+    const body = trimmed.slice(SAVE_CODE_PREFIX.length);
     const dotIdx = body.lastIndexOf('.');
     if (dotIdx <= 0) {
       return { error: 'Formato de código de guardado incorrecto.' };
@@ -3554,29 +3729,41 @@ export class RoomManager {
 
     try {
       const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf-8')) as Record<string, unknown>;
-      if (parsed.v !== 1) return { error: 'Versión de guardado incompatible.' };
+      if (parsed.v !== SAVE_VERSION) return { error: 'Versión de guardado incompatible.' };
 
-      const cls = parsed.c as PlayerClass;
-      if (PLAYER_CLASSES[cls]) {
-        player.playerClass = cls;
-        player.damageDice = PLAYER_CLASSES[cls].damageDice;
+      const race = parsed.r as Race;
+      if (RACES[race]) player.race = race;
+      const raceNow = player.race ?? 'Human';
+      const sub = parsed.sc as SubclassId | null;
+      if (sub && SUBCLASSES[sub] && SUBCLASSES[sub].race === raceNow) {
+        player.subclass = sub;
+        player.playerClass = SUBCLASSES[sub].archetype;
+      } else {
+        player.subclass = null;
+        player.playerClass = this.defaultClassForRace(raceNow);
       }
+      player.unlockedMythics = Array.isArray(parsed.my)
+        ? (parsed.my as MythicId[]).filter((id) => Boolean(MYTHICS[id]))
+        : [];
       player.level = Math.max(1, Number(parsed.lv) || 1);
       player.xp = Math.max(0, Number(parsed.xp) || 0);
       player.gold = Math.max(0, Number(parsed.g) || 0);
       player.skillPoints = Math.max(0, Number(parsed.sp) || 0);
       player.unlockedSkills = Array.isArray(parsed.sk) ? (parsed.sk as SkillNodeId[]) : [];
       player.luckBonus = Math.max(0, Number(parsed.lk) || 0);
+      player.critBonus = Math.max(0, Number(parsed.cb) || 0);
       player.inventory =
         parsed.inv && typeof parsed.inv === 'object' ? { ...(parsed.inv as Record<string, number>) } : {};
       player.shopUpgrades =
         parsed.up && typeof parsed.up === 'object' ? { ...(parsed.up as Record<string, number>) } : {};
       player.equippedWeaponId = typeof parsed.ew === 'string' ? parsed.ew : null;
       player.equippedArmorId = typeof parsed.ea === 'string' ? parsed.ea : null;
+      const weaponDef = player.equippedWeaponId ? ITEMS_BY_ID[player.equippedWeaponId] : undefined;
+      player.damageDice = weaponDef?.damageDice ?? DEFAULT_WEAPON_DICE;
       player.maxHp = Math.max(1, Number(parsed.mhp) || player.maxHp);
       player.hp = Math.max(1, Math.min(player.maxHp, Number(parsed.hp) || player.maxHp));
-      player.ac = Number(parsed.ac) || player.ac;
-      player.attackMod = Number(parsed.atk) || player.attackMod;
+      player.ac = Number.isFinite(Number(parsed.ac)) ? Number(parsed.ac) : player.ac;
+      player.attackMod = Number.isFinite(Number(parsed.atk)) ? Number(parsed.atk) : player.attackMod;
       player.redeemedCodes = Array.isArray(parsed.rc) ? (parsed.rc as string[]) : [];
 
       this.scheduleSave();
@@ -3601,18 +3788,22 @@ export class RoomManager {
     const player = room.players.find((p) => p.id === binding.playerId);
     if (!player) return { error: 'Personaje no encontrado.' };
 
-    const tpl = PLAYER_CLASSES[player.playerClass];
-    player.maxHp = tpl.maxHp;
-    player.hp = tpl.maxHp;
-    player.ac = tpl.ac;
-    player.attackMod = tpl.attackMod;
-    player.damageDice = tpl.damageDice;
+    const race = player.race ?? 'Human';
+    const base = RACE_BASE_STATS[race] ?? RACE_BASE_STATS.Human;
+    player.playerClass = this.defaultClassForRace(race);
+    player.subclass = null;
+    player.maxHp = base.hp;
+    player.hp = base.hp;
+    player.ac = base.def;
+    player.attackMod = base.atk;
+    player.damageDice = DEFAULT_WEAPON_DICE;
+    player.critBonus = 0;
     player.level = 1;
     player.xp = 0;
     player.gold = STARTING_GOLD;
-    player.skillPoints = 1;
+    player.skillPoints = race === 'Human' ? 2 : 1;
     player.unlockedSkills = [];
-    player.luckBonus = 0;
+    player.luckBonus = race === 'Elf' ? ELF_LUCK_BONUS : 0;
     player.inventory = {};
     player.shopUpgrades = {};
     player.equippedWeaponId = null;
@@ -3732,10 +3923,10 @@ export class RoomManager {
     let payout = 0;
     let headline = '';
     if (total === 12) {
-      payout = bet * 4;
+      payout = bet * TAVERN_JACKPOT_MULT;
       headline = `¡BOTE REAL! +${payout - bet} monedas`;
-    } else if (total >= 7) {
-      payout = bet * 2;
+    } else if (total >= TAVERN_WIN_MIN) {
+      payout = bet * TAVERN_WIN_MULT;
       headline = `¡Ganaste! +${payout - bet} monedas`;
     } else {
       payout = 0;

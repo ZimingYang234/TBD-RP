@@ -5,6 +5,7 @@ import {
   LOCAL_BOSS_KEY_IDS,
   MAX_INVENTORY_SLOTS,
   PLAYER_CLASSES,
+  damageReduction,
   xpForNextLevel,
   type Direction,
   type PublicRoomState,
@@ -732,7 +733,7 @@ function updateGameHud(room: PublicRoomState): void {
             <div class="party-stats-inline">
               <span class="stat-row-inline">${ICON_HEART} ${p.hp}/${p.maxHp}</span>
               <span class="stat-row-inline">${ICON_SWORD} +${p.attackMod}</span>
-              <span class="stat-row-inline">${ICON_SHIELD} ${p.ac}</span>
+              <span class="stat-row-inline" title="Defensa">${ICON_SHIELD} Defensa ${p.ac} (-${Math.round(damageReduction(p.ac) * 100)}%)</span>
               ${(p.luckBonus ?? 0) > 0 ? `<span class="stat-row-inline">${ICON_LUCK} +${p.luckBonus}</span>` : ''}
             </div>
             <div class="party-stats-inline" style="color: #cbd5e8; margin-top: 3px;">
@@ -916,8 +917,8 @@ socket.on('combat_updated', ({ room, roll }) => {
   syncInputLock();
 });
 
-socket.on('enemy_telegraph', ({ enemyName, targetPlayerId, targetPlayerName, windowMs }) => {
-  combatModal.showDodgePrompt(enemyName, targetPlayerId, targetPlayerName, windowMs);
+socket.on('enemy_telegraph', ({ enemyName, targetPlayerId, targetPlayerName, windowMs, heavy, area }) => {
+  combatModal.showDodgePrompt(enemyName, targetPlayerId, targetPlayerName, windowMs, Boolean(heavy), Boolean(area));
 });
 
 socket.on('combat_ended', (payload) => {

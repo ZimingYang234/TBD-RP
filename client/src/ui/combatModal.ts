@@ -1,9 +1,13 @@
 import {
   MYTHICS,
   PLAYER_CLASSES,
+  SKILL_COOLDOWNS,
   SKILL_TREE,
-  lifeDamageBonus,
-  potionHealFlat,
+  ATTACK_CRIT_MIN,
+  ATTACK_MISS_MAX,
+  LUCK_PER_POINT,
+  damageReduction,
+  luckStreakMultiplier,
   type MythicId,
   type CombatEndedPayload,
   type CombatState,
@@ -201,9 +205,9 @@ export class CombatModal {
                   <span class="class-dot" style="background:${cfg.colorHex}; color:${cfg.colorHex}"></span>
                   <strong>${this.escapeHtml(rival.name)}</strong>
                 </span>
-                <span class="badge badge-icon">${ICON_SHIELD} ${rival.ac}${isDefending ? ' +2' : ''}</span>
+                <span class="badge badge-icon">${ICON_SHIELD} ${this.defenseLabel(rival.ac)}</span>
               </div>
-              <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${rival.hp}/${rival.maxHp} • ${ICON_SWORD} +${rival.attackMod}${isDefending ? ' • Defendiendo' : ''}</div>
+              <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${rival.hp}/${rival.maxHp} • ${ICON_SWORD} Ataque ${rival.attackMod}${isDefending ? ' • Defendiendo (-20%)' : ''}</div>
               <div class="hp-bar"><div class="hp-fill enemy-hp" style="width:${hpPct}%"></div></div>
               ${isSelected ? '<div class="target-tag">Objetivo seleccionado</div>' : ''}
               ${isDead ? '<div class="target-tag dead-tag">Derrotado</div>' : ''}
@@ -226,9 +230,9 @@ export class CombatModal {
                   <span class="class-dot" style="background:${cfg.colorHex}; color:${cfg.colorHex}"></span>
                   <strong>${this.escapeHtml(p.name)} (Tú)</strong>
                 </span>
-                <span class="badge badge-icon">${ICON_SHIELD} ${p.ac}${isDefending ? ' +2' : ''}</span>
+                <span class="badge badge-icon">${ICON_SHIELD} ${this.defenseLabel(p.ac)}</span>
               </div>
-              <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${p.hp}/${p.maxHp}${isDefending ? ' • Defendiendo' : ''}</div>
+              <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${p.hp}/${p.maxHp}${isDefending ? ' • Defendiendo (-20%)' : ''}</div>
               <div class="hp-bar"><div class="hp-fill" style="width:${hpPct}%"></div></div>
             </div>
           `;
@@ -251,9 +255,9 @@ export class CombatModal {
             >
               <div class="combat-card-head">
                 <strong>${this.escapeHtml(enemy.name)} ${phaseBadge}</strong>
-                <span class="badge badge-icon">${ICON_SHIELD} ${enemy.ac}</span>
+                <span class="badge badge-icon">${ICON_SHIELD} ${this.defenseLabel(enemy.ac)}</span>
               </div>
-              <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${enemy.hp}/${enemy.maxHp} • ${ICON_SWORD} +${enemy.attackMod}</div>
+              <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${enemy.hp}/${enemy.maxHp} • ${ICON_SWORD} Daño ~${Math.round(enemy.dmg)} • Nv. ${enemy.level}</div>
               ${statusPills ? `<div class="status-tags-row">${statusPills}</div>` : ''}
               <div class="hp-bar"><div class="hp-fill enemy-hp" style="width:${hpPct}%"></div></div>
               ${isSelected ? '<div class="target-tag">Objetivo seleccionado</div>' : ''}
@@ -277,9 +281,9 @@ export class CombatModal {
                   <span class="class-dot" style="background:${cfg.colorHex}; color:${cfg.colorHex}"></span>
                   <strong>${this.escapeHtml(p.name)}${p.id === myPlayerId ? ' (Tú)' : ''}</strong>
                 </span>
-                <span class="badge badge-icon">${ICON_SHIELD} ${p.ac}${isDefending ? ' +2' : ''}</span>
+                <span class="badge badge-icon">${ICON_SHIELD} ${this.defenseLabel(p.ac)}</span>
               </div>
-              <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${p.hp}/${p.maxHp}${isDefending ? ' • Defendiendo' : ''}</div>
+              <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${p.hp}/${p.maxHp}${isDefending ? ' • Defendiendo (-20%)' : ''}</div>
               ${pStatuses ? `<div class="status-tags-row">${pStatuses}</div>` : ''}
               <div class="hp-bar"><div class="hp-fill" style="width:${hpPct}%"></div></div>
             </div>
@@ -292,10 +296,12 @@ export class CombatModal {
     const bagPotions = me?.inventory?.potion ?? 0;
     const potionsLeft = freePotions + bagPotions;
     const bombsLeft = me?.inventory?.bomb ?? 0;
-    const specialUsed = myPlayerId ? Boolean(combat.specialUsedByPlayer?.[myPlayerId]) : true;
-    const unlockedSpecialsUsed = myPlayerId
-      ? combat.unlockedSpecialsUsedByPlayer?.[myPlayerId] ?? []
-      : [];
+    const myCooldowns = myPlayerId ? combat.cooldownsByPlayer?.[myPlayerId] ?? {} : {};
+    const cooldownLeft = (key: string): number => myCooldowns[key] ?? 0;
+    const specialCd = cooldownLeft('special');
+    const myStreak = myPlayerId ? combat.luckStreakByPlayer?.[myPlayerId] ?? 0 : 0;
+    const nextLuckMult = luckStreakMultiplier(myStreak);
+    const luckPct = Math.round((me?.luckBonus ?? 0) * LUCK_PER_POINT * 100);
     const unlockedTreeActives = SKILL_TREE.filter(
       (n) =>
         n.kind === 'active' &&
@@ -304,8 +310,6 @@ export class CombatModal {
     );
     const myClassCfg = me ? PLAYER_CLASSES[me.playerClass] : null;
     this.viewerRace = me?.race ?? null;
-    const lifeDmg = me ? lifeDamageBonus(me.maxHp) : 0;
-    const potionFlat = me ? potionHealFlat(me.maxHp) : 0;
     const roll = combat.lastRoll;
     const logHtml = combat.log
       .slice(-5)
@@ -357,38 +361,45 @@ export class CombatModal {
           <div class="combat-actions-grid">
             <button type="button" id="combat-attack-btn" class="btn combat-action-btn" ${!isMyTurn || !this.selectedTargetId ? 'disabled' : ''}>
               <span class="combat-btn-title stat-row-inline">${ICON_SWORD} Atacar</span>
-              <span class="combat-btn-sub">+${lifeDmg} por tu vida</span>
+              <span class="combat-btn-sub">2d6: ${ATTACK_MISS_MAX} o menos falla, ${ATTACK_CRIT_MIN}+ crítico</span>
             </button>
             <button type="button" id="combat-luck-btn" class="btn btn-luck combat-action-btn" ${!isMyTurn || !this.selectedTargetId ? 'disabled' : ''}>
-              <span class="combat-btn-title stat-row-inline">${ICON_LUCK} Suerte (50/50)</span>
-              <span class="combat-btn-sub">¡Doble daño o tropiezo!</span>
+              <span class="combat-btn-title stat-row-inline">${ICON_LUCK} Suerte (racha ${myStreak})</span>
+              <span class="combat-btn-sub">50%: siguiente x${nextLuckMult}${luckPct > 0 ? ` (+${luckPct}%)` : ''}</span>
             </button>
             ${
               myClassCfg
-                ? `<button type="button" id="combat-special-btn" class="btn btn-special combat-action-btn" ${!isMyTurn || specialUsed || !this.selectedTargetId ? 'disabled' : ''}>
+                ? `<button type="button" id="combat-special-btn" class="btn btn-special combat-action-btn" ${!isMyTurn || specialCd > 0 || !this.selectedTargetId ? 'disabled' : ''}>
                     <span class="combat-btn-title">${this.escapeHtml(myClassCfg.specialName)}</span>
-                    <span class="combat-btn-sub">${specialUsed ? 'Usada' : this.escapeHtml(myClassCfg.specialDesc)}</span>
+                    <span class="combat-btn-sub">${specialCd > 0 ? this.cooldownText(specialCd) : `${this.escapeHtml(myClassCfg.specialDesc)} • Recarga ${SKILL_COOLDOWNS.special}`}</span>
                   </button>`
                 : ''
             }
             <button type="button" id="combat-defend-btn" class="btn btn-secondary combat-action-btn" ${!isMyTurn ? 'disabled' : ''}>
               <span class="combat-btn-title stat-row-inline">${ICON_SHIELD} Defender</span>
-              <span class="combat-btn-sub">+2 Defensa</span>
+              <span class="combat-btn-sub">-20% daño hasta tu turno</span>
             </button>
             ${this.renderMythicButtons(me, isMyTurn, combat)}
             <button type="button" id="combat-potion-btn" class="btn btn-secondary combat-action-btn" ${!isMyTurn || potionsLeft <= 0 ? 'disabled' : ''}>
               <span class="combat-btn-title stat-row-inline">${ICON_POTION} Poción (${potionsLeft})</span>
-              <span class="combat-btn-sub">1d4+${potionFlat} según tu vida</span>
+              <span class="combat-btn-sub">Cura 30% de tu vida</span>
             </button>
             ${
               unlockedTreeActives
                 .map((node) => {
-                  const used = unlockedSpecialsUsed.includes(node.id);
-                  const needsTarget = node.combatAction !== 'skill_shield';
-                  const disabled = !isMyTurn || used || (needsTarget && !this.selectedTargetId);
-                  return `<button type="button" class="btn btn-special combat-action-btn combat-tree-skill-btn" data-action="${node.combatAction}" ${disabled ? 'disabled' : ''}>
+                  const action = node.combatAction ?? 'skill_safe';
+                  const cd = cooldownLeft(action);
+                  const needsTarget = action !== 'skill_shield';
+                  const disabled = !isMyTurn || cd > 0 || (needsTarget && !this.selectedTargetId);
+                  const sub =
+                    action === 'skill_shield'
+                      ? 'Cura al grupo, -20% daño'
+                      : action === 'skill_pierce'
+                        ? 'x1.4, ignora Defensa'
+                        : 'x1.5, nunca falla';
+                  return `<button type="button" class="btn btn-special combat-action-btn combat-tree-skill-btn" data-action="${action}" ${disabled ? 'disabled' : ''}>
                     <span class="combat-btn-title">${this.escapeHtml(node.name)}</span>
-                    <span class="combat-btn-sub">${used ? 'Usada' : 'Sin fallo (1/combate)'}</span>
+                    <span class="combat-btn-sub">${cd > 0 ? this.cooldownText(cd) : `${sub} • Recarga ${SKILL_COOLDOWNS[action]}`}</span>
                   </button>`;
                 })
                 .join('')
@@ -514,7 +525,7 @@ export class CombatModal {
           ? `+${roll.healAmount ?? 8}`
           : roll.hit
             ? String(roll.damageTotal ?? '?')
-            : String(roll.d20 ?? '?');
+            : '—';
       return `
         <div class="dice-visual-row">
           <div class="die-box ${roll.hit ? 'die-dmg crit' : 'die-d20 miss'}" id="anim-die-dmg">${boxVal}</div>
@@ -533,14 +544,13 @@ export class CombatModal {
       const isJackpot = roll.luckOutcome === 'jackpot';
       const outcomeCls = roll.critical ? 'crit' : isJackpot ? 'hit' : 'fumble';
       const outcomeText = roll.critical
-        ? '¡SUERTE LEGENDARIA!'
+        ? '¡RACHA MÁXIMA!'
         : isJackpot
           ? '¡GOLPE DE SUERTE!'
           : '¡MALA SUERTE!';
 
       return `
         <div class="dice-visual-row">
-          <div class="die-box die-d20 ${outcomeCls}" id="anim-die-d20">${roll.d20 ?? '?'}</div>
           <div class="die-box die-dmg ${isJackpot ? '' : 'fumble'}" id="anim-die-dmg">${roll.damageTotal ?? '?'}</div>
           <div class="dice-detail">
             <div class="dice-headline">
@@ -556,17 +566,22 @@ export class CombatModal {
     }
 
     const outcomeCls = roll.critical ? 'crit' : roll.fumble ? 'fumble' : roll.hit ? 'hit' : 'miss';
-    const outcomeText = roll.critical
-      ? '¡CRÍTICO!'
-      : roll.fumble
-        ? '¡PIFIA!'
-        : roll.hit
-          ? '¡GOLPE CERTERO!'
-          : '¡FALLÓ!';
+    const outcomeText =
+      roll.actorKind === 'enemy' && roll.critical
+        ? '¡GOLPE PESADO!'
+        : roll.critical
+          ? '¡CRÍTICO!'
+          : roll.fumble
+            ? '¡FALLO!'
+            : roll.hit
+              ? '¡GOLPE CERTERO!'
+              : '¡FALLÓ!';
+    const dice = roll.dice ?? [0, 0];
 
     return `
       <div class="dice-visual-row">
-        <div class="die-box die-d20 ${outcomeCls}" id="anim-die-d20">${roll.d20 ?? '?'}</div>
+        <div class="die-box die-d20 ${outcomeCls}" data-die="0">${dice[0] || '?'}</div>
+        <div class="die-box die-d20 ${outcomeCls}" data-die="1">${dice[1] || '?'}</div>
         ${
           roll.hit
             ? `<div class="die-box die-dmg" id="anim-die-dmg">${roll.damageTotal ?? '?'}</div>`
@@ -591,17 +606,19 @@ export class CombatModal {
       this.diceTimer = null;
     }
 
-    const d20El = this.overlayEl?.querySelector<HTMLElement>('#anim-die-d20');
+    const dieEls = Array.from(this.overlayEl?.querySelectorAll<HTMLElement>('[data-die]') ?? []);
     const dmgEl = this.overlayEl?.querySelector<HTMLElement>('#anim-die-dmg');
-    if (!d20El && !dmgEl) return;
+    if (dieEls.length === 0 && !dmgEl) return;
 
-    d20El?.classList.add('rolling');
+    dieEls.forEach((el) => el.classList.add('rolling'));
     dmgEl?.classList.add('rolling');
 
     let ticks = 0;
     this.diceTimer = window.setInterval(() => {
       ticks += 1;
-      if (d20El) d20El.textContent = String(Math.floor(Math.random() * 20) + 1);
+      dieEls.forEach((el) => {
+        el.textContent = String(Math.floor(Math.random() * 6) + 1);
+      });
       if (dmgEl) dmgEl.textContent = String(Math.floor(Math.random() * 10) + 1);
 
       if (ticks >= 7) {
@@ -609,10 +626,10 @@ export class CombatModal {
           window.clearInterval(this.diceTimer);
           this.diceTimer = null;
         }
-        if (d20El) {
-          d20El.classList.remove('rolling');
-          d20El.textContent = String(roll.d20 ?? '?');
-        }
+        dieEls.forEach((el, idx) => {
+          el.classList.remove('rolling');
+          el.textContent = String(roll.dice?.[idx] ?? '?');
+        });
         if (dmgEl) {
           dmgEl.classList.remove('rolling');
           dmgEl.textContent = String(roll.damageTotal ?? roll.healAmount ?? '?');
@@ -648,7 +665,7 @@ export class CombatModal {
     this.finalBlowStarted = true;
     const roll = this.pendingOutcome.lastRoll ?? null;
     const hasDice = Boolean(
-      roll && (roll.d20 !== undefined || roll.damageTotal !== undefined || roll.healAmount !== undefined)
+      roll && (roll.dice !== undefined || roll.damageTotal !== undefined || roll.healAmount !== undefined)
     );
     if (hasDice && roll) {
       const overlay = this.ensureOverlay();
@@ -674,8 +691,19 @@ export class CombatModal {
     this.renderOutcome(this.outcome);
   }
 
+  private defenseLabel(def: number): string {
+    return `Defensa ${def} (-${Math.round(damageReduction(def) * 100)}%)`;
+  }
+
+  private cooldownText(turns: number): string {
+    return `Recargando: ${turns} turno${turns === 1 ? '' : 's'}`;
+  }
+
   private renderOutcome(outcome: CombatEndedPayload): void {
     const overlay = this.ensureOverlay();
+    const mine = this.myPlayerId ?? '';
+    const myXp = outcome.xpByPlayer?.[mine] ?? outcome.xpGained;
+    const myGold = outcome.goldByPlayer?.[mine] ?? outcome.goldGained;
     overlay.innerHTML = `
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="combat-end-title">
         <div class="modal-header">
@@ -693,11 +721,11 @@ export class CombatModal {
         <p class="modal-narration">${this.escapeHtml(outcome.summary)}</p>
 
         ${
-          outcome.victory && (outcome.xpGained > 0 || outcome.goldGained > 0)
+          outcome.victory && (myXp > 0 || myGold > 0)
             ? `
           <div class="effects-row">
-            <span class="effect-pill effect-xp">+${outcome.xpGained} EXP</span>
-            <span class="effect-pill effect-gold">+${outcome.goldGained} Oro</span>
+            <span class="effect-pill effect-xp">+${myXp} EXP</span>
+            <span class="effect-pill effect-gold">+${myGold} Oro</span>
           </div>
         `
             : ''
@@ -720,14 +748,22 @@ export class CombatModal {
     enemyName: string,
     targetPlayerId: string,
     targetPlayerName: string,
-    windowMs: number
+    windowMs: number,
+    heavy = false,
+    area = false
   ): void {
     const slot = this.overlayEl?.querySelector<HTMLElement>('#combat-action-qte-slot');
     if (!slot) return;
     this.clearActionListeners();
+    const heavyTag = heavy ? ' <strong>¡GOLPE PESADO (x1.6)!</strong>' : '';
+
+    if (area) {
+      slot.innerHTML = `<div class="qte-banner qte-watch">${this.escapeHtml(enemyName)} prepara un <strong>ATAQUE EN ÁREA</strong> contra todo el grupo.${heavyTag}</div>`;
+      return;
+    }
 
     if (targetPlayerId !== this.myPlayerId) {
-      slot.innerHTML = `<div class="qte-banner qte-watch">${this.escapeHtml(enemyName)} apunta a <strong>${this.escapeHtml(targetPlayerName)}</strong>...</div>`;
+      slot.innerHTML = `<div class="qte-banner qte-watch">${this.escapeHtml(enemyName)} apunta a <strong>${this.escapeHtml(targetPlayerName)}</strong>...${heavyTag}</div>`;
       return;
     }
 
@@ -739,7 +775,7 @@ export class CombatModal {
     slot.innerHTML = `
       <div class="dodge-bar-wrap">
         <div class="dodge-bar-title">
-          ¡${this.escapeHtml(enemyName)} ataca! Pulsa <strong>ESPACIO</strong> o <strong>CLIC</strong> en la zona central
+          ¡${this.escapeHtml(enemyName)} ataca!${heavyTag} Pulsa <strong>ESPACIO</strong> o <strong>CLIC</strong> en la zona central
         </div>
         <button type="button" id="combat-dodge-now-btn" class="dodge-track" aria-label="Barra de esquiva">
           <span class="dodge-zone-med"></span>

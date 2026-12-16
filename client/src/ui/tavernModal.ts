@@ -107,7 +107,7 @@ export class TavernModal {
       : `
         <div class="dice-stage">
           <div class="dice-placeholder">
-            Tira 2 dados: <strong>7–11</strong> paga <strong>2x</strong> • <strong>12</strong> paga <strong>4x</strong> • <strong>2–6</strong> gana la taberna.
+            Tira 2 dados: <strong>8–11</strong> paga <strong>2x</strong> • <strong>12</strong> paga <strong>4x</strong> • <strong>2–7</strong> gana la taberna.
           </div>
         </div>
       `;
