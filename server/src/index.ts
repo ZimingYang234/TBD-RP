@@ -7,6 +7,7 @@ import cors from 'cors';
 import express from 'express';
 import { Server } from 'socket.io';
 import {
+  DUO_PROMPT_MS,
   RACES,
   type SubclassId,
   type ClientToServerEvents,
@@ -393,6 +394,8 @@ io.on('connection', (socket) => {
         'bomb',
         'mythic_uriel',
         'mythic_raphael',
+        'relay',
+        'rescue',
       ].includes(payload.action)
     ) {
       return;
@@ -425,6 +428,52 @@ io.on('connection', (socket) => {
       room: publicRoom,
       roll: result.roll,
     });
+    scheduleEnemyTurnIfNeeded(publicRoom.code);
+  });
+
+  socket.on('duo_request', (payload) => {
+    if (!payload || typeof payload.allyId !== 'string') return;
+    const result = roomManager.requestDuo(
+      socket.id,
+      payload.allyId,
+      typeof payload.targetId === 'string' ? payload.targetId : undefined
+    );
+    if ('error' in result) {
+      socket.emit('room_error', { message: result.error });
+      return;
+    }
+    const roomCode = result.room.code;
+    const requestId = result.request.id;
+    io.to(roomCode).emit('room_state', roomManager.toPublicRoom(result.room));
+    setTimeout(() => {
+      const expired = roomManager.expireDuo(roomCode, requestId);
+      if (expired) io.to(roomCode).emit('room_state', roomManager.toPublicRoom(expired));
+    }, DUO_PROMPT_MS + 300);
+  });
+
+  socket.on('duo_respond', (payload) => {
+    const result = roomManager.respondDuo(socket.id, Boolean(payload?.accept));
+    if ('error' in result) {
+      socket.emit('room_error', { message: result.error });
+      return;
+    }
+    if ('declined' in result) {
+      io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
+      return;
+    }
+    if (result.type === 'ended') {
+      const roomCode = result.outcome.room.code;
+      const t = enemyTurnTimers.get(roomCode);
+      if (t) {
+        clearTimeout(t);
+        enemyTurnTimers.delete(roomCode);
+      }
+      io.to(roomCode).emit('combat_ended', result.outcome);
+      io.to(roomCode).emit('system_notice', { message: result.outcome.summary });
+      return;
+    }
+    const publicRoom = roomManager.toPublicRoom(result.room);
+    io.to(publicRoom.code).emit('combat_updated', { room: publicRoom, roll: result.roll });
     scheduleEnemyTurnIfNeeded(publicRoom.code);
   });
 

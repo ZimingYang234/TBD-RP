@@ -3,6 +3,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   ATK_PER_LEVEL,
+  DUO_BAR_MAX,
+  DUO_GAIN_HIT,
+  DUO_GAIN_PERFECT_DODGE,
+  DUO_MULT,
+  DUO_MULT_FIGHTER_ROGUE,
+  DUO_MULT_FIGHTER_WIZARD_ALL,
+  DUO_MULT_SAME_CLASS,
+  DUO_PROMPT_MS,
+  DUO_STATUS_CONSUME_BONUS,
+  RELAY_COOLDOWN,
+  RELAY_DMG_BONUS,
+  RESCUE_HP_PCT,
   ATTACK_CRIT_MIN,
   ATTACK_MISS_MAX,
   BOSS_AREA_MULT,
@@ -108,6 +120,7 @@ import {
   type CombatEndedPayload,
   type CombatEnemy,
   type CombatState,
+  type DuoRequestState,
   type CombatStatus,
   type CombatTurnEntry,
   type DiceRollBreakdown,
@@ -433,6 +446,7 @@ export class RoomManager {
           room.combat.cooldownsByPlayer = room.combat.cooldownsByPlayer ?? {};
           room.combat.luckStreakByPlayer = room.combat.luckStreakByPlayer ?? {};
           room.combat.bossQueue = [];
+          room.combat.duoRequest = null;
         }
 
         if (
@@ -1909,12 +1923,12 @@ export class RoomManager {
       | 'potion'
       | 'bomb'
       | 'mythic_uriel'
-      | 'mythic_raphael',
+      | 'mythic_raphael'
+      | 'relay'
+      | 'rescue',
     targetId?: string,
     qteScore = 0
   ): CombatStepOutcome | { error: string } {
-    const qte = Math.max(0, Math.min(3, Math.floor(Number(qteScore) || 0)));
-    const qteBonus = qte * SKILL_QTE_BONUS_PER_POINT;
     const binding = this.socketToBinding.get(socketId);
     if (!binding) return { error: 'No estás en ninguna sala.' };
 
@@ -1922,18 +1936,79 @@ export class RoomManager {
     if (!room || room.phase !== 'combat' || !room.combat) {
       return { error: 'No hay un combate activo.' };
     }
+    if (room.combat.duoRequest) {
+      return { error: 'Esperando la respuesta al Dúo.' };
+    }
+    return this.runPlayerAction(room, binding.playerId, action, targetId, qteScore);
+  }
 
-    const combat = room.combat;
+  /** The player who may act now: the active turn, or the receiver of a Relevo. */
+  private actingPlayerId(combat: CombatState): string | null {
+    const activeTurn = combat.turnOrder[combat.turnIndex];
+    if (!activeTurn || activeTurn.kind !== 'player') return null;
+    if (combat.relay && combat.relay.giverId === activeTurn.id) return combat.relay.receiverId;
+    return activeTurn.id;
+  }
+
+  private runPlayerAction(
+    room: InternalRoom,
+    actorId: string,
+    action:
+      | 'attack'
+      | 'luck'
+      | 'special'
+      | 'skill_safe'
+      | 'skill_shield'
+      | 'skill_pierce'
+      | 'defend'
+      | 'potion'
+      | 'bomb'
+      | 'mythic_uriel'
+      | 'mythic_raphael'
+      | 'relay'
+      | 'rescue'
+      | 'duo',
+    targetId?: string,
+    qteScore = 0,
+    duoPartnerId?: string
+  ): CombatStepOutcome | { error: string } {
+    const qte = Math.max(0, Math.min(3, Math.floor(Number(qteScore) || 0)));
+    const qteBonus = qte * SKILL_QTE_BONUS_PER_POINT;
+    const combat = room.combat as CombatState;
     combat.cooldownsByPlayer = combat.cooldownsByPlayer ?? {};
     combat.luckStreakByPlayer = combat.luckStreakByPlayer ?? {};
-    const activeTurn = combat.turnOrder[combat.turnIndex];
-    if (!activeTurn || activeTurn.kind !== 'player' || activeTurn.id !== binding.playerId) {
+    if (this.actingPlayerId(combat) !== actorId) {
       return { error: 'Aún no es tu turno.' };
     }
+    // Relevo: the receiver acts now with bonus damage, inside the giver's turn.
+    const inRelay = Boolean(combat.relay && combat.relay.receiverId === actorId);
+    const relayBonus = inRelay ? RELAY_DMG_BONUS : 0;
 
-    const player = room.players.find((p) => p.id === binding.playerId);
+    const player = room.players.find((p) => p.id === actorId);
     if (!player || player.hp <= 0) {
       return { error: 'Tu personaje no puede actuar ahora.' };
+    }
+    const coop = combat.mode === 'pve';
+    if ((action === 'relay' || action === 'rescue' || action === 'duo') && !coop) {
+      return { error: 'Esa acción solo existe en combates cooperativos.' };
+    }
+    if (action === 'relay') {
+      if (inRelay) return { error: 'No puedes hacer un Relevo durante un Relevo.' };
+      const left = combat.cooldownsByPlayer[player.id]?.relay ?? 0;
+      if (left > 0) return { error: `Relevo se está recargando (${left} turno${left === 1 ? '' : 's'}).` };
+      const ally = room.players.find((p) => p.id === targetId);
+      if (!ally || ally.id === player.id || ally.hp <= 0 || !ally.connected) {
+        return { error: 'Elige un aliado vivo y conectado para el Relevo.' };
+      }
+    }
+    if (action === 'rescue') {
+      const ally = room.players.find((p) => p.id === targetId);
+      if (!ally || ally.id === player.id || ally.hp > 0) {
+        return { error: 'Elige un aliado caído para rescatarlo.' };
+      }
+      if ((combat.rescuedIds ?? []).includes(ally.id)) {
+        return { error: `${ally.name} ya fue rescatado en este combate.` };
+      }
     }
 
     // Validate cooldowns before anything changes
@@ -1953,11 +2028,14 @@ export class RoomManager {
       }
     }
 
-    // Clear previous defending stance when player's new turn begins
-    combat.defendingIds = combat.defendingIds.filter((id) => id !== player.id);
-
     const world = this.traitWorld(room);
     const traitNotes: string[] = [];
+    combat.playerStatuses = combat.playerStatuses ?? {};
+
+    // Start-of-turn effects only on the player's own turn (not when acting through a Relevo)
+    if (!inRelay) {
+    // Clear previous defending stance when player's new turn begins
+    combat.defendingIds = combat.defendingIds.filter((id) => id !== player.id);
 
     // Kingdom modifier: Valderroble healing breeze
     if (room.regionId === 'valderroble' && player.hp < player.maxHp && !traits.blocksHealing(player)) {
@@ -1965,7 +2043,6 @@ export class RoomManager {
     }
 
     // Tick player status effects (burn/poison) at start of turn
-    combat.playerStatuses = combat.playerStatuses ?? {};
     const myStatuses = combat.playerStatuses[player.id] ?? [];
     if (myStatuses.length > 0) {
       let dotTotal = 0;
@@ -1979,6 +2056,7 @@ export class RoomManager {
         player.hp = Math.max(1, player.hp - dotTotal);
         combat.log = [...combat.log, `${player.name} sufre ${dotTotal} de daño por estado.`].slice(-20);
       }
+    }
     }
 
     type ResolvedTarget = {
@@ -2043,7 +2121,8 @@ export class RoomManager {
     const preAttack = (act: traits.DamageAction, info: traits.AttackTarget | null) => {
       const r = traits.onAttack(world, player, act, info);
       traitNotes.push(...r.notes);
-      return r;
+      if (relayBonus > 0) traitNotes.push(`Relevo +${Math.round(relayBonus * 100)}%`);
+      return { ...r, bonus: r.bonus + relayBonus };
     };
     const landed = (
       act: traits.DamageAction,
@@ -2416,6 +2495,105 @@ export class RoomManager {
         damageTotal: bombTotal,
         summary: `¡Explosión arcana! ${player.name} lanza una bomba a ${target.name} e inflige ${bombTotal} de daño.`,
       };
+    } else if (action === 'duo') {
+      const partner = room.players.find((p) => p.id === duoPartnerId);
+      if (!partner) return { error: 'Tu compañero de Dúo ya no está.' };
+      const target = resolveTarget();
+      if ('error' in target) return target;
+      const pair = [player.playerClass, partner.playerClass].sort().join('+');
+      const sameClass = player.playerClass === partner.playerClass;
+      const tb = preAttack('duo', target.info);
+      const dmg = this.rollPlayerDamage(player, tb.bonus);
+      let headline: string;
+      let summary: string;
+      let total = 0;
+      let critical = false;
+      let targetName = target.name;
+      let targetIdOut: string | undefined = target.id;
+      if (pair === 'Fighter+Wizard') {
+        const living = combat.enemies.filter((e) => e.hp > 0);
+        for (const e of living) {
+          const hit = hitFor(dmg.raw * tb.mult * DUO_MULT_FIGHTER_WIZARD_ALL, { def: e.ac, defending: false });
+          e.hp = Math.max(0, e.hp - hit);
+          total += hit;
+          e.statuses = [...(e.statuses ?? []).filter((x) => x.kind !== 'burn'), traits.makeStatus(player, 'burn')];
+        }
+        targetName = `${living.length} enemigo(s)`;
+        targetIdOut = undefined;
+        headline = `¡DÚO Tormenta de Acero! ${total} a todos + Quemadura`;
+        summary = `${headline} — ${player.name} y ${partner.name} arrasan el campo.`;
+      } else {
+        let mult = DUO_MULT;
+        let extra = '';
+        if (sameClass) {
+          mult = DUO_MULT_SAME_CLASS;
+          extra = ' (misma clase x2.8)';
+        } else if (pair === 'Fighter+Rogue') {
+          mult = DUO_MULT_FIGHTER_ROGUE;
+          critical = true;
+          extra = ' (¡crítico x3!)';
+        } else if (pair === 'Rogue+Wizard' && target.enemy) {
+          const before = target.enemy.statuses ?? [];
+          const consumed = before.filter((x) => x.kind === 'burn' || x.kind === 'poison').length;
+          target.enemy.statuses = before.filter((x) => x.kind !== 'burn' && x.kind !== 'poison');
+          if (consumed > 0) {
+            mult *= 1 + DUO_STATUS_CONSUME_BONUS * consumed;
+            extra = ` (consume ${consumed} estado${consumed === 1 ? '' : 's'}, +${consumed * 40}%)`;
+          }
+        }
+        total = target.applyDamage(hitFor(dmg.raw * tb.mult * mult, target));
+        headline = `¡ATAQUE DÚO! ${total} de daño${extra}`;
+        summary = `${headline} — ${player.name} y ${partner.name} golpean juntos a ${target.name}.`;
+      }
+      landed('duo', total, target.enemy ?? null, null);
+      combat.duoBar = 0;
+      roll = {
+        actorId: player.id,
+        actorName: player.name,
+        actorKind: 'player',
+        partnerId: partner.id,
+        partnerName: partner.name,
+        targetId: targetIdOut,
+        targetName,
+        actionType: 'duo',
+        headline,
+        hit: true,
+        critical,
+        damageDice: dmg.expr,
+        damageRolls: dmg.rolls,
+        damageMod: dmg.flat,
+        damageTotal: total,
+        summary,
+      };
+    } else if (action === 'relay') {
+      const ally = room.players.find((p) => p.id === targetId) as PlayerState;
+      combat.relay = { giverId: player.id, receiverId: ally.id };
+      roll = {
+        actorId: player.id,
+        actorName: player.name,
+        actorKind: 'player',
+        targetId: ally.id,
+        targetName: ally.name,
+        actionType: 'relay',
+        headline: `¡Relevo! ${ally.name} actúa ahora (+30% daño)`,
+        summary: `${player.name} cede su turno a ${ally.name}, que actúa ahora con +30% de daño y conserva su propio turno.`,
+      };
+    } else if (action === 'rescue') {
+      const ally = room.players.find((p) => p.id === targetId) as PlayerState;
+      ally.hp = Math.max(1, Math.round(ally.maxHp * RESCUE_HP_PCT));
+      combat.playerStatuses[ally.id] = [];
+      combat.rescuedIds = [...(combat.rescuedIds ?? []), ally.id];
+      roll = {
+        actorId: player.id,
+        actorName: player.name,
+        actorKind: 'player',
+        targetId: ally.id,
+        targetName: ally.name,
+        actionType: 'rescue',
+        headline: `¡Rescate! ${ally.name} vuelve con ${ally.hp} PV`,
+        healAmount: ally.hp,
+        summary: `${player.name} usa su turno para levantar a ${ally.name}, que vuelve al combate con el 30% de su vida.`,
+      };
     } else if (action === 'defend') {
       combat.defendingIds.push(player.id);
       const covered = traits.onDefend(world, player);
@@ -2457,42 +2635,33 @@ export class RoomManager {
     }
 
     // Cooldowns: the used skill starts its cooldown, then this own turn counts down every skill.
+    // An action taken through a Relevo is not the player's own turn, so nothing counts down.
     const nextCooldowns: Record<string, number> = { ...myCooldowns };
     if (cooldownKey) nextCooldowns[cooldownKey] = traits.cooldownFor(player, SKILL_COOLDOWNS[cooldownKey]);
-    combat.cooldownsByPlayer[player.id] = this.countDownCooldowns(nextCooldowns);
+    if (action === 'relay') nextCooldowns.relay = RELAY_COOLDOWN;
+    combat.cooldownsByPlayer[player.id] = inRelay ? nextCooldowns : this.countDownCooldowns(nextCooldowns);
 
-    // Apply Co-op Combos & Statuses on hit
-    if (combat.mode === 'pve' && roll.hit && roll.targetId) {
+    // Duo bar: every player hit that deals damage fills it (not solo, not PvP)
+    if (
+      coop &&
+      action !== 'duo' &&
+      roll.actorKind === 'player' &&
+      roll.hit &&
+      (roll.damageTotal ?? 0) > 0 &&
+      roll.actionType !== 'skill_shield' &&
+      roll.actionType !== 'potion'
+    ) {
+      this.addDuo(room, DUO_GAIN_HIT * traits.duoBarRate(player));
+    }
+
+    // Class statuses on hit: Mago's special burns the target
+    if (coop && roll.hit && roll.targetId && player.playerClass === 'Wizard' && roll.actionType === 'special') {
       const hitEnemy = combat.enemies.find((e) => e.id === roll.targetId);
       if (hitEnemy && hitEnemy.hp > 0) {
-        hitEnemy.statuses = hitEnemy.statuses ?? [];
-        const hasMarkOrBurn = hitEnemy.statuses.some(
-          (s) => s.kind === 'marked' || s.kind === 'burn'
-        );
-        if (hasMarkOrBurn && (roll.actionType === 'attack' || roll.actionType === 'special')) {
-          const comboBonus = player.playerClass === 'Rogue' ? 6 : 3;
-          hitEnemy.hp = Math.max(0, hitEnemy.hp - comboBonus);
-          roll.damageTotal = (roll.damageTotal ?? 0) + comboBonus;
-          roll.headline = `${roll.headline ?? ''} (+${comboBonus} Combo!)`;
-          roll.summary = `${roll.summary} ¡Combo cooperativo (+${comboBonus} daño)!`;
-        }
-        if (
-          player.playerClass === 'Fighter' &&
-          (roll.actionType === 'special' || roll.actionType === 'skill_safe')
-        ) {
-          hitEnemy.statuses = [
-            ...hitEnemy.statuses.filter((s) => s.kind !== 'marked'),
-            { kind: 'marked', turns: STATUS_TURNS },
-          ];
-        } else if (
-          player.playerClass === 'Wizard' &&
-          (roll.actionType === 'special' || roll.actionType === 'skill_pierce')
-        ) {
-          hitEnemy.statuses = [
-            ...hitEnemy.statuses.filter((s) => s.kind !== 'burn'),
-            traits.makeStatus(player, 'burn'),
-          ];
-        }
+        hitEnemy.statuses = [
+          ...(hitEnemy.statuses ?? []).filter((st) => st.kind !== 'burn'),
+          traits.makeStatus(player, 'burn'),
+        ];
       }
     }
 
@@ -2520,9 +2689,89 @@ export class RoomManager {
       }
     }
 
-    this.advanceTurnIndex(room);
+    // Relevo: the receiver acts next, inside the giver's turn. After the receiver acts, the turn moves on.
+    if (action !== 'relay') {
+      if (inRelay) combat.relay = null;
+      this.advanceTurnIndex(room);
+    }
     this.scheduleSave();
     return { type: 'updated', room, roll };
+  }
+
+  private addDuo(room: InternalRoom, amount: number): void {
+    const combat = room.combat;
+    if (!combat || combat.mode !== 'pve' || room.players.length < 2) return;
+    combat.duoBar = Math.min(DUO_BAR_MAX, Math.round((combat.duoBar ?? 0) + amount));
+  }
+
+  /** The acting player asks a living, connected ally to join a Duo attack. */
+  public requestDuo(
+    socketId: string,
+    allyId: string,
+    targetId?: string
+  ): { room: InternalRoom; request: DuoRequestState } | { error: string } {
+    const binding = this.socketToBinding.get(socketId);
+    if (!binding) return { error: 'No estás en ninguna sala.' };
+    const room = this.rooms.get(binding.roomCode);
+    const combat = room?.combat;
+    if (!room || room.phase !== 'combat' || !combat) return { error: 'No hay un combate activo.' };
+    if (combat.mode !== 'pve') return { error: 'El Dúo solo existe en combates cooperativos.' };
+    if (this.actingPlayerId(combat) !== binding.playerId) return { error: 'Aún no es tu turno.' };
+    if (combat.duoRequest) return { error: 'Ya hay una invitación de Dúo pendiente.' };
+    if ((combat.duoBar ?? 0) < DUO_BAR_MAX) return { error: 'La barra de Dúo aún no está llena.' };
+    const me = room.players.find((p) => p.id === binding.playerId);
+    const ally = room.players.find((p) => p.id === allyId);
+    if (!me || me.hp <= 0) return { error: 'Tu personaje no puede actuar ahora.' };
+    if (!ally || ally.id === me.id || ally.hp <= 0 || !ally.connected) {
+      return { error: 'Elige un aliado vivo y conectado para el Dúo.' };
+    }
+    const living = combat.enemies.filter((e) => e.hp > 0);
+    const target = living.find((e) => e.id === targetId) ?? living[0];
+    if (!target) return { error: 'No quedan enemigos vivos.' };
+    const request: DuoRequestState = {
+      id: crypto.randomUUID(),
+      fromId: me.id,
+      fromName: me.name,
+      toId: ally.id,
+      toName: ally.name,
+      targetId: target.id,
+      expiresAt: Date.now() + DUO_PROMPT_MS,
+    };
+    combat.duoRequest = request;
+    combat.log = [...combat.log, `${me.name} propone un ataque Dúo a ${ally.name}...`].slice(-20);
+    return { room, request };
+  }
+
+  /** The invited ally answers. Accept = combined attack using only the active player's turn. */
+  public respondDuo(
+    socketId: string,
+    accept: boolean
+  ): CombatStepOutcome | { room: InternalRoom; declined: true } | { error: string } {
+    const binding = this.socketToBinding.get(socketId);
+    if (!binding) return { error: 'No estás en ninguna sala.' };
+    const room = this.rooms.get(binding.roomCode);
+    const combat = room?.combat;
+    const request = combat?.duoRequest;
+    if (!room || !combat || !request || request.toId !== binding.playerId) {
+      return { error: 'No hay ninguna invitación de Dúo para ti.' };
+    }
+    combat.duoRequest = null;
+    const ally = room.players.find((p) => p.id === request.toId);
+    if (!accept || Date.now() > request.expiresAt + 500 || !ally || ally.hp <= 0) {
+      combat.log = [...combat.log, `${request.toName} no se une al Dúo. No se gasta nada.`].slice(-20);
+      return { room, declined: true };
+    }
+    return this.runPlayerAction(room, request.fromId, 'duo', request.targetId, 0, request.toId);
+  }
+
+  /** Called by the server timer: the invitation expires and nothing is spent. */
+  public expireDuo(roomCode: string, requestId: string): InternalRoom | null {
+    const room = this.rooms.get(roomCode);
+    const combat = room?.combat;
+    if (!room || !combat || combat.duoRequest?.id !== requestId) return null;
+    combat.duoRequest = null;
+    combat.log = [...combat.log, `Nadie respondió al Dúo. No se gasta nada.`].slice(-20);
+    return room;
   }
 
   /** DEF of a player, including map modifiers. */
@@ -2620,6 +2869,24 @@ export class RoomManager {
       return { error: 'Solo se puede saltar el turno de un jugador.' };
     }
 
+    combat.duoRequest = null;
+    if (combat.relay) {
+      // Skipping during a Relevo skips the receiver's action; the giver's turn is already spent.
+      const receiver = room.players.find((p) => p.id === combat.relay?.receiverId);
+      combat.relay = null;
+      const relayRoll: DiceRollBreakdown = {
+        actorId: receiver?.id ?? activeTurn.id,
+        actorName: receiver?.name ?? activeTurn.name,
+        actorKind: 'player',
+        actionType: 'skip',
+        summary: `Se saltó el Relevo de ${receiver?.name ?? activeTurn.name}.`,
+      };
+      combat.lastRoll = relayRoll;
+      combat.log = [...combat.log, relayRoll.summary].slice(-20);
+      this.advanceTurnIndex(room);
+      this.scheduleSave();
+      return { type: 'updated', room, roll: relayRoll };
+    }
     const roll: DiceRollBreakdown = {
       actorId: activeTurn.id,
       actorName: activeTurn.name,
@@ -2730,6 +2997,8 @@ export class RoomManager {
     if (quality === 'perfect') {
       const room = this.rooms.get(binding.roomCode);
       const combat = room?.combat;
+      const dodger = room?.players.find((p) => p.id === binding.playerId);
+      if (room && dodger) this.addDuo(room, DUO_GAIN_PERFECT_DODGE * traits.duoBarRate(dodger));
       const rounds = combat?.urielRoundsByPlayer?.[binding.playerId] ?? 0;
       if (combat && rounds > 0) {
         combat.perfectDodgesByPlayer = combat.perfectDodgesByPlayer ?? {};
@@ -4211,7 +4480,7 @@ export class RoomManager {
       this.scheduleSave();
       return {
         room,
-        notice: `¡Código ${code} canjeado! La CA de ${player.name} bajó -100 (CA actual: ${player.ac}).`,
+        notice: `¡Código ${code} canjeado! La Defensa de ${player.name} bajó -100 (Defensa actual: ${player.ac}).`,
       };
     }
 

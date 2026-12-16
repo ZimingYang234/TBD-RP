@@ -5,6 +5,9 @@ import {
   SKILL_TREE,
   ATTACK_CRIT_MIN,
   ATTACK_MISS_MAX,
+  DUO_BAR_MAX,
+  DUO_PROMPT_MS,
+  RELAY_COOLDOWN,
   LUCK_PER_POINT,
   ITEMS_BY_ID,
   RARITY_COLORS,
@@ -32,10 +35,14 @@ export type CombatActionType =
   | 'potion'
   | 'bomb'
   | 'mythic_uriel'
-  | 'mythic_raphael';
+  | 'mythic_raphael'
+  | 'relay'
+  | 'rescue';
 
 export interface CombatModalCallbacks {
   onAction: (action: CombatActionType, targetId?: string, qteScore?: number) => void;
+  onDuoRequest: (allyId: string, targetId?: string) => void;
+  onDuoRespond: (accept: boolean) => void;
   onDodge: (quality: 'perfect' | 'medium' | 'bad') => void;
   onSkipTurn: () => void;
   onOutcomeClosed: () => void;
@@ -56,6 +63,10 @@ export class CombatModal {
   private dodgeKeyListener: ((e: KeyboardEvent) => void) | null = null;
   private myPlayerId: string | null = null;
   private viewerRace: 'Human' | 'Elf' | 'Dwarf' | null = null;
+  private duoPromptEl: HTMLElement | null = null;
+  private duoPromptId: string | null = null;
+  private duoPromptTimer: number | null = null;
+  private duoAnimSignature: string | null = null;
 
   constructor(private readonly callbacks: CombatModalCallbacks) {}
 
@@ -81,6 +92,7 @@ export class CombatModal {
       this.diceTimer = null;
     }
     this.clearActionListeners();
+    this.closeDuoPrompt();
     if (this.overlayEl) {
       this.overlayEl.remove();
       this.overlayEl = null;
@@ -150,9 +162,15 @@ export class CombatModal {
     const overlay = this.ensureOverlay();
     const isPvp = combat.mode === 'pvp';
     const activeTurn = combat.turnOrder[combat.turnIndex];
-    const isMyTurn = activeTurn?.kind === 'player' && activeTurn.id === myPlayerId;
+    const relay = combat.relay && activeTurn?.id === combat.relay.giverId ? combat.relay : null;
+    const actingId = activeTurn?.kind === 'player' ? (relay ? relay.receiverId : activeTurn.id) : null;
+    const duoPending = Boolean(combat.duoRequest);
+    const isMyTurn = Boolean(actingId) && actingId === myPlayerId && !duoPending;
     const isHost = room.hostId === myPlayerId;
     const me = room.players.find((p) => p.id === myPlayerId);
+    const actingName = relay
+      ? room.players.find((p) => p.id === relay.receiverId)?.name ?? activeTurn?.name
+      : activeTurn?.name;
 
     if (isPvp) {
       const livingRivals = room.players.filter((p) => p.id !== myPlayerId && p.hp > 0);
@@ -330,10 +348,14 @@ export class CombatModal {
             <h2 id="combat-title" class="modal-title">
               ${
                 isMyTurn
-                  ? '¡TU TURNO! Elige objetivo y acción'
-                  : activeTurn
-                    ? `Turno de ${this.escapeHtml(activeTurn.name)}`
-                    : 'Combate'
+                  ? relay
+                    ? '¡RELEVO! Actúas ahora con +30% de daño'
+                    : '¡TU TURNO! Elige objetivo y acción'
+                  : duoPending
+                    ? 'Esperando respuesta al Dúo...'
+                    : activeTurn
+                      ? `Turno de ${this.escapeHtml(actingName ?? '')}${relay ? ' (Relevo)' : ''}`
+                      : 'Combate'
               }
             </h2>
           </div>
@@ -424,6 +446,8 @@ export class CombatModal {
           }
         </div>
 
+        ${this.renderCoopHtml(room, combat, myPlayerId, isMyTurn, Boolean(relay))}
+
         <div class="combat-mini-log">${logHtml}</div>
       </div>
     `;
@@ -473,14 +497,171 @@ export class CombatModal {
     overlay.querySelector('#combat-skip-btn')?.addEventListener('click', () => {
       this.callbacks.onSkipTurn();
     });
+    overlay.querySelectorAll<HTMLButtonElement>('[data-duo-ally]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const allyId = btn.dataset.duoAlly;
+        if (allyId) this.callbacks.onDuoRequest(allyId, this.selectedTargetId ?? undefined);
+      });
+    });
+    overlay.querySelectorAll<HTMLButtonElement>('[data-relay-ally]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const allyId = btn.dataset.relayAlly;
+        if (allyId) this.callbacks.onAction('relay', allyId);
+      });
+    });
+    overlay.querySelectorAll<HTMLButtonElement>('[data-rescue-ally]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const allyId = btn.dataset.rescueAlly;
+        if (allyId) this.callbacks.onAction('rescue', allyId);
+      });
+    });
+    this.syncDuoPrompt(combat, myPlayerId);
 
     if (roll) {
       const signature = `${combat.round}:${combat.turnIndex}:${roll.summary}`;
       if (signature !== this.lastAnimatedSignature) {
         this.lastAnimatedSignature = signature;
         this.animateDice(roll);
+        if (roll.actionType === 'duo' && this.duoAnimSignature !== signature) {
+          this.duoAnimSignature = signature;
+          this.playDuoAnimation(roll);
+        }
       }
     }
+  }
+
+  /** Duo bar, Relevo and Rescate. Hidden in solo and PvP. */
+  private renderCoopHtml(
+    room: PublicRoomState,
+    combat: CombatState,
+    myPlayerId: string | null,
+    isMyTurn: boolean,
+    inRelay: boolean
+  ): string {
+    if (combat.mode !== 'pve' || room.players.length < 2) return '';
+    const bar = Math.max(0, Math.min(DUO_BAR_MAX, combat.duoBar ?? 0));
+    const pct = Math.round((bar / DUO_BAR_MAX) * 100);
+    const full = bar >= DUO_BAR_MAX;
+    const allies = room.players.filter((p) => p.id !== myPlayerId);
+    const canPartner = (p: { hp: number; connected: boolean }) => p.hp > 0 && p.connected;
+    const relayCd = myPlayerId ? combat.cooldownsByPlayer?.[myPlayerId]?.relay ?? 0 : 0;
+    const rescued = combat.rescuedIds ?? [];
+
+    const duoBtns = full
+      ? allies
+          .filter(canPartner)
+          .map(
+            (a) => `<button type="button" class="btn btn-duo combat-action-btn" data-duo-ally="${a.id}" ${!isMyTurn || !this.selectedTargetId ? 'disabled' : ''}>
+              <span class="combat-btn-title">Dúo con ${this.escapeHtml(a.name)}</span>
+              <span class="combat-btn-sub">Ataque combinado • ${Math.round(DUO_PROMPT_MS / 1000)} s para aceptar</span>
+            </button>`
+          )
+          .join('')
+      : '';
+    const relayBtns = allies
+      .filter(canPartner)
+      .map(
+        (a) => `<button type="button" class="btn btn-secondary combat-action-btn" data-relay-ally="${a.id}" ${!isMyTurn || inRelay || relayCd > 0 ? 'disabled' : ''}>
+          <span class="combat-btn-title">Relevo → ${this.escapeHtml(a.name)}</span>
+          <span class="combat-btn-sub">${relayCd > 0 ? this.cooldownText(relayCd) : inRelay ? 'No durante un Relevo' : `Actúa ya con +30% daño • Recarga ${RELAY_COOLDOWN}`}</span>
+        </button>`
+      )
+      .join('');
+    const rescueBtns = allies
+      .filter((a) => a.hp <= 0)
+      .map((a) => {
+        const used = rescued.includes(a.id);
+        return `<button type="button" class="btn btn-heal combat-action-btn" data-rescue-ally="${a.id}" ${!isMyTurn || used ? 'disabled' : ''}>
+          <span class="combat-btn-title">Rescatar a ${this.escapeHtml(a.name)}</span>
+          <span class="combat-btn-sub">${used ? 'Ya rescatado en este combate' : 'Usa tu turno: vuelve con 30% de vida'}</span>
+        </button>`;
+      })
+      .join('');
+
+    return `
+      <div class="coop-panel">
+        <div class="duo-bar-row">
+          <span class="duo-bar-label">Barra Dúo</span>
+          <div class="duo-bar ${full ? 'full' : ''}"><div class="duo-bar-fill" style="width:${pct}%"></div></div>
+          <span class="duo-bar-value">${bar}/${DUO_BAR_MAX}</span>
+        </div>
+        ${inRelay ? '<div class="coop-note">Relevo activo: este golpe hace +30% de daño.</div>' : ''}
+        ${duoBtns || relayBtns || rescueBtns ? `<div class="combat-actions-grid coop-actions">${duoBtns}${relayBtns}${rescueBtns}</div>` : ''}
+      </div>
+    `;
+  }
+
+  /** The invited ally sees a 6 s prompt to join the Duo attack. */
+  private syncDuoPrompt(combat: CombatState, myPlayerId: string | null): void {
+    const req = combat.duoRequest;
+    if (!req || req.toId !== myPlayerId) {
+      this.closeDuoPrompt();
+      return;
+    }
+    if (this.duoPromptId === req.id && this.duoPromptEl) return;
+    this.closeDuoPrompt();
+    this.duoPromptId = req.id;
+    const el = document.createElement('div');
+    el.className = 'duo-prompt';
+    el.innerHTML = `
+      <div class="duo-prompt-card">
+        <div class="duo-prompt-kicker">¡ATAQUE DÚO!</div>
+        <div class="duo-prompt-text"><strong>${this.escapeHtml(req.fromName)}</strong> quiere atacar contigo.</div>
+        <div class="duo-prompt-timer"><div class="duo-prompt-timer-fill"></div></div>
+        <div class="duo-prompt-actions">
+          <button type="button" class="btn btn-duo" data-duo-answer="yes">Aceptar</button>
+          <button type="button" class="btn btn-secondary" data-duo-answer="no">Rechazar</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(el);
+    this.duoPromptEl = el;
+    const msLeft = Math.max(500, Math.min(DUO_PROMPT_MS, req.expiresAt - Date.now()));
+    const fill = el.querySelector<HTMLElement>('.duo-prompt-timer-fill');
+    if (fill) {
+      fill.style.transition = 'none';
+      fill.style.width = `${Math.round((msLeft / DUO_PROMPT_MS) * 100)}%`;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          fill.style.transition = `width ${msLeft}ms linear`;
+          fill.style.width = '0%';
+        });
+      });
+    }
+    el.querySelectorAll<HTMLButtonElement>('[data-duo-answer]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.callbacks.onDuoRespond(btn.dataset.duoAnswer === 'yes');
+        this.closeDuoPrompt();
+      });
+    });
+    this.duoPromptTimer = window.setTimeout(() => this.closeDuoPrompt(), msLeft);
+  }
+
+  private closeDuoPrompt(): void {
+    if (this.duoPromptTimer !== null) {
+      window.clearTimeout(this.duoPromptTimer);
+      this.duoPromptTimer = null;
+    }
+    this.duoPromptEl?.remove();
+    this.duoPromptEl = null;
+    this.duoPromptId = null;
+  }
+
+  /** Short full-screen flash for the Duo attack. */
+  private playDuoAnimation(roll: DiceRollBreakdown): void {
+    const el = document.createElement('div');
+    el.className = 'duo-flash';
+    el.innerHTML = `
+      <div class="duo-flash-names">
+        <span class="duo-flash-name left">${this.escapeHtml(roll.actorName)}</span>
+        <span class="duo-flash-x">×</span>
+        <span class="duo-flash-name right">${this.escapeHtml(roll.partnerName ?? '')}</span>
+      </div>
+      <div class="duo-flash-title">¡ATAQUE DÚO!</div>
+      <div class="duo-flash-dmg">${roll.damageTotal ?? ''}</div>
+    `;
+    document.body.appendChild(el);
+    window.setTimeout(() => el.remove(), 1500);
   }
 
   private renderDiceStageHtml(roll: DiceRollBreakdown | null): string {
@@ -492,11 +673,11 @@ export class CombatModal {
       `;
     }
 
-    if (roll.actionType === 'defend' || roll.actionType === 'skip') {
+    if (roll.actionType === 'defend' || roll.actionType === 'skip' || roll.actionType === 'relay') {
       return `<div class="dice-summary-text"><strong>${this.escapeHtml(roll.headline ?? '')}</strong> ${this.escapeHtml(roll.summary)}</div>`;
     }
 
-    if (roll.actionType === 'potion') {
+    if (roll.actionType === 'potion' || roll.actionType === 'rescue') {
       return `
         <div class="dice-visual-row">
           <div class="die-box die-dmg rolling" id="anim-die-dmg">+${roll.healAmount ?? '?'}</div>
@@ -510,6 +691,7 @@ export class CombatModal {
 
     if (
       roll.actionType === 'bomb' ||
+      roll.actionType === 'duo' ||
       roll.actionType === 'special' ||
       roll.actionType === 'skill_safe' ||
       roll.actionType === 'skill_shield' ||
@@ -518,7 +700,9 @@ export class CombatModal {
       const badgeText =
         roll.actionType === 'bomb'
           ? '¡BOMBA!'
-          : roll.actionType === 'skill_shield'
+          : roll.actionType === 'duo'
+            ? '¡DÚO!'
+            : roll.actionType === 'skill_shield'
             ? '¡ESCUDO!'
             : roll.hit
               ? '¡HABILIDAD!'

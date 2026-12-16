@@ -182,6 +182,12 @@ const combatModal = new CombatModal({
   onSkipTurn: () => {
     socket.emit('skip_combat_turn');
   },
+  onDuoRequest: (allyId, targetId) => {
+    socket.emit('duo_request', { allyId, targetId });
+  },
+  onDuoRespond: (accept) => {
+    socket.emit('duo_respond', { accept });
+  },
   onOutcomeClosed: () => {
     syncInputLock();
   },

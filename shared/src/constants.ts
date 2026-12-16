@@ -655,6 +655,24 @@ export const ENEMY_ROLES: Record<EnemyRole, { hp: number; dmg: number }> = {
 };
 export const CELESTIAL_HP_MULT = [1.1, 1.2, 1.3];
 
+/** Phase 3: playing together (Duo bar, Relevo, Rescate). */
+export const DUO_BAR_MAX = 100;
+export const DUO_GAIN_HIT = 12;
+export const DUO_GAIN_PERFECT_DODGE = 8;
+export const DUO_PROMPT_MS = 6000;
+export const DUO_MULT = 2.5;
+/** Guerrero + Pícaro: the hit crits, total multiplier. */
+export const DUO_MULT_FIGHTER_ROGUE = 3;
+/** Guerrero + Mago: multiplier to every enemy, plus burn. */
+export const DUO_MULT_FIGHTER_WIZARD_ALL = 1.5;
+/** Pícaro + Mago: extra damage for each burn/poison removed from the target. */
+export const DUO_STATUS_CONSUME_BONUS = 0.4;
+/** Same class pair. */
+export const DUO_MULT_SAME_CLASS = 2.8;
+export const RELAY_DMG_BONUS = 0.3;
+export const RELAY_COOLDOWN = 3;
+export const RESCUE_HP_PCT = 0.3;
+
 /** Healing. */
 export const BOSS_WIN_HEAL_FLOOR = 0.5;
 export const DEFEAT_HP_PCT = 0.5;

@@ -22,7 +22,7 @@ export interface TraitWorld {
   log: (msg: string) => void;
 }
 
-export type DamageAction = 'attack' | 'luck' | 'special' | 'skill_safe' | 'skill_pierce';
+export type DamageAction = 'attack' | 'luck' | 'special' | 'skill_safe' | 'skill_pierce' | 'duo';
 
 // ---------------------------------------------------------------------------
 // Gear helpers

@@ -267,7 +267,13 @@ export interface DiceRollBreakdown {
     | 'defend'
     | 'potion'
     | 'bomb'
+    | 'duo'
+    | 'relay'
+    | 'rescue'
     | 'skip';
+  /** Duo attack: the ally who joined it. */
+  partnerId?: string;
+  partnerName?: string;
   luckOutcome?: 'jackpot' | 'backfire';
   headline?: string;
   d20?: number;
@@ -285,6 +291,16 @@ export interface DiceRollBreakdown {
   damageTotal?: number;
   healAmount?: number;
   summary: string;
+}
+
+export interface DuoRequestState {
+  id: string;
+  fromId: string;
+  fromName: string;
+  toId: string;
+  toName: string;
+  targetId: string;
+  expiresAt: number;
 }
 
 export interface CombatState {
@@ -312,6 +328,14 @@ export interface CombatState {
   playerStatuses?: Record<string, CombatStatus[]>;
   /** Per-player item trait state for this fight (see server/src/traits.ts). */
   traitState?: Record<string, Record<string, number>>;
+  /** Phase 3: shared Duo bar (0-100). Resets each fight. */
+  duoBar?: number;
+  /** Pending Duo invitation, waiting for the ally's answer. */
+  duoRequest?: DuoRequestState | null;
+  /** Active Relevo: the receiver acts now in the giver's turn. */
+  relay?: { giverId: string; receiverId: string } | null;
+  /** Allies already revived with Rescate this fight. */
+  rescuedIds?: string[];
   lastRoll: DiceRollBreakdown | null;
   log: string[];
 }
@@ -551,10 +575,14 @@ export interface ClientToServerEvents {
       | 'potion'
       | 'bomb'
       | 'mythic_uriel'
-      | 'mythic_raphael';
+      | 'mythic_raphael'
+      | 'relay'
+      | 'rescue';
     targetId?: string;
     qteScore?: number;
   }) => void;
+  duo_request: (payload: { allyId: string; targetId?: string }) => void;
+  duo_respond: (payload: { accept: boolean }) => void;
   combat_dodge: (payload: { quality: 'perfect' | 'medium' | 'bad' }) => void;
   complete_boss_arena: (payload: { victory: boolean; regionId: string }) => void;
   skip_combat_turn: () => void;
