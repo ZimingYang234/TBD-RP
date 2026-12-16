@@ -6,6 +6,9 @@ import {
   ATTACK_CRIT_MIN,
   ATTACK_MISS_MAX,
   LUCK_PER_POINT,
+  ITEMS_BY_ID,
+  RARITY_COLORS,
+  RARITY_LABELS,
   damageReduction,
   luckStreakMultiplier,
   type MythicId,
@@ -16,6 +19,7 @@ import {
   type PublicRoomState,
 } from '@tbd/shared';
 import { ICON_HEART, ICON_LUCK, ICON_POTION, ICON_RAPHAEL, ICON_SHIELD, ICON_SWORD, ICON_URIEL } from './icons';
+import { statsLine } from './itemText';
 
 export type CombatActionType =
   | 'attack'
@@ -704,6 +708,33 @@ export class CombatModal {
     const mine = this.myPlayerId ?? '';
     const myXp = outcome.xpByPlayer?.[mine] ?? outcome.xpGained;
     const myGold = outcome.goldByPlayer?.[mine] ?? outcome.goldGained;
+    const loot = outcome.lootByPlayer ?? {};
+    const lootCards = (loot[mine] ?? [])
+      .map((drop) => {
+        const def = ITEMS_BY_ID[drop.itemId];
+        const color = RARITY_COLORS[drop.rarity];
+        return `
+          <div class="loot-card" style="border-color:${color}; --loot-glow:${color}">
+            <div class="loot-kicker" style="color:${color}">${RARITY_LABELS[drop.rarity]}</div>
+            <div class="loot-name" style="color:${color}">${this.escapeHtml(drop.itemName)}</div>
+            ${def ? `<div class="item-stats-line">${this.escapeHtml(statsLine(def))}</div>` : ''}
+            ${def?.trait ? `<div class="shop-item-desc">${this.escapeHtml(def.trait)}</div>` : ''}
+            ${drop.lost ? '<div class="item-curse-warn">Tu mochila está llena: el objeto se perdió.</div>' : '<div class="loot-note">Guardado en tu mochila.</div>'}
+          </div>`;
+      })
+      .join('');
+    const allyLoot = Object.entries(loot)
+      .filter(([id]) => id !== mine)
+      .map(([id, drops]) => {
+        const name = outcome.room.players.find((p) => p.id === id)?.name ?? 'Aliado';
+        return drops
+          .map(
+            (d) =>
+              `<span class="effect-pill" style="color:${RARITY_COLORS[d.rarity]}; border-color:${RARITY_COLORS[d.rarity]}66">${this.escapeHtml(name)}: ${this.escapeHtml(d.itemName)}</span>`
+          )
+          .join('');
+      })
+      .join('');
     overlay.innerHTML = `
       <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="combat-end-title">
         <div class="modal-header">
@@ -730,6 +761,8 @@ export class CombatModal {
         `
             : ''
         }
+        ${outcome.victory && lootCards ? `<div class="loot-row">${lootCards}</div>` : ''}
+        ${outcome.victory && allyLoot ? `<div class="effects-row">${allyLoot}</div>` : ''}
 
         <div class="modal-footer" style="justify-content: flex-end;">
           <button type="button" id="combat-continue-btn" class="btn">Continuar aventura</button>
@@ -914,6 +947,8 @@ export class CombatModal {
       poison: { text: 'Veneno', cls: 'tag-poison' },
       marked: { text: 'Marcado (Combo)', cls: 'tag-marked' },
       weak: { text: 'Débil', cls: 'tag-burn' },
+      chilled: { text: 'Helado', cls: 'tag-marked' },
+      frozen: { text: 'Congelado', cls: 'tag-marked' },
     };
     return statuses
       .map((s) => {

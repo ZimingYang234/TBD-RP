@@ -50,6 +50,22 @@ import {
   TAVERN_WIN_MULT,
   XP_SHARE,
   XP_SHARE_BY_RARITY,
+  BOSS_REPEAT_DROP_CHANCE,
+  CHEST_LEGENDARY_GOLD,
+  DROP_RARITY_BY_LEVEL,
+  FORGE_AMULET_LUCK_PER_LEVEL,
+  FORGE_ARMOR_DEF_PER_LEVEL,
+  FORGE_MAX_LEVEL,
+  FORGE_SUCCESS_PCT,
+  LEGENDARY_BY_REGION,
+  NORMAL_DROP_CHANCE,
+  curseLiftCost,
+  forgeCost,
+  gearPool,
+  isGear,
+  sellPrice,
+  type EquipSlot,
+  type LootDrop,
   damageReduction,
   luckStreakMultiplier,
   normalFightGold,
@@ -90,6 +106,7 @@ import {
   type PortalDef,
   type BlueCreatureState,
   type CombatEndedPayload,
+  type CombatEnemy,
   type CombatState,
   type CombatStatus,
   type CombatTurnEntry,
@@ -118,6 +135,7 @@ import {
 } from '@tbd/shared';
 import { generateEventForParty, type DmEvent } from './aiDm.js';
 import { rollD20, rollDiceExpression, rollDie } from './dice.js';
+import * as traits from './traits.js';
 import { spawnBlueCreatureEnemy, spawnBossForRegion, spawnEnemiesForParty } from './enemies.js';
 import {
   REGIONS,
@@ -388,6 +406,11 @@ export class RoomManager {
             shopUpgrades: upgrades,
             equippedWeaponId: typeof p.equippedWeaponId === 'string' ? p.equippedWeaponId : null,
             equippedArmorId: typeof p.equippedArmorId === 'string' ? p.equippedArmorId : null,
+            equippedAmuletId: typeof p.equippedAmuletId === 'string' ? p.equippedAmuletId : null,
+            itemUpgrades: p.itemUpgrades && typeof p.itemUpgrades === 'object' ? { ...p.itemUpgrades } : {},
+            cursesLifted: Array.isArray(p.cursesLifted) ? [...p.cursesLifted] : [],
+            hpPenalty: typeof p.hpPenalty === 'number' ? p.hpPenalty : 0,
+            legendaryClaimed: Array.isArray(p.legendaryClaimed) ? [...p.legendaryClaimed] : [],
             redeemedCodes: Array.isArray(p.redeemedCodes) ? [...p.redeemedCodes] : [],
             tavernPlays: Array.isArray(p.tavernPlays) ? p.tavernPlays.filter((t) => typeof t === 'number') : [],
             connected: false,
@@ -543,6 +566,11 @@ export class RoomManager {
       shopUpgrades: {},
       equippedWeaponId: null,
       equippedArmorId: null,
+      equippedAmuletId: null,
+      itemUpgrades: {},
+      cursesLifted: [],
+      hpPenalty: 0,
+      legendaryClaimed: [],
       redeemedCodes: [],
       tavernPlays: [],
       connected: true,
@@ -1172,31 +1200,81 @@ export class RoomManager {
   }
 
   private grantChestReward(player: PlayerState, rarity: ItemRarity) {
-    const rewards: Record<ItemRarity, { gold: number; items: string[] }> = {
-      comun: { gold: 15, items: ['potion', 'weapon_rusty', 'armor_leather'] },
-      raro: { gold: 30, items: ['bomb', 'weapon_elven', 'armor_steel', 'potion'] },
-      epico: { gold: 55, items: ['elixir', 'weapon_fiery', 'armor_glacial', 'bomb'] },
-      legendario: { gold: 100, items: ['weapon_astral', 'armor_eternal', 'elixir'] },
+    const goldByRarity: Record<ItemRarity, number> = {
+      comun: 15,
+      raro: 30,
+      epico: 55,
+      legendario: CHEST_LEGENDARY_GOLD,
+      maldita: 55,
     };
-
-    const table = rewards[rarity];
-    player.gold = (player.gold ?? 0) + table.gold;
+    // Same item pool as drops; a "legendario" result gives an épico item + gold.
+    const poolRarity: ItemRarity = rarity === 'legendario' ? 'epico' : rarity;
+    const gold = Math.round(goldByRarity[rarity] * traits.goldMult(player));
+    player.gold = (player.gold ?? 0) + gold;
     const xp = this.grantXp(player, this.xpShare(player, XP_SHARE_BY_RARITY[rarity])).gained;
 
-    const pickedId = table.items[Math.floor(Math.random() * table.items.length)];
-    const itemDef = ITEMS_BY_ID[pickedId];
-    const added = itemDef ? this.addItemToInventory(player, pickedId) : false;
+    const pool = gearPool(poolRarity);
+    const pickedId = pool[Math.floor(Math.random() * pool.length)];
+    const itemDef = pickedId ? ITEMS_BY_ID[pickedId] : undefined;
+    const added = itemDef ? this.addItemToInventory(player, itemDef.id) : false;
 
     return {
       playerId: player.id,
       playerName: player.name,
       rarity,
-      gold: table.gold,
+      gold,
       xp,
       itemId: itemDef?.id,
       itemName: itemDef?.name,
       inventoryFull: itemDef ? !added : false,
     };
+  }
+
+  /** Rolls a drop rarity (comun/raro/epico/maldita) for the player's level. */
+  private rollDropRarity(level: number): ItemRarity {
+    const band = DROP_RARITY_BY_LEVEL.find((b) => level >= b.minLevel) ?? DROP_RARITY_BY_LEVEL[DROP_RARITY_BY_LEVEL.length - 1];
+    const order: ItemRarity[] = ['comun', 'raro', 'epico', 'maldita'];
+    let roll = Math.random() * 100;
+    for (let i = 0; i < order.length; i++) {
+      if (roll < band.odds[i]) return order[i];
+      roll -= band.odds[i];
+    }
+    return 'comun';
+  }
+
+  private giveDrop(player: PlayerState, itemId: string): LootDrop | null {
+    const def = ITEMS_BY_ID[itemId];
+    if (!def) return null;
+    const added = this.addItemToInventory(player, itemId);
+    return { itemId, itemName: def.name, rarity: def.rarity, lost: !added || undefined };
+  }
+
+  /**
+   * Item drops after a win, rolled per player. Normal: 35% by level rarity.
+   * Boss: first win in a region gives its legendary to everyone, later wins 25%.
+   */
+  private rollFightLoot(room: InternalRoom, bossRegionId: string | null): Record<string, LootDrop[]> {
+    const loot: Record<string, LootDrop[]> = {};
+    for (const p of room.players) {
+      const drops: LootDrop[] = [];
+      const legendaryId = bossRegionId ? LEGENDARY_BY_REGION[bossRegionId] : undefined;
+      if (legendaryId) {
+        p.legendaryClaimed = p.legendaryClaimed ?? [];
+        const first = !p.legendaryClaimed.includes(bossRegionId as string);
+        if (first || Math.random() < BOSS_REPEAT_DROP_CHANCE) {
+          if (first) p.legendaryClaimed.push(bossRegionId as string);
+          const d = this.giveDrop(p, legendaryId);
+          if (d) drops.push(d);
+        }
+      } else if (Math.random() < NORMAL_DROP_CHANCE) {
+        const pool = gearPool(this.rollDropRarity(p.level ?? 1));
+        const id = pool[Math.floor(Math.random() * pool.length)];
+        const d = id ? this.giveDrop(p, id) : null;
+        if (d) drops.push(d);
+      }
+      if (drops.length > 0) loot[p.id] = drops;
+    }
+    return loot;
   }
 
   private tryOpenChest(
@@ -1878,8 +1956,11 @@ export class RoomManager {
     // Clear previous defending stance when player's new turn begins
     combat.defendingIds = combat.defendingIds.filter((id) => id !== player.id);
 
+    const world = this.traitWorld(room);
+    const traitNotes: string[] = [];
+
     // Kingdom modifier: Valderroble healing breeze
-    if (room.regionId === 'valderroble' && player.hp < player.maxHp) {
+    if (room.regionId === 'valderroble' && player.hp < player.maxHp && !traits.blocksHealing(player)) {
       player.hp = Math.min(player.maxHp, player.hp + 1);
     }
 
@@ -1890,7 +1971,7 @@ export class RoomManager {
       let dotTotal = 0;
       const nextStatuses: CombatStatus[] = [];
       for (const st of myStatuses) {
-        dotTotal += this.statusDot(st.kind, player.maxHp, false);
+        dotTotal += this.statusDot(st.kind, player.maxHp, false, st.mult);
         if (st.turns - 1 > 0) nextStatuses.push({ ...st, turns: st.turns - 1 });
       }
       combat.playerStatuses[player.id] = nextStatuses;
@@ -1905,8 +1986,18 @@ export class RoomManager {
       name: string;
       def: number;
       defending: boolean;
-      applyDamage: (dmg: number) => void;
+      info: traits.AttackTarget;
+      enemy?: CombatEnemy;
+      rival?: PlayerState;
+      /** Applies the hit and returns the damage really dealt. */
+      applyDamage: (dmg: number) => number;
     };
+    const enemyInfo = (e: CombatEnemy): traits.AttackTarget => ({
+      hp: e.hp,
+      maxHp: e.maxHp,
+      isBoss: Boolean(e.isBoss),
+      burning: (e.statuses ?? []).some((x) => x.kind === 'burn'),
+    });
     const resolveTarget = (): ResolvedTarget | { error: string } => {
       if (combat.mode === 'pvp') {
         const livingRivals = room.players.filter((p) => p.id !== player.id && p.hp > 0);
@@ -1917,8 +2008,18 @@ export class RoomManager {
           name: target.name,
           def: this.playerDef(room, target),
           defending: combat.defendingIds.includes(target.id),
+          info: {
+            hp: target.hp,
+            maxHp: target.maxHp,
+            isBoss: false,
+            burning: (combat.playerStatuses?.[target.id] ?? []).some((x) => x.kind === 'burn'),
+          },
+          rival: target,
           applyDamage: (dmg: number) => {
-            target.hp = Math.max(0, target.hp - dmg);
+            const hit = traits.onHitTaken(world, target, dmg, { player });
+            traitNotes.push(...hit.notes);
+            target.hp = Math.max(0, target.hp - hit.damage);
+            return hit.damage;
           },
         };
       }
@@ -1931,10 +2032,26 @@ export class RoomManager {
         name: target.name,
         def: target.ac,
         defending: false,
+        info: enemyInfo(target),
+        enemy: target,
         applyDamage: (dmg: number) => {
           target.hp = Math.max(0, target.hp - dmg);
+          return dmg;
         },
       };
+    };
+    const preAttack = (act: traits.DamageAction, info: traits.AttackTarget | null) => {
+      const r = traits.onAttack(world, player, act, info);
+      traitNotes.push(...r.notes);
+      return r;
+    };
+    const landed = (
+      act: traits.DamageAction,
+      dealt: number,
+      enemy: CombatEnemy | null,
+      rival: PlayerState | null
+    ): void => {
+      traitNotes.push(...traits.onAttackLanded(world, player, act, dealt, enemy, rival));
     };
     const hitFor = (raw: number, target: { def: number; defending: boolean }, ignoreDef = false): number => {
       const dr = ignoreDef ? 0 : damageReduction(target.def);
@@ -1959,9 +2076,12 @@ export class RoomManager {
           critical = true;
           bonusCrit = true;
         }
-        const dmg = this.rollPlayerDamage(player, 0);
-        const total = hitFor(dmg.raw * (critical ? CRIT_MULTIPLIER : 1), target);
-        target.applyDamage(total);
+        const tb = preAttack('attack', target.info);
+        const dmg = this.rollPlayerDamage(player, tb.bonus);
+        const total = target.applyDamage(
+          hitFor(dmg.raw * tb.mult * (critical ? CRIT_MULTIPLIER : 1), target)
+        );
+        landed('attack', total, target.enemy ?? null, target.rival ?? null);
         const headline = critical
           ? `¡Crítico${bonusCrit ? ' extra' : ''} x${CRIT_MULTIPLIER}! ${total} de daño`
           : `¡Golpe certero! ${total} de daño`;
@@ -2027,9 +2147,10 @@ export class RoomManager {
       if (Math.random() < LUCK_CHANCE) {
         const streakMult = luckStreakMultiplier(streak);
         const mult = streakMult * (1 + LUCK_PER_POINT * luck);
-        const dmg = this.rollPlayerDamage(player, 0);
-        const totalDmg = hitFor(dmg.raw * mult, target);
-        target.applyDamage(totalDmg);
+        const tb = preAttack('luck', target.info);
+        const dmg = this.rollPlayerDamage(player, tb.bonus);
+        const totalDmg = target.applyDamage(hitFor(dmg.raw * mult * tb.mult, target));
+        landed('luck', totalDmg, target.enemy ?? null, target.rival ?? null);
         combat.luckStreakByPlayer[player.id] = streak + 1;
         const headline = `¡Racha x${streakMult}! ${totalDmg} de daño`;
         roll = {
@@ -2057,8 +2178,10 @@ export class RoomManager {
           combat.mode === 'pvp'
             ? Math.max(0, player.hp - selfDmg)
             : Math.max(1, player.hp - selfDmg);
-        combat.luckStreakByPlayer[player.id] = 0;
-        const headline = `¡Mala suerte! -${selfDmg} PV y racha perdida`;
+        const kept = traits.keepsStreakOnLuckFail(world, player);
+        if (!kept) combat.luckStreakByPlayer[player.id] = 0;
+        if (kept) traitNotes.push('Corona Trasga: la racha sigue');
+        const headline = kept ? `¡Mala suerte! -${selfDmg} PV` : `¡Mala suerte! -${selfDmg} PV y racha perdida`;
         roll = {
           actorId: player.id,
           actorName: player.name,
@@ -2078,12 +2201,13 @@ export class RoomManager {
       }
     } else if (action === 'special') {
       if (player.playerClass === 'Fighter') {
-        const dmg = this.rollPlayerDamage(player, qteBonus);
         if (combat.mode === 'pvp') {
           const target = resolveTarget();
           if ('error' in target) return target;
-          const total = hitFor(dmg.raw * SPECIAL_MULT.fighterSingle, target);
-          target.applyDamage(total);
+          const tb = preAttack('special', target.info);
+          const dmg = this.rollPlayerDamage(player, qteBonus + tb.bonus);
+          const total = target.applyDamage(hitFor(dmg.raw * tb.mult * SPECIAL_MULT.fighterSingle, target));
+          landed('special', total, null, target.rival ?? null);
           const headline = `¡Tajo Sísmico! ${total} de daño`;
           roll = {
             actorId: player.id,
@@ -2103,12 +2227,15 @@ export class RoomManager {
         } else {
           const living = combat.enemies.filter((e) => e.hp > 0);
           const mult = living.length === 1 ? SPECIAL_MULT.fighterSingle : SPECIAL_MULT.fighterAll;
+          const tb = preAttack('special', living.length === 1 ? enemyInfo(living[0]) : null);
+          const dmg = this.rollPlayerDamage(player, qteBonus + tb.bonus);
           let sum = 0;
           for (const e of living) {
-            const hit = hitFor(dmg.raw * mult, { def: e.ac, defending: false });
+            const hit = hitFor(dmg.raw * tb.mult * mult, { def: e.ac, defending: false });
             e.hp = Math.max(0, e.hp - hit);
             sum += hit;
           }
+          landed('special', sum, living[0] ?? null, null);
           const headline =
             living.length === 1 ? `¡Tajo Sísmico! ${sum} de daño (x${mult})` : `¡Tajo Sísmico! ${sum} en total a todos`;
           roll = {
@@ -2131,9 +2258,10 @@ export class RoomManager {
         if ('error' in target) return target;
         const isWizard = player.playerClass === 'Wizard';
         const mult = isWizard ? SPECIAL_MULT.wizard : SPECIAL_MULT.rogue;
-        const dmg = this.rollPlayerDamage(player, qteBonus);
-        const total = hitFor(dmg.raw * mult, target);
-        target.applyDamage(total);
+        const tb = preAttack('special', target.info);
+        const dmg = this.rollPlayerDamage(player, qteBonus + tb.bonus);
+        const total = target.applyDamage(hitFor(dmg.raw * tb.mult * mult, target));
+        landed('special', total, target.enemy ?? null, target.rival ?? null);
         const headline = isWizard ? `¡Bola de Fuego! ${total} de daño` : `¡Golpe Furtivo! ${total} de daño`;
         roll = {
           actorId: player.id,
@@ -2158,9 +2286,10 @@ export class RoomManager {
       if (action === 'skill_safe') {
         const target = resolveTarget();
         if ('error' in target) return target;
-        const dmg = this.rollPlayerDamage(player, qteBonus);
-        const total = hitFor(dmg.raw * SKILL_SAFE_MULT, target);
-        target.applyDamage(total);
+        const tb = preAttack('skill_safe', target.info);
+        const dmg = this.rollPlayerDamage(player, qteBonus + tb.bonus);
+        const total = target.applyDamage(hitFor(dmg.raw * tb.mult * SKILL_SAFE_MULT, target));
+        landed('skill_safe', total, target.enemy ?? null, target.rival ?? null);
         const headline = `¡Golpe Seguro! ${total} de daño`;
         roll = {
           actorId: player.id,
@@ -2180,12 +2309,12 @@ export class RoomManager {
       } else if (action === 'skill_shield') {
         const healVal = 8 + qte * 2 + Math.round(player.maxHp * 0.2);
         if (combat.mode === 'pvp') {
-          player.hp = Math.min(player.maxHp, player.hp + healVal);
+          traits.onHeal(world, player, healVal);
           combat.defendingIds.push(player.id);
         } else {
           for (const ally of room.players) {
             if (ally.hp > 0) {
-              ally.hp = Math.min(ally.maxHp, ally.hp + healVal);
+              traits.onHeal(world, ally, healVal);
               if (!combat.defendingIds.includes(ally.id)) {
                 combat.defendingIds.push(ally.id);
               }
@@ -2206,9 +2335,10 @@ export class RoomManager {
       } else {
         const target = resolveTarget();
         if ('error' in target) return target;
-        const dmg = this.rollPlayerDamage(player, qteBonus);
-        const total = hitFor(dmg.raw * SKILL_PIERCE_MULT, target, true);
-        target.applyDamage(total);
+        const tb = preAttack('skill_pierce', target.info);
+        const dmg = this.rollPlayerDamage(player, qteBonus + tb.bonus);
+        const total = target.applyDamage(hitFor(dmg.raw * tb.mult * SKILL_PIERCE_MULT, target, true));
+        landed('skill_pierce', total, target.enemy ?? null, target.rival ?? null);
         const headline = `¡Descarga Certera! ${total} de daño`;
         roll = {
           actorId: player.id,
@@ -2267,8 +2397,7 @@ export class RoomManager {
       if (player.inventory.bomb <= 0) delete player.inventory.bomb;
       const dmg = rollDiceExpression('2d6+4');
       const lifePart = Math.max(1, Math.round(player.maxHp * 0.1));
-      const bombTotal = hitFor(dmg.total + lifePart, target);
-      target.applyDamage(bombTotal);
+      const bombTotal = target.applyDamage(hitFor(dmg.total + lifePart, target));
       const headline = `¡Explosión arcana! ${bombTotal} de daño`;
       roll = {
         actorId: player.id,
@@ -2289,6 +2418,11 @@ export class RoomManager {
       };
     } else if (action === 'defend') {
       combat.defendingIds.push(player.id);
+      const covered = traits.onDefend(world, player);
+      for (const id of covered) {
+        if (!combat.defendingIds.includes(id)) combat.defendingIds.push(id);
+      }
+      if (covered.length > 0) traitNotes.push('Set Glacial: cubres a tus aliados');
       roll = {
         actorId: player.id,
         actorName: player.name,
@@ -2309,10 +2443,8 @@ export class RoomManager {
         player.inventory.potion = bagLeft - 1;
         if (player.inventory.potion <= 0) delete player.inventory.potion;
       }
-      const healTotal = potionHeal(player.maxHp);
-      const before = player.hp;
-      player.hp = Math.min(player.maxHp, player.hp + healTotal);
-      const healed = player.hp - before;
+      const healTotal = traits.potionAmount(player, potionHeal(player.maxHp));
+      const healed = traits.onHeal(world, player, healTotal);
       roll = {
         actorId: player.id,
         actorName: player.name,
@@ -2326,7 +2458,7 @@ export class RoomManager {
 
     // Cooldowns: the used skill starts its cooldown, then this own turn counts down every skill.
     const nextCooldowns: Record<string, number> = { ...myCooldowns };
-    if (cooldownKey) nextCooldowns[cooldownKey] = SKILL_COOLDOWNS[cooldownKey];
+    if (cooldownKey) nextCooldowns[cooldownKey] = traits.cooldownFor(player, SKILL_COOLDOWNS[cooldownKey]);
     combat.cooldownsByPlayer[player.id] = this.countDownCooldowns(nextCooldowns);
 
     // Apply Co-op Combos & Statuses on hit
@@ -2358,12 +2490,16 @@ export class RoomManager {
         ) {
           hitEnemy.statuses = [
             ...hitEnemy.statuses.filter((s) => s.kind !== 'burn'),
-            { kind: 'burn', turns: STATUS_TURNS },
+            traits.makeStatus(player, 'burn'),
           ];
         }
       }
     }
 
+    if (traitNotes.length > 0) {
+      roll.summary = `${roll.summary} (${traitNotes.join(', ')})`;
+    }
+    traits.onKill(world);
     this.checkBossPhase(combat);
 
     combat.lastRoll = roll;
@@ -2396,7 +2532,7 @@ export class RoomManager {
 
   private weaponDice(player: PlayerState): string {
     const weapon = player.equippedWeaponId ? ITEMS_BY_ID[player.equippedWeaponId] : undefined;
-    return weapon?.damageDice ?? DEFAULT_WEAPON_DICE;
+    return weapon?.dice ?? DEFAULT_WEAPON_DICE;
   }
 
   /**
@@ -2430,10 +2566,21 @@ export class RoomManager {
     return next;
   }
 
-  private statusDot(kind: StatusKind, maxHp: number, isBoss: boolean): number {
+  private statusDot(kind: StatusKind, maxHp: number, isBoss: boolean, mult = 1): number {
     if (kind !== 'burn' && kind !== 'poison') return 0;
     const pct = isBoss ? STATUS_DOT_PCT[kind].boss : STATUS_DOT_PCT[kind].normal;
-    return Math.max(1, Math.round(maxHp * pct));
+    return Math.max(1, Math.round(maxHp * pct * mult));
+  }
+
+  private traitWorld(room: InternalRoom): traits.TraitWorld {
+    const combat = room.combat as CombatState;
+    return {
+      combat,
+      players: room.players,
+      log: (msg: string) => {
+        combat.log = [...combat.log, msg].slice(-20);
+      },
+    };
   }
 
   private checkBossPhase(combat: CombatState): void {
@@ -2631,7 +2778,7 @@ export class RoomManager {
       };
     }
 
-    const rewards = this.grantFightRewards(room, true);
+    const rewards = this.grantFightRewards(room, true, room.regionId);
 
     const BOSS_KEY_BY_REGION: Record<string, { id: string; label: string }> = {
       valderroble: { id: 'key_valderroble', label: 'Llave del Roble' },
@@ -2658,6 +2805,7 @@ export class RoomManager {
         goldGained: rewards.goldGained,
         xpByPlayer: rewards.xpByPlayer,
         goldByPlayer: rewards.goldByPlayer,
+        lootByPlayer: rewards.lootByPlayer,
         summary: `¡Victoria en Tiempo Real! Derrotasteis a ${boss.name} (EXP 120% de tu nivel y oro de jefe para cada uno).${keyNotice}`,
         room: this.toPublicRoom(room),
       },
@@ -2697,15 +2845,35 @@ export class RoomManager {
       }
     };
 
+    const world = this.traitWorld(room);
     if (plan.turnStart) {
       this.healRaphaelCharges(room);
+
+      // Manto Helado: a frozen enemy loses this turn
+      if (traits.onTurnStart(world, enemy)) {
+        combat.bossQueue = [];
+        this.advanceTurnIndex(room);
+        this.scheduleSave();
+        return {
+          type: 'updated',
+          room,
+          roll: {
+            actorId: enemy.id,
+            actorName: enemy.name,
+            actorKind: 'enemy',
+            actionType: 'skip',
+            headline: '¡Congelado!',
+            summary: `${enemy.name} está congelado y pierde su turno.`,
+          },
+        };
+      }
 
       // Tick enemy status effects (burn/poison) at start of enemy turn
       if (enemy.statuses && enemy.statuses.length > 0) {
         let dot = 0;
         const next: CombatStatus[] = [];
         for (const st of enemy.statuses) {
-          dot += this.statusDot(st.kind, enemy.maxHp, Boolean(enemy.isBoss));
+          dot += this.statusDot(st.kind, enemy.maxHp, Boolean(enemy.isBoss), st.mult);
           if (st.turns - 1 > 0) next.push({ ...st, turns: st.turns - 1 });
         }
         enemy.statuses = next;
@@ -2713,6 +2881,7 @@ export class RoomManager {
           enemy.hp = Math.max(0, enemy.hp - dot);
           combat.log = [...combat.log, `${enemy.name} sufre ${dot} de daño por quemadura/veneno.`].slice(-20);
           this.checkBossPhase(combat);
+          traits.onKill(world);
           if (enemy.hp <= 0) {
             const anyAlive = combat.enemies.some((e) => e.hp > 0);
             if (!anyAlive) {
@@ -2759,7 +2928,7 @@ export class RoomManager {
       if (!miss) {
         for (const lp of livingPlayers) {
           const raw = enemy.dmg * BOSS_AREA_MULT * spread() * heavyMult * phaseMult;
-          const hit = this.resolveIncomingDamage(room, lp, raw, 0);
+          const hit = this.resolveIncomingDamage(room, lp, raw, 0, enemy);
           lp.hp = Math.max(0, lp.hp - hit.damage);
           totalDealt += hit.damage;
           this.reflectUriel(room, hit.reflected);
@@ -2800,7 +2969,7 @@ export class RoomManager {
 
       if (!miss) {
         const raw = enemy.dmg * spread() * heavyMult * phaseMult;
-        const resolved = this.resolveIncomingDamage(room, target, raw, dodgeReduction);
+        const resolved = this.resolveIncomingDamage(room, target, raw, dodgeReduction, enemy);
         const finalDmg = resolved.damage;
         target.hp = Math.max(0, target.hp - finalDmg);
         this.reflectUriel(room, resolved.reflected);
@@ -2878,6 +3047,8 @@ export class RoomManager {
       }
     }
 
+    traits.onKill(world);
+    this.checkBossPhase(combat);
     combat.lastRoll = roll;
     combat.log = [...combat.log, roll.summary].slice(-20);
 
@@ -2909,7 +3080,8 @@ export class RoomManager {
     room: InternalRoom,
     player: PlayerState,
     raw: number,
-    dodgeReduction: number
+    dodgeReduction: number,
+    attacker?: CombatEnemy
   ): { damage: number; notes: string; reflected: number } {
     const combat = room.combat;
     const dr = damageReduction(this.playerDef(room, player));
@@ -2918,8 +3090,10 @@ export class RoomManager {
     const notes: string[] = [];
     if (defending) notes.push('Defendiendo, -20%');
     if (dodgeReduction > 0) {
-      damage *= 1 - dodgeReduction / 100;
-      notes.push(dodgeReduction === DODGE_PERFECT_PCT ? 'Esquiva perfecta, -30%' : 'Esquiva media, -15%');
+      const perfect = dodgeReduction === DODGE_PERFECT_PCT;
+      const pct = perfect ? traits.perfectDodgePct(player) : dodgeReduction;
+      damage *= 1 - pct / 100;
+      notes.push(perfect ? `Esquiva perfecta, -${pct}%` : 'Esquiva media, -15%');
     }
     damage = Math.max(1, Math.round(damage));
 
@@ -2940,6 +3114,11 @@ export class RoomManager {
       }
       damage = 0;
       notes.push('Uriel bloquea');
+    }
+    if (combat && damage > 0) {
+      const hit = traits.onHitTaken(this.traitWorld(room), player, damage, { enemy: attacker });
+      damage = hit.damage;
+      notes.push(...hit.notes);
     }
     return { damage, notes: notes.join('. '), reflected };
   }
@@ -2965,9 +3144,7 @@ export class RoomManager {
     for (const player of room.players) {
       if ((charges[player.id] ?? 0) <= 0 || player.hp <= 0) continue;
       const heal = Math.max(1, Math.round(player.maxHp * 0.15));
-      const before = player.hp;
-      player.hp = Math.min(player.maxHp, player.hp + heal);
-      const gained = player.hp - before;
+      const gained = traits.onHeal(this.traitWorld(room), player, heal, false);
       if (gained > 0) {
         combat.log = [...combat.log, `Raphael cura a ${player.name}: +${gained} de vida.`].slice(-20);
       }
@@ -3007,13 +3184,22 @@ export class RoomManager {
    */
   private grantFightRewards(
     room: InternalRoom,
-    bossFight: boolean
-  ): { xpByPlayer: Record<string, number>; goldByPlayer: Record<string, number>; xpGained: number; goldGained: number } {
+    bossFight: boolean,
+    bossRegionId: string | null = null
+  ): {
+    xpByPlayer: Record<string, number>;
+    goldByPlayer: Record<string, number>;
+    lootByPlayer: Record<string, LootDrop[]>;
+    xpGained: number;
+    goldGained: number;
+  } {
     const xpByPlayer: Record<string, number> = {};
     const goldByPlayer: Record<string, number> = {};
     for (const p of room.players) {
       const xp = this.xpShare(p, bossFight ? XP_SHARE.boss : XP_SHARE.normal);
-      const gold = normalFightGold(p.level ?? 1) * (bossFight ? BOSS_GOLD_MULT : 1);
+      const gold = Math.round(
+        normalFightGold(p.level ?? 1) * (bossFight ? BOSS_GOLD_MULT : 1) * traits.goldMult(p)
+      );
       xpByPlayer[p.id] = this.grantXp(p, xp).gained;
       goldByPlayer[p.id] = gold;
       p.gold = (p.gold ?? 0) + gold;
@@ -3026,7 +3212,8 @@ export class RoomManager {
     const n = Math.max(1, room.players.length);
     const xpGained = Math.round(Object.values(xpByPlayer).reduce((a, b) => a + b, 0) / n);
     const goldGained = Math.round(Object.values(goldByPlayer).reduce((a, b) => a + b, 0) / n);
-    return { xpByPlayer, goldByPlayer, xpGained, goldGained };
+    const lootByPlayer = this.rollFightLoot(room, bossRegionId);
+    return { xpByPlayer, goldByPlayer, lootByPlayer, xpGained, goldGained };
   }
 
   private finishCombat(room: InternalRoom, victory: boolean): CombatEndedPayload {
@@ -3035,13 +3222,15 @@ export class RoomManager {
     let goldGained = 0;
     const xpByPlayer: Record<string, number> = {};
     const goldByPlayer: Record<string, number> = {};
+    const lootByPlayer: Record<string, LootDrop[]> = {};
     let earnedBossKeyLabel: string | null = null;
     const bossFight = Boolean(combat?.isBoss || combat?.isBlueCreature);
 
     if (victory && combat) {
-      const rewards = this.grantFightRewards(room, bossFight);
+      const rewards = this.grantFightRewards(room, bossFight, combat.isBoss ? room.regionId : null);
       Object.assign(xpByPlayer, rewards.xpByPlayer);
       Object.assign(goldByPlayer, rewards.goldByPlayer);
+      Object.assign(lootByPlayer, rewards.lootByPlayer);
       xpGained = rewards.xpGained;
       goldGained = rewards.goldGained;
       if (!combat.isBoss && !combat.isBlueCreature) {
@@ -3104,6 +3293,7 @@ export class RoomManager {
       goldGained,
       xpByPlayer,
       goldByPlayer,
+      lootByPlayer,
       lastRoll: finalRoll,
       summary: victory
         ? `¡Victoria! El grupo derrotó a los enemigos (EXP ${bossFight ? '120%' : '40%'} de tu nivel y oro para cada uno).${keyPart}${healPart}`
@@ -3178,8 +3368,6 @@ export class RoomManager {
     }
 
     player.inventory = player.inventory ?? {};
-    player.shopUpgrades = player.shopUpgrades ?? {};
-
     if (item.category === 'consumable') {
       const owned = player.inventory[item.id] ?? 0;
       if (owned >= item.maxOwned) {
@@ -3190,20 +3378,6 @@ export class RoomManager {
       }
       player.gold -= item.price;
       player.inventory[item.id] = owned + 1;
-    } else {
-      const ownedUpgrades = player.shopUpgrades[item.id] ?? 0;
-      if (ownedUpgrades >= item.maxOwned) {
-        return { error: `Ya alcanzaste el límite máximo de "${item.name}" (${item.maxOwned}).` };
-      }
-      player.gold -= item.price;
-      player.shopUpgrades[item.id] = ownedUpgrades + 1;
-      if (item.id === 'weapon_upgrade') {
-        player.attackMod += 2;
-      } else if (item.id === 'armor_upgrade') {
-        player.ac += 2;
-      } else if (item.id === 'luck_charm') {
-        player.luckBonus = (player.luckBonus ?? 0) + 2;
-      }
     }
 
     this.scheduleSave();
@@ -3376,7 +3550,7 @@ export class RoomManager {
 
     player.inventory.potion = owned - 1;
     if (player.inventory.potion <= 0) delete player.inventory.potion;
-    const healTotal = potionHeal(player.maxHp);
+    const healTotal = traits.potionAmount(player, potionHeal(player.maxHp));
     const before = player.hp;
     player.hp = Math.min(player.maxHp, player.hp + healTotal);
     const healed = player.hp - before;
@@ -3388,96 +3562,146 @@ export class RoomManager {
     };
   }
 
+  private slotOf(itemId: string): EquipSlot | null {
+    const def = ITEMS_BY_ID[itemId];
+    if (!def) return null;
+    if (def.kind === 'weapon' || def.kind === 'armor' || def.kind === 'amulet') return def.kind;
+    return null;
+  }
+
+  private getEquipped(player: PlayerState, slot: EquipSlot): string | null {
+    if (slot === 'weapon') return player.equippedWeaponId ?? null;
+    if (slot === 'armor') return player.equippedArmorId ?? null;
+    return player.equippedAmuletId ?? null;
+  }
+
+  private setEquipped(player: PlayerState, slot: EquipSlot, itemId: string | null): void {
+    if (slot === 'weapon') player.equippedWeaponId = itemId;
+    else if (slot === 'armor') player.equippedArmorId = itemId;
+    else player.equippedAmuletId = itemId;
+  }
+
+  /** A maldita item in this slot whose curse was not paid off. */
+  private curseLockError(player: PlayerState, slot: EquipSlot): string | null {
+    const id = this.getEquipped(player, slot);
+    const def = id ? ITEMS_BY_ID[id] : undefined;
+    if (!id || !def || def.rarity !== 'maldita') return null;
+    if ((player.cursesLifted ?? []).includes(id)) return null;
+    return `${def.name} está maldita: no se puede quitar hasta pagar ${curseLiftCost(player.level ?? 1)} monedas en la Forja.`;
+  }
+
+  /** Adds (sign 1) or removes (sign -1) an item's stats, Forge levels included. */
   private applyItemStats(player: PlayerState, itemId: string, sign: 1 | -1): void {
     const def = ITEMS_BY_ID[itemId];
     if (!def) return;
+    const level = player.itemUpgrades?.[itemId] ?? 0;
+    const def2 = (def.defenseBonus ?? 0) + (def.kind === 'armor' ? level * FORGE_ARMOR_DEF_PER_LEVEL : 0);
+    const luck = (def.luckBonus ?? 0) + (def.kind === 'amulet' ? level * FORGE_AMULET_LUCK_PER_LEVEL : 0);
     if (def.attackBonus) player.attackMod += sign * def.attackBonus;
-    if (def.defenseBonus) player.ac += sign * def.defenseBonus;
-    if (def.luckBonus) player.luckBonus = Math.max(0, (player.luckBonus ?? 0) + sign * def.luckBonus);
+    if (def2) player.ac += sign * def2;
+    if (luck) player.luckBonus = Math.max(0, (player.luckBonus ?? 0) + sign * luck);
     if (def.critBonus) player.critBonus = Math.max(0, (player.critBonus ?? 0) + sign * def.critBonus);
     if (def.kind === 'weapon') {
-      player.damageDice = sign > 0 ? def.damageDice ?? DEFAULT_WEAPON_DICE : DEFAULT_WEAPON_DICE;
+      player.damageDice = sign > 0 ? def.dice ?? DEFAULT_WEAPON_DICE : DEFAULT_WEAPON_DICE;
+    }
+    if (def.hpPenaltyPct && sign < 0) {
+      player.maxHp += player.hpPenalty ?? 0;
+      player.hpPenalty = 0;
     }
     if (def.hpBonus) {
       player.maxHp = Math.max(1, player.maxHp + sign * def.hpBonus);
       player.hp = Math.min(player.maxHp, Math.max(1, player.hp + (sign > 0 ? def.hpBonus : 0)));
     }
+    if (def.hpPenaltyPct && sign > 0) {
+      const penalty = Math.round((player.maxHp * def.hpPenaltyPct) / 100);
+      player.hpPenalty = penalty;
+      player.maxHp = Math.max(1, player.maxHp - penalty);
+    }
+    player.hp = Math.max(1, Math.min(player.maxHp, player.hp));
+  }
+
+  private bindPlaying(
+    socketId: string,
+    what: string
+  ): { room: InternalRoom; player: PlayerState } | { error: string } {
+    const binding = this.socketToBinding.get(socketId);
+    if (!binding) return { error: 'No estás en ninguna sala.' };
+    const room = this.rooms.get(binding.roomCode);
+    if (!room || room.phase !== 'playing') return { error: `Solo puedes ${what} fuera de combate.` };
+    const player = room.players.find((p) => p.id === binding.playerId);
+    if (!player) return { error: 'Personaje no encontrado.' };
+    return { room, player };
   }
 
   public equipItem(
     socketId: string,
-    itemId: string
+    itemId: string,
+    confirmCursed = false
   ): { room: InternalRoom; notice: string } | { error: string } {
-    const binding = this.socketToBinding.get(socketId);
-    if (!binding) return { error: 'No estás en ninguna sala.' };
-
-    const room = this.rooms.get(binding.roomCode);
-    if (!room || room.phase !== 'playing') {
-      return { error: 'Solo puedes cambiar de equipo fuera de combate.' };
-    }
-
-    const player = room.players.find((p) => p.id === binding.playerId);
-    if (!player) return { error: 'Personaje no encontrado.' };
+    const bound = this.bindPlaying(socketId, 'cambiar de equipo');
+    if ('error' in bound) return bound;
+    const { room, player } = bound;
 
     const def = ITEMS_BY_ID[itemId];
-    if (!def || (def.kind !== 'weapon' && def.kind !== 'armor')) {
-      return { error: 'Ese objeto no se puede equipar.' };
-    }
+    const slot = this.slotOf(itemId);
+    if (!def || !slot) return { error: 'Ese objeto no se puede equipar.' };
 
     const owned = player.inventory?.[itemId] ?? 0;
     if (owned <= 0) return { error: 'No tienes ese objeto en tu mochila.' };
 
-    // Remove 1 of new item from bag first, then return previously equipped item if any
+    const locked = this.curseLockError(player, slot);
+    if (locked) return { error: locked };
+    if (def.rarity === 'maldita' && !confirmCursed) {
+      return { error: `${def.name} está maldita. Confirma antes de equiparla.` };
+    }
+
+    const current = this.getEquipped(player, slot);
+    // The old item goes back to the bag: make sure it fits
+    if (current && current !== itemId && (player.inventory[current] ?? 0) <= 0) {
+      const freesSlot = owned === 1;
+      if (!freesSlot && this.countInventorySlots(player) >= MAX_INVENTORY_SLOTS) {
+        return { error: `Tu mochila (${MAX_INVENTORY_SLOTS}/${MAX_INVENTORY_SLOTS}) está llena. Suelta algo antes.` };
+      }
+    }
+
     player.inventory[itemId] = owned - 1;
     if (player.inventory[itemId] <= 0) delete player.inventory[itemId];
 
-    if (def.kind === 'weapon') {
-      if (player.equippedWeaponId) {
-        this.applyItemStats(player, player.equippedWeaponId, -1);
-        this.addItemToInventory(player, player.equippedWeaponId);
-      }
-      player.equippedWeaponId = itemId;
-    } else {
-      if (player.equippedArmorId) {
-        this.applyItemStats(player, player.equippedArmorId, -1);
-        this.addItemToInventory(player, player.equippedArmorId);
-      }
-      player.equippedArmorId = itemId;
+    if (current) {
+      this.applyItemStats(player, current, -1);
+      this.addItemToInventory(player, current);
+      player.cursesLifted = (player.cursesLifted ?? []).filter((id) => id !== current);
     }
-
+    this.setEquipped(player, slot, itemId);
     this.applyItemStats(player, itemId, 1);
     this.scheduleSave();
+    const lvl = player.itemUpgrades?.[itemId] ?? 0;
     return {
       room,
-      notice: `${player.name} equipó ${def.name} (${RARITY_LABELS[def.rarity]}).`,
+      notice: `${player.name} equipó ${def.name}${lvl > 0 ? ` +${lvl}` : ''} (${RARITY_LABELS[def.rarity]}).`,
     };
   }
 
   public unequipItem(
     socketId: string,
-    slot: 'weapon' | 'armor'
+    slot: EquipSlot
   ): { room: InternalRoom; notice: string } | { error: string } {
-    const binding = this.socketToBinding.get(socketId);
-    if (!binding) return { error: 'No estás en ninguna sala.' };
+    const bound = this.bindPlaying(socketId, 'desequipar');
+    if ('error' in bound) return bound;
+    const { room, player } = bound;
 
-    const room = this.rooms.get(binding.roomCode);
-    if (!room || room.phase !== 'playing') {
-      return { error: 'Solo puedes desequipar fuera de combate.' };
-    }
-
-    const player = room.players.find((p) => p.id === binding.playerId);
-    if (!player) return { error: 'Personaje no encontrado.' };
-
-    const itemId = slot === 'weapon' ? player.equippedWeaponId : player.equippedArmorId;
+    const itemId = this.getEquipped(player, slot);
     if (!itemId) return { error: 'No llevas nada equipado en ese espacio.' };
+    const locked = this.curseLockError(player, slot);
+    if (locked) return { error: locked };
 
     if (!this.addItemToInventory(player, itemId)) {
       return { error: `Tu mochila (${MAX_INVENTORY_SLOTS}/${MAX_INVENTORY_SLOTS}) está llena. Suelta algo antes.` };
     }
 
     this.applyItemStats(player, itemId, -1);
-    if (slot === 'weapon') player.equippedWeaponId = null;
-    else player.equippedArmorId = null;
+    this.setEquipped(player, slot, null);
+    player.cursesLifted = (player.cursesLifted ?? []).filter((id) => id !== itemId);
 
     this.scheduleSave();
     const def = ITEMS_BY_ID[itemId];
@@ -3485,6 +3709,87 @@ export class RoomManager {
       room,
       notice: `${player.name} guardó ${def?.name ?? itemId} en su mochila.`,
     };
+  }
+
+  /** Forge: upgrade the equipped item in a slot (+1..+5). A fail only loses the gold. */
+  public forgeItem(
+    socketId: string,
+    slot: EquipSlot
+  ): { room: InternalRoom; notice: string } | { error: string } {
+    const bound = this.bindPlaying(socketId, 'usar la Forja');
+    if ('error' in bound) return bound;
+    const { room, player } = bound;
+
+    const itemId = this.getEquipped(player, slot);
+    const def = itemId ? ITEMS_BY_ID[itemId] : undefined;
+    if (!itemId || !def) return { error: 'No llevas nada equipado en ese espacio.' };
+
+    player.itemUpgrades = player.itemUpgrades ?? {};
+    const level = player.itemUpgrades[itemId] ?? 0;
+    if (level >= FORGE_MAX_LEVEL) return { error: `${def.name} ya está a +${FORGE_MAX_LEVEL}.` };
+    const next = level + 1;
+    const cost = forgeCost(def.rarity, next);
+    if ((player.gold ?? 0) < cost) return { error: `No tienes suficientes monedas (cuesta ${cost}).` };
+
+    player.gold -= cost;
+    const pct = FORGE_SUCCESS_PCT[level] ?? 0;
+    if (Math.random() * 100 >= pct) {
+      this.scheduleSave();
+      return {
+        room,
+        notice: `La Forja falló con ${def.name} (${pct}%). ${player.name} pierde ${cost} monedas, pero el objeto sigue a +${level}.`,
+      };
+    }
+
+    player.itemUpgrades[itemId] = next;
+    if (def.kind === 'armor') player.ac += FORGE_ARMOR_DEF_PER_LEVEL;
+    if (def.kind === 'amulet') player.luckBonus = (player.luckBonus ?? 0) + FORGE_AMULET_LUCK_PER_LEVEL;
+    this.scheduleSave();
+    return { room, notice: `¡La Forja brilla! ${player.name} mejoró ${def.name} a +${next}.` };
+  }
+
+  /** Sell one gear item from the bag for half of its Forge base cost. */
+  public sellItem(
+    socketId: string,
+    itemId: string
+  ): { room: InternalRoom; notice: string } | { error: string } {
+    const bound = this.bindPlaying(socketId, 'vender');
+    if ('error' in bound) return bound;
+    const { room, player } = bound;
+
+    const def = ITEMS_BY_ID[itemId];
+    if (!def || !isGear(def)) return { error: 'Solo se puede vender equipo.' };
+    const owned = player.inventory?.[itemId] ?? 0;
+    if (owned <= 0) return { error: 'No tienes ese objeto en tu mochila.' };
+
+    const price = sellPrice(def.rarity);
+    player.inventory[itemId] = owned - 1;
+    if (player.inventory[itemId] <= 0) delete player.inventory[itemId];
+    player.gold = (player.gold ?? 0) + price;
+    this.scheduleSave();
+    return { room, notice: `${player.name} vendió ${def.name} por ${price} monedas.` };
+  }
+
+  /** Pay off the curse of an equipped maldita item so it can be removed. */
+  public liftCurse(
+    socketId: string,
+    slot: EquipSlot
+  ): { room: InternalRoom; notice: string } | { error: string } {
+    const bound = this.bindPlaying(socketId, 'romper una maldición');
+    if ('error' in bound) return bound;
+    const { room, player } = bound;
+
+    const itemId = this.getEquipped(player, slot);
+    const def = itemId ? ITEMS_BY_ID[itemId] : undefined;
+    if (!itemId || !def || def.rarity !== 'maldita') return { error: 'Ese objeto no está maldito.' };
+    if ((player.cursesLifted ?? []).includes(itemId)) return { error: 'Esa maldición ya está rota.' };
+    const cost = curseLiftCost(player.level ?? 1);
+    if ((player.gold ?? 0) < cost) return { error: `No tienes suficientes monedas (cuesta ${cost}).` };
+
+    player.gold -= cost;
+    player.cursesLifted = [...(player.cursesLifted ?? []), itemId];
+    this.scheduleSave();
+    return { room, notice: `${player.name} pagó ${cost} monedas y rompió la maldición de ${def.name}.` };
   }
 
   public dropItem(
@@ -3578,7 +3883,7 @@ export class RoomManager {
     if (owned <= 0) return { error: 'No tienes ese objeto en tu mochila.' };
 
     if (!this.addItemToInventory(receiver, itemId)) {
-      return { error: `La mochila de ${receiver.name} (5/5) está llena.` };
+      return { error: `La mochila de ${receiver.name} (${MAX_INVENTORY_SLOTS}/${MAX_INVENTORY_SLOTS}) está llena.` };
     }
 
     sender.inventory[itemId] = owned - 1;
@@ -3681,6 +3986,11 @@ export class RoomManager {
       up: player.shopUpgrades ?? {},
       ew: player.equippedWeaponId ?? null,
       ea: player.equippedArmorId ?? null,
+      am: player.equippedAmuletId ?? null,
+      iu: player.itemUpgrades ?? {},
+      cl: player.cursesLifted ?? [],
+      hpp: player.hpPenalty ?? 0,
+      lc: player.legendaryClaimed ?? [],
       hp: player.hp,
       mhp: player.maxHp,
       ac: player.ac,
@@ -3752,14 +4062,37 @@ export class RoomManager {
       player.unlockedSkills = Array.isArray(parsed.sk) ? (parsed.sk as SkillNodeId[]) : [];
       player.luckBonus = Math.max(0, Number(parsed.lk) || 0);
       player.critBonus = Math.max(0, Number(parsed.cb) || 0);
-      player.inventory =
-        parsed.inv && typeof parsed.inv === 'object' ? { ...(parsed.inv as Record<string, number>) } : {};
+      player.inventory = {};
+      if (parsed.inv && typeof parsed.inv === 'object') {
+        for (const [k, v] of Object.entries(parsed.inv as Record<string, unknown>)) {
+          const n = Math.floor(Number(v));
+          if (ITEMS_BY_ID[k] && n > 0) player.inventory[k] = n;
+        }
+      }
       player.shopUpgrades =
         parsed.up && typeof parsed.up === 'object' ? { ...(parsed.up as Record<string, number>) } : {};
       player.equippedWeaponId = typeof parsed.ew === 'string' ? parsed.ew : null;
       player.equippedArmorId = typeof parsed.ea === 'string' ? parsed.ea : null;
+      const gearId = (v: unknown, kind: string): string | null =>
+        typeof v === 'string' && ITEMS_BY_ID[v]?.kind === kind ? v : null;
+      player.equippedWeaponId = gearId(parsed.ew, 'weapon');
+      player.equippedArmorId = gearId(parsed.ea, 'armor');
+      player.equippedAmuletId = gearId(parsed.am, 'amulet');
+      const upgrades: Record<string, number> = {};
+      if (parsed.iu && typeof parsed.iu === 'object') {
+        for (const [k, v] of Object.entries(parsed.iu as Record<string, unknown>)) {
+          const n = Math.floor(Number(v));
+          if (ITEMS_BY_ID[k] && n > 0) upgrades[k] = Math.min(FORGE_MAX_LEVEL, n);
+        }
+      }
+      player.itemUpgrades = upgrades;
+      player.cursesLifted = Array.isArray(parsed.cl) ? (parsed.cl as unknown[]).filter((x): x is string => typeof x === 'string') : [];
+      player.hpPenalty = Math.max(0, Number(parsed.hpp) || 0);
+      player.legendaryClaimed = Array.isArray(parsed.lc)
+        ? (parsed.lc as unknown[]).filter((x): x is string => typeof x === 'string')
+        : [];
       const weaponDef = player.equippedWeaponId ? ITEMS_BY_ID[player.equippedWeaponId] : undefined;
-      player.damageDice = weaponDef?.damageDice ?? DEFAULT_WEAPON_DICE;
+      player.damageDice = weaponDef?.dice ?? DEFAULT_WEAPON_DICE;
       player.maxHp = Math.max(1, Number(parsed.mhp) || player.maxHp);
       player.hp = Math.max(1, Math.min(player.maxHp, Number(parsed.hp) || player.maxHp));
       player.ac = Number.isFinite(Number(parsed.ac)) ? Number(parsed.ac) : player.ac;
@@ -3808,6 +4141,11 @@ export class RoomManager {
     player.shopUpgrades = {};
     player.equippedWeaponId = null;
     player.equippedArmorId = null;
+    player.equippedAmuletId = null;
+    player.itemUpgrades = {};
+    player.cursesLifted = [];
+    player.hpPenalty = 0;
+    player.legendaryClaimed = [];
     player.redeemedCodes = [];
     player.tavernPlays = [];
 

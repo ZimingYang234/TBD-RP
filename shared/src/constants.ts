@@ -1,6 +1,7 @@
 import type {
   ItemDef,
   ItemRarity,
+  ItemSetId,
   MythicId,
   PlayerClass,
   Race,
@@ -21,7 +22,6 @@ export const COMBAT_TILE_COOLDOWN_MS = 12_000;
 export const CHEST_RESPAWN_MS = 45_000;
 export const MINIGAME_COOLDOWN_MS = 20_000;
 export const STARTING_GOLD = 20;
-export const MAX_INVENTORY_SLOTS = 5;
 export const BOSS_PORTAL_MIN_LEVEL = 30;
 export const TAVERN_MAX_PLAYS = 3;
 export const TAVERN_WINDOW_MS = 15 * 60 * 1000;
@@ -75,6 +75,7 @@ export const RARITY_LABELS: Record<ItemRarity, string> = {
   raro: 'Raro',
   epico: 'Épico',
   legendario: 'Legendario',
+  maldita: 'Maldita',
 };
 
 export const RARITY_COLORS: Record<ItemRarity, string> = {
@@ -82,7 +83,111 @@ export const RARITY_COLORS: Record<ItemRarity, string> = {
   raro: '#60a5fa',
   epico: '#c084fc',
   legendario: '#fbbf24',
+  maldita: '#b91c1c',
 };
+
+// ---------------------------------------------------------------------------
+// ITEMS (phase 2)
+// ---------------------------------------------------------------------------
+
+/** Bag size (distinct item stacks). */
+export const MAX_INVENTORY_SLOTS = 12;
+
+/** Base stats by rarity for gear; the trait is added on top. */
+export const GEAR_BASE: Record<
+  ItemRarity,
+  { weaponDice: string; weaponAtk: number; armorDef: number; armorHp: number; amuletLuck: number }
+> = {
+  comun: { weaponDice: '1d10', weaponAtk: 1, armorDef: 2, armorHp: 4, amuletLuck: 1 },
+  raro: { weaponDice: '2d6', weaponAtk: 3, armorDef: 5, armorHp: 8, amuletLuck: 2 },
+  epico: { weaponDice: '2d8', weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
+  maldita: { weaponDice: '2d8', weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
+  legendario: { weaponDice: '3d6', weaponAtk: 8, armorDef: 12, armorHp: 22, amuletLuck: 6 },
+};
+
+export const ITEM_SETS: Record<ItemSetId, { name: string; bonus: string }> = {
+  igneo: { name: 'Ígneo', bonus: 'Tu especial quema a todos los enemigos.' },
+  glacial: { name: 'Glacial', bonus: 'Defender también cubre a tus aliados.' },
+  hermandad: { name: 'Hermandad', bonus: 'La barra Dúo se llena un 30% más rápido.' },
+};
+
+type GearExtra = Partial<Pick<ItemDef, 'attackBonus' | 'defenseBonus' | 'hpBonus' | 'luckBonus' | 'critBonus' | 'set' | 'hpPenaltyPct'>>;
+
+function gear(
+  id: string,
+  name: string,
+  kind: 'weapon' | 'armor' | 'amulet',
+  rarity: ItemRarity,
+  trait: string,
+  extra: GearExtra = {}
+): ItemDef {
+  const base = GEAR_BASE[rarity];
+  const def: ItemDef = { id, name, kind, rarity, trait, description: trait };
+  if (kind === 'weapon') {
+    def.dice = base.weaponDice;
+    def.attackBonus = base.weaponAtk;
+  } else if (kind === 'armor') {
+    def.defenseBonus = base.armorDef;
+    def.hpBonus = base.armorHp;
+  } else {
+    def.luckBonus = base.amuletLuck;
+  }
+  if (extra.attackBonus) def.attackBonus = (def.attackBonus ?? 0) + extra.attackBonus;
+  if (extra.defenseBonus) def.defenseBonus = (def.defenseBonus ?? 0) + extra.defenseBonus;
+  if (extra.hpBonus) def.hpBonus = (def.hpBonus ?? 0) + extra.hpBonus;
+  if (extra.luckBonus) def.luckBonus = (def.luckBonus ?? 0) + extra.luckBonus;
+  if (extra.critBonus) def.critBonus = extra.critBonus;
+  if (extra.set) def.set = extra.set;
+  if (extra.hpPenaltyPct) def.hpPenaltyPct = extra.hpPenaltyPct;
+  return def;
+}
+
+const GEAR_LIST: ItemDef[] = [
+  // Común
+  gear('weapon_rusty', 'Espada Oxidada', 'weapon', 'comun', '+5% de daño.'),
+  gear('weapon_club', 'Garrote', 'weapon', 'comun', '+15% de daño a enemigos con la vida llena.'),
+  gear('weapon_chipped', 'Daga Mellada', 'weapon', 'comun', '10% de envenenar al golpear.'),
+  gear('armor_leather', 'Cota de Cuero', 'armor', 'comun', '+2 Defensa.', { defenseBonus: 2 }),
+  gear('armor_patched', 'Chaleco Remendado', 'armor', 'comun', '+6 Vida máx.', { hpBonus: 6 }),
+  gear('armor_woodshield', 'Escudo de Madera', 'armor', 'comun', 'El primer golpe que recibes en cada combate hace -25%.'),
+  gear('amulet_clover', 'Trébol Seco', 'amulet', 'comun', '+2 Suerte.', { luckBonus: 2 }),
+  gear('amulet_wolf', 'Diente de Lobo', 'amulet', 'comun', '+5% de crítico.', { critBonus: 5 }),
+  gear('amulet_purse', 'Bolsa Rota', 'amulet', 'comun', '+15% de oro.'),
+  // Raro
+  gear('weapon_elven', 'Hoja Élfica', 'weapon', 'raro', '+12% de crítico.', { critBonus: 12 }),
+  gear('weapon_bloody', 'Daga Sangrienta', 'weapon', 'raro', 'Robo de vida del 8% del daño que haces.'),
+  gear('weapon_crossbow', 'Ballesta Pesada', 'weapon', 'raro', '+25% de daño, pero recibes +10% de daño.'),
+  gear('armor_steel', 'Malla de Acero', 'armor', 'raro', '+5 Defensa y +8 Vida máx.', { defenseBonus: 5, hpBonus: 8 }),
+  gear('armor_thorns', 'Cota de Espinas', 'armor', 'raro', 'Devuelve el 15% del daño recibido.'),
+  gear('armor_light', 'Túnica Ligera', 'armor', 'raro', 'La esquiva perfecta reduce un 50%, pero -3 Defensa.', { defenseBonus: -3 }),
+  gear('amulet_dice', 'Dado Cargado', 'amulet', 'raro', 'Suerte hace +20% de daño.'),
+  gear('amulet_flask', 'Frasco Eterno', 'amulet', 'raro', 'Las pociones curan un 30% más.'),
+  gear('amulet_whistle', 'Silbato', 'amulet', 'raro', 'Una vez por combate, el aliado que baje del 30% de vida recibe -50% del siguiente golpe.'),
+  // Épico (sets)
+  gear('weapon_fiery', 'Mandoble Ígneo', 'weapon', 'epico', '30% de quemar al golpear.', { set: 'igneo' }),
+  gear('armor_embers', 'Coraza de Brasas', 'armor', 'epico', '30% de quemar a quien te ataca.', { set: 'igneo' }),
+  gear('amulet_ember', 'Ascua Viva', 'amulet', 'epico', '+20% de daño a enemigos quemados.', { set: 'igneo' }),
+  gear('weapon_ice', 'Hacha de Hielo', 'weapon', 'epico', '25% de que el siguiente golpe del objetivo haga -30%.', { set: 'glacial' }),
+  gear('armor_glacial', 'Coraza Glacial', 'armor', 'epico', 'El primer golpe que recibes en cada combate hace -50%.', { set: 'glacial' }),
+  gear('amulet_blackflake', 'Copo Negro', 'amulet', 'epico', '+30% de daño en el ataque después de Defender.', { set: 'glacial' }),
+  gear('weapon_sister', 'Lanza Hermana', 'weapon', 'epico', 'Tu golpe da +15% al siguiente golpe de un aliado.', { set: 'hermandad' }),
+  gear('armor_twin', 'Escudo Gemelo', 'armor', 'epico', 'Recibes el 20% del daño de tus aliados por ellos.', { set: 'hermandad' }),
+  gear('amulet_bond', 'Vínculo', 'amulet', 'epico', 'Tus curaciones también dan a tus aliados el 40%.', { set: 'hermandad' }),
+  // Legendario (boss drops)
+  gear('amulet_goblin_crown', 'Corona Trasga', 'amulet', 'legendario', 'El primer fallo de Suerte de cada combate no rompe la racha.'),
+  gear('amulet_ash_heart', 'Corazón de Ceniza', 'amulet', 'legendario', 'Tus quemaduras hacen el doble y saltan a otro enemigo cuando el objetivo muere.'),
+  gear('armor_frost_mantle', 'Manto Helado', 'armor', 'legendario', '20% de que quien te ataca pierda su siguiente turno (jefes: 10%).'),
+  gear('weapon_titan_hammer', 'Martillo del Titán', 'weapon', 'legendario', 'Cada 3er ataque golpea a todos los enemigos.'),
+  gear('weapon_hydra_fang', 'Colmillo de Hidra', 'weapon', 'legendario', 'Tus ataques golpean dos veces al 60%.'),
+  gear('armor_eternal', 'Égida Eterna', 'armor', 'legendario', 'Una vez por combate sobrevives a un golpe mortal con 1 de vida.'),
+  gear('armor_leviathan', 'Escamas del Leviatán', 'armor', 'legendario', 'El 25% del daño que recibes cura al aliado más débil.'),
+  gear('weapon_astral', 'Matadragones', 'weapon', 'legendario', '+25% de daño a jefes.'),
+  gear('amulet_emperor_eye', 'Ojo del Emperador', 'amulet', 'legendario', 'Recargas de habilidades -1 (mínimo 2).'),
+  // Maldita
+  gear('weapon_reaper', 'Segadora', 'weapon', 'maldita', '+60% de daño, pero cada ataque te cuesta un 6% de tu vida máx.'),
+  gear('armor_damned', 'Piel del Condenado', 'armor', 'maldita', '-35% de daño recibido, pero no puedes curarte en combate.'),
+  gear('amulet_blood_pact', 'Pacto de Sangre', 'amulet', 'maldita', 'Daño x2 por debajo del 40% de vida, pero -30% de vida máx.', { hpPenaltyPct: 30 }),
+];
 
 export const ITEMS_BY_ID: Record<string, ItemDef> = {
   potion: {
@@ -106,82 +211,114 @@ export const ITEMS_BY_ID: Record<string, ItemDef> = {
     rarity: 'epico',
     description: 'Cura toda tu Vida y otorga +30 EXP.',
   },
-  // Chest Weapons
-  weapon_rusty: {
-    id: 'weapon_rusty',
-    name: 'Espada Oxidada',
-    kind: 'weapon',
-    rarity: 'comun',
-    description: '+1 Ataque al equipar.',
-    attackBonus: 1,
-  },
-  weapon_elven: {
-    id: 'weapon_elven',
-    name: 'Hoja Élfica',
-    kind: 'weapon',
-    rarity: 'raro',
-    description: '+3 Ataque y +1 Suerte al equipar.',
-    attackBonus: 3,
-    luckBonus: 1,
-  },
-  weapon_fiery: {
-    id: 'weapon_fiery',
-    name: 'Mandoble Ígneo',
-    kind: 'weapon',
-    rarity: 'epico',
-    description: '+5 Ataque y +2 Suerte al equipar.',
-    attackBonus: 5,
-    luckBonus: 2,
-  },
-  weapon_astral: {
-    id: 'weapon_astral',
-    name: 'Matadragones Astral',
-    kind: 'weapon',
-    rarity: 'legendario',
-    description: '+8 Ataque y +4 Suerte al equipar.',
-    attackBonus: 8,
-    luckBonus: 4,
-  },
-  // Chest Armors
-  armor_leather: {
-    id: 'armor_leather',
-    name: 'Cota de Cuero',
-    kind: 'armor',
-    rarity: 'comun',
-    description: '+1 Defensa al equipar.',
-    defenseBonus: 1,
-  },
-  armor_steel: {
-    id: 'armor_steel',
-    name: 'Malla de Acero',
-    kind: 'armor',
-    rarity: 'raro',
-    description: '+3 Defensa y +3 Vida máx al equipar.',
-    defenseBonus: 3,
-    hpBonus: 3,
-  },
-  armor_glacial: {
-    id: 'armor_glacial',
-    name: 'Coraza Glacial',
-    kind: 'armor',
-    rarity: 'epico',
-    description: '+5 Defensa y +6 Vida máx al equipar.',
-    defenseBonus: 5,
-    hpBonus: 6,
-  },
-  armor_eternal: {
-    id: 'armor_eternal',
-    name: 'Égida Eterna',
-    kind: 'armor',
-    rarity: 'legendario',
-    description: '+8 Defensa y +10 Vida máx al equipar.',
-    defenseBonus: 8,
-    hpBonus: 10,
-  },
+  ...Object.fromEntries(GEAR_LIST.map((item) => [item.id, item])),
+};
+
+export function isGear(def: ItemDef | undefined): boolean {
+  return Boolean(def && (def.kind === 'weapon' || def.kind === 'armor' || def.kind === 'amulet'));
+}
+
+/** Gear ids that can drop by rarity (chests, minigames and normal fights). */
+export function gearPool(rarity: ItemRarity): string[] {
+  return GEAR_LIST.filter((item) => item.rarity === rarity).map((item) => item.id);
+}
+
+/** Boss legendary by region. */
+export const LEGENDARY_BY_REGION: Record<string, string> = {
+  valderroble: 'amulet_goblin_crown',
+  solceniza: 'amulet_ash_heart',
+  ventisca: 'armor_frost_mantle',
+  'plano-astral': 'weapon_titan_hammer',
+  'pantano-bruma': 'weapon_hydra_fang',
+  'ruinas-olvido': 'armor_eternal',
+  'archipielago-coral': 'armor_leviathan',
+  'abismo-cristal': 'weapon_astral',
+  'camara-final': 'amulet_emperor_eye',
+};
+
+/** Drops. */
+export const NORMAL_DROP_CHANCE = 0.35;
+export const BOSS_REPEAT_DROP_CHANCE = 0.25;
+/** Rarity odds in percent (comun/raro/epico/maldita) by level band. */
+export const DROP_RARITY_BY_LEVEL: Array<{ minLevel: number; odds: [number, number, number, number] }> = [
+  { minLevel: 20, odds: [10, 47, 40, 3] },
+  { minLevel: 10, odds: [30, 60, 10, 0] },
+  { minLevel: 1, odds: [80, 20, 0, 0] },
+];
+/** Chests/minigames: a "legendario" result gives an épico item plus this gold. */
+export const CHEST_LEGENDARY_GOLD = 100;
+
+/** Forge. */
+export const FORGE_MAX_LEVEL = 5;
+export const FORGE_BASE_COST: Record<ItemRarity, number> = {
+  comun: 20,
+  raro: 40,
+  epico: 80,
+  legendario: 150,
+  maldita: 150,
+};
+/** Success chance in percent for +1..+5. */
+export const FORGE_SUCCESS_PCT = [100, 85, 70, 55, 40];
+export const FORGE_WEAPON_DMG_PER_LEVEL = 0.03;
+export const FORGE_ARMOR_DEF_PER_LEVEL = 1;
+export const FORGE_AMULET_LUCK_PER_LEVEL = 1;
+export function forgeCost(rarity: ItemRarity, nextLevel: number): number {
+  return FORGE_BASE_COST[rarity] * nextLevel;
+}
+/** Selling pays half of the Forge base cost. */
+export function sellPrice(rarity: ItemRarity): number {
+  return Math.floor(FORGE_BASE_COST[rarity] / 2);
+}
+/** Gold to break a maldita item's curse. */
+export function curseLiftCost(level: number): number {
+  return 150 + 10 * level;
+}
+
+/** Trait numbers. */
+export const TRAIT = {
+  rustyDmg: 0.05,
+  clubFullHpDmg: 0.15,
+  chippedPoison: 0.1,
+  woodShieldFirstHit: 0.25,
+  pursesGold: 0.15,
+  bloodySteal: 0.08,
+  crossbowDmg: 0.25,
+  crossbowTaken: 0.1,
+  thornsReflect: 0.15,
+  lightPerfectDodgePct: 50,
+  diceLuckDmg: 0.2,
+  flaskPotion: 0.3,
+  whistleBelow: 0.3,
+  whistleCut: 0.5,
+  fieryBurn: 0.3,
+  embersBurn: 0.3,
+  emberBurningDmg: 0.2,
+  iceChill: 0.25,
+  chillCut: 0.3,
+  glacialFirstHit: 0.5,
+  blackflakeDmg: 0.3,
+  sisterAllyDmg: 0.15,
+  twinShare: 0.2,
+  bondShare: 0.4,
+  hermandadDuoRate: 1.3,
+  ashBurnMult: 2,
+  frostFreeze: 0.2,
+  frostFreezeBoss: 0.1,
+  titanEvery: 3,
+  hydraHitPct: 0.6,
+  leviathanHeal: 0.25,
+  dragonBossDmg: 0.25,
+  emperorCdCut: 1,
+  emperorCdMin: 2,
+  reaperDmg: 0.6,
+  reaperCostPct: 0.06,
+  damnedCut: 0.35,
+  pactBelow: 0.4,
+  pactMult: 2,
 };
 
 export interface ShopItemDef {
-  id: 'potion' | 'bomb' | 'weapon_upgrade' | 'armor_upgrade' | 'luck_charm' | 'sanctum_key';
+  id: 'potion' | 'bomb' | 'sanctum_key';
   name: string;
   category: 'consumable' | 'gear' | 'charm';
   price: number;
@@ -205,30 +342,6 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     price: 20,
     maxOwned: 3,
     description: 'Inflige 2d6+4 de daño directo en combate.',
-  },
-  {
-    id: 'weapon_upgrade',
-    name: 'Filo rúnico',
-    category: 'gear',
-    price: 30,
-    maxOwned: 2,
-    description: '+2 Ataque permanente.',
-  },
-  {
-    id: 'armor_upgrade',
-    name: 'Armadura templada',
-    category: 'gear',
-    price: 30,
-    maxOwned: 2,
-    description: '+2 Defensa permanente.',
-  },
-  {
-    id: 'luck_charm',
-    name: 'Amuleto de la Suerte',
-    category: 'charm',
-    price: 35,
-    maxOwned: 2,
-    description: '+2 Suerte permanente (más daño en las rachas de Suerte).',
   },
   {
     id: 'sanctum_key',
@@ -566,6 +679,7 @@ export const XP_SHARE_BY_RARITY: Record<ItemRarity, number> = {
   raro: 0.08,
   epico: 0.12,
   legendario: 0.18,
+  maldita: 0.12,
 };
 
 /** Gold per player. */

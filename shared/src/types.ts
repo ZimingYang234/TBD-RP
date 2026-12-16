@@ -44,13 +44,26 @@ export type RegionTheme =
   | 'cavern'
   | 'spaceship';
 
-export type ItemRarity = 'comun' | 'raro' | 'epico' | 'legendario';
+export type ItemRarity = 'comun' | 'raro' | 'epico' | 'legendario' | 'maldita';
 
 export type MythicId = 'uriel' | 'raphael';
 
 export type SlotRarity = ItemRarity | 'mitico';
 
-export type ItemKind = 'consumable' | 'weapon' | 'armor' | 'upgrade';
+export type ItemKind = 'consumable' | 'weapon' | 'armor' | 'amulet' | 'upgrade';
+
+export type EquipSlot = 'weapon' | 'armor' | 'amulet';
+
+export type ItemSetId = 'igneo' | 'glacial' | 'hermandad';
+
+/** One item dropped for one player after a win. */
+export interface LootDrop {
+  itemId: string;
+  itemName: string;
+  rarity: ItemRarity;
+  /** True when the bag was full and the item was lost. */
+  lost?: boolean;
+}
 
 export interface ItemDef {
   id: string;
@@ -63,9 +76,15 @@ export interface ItemDef {
   hpBonus?: number;
   luckBonus?: number;
   /** Weapon damage dice (e.g. "1d10"). Without a weapon players roll 1d8. */
-  damageDice?: string;
+  dice?: string;
   /** Extra crit chance in percent, rolled only when the 2d6 was not a crit. */
   critBonus?: number;
+  /** Épico set (bonus needs all 3 pieces). */
+  set?: ItemSetId;
+  /** Trait text shown in the UI (the effect lives in server/src/traits.ts). */
+  trait?: string;
+  /** Max HP lost in percent while equipped (Pacto de Sangre). */
+  hpPenaltyPct?: number;
 }
 
 export interface ChestDef {
@@ -176,6 +195,15 @@ export interface PlayerState {
   shopUpgrades?: Record<string, number>;
   equippedWeaponId: string | null;
   equippedArmorId: string | null;
+  equippedAmuletId: string | null;
+  /** Forge level (+1..+5) per item id. */
+  itemUpgrades?: Record<string, number>;
+  /** Equipped maldita items whose curse was paid off. */
+  cursesLifted?: string[];
+  /** Max HP currently removed by Pacto de Sangre. */
+  hpPenalty?: number;
+  /** Regions whose boss legendary this player already got. */
+  legendaryClaimed?: string[];
   redeemedCodes: string[];
   tavernPlays?: number[];
   connected: boolean;
@@ -185,11 +213,15 @@ export type PublicPlayerState = Omit<PlayerState, 'token'>;
 
 export type RoomPhase = 'lobby' | 'playing' | 'event' | 'combat';
 
-export type StatusKind = 'burn' | 'poison' | 'marked' | 'weak';
+export type StatusKind = 'burn' | 'poison' | 'marked' | 'weak' | 'chilled' | 'frozen';
 
 export interface CombatStatus {
   kind: StatusKind;
   turns: number;
+  /** Player who applied it (item traits). */
+  sourceId?: string;
+  /** Damage multiplier for burn/poison (Corazón de Ceniza). */
+  mult?: number;
 }
 
 export interface CombatEnemy {
@@ -278,6 +310,8 @@ export interface CombatState {
   perfectDodgesByPlayer?: Record<string, number>;
   godlyCurse?: boolean;
   playerStatuses?: Record<string, CombatStatus[]>;
+  /** Per-player item trait state for this fight (see server/src/traits.ts). */
+  traitState?: Record<string, Record<string, number>>;
   lastRoll: DiceRollBreakdown | null;
   log: string[];
 }
@@ -331,6 +365,8 @@ export interface CombatEndedPayload {
   /** Per-player rewards (EXP and gold depend on each player's level). */
   xpByPlayer?: Record<string, number>;
   goldByPlayer?: Record<string, number>;
+  /** Items dropped per player after a win. */
+  lootByPlayer?: Record<string, LootDrop[]>;
   lastRoll?: DiceRollBreakdown | null;
   room: PublicRoomState;
 }
@@ -525,8 +561,11 @@ export interface ClientToServerEvents {
   play_tavern_dice: (payload: { bet: number }) => void;
   buy_item: (payload: { itemId: string }) => void;
   use_item: (payload: { itemId: string }) => void;
-  equip_item: (payload: { itemId: string }) => void;
-  unequip_item: (payload: { slot: 'weapon' | 'armor' }) => void;
+  equip_item: (payload: { itemId: string; confirmCursed?: boolean }) => void;
+  unequip_item: (payload: { slot: EquipSlot }) => void;
+  forge_item: (payload: { slot: EquipSlot }) => void;
+  sell_item: (payload: { itemId: string }) => void;
+  lift_curse: (payload: { slot: EquipSlot }) => void;
   drop_item: (payload: { itemId: string }) => void;
   give_item: (payload: { itemId: string; targetPlayerId: string }) => void;
   unlock_skill: (payload: { skillId: SkillNodeId }) => void;

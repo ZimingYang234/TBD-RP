@@ -522,7 +522,7 @@ io.on('connection', (socket) => {
 
   socket.on('equip_item', (payload) => {
     if (!payload || typeof payload.itemId !== 'string') return;
-    const result = roomManager.equipItem(socket.id, payload.itemId);
+    const result = roomManager.equipItem(socket.id, payload.itemId, payload.confirmCursed === true);
     if ('error' in result) {
       socket.emit('room_error', { message: result.error });
       return;
@@ -533,8 +533,36 @@ io.on('connection', (socket) => {
     io.to(publicRoom.code).emit('system_notice', { message: result.notice });
   });
 
+  const isSlot = (v: unknown): v is 'weapon' | 'armor' | 'amulet' =>
+    v === 'weapon' || v === 'armor' || v === 'amulet';
+
+  const emitItemResult = (result: { room: Parameters<typeof roomManager.toPublicRoom>[0]; notice: string } | { error: string }) => {
+    if ('error' in result) {
+      socket.emit('room_error', { message: result.error });
+      return;
+    }
+    const publicRoom = roomManager.toPublicRoom(result.room);
+    io.to(publicRoom.code).emit('room_state', publicRoom);
+    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+  };
+
+  socket.on('forge_item', (payload) => {
+    if (!payload || !isSlot(payload.slot)) return;
+    emitItemResult(roomManager.forgeItem(socket.id, payload.slot));
+  });
+
+  socket.on('sell_item', (payload) => {
+    if (!payload || typeof payload.itemId !== 'string') return;
+    emitItemResult(roomManager.sellItem(socket.id, payload.itemId));
+  });
+
+  socket.on('lift_curse', (payload) => {
+    if (!payload || !isSlot(payload.slot)) return;
+    emitItemResult(roomManager.liftCurse(socket.id, payload.slot));
+  });
+
   socket.on('unequip_item', (payload) => {
-    if (!payload || (payload.slot !== 'weapon' && payload.slot !== 'armor')) return;
+    if (!payload || !isSlot(payload.slot)) return;
     const result = roomManager.unequipItem(socket.id, payload.slot);
     if ('error' in result) {
       socket.emit('room_error', { message: result.error });

@@ -1195,6 +1195,7 @@ export class OverworldScene extends Phaser.Scene {
       comun: { body: 0x7c5836, trim: 0x9ca3af },
       raro: { body: 0x1e40af, trim: 0x60a5fa },
       epico: { body: 0x581c87, trim: 0xc084fc },
+      maldita: { body: 0x450a0a, trim: 0xb91c1c },
       legendario: { body: 0x92400e, trim: 0xfbbf24 },
     };
     const palette = chestColors[rarity];

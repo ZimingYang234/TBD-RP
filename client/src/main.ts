@@ -194,6 +194,15 @@ const shopModal = new ShopModal({
   onUseItem: (itemId) => {
     socket.emit('use_item', { itemId });
   },
+  onForge: (slot) => {
+    socket.emit('forge_item', { slot });
+  },
+  onSell: (itemId) => {
+    socket.emit('sell_item', { itemId });
+  },
+  onLiftCurse: (slot) => {
+    socket.emit('lift_curse', { slot });
+  },
   onClosed: () => {
     syncInputLock();
   },
@@ -209,8 +218,8 @@ const tavernModal = new TavernModal({
 });
 
 const inventoryModal = new InventoryModal({
-  onEquip: (itemId) => {
-    socket.emit('equip_item', { itemId });
+  onEquip: (itemId, confirmCursed) => {
+    socket.emit('equip_item', { itemId, confirmCursed });
   },
   onUnequip: (slot) => {
     socket.emit('unequip_item', { slot });
@@ -631,7 +640,7 @@ function updateGameHud(room: PublicRoomState): void {
     room.bossKeys?.length ?? 0,
     ...room.players.map(
       (p) =>
-        `${p.id}:${p.hp}:${p.maxHp}:${p.ac}:${p.attackMod}:${p.gold}:${p.xp}:${p.level}:${p.connected}:${p.luckBonus ?? 0}:${p.skillPoints ?? 0}:${p.equippedWeaponId ?? ''}:${p.equippedArmorId ?? ''}:${Object.keys(p.inventory ?? {}).length}`
+        `${p.id}:${p.hp}:${p.maxHp}:${p.ac}:${p.attackMod}:${p.gold}:${p.xp}:${p.level}:${p.connected}:${p.luckBonus ?? 0}:${p.skillPoints ?? 0}:${p.equippedWeaponId ?? ''}:${p.equippedArmorId ?? ''}:${p.equippedAmuletId ?? ''}:${Object.keys(p.inventory ?? {}).length}`
     ),
   ].join('|');
 

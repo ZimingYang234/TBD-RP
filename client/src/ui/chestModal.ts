@@ -1,10 +1,13 @@
 import {
   ITEMS_BY_ID,
+  MAX_INVENTORY_SLOTS,
   RARITY_COLORS,
   RARITY_LABELS,
+  isGear,
   type ItemRarity,
 } from '@tbd/shared';
-import { ICON_COIN, ICON_SHIELD, ICON_SWORD } from './icons';
+import { ICON_COIN, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './icons';
+import { statsLine } from './itemText';
 
 export interface ChestLootPayload {
   rarity: ItemRarity;
@@ -62,11 +65,12 @@ export class ChestModal {
     const color = RARITY_COLORS[loot.rarity];
     const rarityLabel = RARITY_LABELS[loot.rarity];
     const itemDef = loot.itemId ? ITEMS_BY_ID[loot.itemId] : undefined;
-    const isEquip = Boolean(itemDef && (itemDef.kind === 'weapon' || itemDef.kind === 'armor') && !loot.inventoryFull);
+    const isEquip = Boolean(isGear(itemDef) && itemDef?.rarity !== 'maldita' && !loot.inventoryFull);
+    const itemColor = itemDef ? RARITY_COLORS[itemDef.rarity] : color;
     const isUsable = Boolean(itemDef && (itemDef.id === 'potion' || itemDef.id === 'elixir') && !loot.inventoryFull);
 
     const itemIcon =
-      itemDef?.kind === 'weapon' ? ICON_SWORD : itemDef?.kind === 'armor' ? ICON_SHIELD : '';
+      itemDef?.kind === 'weapon' ? ICON_SWORD : itemDef?.kind === 'armor' ? ICON_SHIELD : itemDef?.kind === 'amulet' ? ICON_LUCK : '';
 
     this.overlayEl.innerHTML = `
       <div class="modal-card chest-modal-card" style="border-color:${color}" role="dialog" aria-modal="true" aria-labelledby="chest-title">
@@ -97,12 +101,14 @@ export class ChestModal {
                 <div class="chest-item-box" style="border-color:${color}">
                   <div class="chest-item-title stat-row-inline">
                     ${itemIcon}
-                    <strong style="color:${color}">${this.escapeHtml(itemDef.name)}</strong>
+                    <strong style="color:${itemColor}">${this.escapeHtml(itemDef.name)}</strong>
+                    <span class="shop-cat-pill" style="color:${itemColor}; border-color:${itemColor}66">${RARITY_LABELS[itemDef.rarity]}</span>
                   </div>
-                  <div class="shop-item-desc">${this.escapeHtml(itemDef.description)}</div>
+                  ${isGear(itemDef) ? `<div class="item-stats-line">${this.escapeHtml(statsLine(itemDef))}</div>` : ''}
+                  <div class="shop-item-desc">${this.escapeHtml(itemDef.trait ?? itemDef.description)}</div>
                   ${
                     loot.inventoryFull
-                      ? `<div class="chest-full-warn">Tu mochila (5/5) está llena: no se pudo guardar este objeto.</div>`
+                      ? `<div class="chest-full-warn">Tu mochila (${MAX_INVENTORY_SLOTS}/${MAX_INVENTORY_SLOTS}) está llena: no se pudo guardar este objeto.</div>`
                       : ''
                   }
                 </div>

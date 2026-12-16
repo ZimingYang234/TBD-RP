@@ -16,6 +16,7 @@ const REEL_FACE: Record<SlotRarity, string> = {
   raro: 'R',
   epico: 'E',
   legendario: 'L',
+  maldita: 'X',
   mitico: 'M',
 };
 

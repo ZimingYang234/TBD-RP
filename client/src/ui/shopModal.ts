@@ -1,11 +1,32 @@
-import { SHOP_ITEMS, damageReduction, type PublicRoomState } from '@tbd/shared';
+import {
+  FORGE_MAX_LEVEL,
+  FORGE_SUCCESS_PCT,
+  ITEMS_BY_ID,
+  RARITY_COLORS,
+  RARITY_LABELS,
+  SHOP_ITEMS,
+  curseLiftCost,
+  damageReduction,
+  forgeCost,
+  isGear,
+  sellPrice,
+  type EquipSlot,
+  type PublicPlayerState,
+  type PublicRoomState,
+} from '@tbd/shared';
 import { ICON_COIN, ICON_ECLIPSE_KEY, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './icons';
+import { SLOT_LABELS, equippedIn, escapeHtml, slotIcon, statsLine } from './itemText';
 
 export interface ShopModalCallbacks {
   onBuy: (itemId: string) => void;
   onUseItem: (itemId: string) => void;
+  onForge: (slot: EquipSlot) => void;
+  onSell: (itemId: string) => void;
+  onLiftCurse: (slot: EquipSlot) => void;
   onClosed: () => void;
 }
+
+type ShopTab = 'shop' | 'forge' | 'sell';
 
 const CATEGORY_LABELS: Record<'consumable' | 'gear' | 'charm', string> = {
   consumable: 'Consumible',
@@ -16,6 +37,9 @@ const CATEGORY_LABELS: Record<'consumable' | 'gear' | 'charm', string> = {
 export class ShopModal {
   private overlayEl: HTMLElement | null = null;
   private open = false;
+  private tab: ShopTab = 'shop';
+  private lastRoom: PublicRoomState | null = null;
+  private lastPlayerId: string | null = null;
 
   constructor(private readonly callbacks: ShopModalCallbacks) {}
 
@@ -25,6 +49,7 @@ export class ShopModal {
 
   public show(room: PublicRoomState, myPlayerId: string | null): void {
     this.open = true;
+    this.tab = 'shop';
     this.render(room, myPlayerId);
   }
 
@@ -39,6 +64,8 @@ export class ShopModal {
 
   public render(room: PublicRoomState | null, myPlayerId: string | null): void {
     if (!this.open || !room || !myPlayerId) return;
+    this.lastRoom = room;
+    this.lastPlayerId = myPlayerId;
     if (room.phase !== 'playing') {
       this.hide();
       return;
@@ -60,7 +87,6 @@ export class ShopModal {
 
     const myGold = me.gold ?? 0;
     const myInv = me.inventory ?? {};
-    const myUpgrades = me.shopUpgrades ?? {};
     const potionsOwned = myInv.potion ?? 0;
 
     const itemsHtml = SHOP_ITEMS.map((item) => {
@@ -69,9 +95,7 @@ export class ShopModal {
           ? room.sanctumKey
             ? 1
             : 0
-          : item.category === 'consumable'
-            ? (myInv[item.id] ?? 0)
-            : (myUpgrades[item.id] ?? 0);
+          : (myInv[item.id] ?? 0);
       const maxed = owned >= item.maxOwned;
       const canAfford = myGold >= item.price;
       const disabled = maxed || !canAfford;
@@ -104,7 +128,7 @@ export class ShopModal {
         <div class="modal-header">
           <div>
             <div class="modal-kicker">Mercader del Reino</div>
-            <h2 id="shop-title" class="modal-title">Tienda de Objetos</h2>
+            <h2 id="shop-title" class="modal-title">${this.tab === 'forge' ? 'Forja' : this.tab === 'sell' ? 'Vender equipo' : 'Tienda de Objetos'}</h2>
           </div>
           <span class="gold-badge stat-row-inline">${ICON_COIN} ${myGold} monedas</span>
         </div>
@@ -116,7 +140,15 @@ export class ShopModal {
           <span class="stat-row-inline">${ICON_LUCK} Suerte: <strong>+${me.luckBonus ?? 0}</strong></span>
         </div>
 
-        <div class="shop-items-list">${itemsHtml}</div>
+        <div class="shop-tabs">
+          <button type="button" class="shop-tab ${this.tab === 'shop' ? 'active' : ''}" data-tab="shop">Tienda</button>
+          <button type="button" class="shop-tab ${this.tab === 'forge' ? 'active' : ''}" data-tab="forge">Forja</button>
+          <button type="button" class="shop-tab ${this.tab === 'sell' ? 'active' : ''}" data-tab="sell">Vender</button>
+        </div>
+
+        <div class="shop-items-list">${
+          this.tab === 'forge' ? this.forgeHtml(me) : this.tab === 'sell' ? this.sellHtml(me) : itemsHtml
+        }</div>
 
         <div class="modal-footer" style="justify-content: space-between; flex-wrap: wrap;">
           ${
@@ -136,6 +168,30 @@ export class ShopModal {
       });
     });
 
+    this.overlayEl.querySelectorAll<HTMLButtonElement>('.shop-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.tab = (btn.dataset.tab as ShopTab) ?? 'shop';
+        this.render(this.lastRoom, this.lastPlayerId);
+      });
+    });
+    this.overlayEl.querySelectorAll<HTMLButtonElement>('.forge-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const slot = btn.dataset.slot as EquipSlot | undefined;
+        if (slot) this.callbacks.onForge(slot);
+      });
+    });
+    this.overlayEl.querySelectorAll<HTMLButtonElement>('.curse-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const slot = btn.dataset.slot as EquipSlot | undefined;
+        if (slot) this.callbacks.onLiftCurse(slot);
+      });
+    });
+    this.overlayEl.querySelectorAll<HTMLButtonElement>('.sell-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.itemId) this.callbacks.onSell(btn.dataset.itemId);
+      });
+    });
+
     this.overlayEl.querySelector('#shop-use-potion-btn')?.addEventListener('click', () => {
       this.callbacks.onUseItem('potion');
     });
@@ -143,6 +199,82 @@ export class ShopModal {
     this.overlayEl.querySelector('#shop-close-btn')?.addEventListener('click', () => {
       this.hide();
     });
+  }
+
+  private forgeHtml(me: PublicPlayerState): string {
+    const gold = me.gold ?? 0;
+    const slots: EquipSlot[] = ['weapon', 'armor', 'amulet'];
+    const rows = slots.map((slot) => {
+      const id = equippedIn(me, slot);
+      const def = id ? ITEMS_BY_ID[id] : null;
+      if (!id || !def) {
+        return `
+          <div class="shop-item-row">
+            <div class="shop-item-info">
+              <div class="shop-item-head"><strong class="stat-row-inline">${slotIcon(slot)} ${SLOT_LABELS[slot]}</strong></div>
+              <div class="shop-item-desc">Nada equipado. Equipa un objeto para mejorarlo.</div>
+            </div>
+          </div>`;
+      }
+      const color = RARITY_COLORS[def.rarity];
+      const lvl = me.itemUpgrades?.[id] ?? 0;
+      const maxed = lvl >= FORGE_MAX_LEVEL;
+      const cost = maxed ? 0 : forgeCost(def.rarity, lvl + 1);
+      const pct = maxed ? 0 : FORGE_SUCCESS_PCT[lvl];
+      const per = slot === 'weapon' ? '+3% daño' : slot === 'armor' ? '+1 DEF' : '+1 Suerte';
+      const cursed = def.rarity === 'maldita' && !(me.cursesLifted ?? []).includes(id);
+      const liftCost = curseLiftCost(me.level ?? 1);
+      return `
+        <div class="shop-item-row" style="border-left: 3px solid ${color}">
+          <div class="shop-item-info">
+            <div class="shop-item-head">
+              <strong class="stat-row-inline" style="color:${color}">${slotIcon(slot)} ${escapeHtml(def.name)} +${lvl}</strong>
+              <span class="shop-cat-pill" style="color:${color}; border-color:${color}55">${RARITY_LABELS[def.rarity]}</span>
+            </div>
+            <div class="item-stats-line">${escapeHtml(statsLine(def, lvl))}</div>
+            <div class="shop-item-desc">${
+              maxed ? 'Mejora máxima alcanzada.' : `Siguiente: +${lvl + 1} (${per}). Éxito ${pct}%. Si falla pierdes el oro, nunca el objeto.`
+            }</div>
+            ${
+              cursed
+                ? `<div class="item-curse-warn">Maldita: no se puede quitar. Romper la maldición cuesta ${liftCost} monedas.</div>
+                   <button type="button" class="btn btn-secondary btn-sm curse-btn" data-slot="${slot}" ${gold < liftCost ? 'disabled' : ''}>Romper maldición (${liftCost})</button>`
+                : ''
+            }
+          </div>
+          <button type="button" class="btn forge-btn" data-slot="${slot}" ${maxed || gold < cost ? 'disabled' : ''}>
+            ${maxed ? 'Máximo' : `Mejorar (${cost})`}
+          </button>
+        </div>`;
+    });
+    return rows.join('');
+  }
+
+  private sellHtml(me: PublicPlayerState): string {
+    const entries = Object.entries(me.inventory ?? {}).filter(([id, qty]) => qty > 0 && isGear(ITEMS_BY_ID[id]));
+    if (entries.length === 0) {
+      return `<div class="shop-item-desc" style="padding:12px;">No tienes equipo en la mochila para vender.</div>`;
+    }
+    return entries
+      .map(([id, qty]) => {
+        const def = ITEMS_BY_ID[id];
+        const color = RARITY_COLORS[def.rarity];
+        const lvl = me.itemUpgrades?.[id] ?? 0;
+        return `
+          <div class="shop-item-row" style="border-left: 3px solid ${color}">
+            <div class="shop-item-info">
+              <div class="shop-item-head">
+                <strong style="color:${color}">${escapeHtml(def.name)}${lvl > 0 ? ` +${lvl}` : ''}</strong>
+                <span class="shop-cat-pill" style="color:${color}; border-color:${color}55">${RARITY_LABELS[def.rarity]}</span>
+                <span class="shop-owned-pill">×${qty}</span>
+              </div>
+              <div class="item-stats-line">${escapeHtml(statsLine(def, lvl))}</div>
+              <div class="shop-item-desc">${escapeHtml(def.trait ?? '')}</div>
+            </div>
+            <button type="button" class="btn sell-btn" data-item-id="${id}">Vender (${sellPrice(def.rarity)})</button>
+          </div>`;
+      })
+      .join('');
   }
 
   private escapeHtml(str: string): string {

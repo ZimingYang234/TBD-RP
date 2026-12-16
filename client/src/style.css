@@ -2398,3 +2398,122 @@ body {
   transform: translate(-50%, -50%) scale(1.1);
 }
 
+
+/* ---- Phase 2: items ---- */
+.equip-grid.equip-grid-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+@media (max-width: 640px) {
+  .equip-grid.equip-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
+.item-rarity-line {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 700;
+}
+.item-stats-line {
+  font-size: 0.8rem;
+  color: var(--text);
+  opacity: 0.85;
+  margin: 2px 0;
+}
+.item-curse-warn {
+  color: #fca5a5;
+  background: rgba(185, 28, 28, 0.15);
+  border: 1px solid rgba(185, 28, 28, 0.5);
+  border-radius: 8px;
+  padding: 6px 8px;
+  margin-top: 6px;
+  font-size: 0.8rem;
+}
+.btn.btn-danger {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #fff;
+}
+.set-progress-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 4px;
+}
+.set-pill {
+  font-size: 0.78rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid #c084fc66;
+  color: #c084fc;
+  background: rgba(192, 132, 252, 0.08);
+}
+.set-pill.set-active {
+  border-color: #c084fc;
+  background: rgba(192, 132, 252, 0.22);
+  font-weight: 700;
+}
+.shop-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0;
+}
+.shop-tab {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel-alt);
+  color: var(--text);
+  font-weight: 600;
+  cursor: pointer;
+}
+.shop-tab.active {
+  border-color: #fbbf24;
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.12);
+}
+.loot-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin: 10px 0;
+}
+.loot-card {
+  min-width: 200px;
+  max-width: 280px;
+  flex: 1;
+  border: 2px solid;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--panel-alt);
+  box-shadow: 0 0 18px -6px var(--loot-glow, transparent);
+  animation: loot-pop 0.45s ease-out;
+}
+.loot-kicker {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+}
+.loot-name {
+  font-size: 1.05rem;
+  font-weight: 800;
+  margin: 2px 0;
+}
+.loot-note {
+  font-size: 0.75rem;
+  opacity: 0.7;
+  margin-top: 4px;
+}
+@keyframes loot-pop {
+  from {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
