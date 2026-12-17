@@ -88,7 +88,35 @@ Problem: players press random buttons because there are up to 12 equal buttons w
 - Play enemy animations at 1.5x speed when 2 or more enemies act in a row.
 - New combat buttons follow the rules of phase 7 (clear combat).
 
-## PHASE 9: SLOT MACHINE
+## PHASE 9: RACES AND SUBCLASSES
+Problem: race and subclass bonuses are flat numbers (+2 ATK = +4% damage), so at high levels they barely matter. Goal: each race has a clear role from level 1 to 30. Keep `RACE_BASE_STATS`, the Elf's wide dodge zone, and the Human's +10% EXP and extra skill point. All effects are percentages, so they keep mattering at every level. Put the logic in the existing hook system (`traits.ts`), not scattered through roomManager. Numbers in `constants.ts`.
+
+**Each race: one passive (always on) and one race skill** (in the Habilidades menu, cooldown in own turns, server preview like other skills, counts as weakness "skill").
+
+| Race | Role | Passive | Race skill |
+|---|---|---|---|
+| Humano | Leader | **Inspiración:** the Duo bar fills 25% faster while a living Human is in the fight (does not stack). Rescate brings allies back at 50% HP instead of 30%. | **Grito de Guerra** (cd 5): all living allies +20% damage until the end of the next round, Duo bar +15. Solo: +20% damage for you and heal 10% max HP. |
+| Elfo | Precision | **Ojo Certero:** +10% crit chance (separate roll, like `critBonus`). Hitting a weakness gives +50% instead of +25%. | **Disparo Certero** (cd 4): a guaranteed crit that always counts as hitting the target's weakness. Never misses. |
+| Enano | Protector | **Muralla:** your Defender cuts 35% instead of 20%. While you are alive, 25% of the damage aimed at an ally under 50% HP is taken by you instead (your DEF applies; never more than takes you to 1 HP). | **Provocar** (cd 4): every enemy attacks only you until your next turn, and you take -30% in that time. Update enemy intents at once to show "→ {name}". Boss area attacks still hit everyone. Solo: you take -30% and return 30% of the damage you take. |
+
+Not in PvP: race skills are hidden and passives that involve allies do nothing.
+
+**Subclasses** (replace the current flat perks in `SUBCLASSES` and `chooseSubclass`; existing players keep their subclass and get the new effect):
+| Subclass | New effect |
+|---|---|
+| Caballero (Humano) | +25% damage to an enemy whose intent targets an ally. |
+| Pícaro (Humano) | Suerte fails cost no HP and lower the streak by 1 instead of resetting it. |
+| Mago (Humano) | Your burns last 3 turns, and your special burns every enemy. |
+| Explorador (Elfo) | Your first attack in each fight is a guaranteed crit. |
+| Invocador (Elfo) | A spirit fights with you: every 3rd turn of yours it hits a random enemy for 60% of your attack damage (counts as weakness "skill"). |
+| Bailarín (Elfo) | After a perfect dodge your next attack deals +40% and the Duo bar gets +10. |
+| Guardián (Enano) | +10% max HP. While Provocar is active, allies also take -15% damage. |
+| Forjador (Enano) | Forge costs -25% and success chance +15 points (max 100%). Your forge bonuses count x1.5. |
+| Berserker (Enano) | +1% damage for every 2% HP you are missing (max +40%). Under 30% HP, heal 10% of the damage you deal. |
+
+**UI.** The race picker in the lobby shows role, passive and skill in one short line each (not stats). The subclass picker shows the new effect. Effects that trigger show a short line in the plain feedback ("Muralla: Bruno recibe 6 por Ana"). Add the race skills to the Consejo rules: Provocar when a heavy hit targets an ally under 50% HP, Grito de Guerra when 2+ allies can still act this round, Disparo Certero when the target has under 25% HP left.
+
+## PHASE 10: SLOT MACHINE
 Replace the rules of `spinSlot` and the UI of `client/src/ui/slotModal.ts`. Remove SLOT_ODDS and SLOT_COST_GOLD.
 - **Cost:** 10 + 2*level gold. No boss key: those also open secret doors. The machine never takes keys again.
 - **3 independent reels**, rolled on the server. Weights out of 20: Moneda 6, Espada 5, Poción 4, Gema 3, Estrella 2.
@@ -106,17 +134,17 @@ Replace the rules of `spinSlot` and the UI of `client/src/ui/slotModal.ts`. Remo
 - **Feel:** reels stop one by one, the third slows down when the first two match, glow by prize, screen shake and gold rain on JACKPOT, message to the whole room on 3 equal. Prize table visible at the side. Short sounds made with Web Audio, with a mute button; no audio files.
 - Update the texts of region `sala-fortuna`.
 
-## PHASE 10: TUTORIAL AND GUIDE BOOK (always last)
+## PHASE 11: TUTORIAL AND GUIDE BOOK (always last)
 **Golden rule: one source of truth.** Numbers and item, set, boss and map texts come from `shared` constants, never retyped in the client. Where a later phase left a text only on the server, move it to `shared`.
 
 **Tutorial** (rewrite `client/src/ui/tutorialModal.ts`)
 - First game: a solo practice fight run fully in the client against a dummy, max 2 minutes, always skippable. One highlighted button per step, one sentence each, learning by doing: Atacar, read the enemy intent, Defender against a heavy hit, dodge, hit the weakness with the special, Suerte streak, potion. The step only advances when the player does the right thing. It gives no rewards and does not touch server state. The "? Tutorial" button replays it.
-- After that, **one-time hints**: one generic function `hintOnce(id, text, targetSelector?)`, a small card that does not block the game. Show the first time each appears: shop, Forge, chest, fountain, quest board, event, boss, elite, burn/poison, item drop, set piece, cursed item, Duo bar full, fallen ally, entering each map, slot machine, level-up with skill points, Aprendiz, gift menu, Apoyo.
+- After that, **one-time hints**: one generic function `hintOnce(id, text, targetSelector?)`, a small card that does not block the game. Show the first time each appears: shop, Forge, chest, fountain, quest board, event, boss, elite, burn/poison, item drop, set piece, cursed item, Duo bar full, fallen ally, entering each map, slot machine, level-up with skill points, race skill unlocked, subclass chosen, Aprendiz, gift menu, Apoyo.
 - Max 1 hint at a time, max 20 words. Seen ids in localStorage (wrap in try/catch). "Desactivar pistas" option.
 
 **Grimorio** (guide book, new file `client/src/ui/guideModal.ts`)
 - Opens with key G or a HUD button, also during combat without pausing it. Search box on top, tabs at the side, short lines and tables, no long paragraphs.
-- Tabs: Básico | Combate | Clases y habilidades | Objetos | Sets y Forja | Equipo (Duo, Trío, Apoyo, Relevo, Rescate, Aprendiz) | Enemigos y jefes | Mapas | Slot y Taberna | Glosario.
+- Tabs: Básico | Combate | Razas, subclases y habilidades | Objetos | Sets y Forja | Equipo (Duo, Trío, Apoyo, Relevo, Rescate, Aprendiz) | Enemigos y jefes | Mapas | Slot y Taberna | Glosario.
 - **Collection:** items, elites and bosses show as "???" until the group finds or beats them; show "Objetos 12/47". Store discovered ids per player on the server and in save codes. Reward at 25/50/75/100% of items: 100/200/400 gold, then 1 Ficha Dorada + 500 gold.
 - Combat "i" button: opens the Grimorio on the current map or boss page.
 - Keep secrets: do not list redeem codes, the secret room or how to open it.
