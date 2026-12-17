@@ -6,6 +6,7 @@ import {
   MAX_INVENTORY_SLOTS,
   PLAYER_CLASSES,
   damageReduction,
+  worldLevelLabel,
   xpForNextLevel,
   type Direction,
   type PublicRoomState,
@@ -31,6 +32,7 @@ import { ArenaModal } from './ui/arenaModal';
 import { ProgressModal } from './ui/progressModal';
 import { SecretQuestionModal } from './ui/secretQuestionModal';
 import { SecretPortalModal } from './ui/secretPortalModal';
+import { RiskPassModal } from './ui/riskPassModal';
 import { SlotModal } from './ui/slotModal';
 import { SubclassModal } from './ui/subclassModal';
 import { QuestBoardModal } from './ui/questBoardModal';
@@ -317,6 +319,15 @@ const secretPortalModal = new SecretPortalModal(() => {
   syncInputLock();
 });
 
+const riskPassModal = new RiskPassModal({
+  onConfirm: (portalX, portalY) => {
+    socket.emit('buy_risk_pass', { portalX, portalY });
+  },
+  onClosed: () => {
+    syncInputLock();
+  },
+});
+
 const questBoardModal = new QuestBoardModal(
   (portalKey, kind) => {
     socket.emit('accept_board_task', { portalKey, kind });
@@ -361,6 +372,7 @@ function syncInputLock(): void {
     progressModal.isOpen() ||
     secretQuestionModal.isOpen() ||
     secretPortalModal.isOpen() ||
+    riskPassModal.isOpen() ||
     slotModal.isOpen() ||
     questBoardModal.isOpen() ||
     currentRoom?.phase !== 'playing';
@@ -382,6 +394,7 @@ function requestMove(dir: Direction): void {
     progressModal.isOpen() ||
     secretQuestionModal.isOpen() ||
     secretPortalModal.isOpen() ||
+    riskPassModal.isOpen() ||
     slotModal.isOpen() ||
     questBoardModal.isOpen() ||
     currentRoom?.phase !== 'playing'
@@ -655,7 +668,13 @@ function updateGameHud(room: PublicRoomState): void {
   lastHudSignature = hudSignature;
 
   if (codeEl) codeEl.textContent = room.code;
-  if (regionEl) regionEl.textContent = room.map.name;
+  if (regionEl) {
+    // Phase 6: world level range and skulls
+    regionEl.textContent =
+      room.map.tier && room.map.minLv && room.map.maxLv
+        ? `${room.map.name} · ${worldLevelLabel(room.map.minLv, room.map.maxLv, room.map.tier)}`
+        : room.map.name;
+  }
 
   const combatBtn = document.querySelector<HTMLButtonElement>('#hud-combat-btn');
   if (combatBtn) {
@@ -790,6 +809,7 @@ function renderApp(): void {
   progressModal.hide();
   secretQuestionModal.hide();
   secretPortalModal.hide();
+  riskPassModal.hide();
   slotModal.hide();
   questBoardModal.hide();
   destroyPhaser();
@@ -1010,6 +1030,13 @@ socket.on('slot_result', (payload) => {
   slotModal.play(payload);
   updateGameHud(payload.room);
   addLog(`[Slot machine] ${payload.summary}`);
+});
+
+socket.on('open_risk_pass', (prompt) => {
+  if (currentRoom && currentRoom.phase === 'playing') {
+    riskPassModal.show(prompt);
+    syncInputLock();
+  }
 });
 
 socket.on('open_secret_portal_reqs', (reqs) => {

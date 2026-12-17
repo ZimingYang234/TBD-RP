@@ -85,7 +85,17 @@ import {
   XP_SHARE_BY_RARITY,
   BOSS_REPEAT_DROP_CHANCE,
   CHEST_LEGENDARY_GOLD,
-  DROP_RARITY_BY_LEVEL,
+  dropOddsForTier,
+  EXCLUSIVE_BY_REGION,
+  EXCLUSIVE_DROP_CHANCE,
+  EXCLUSIVE_ELITE_DROP_CHANCE,
+  OVERLEVEL_REWARD_CUT,
+  OVERLEVEL_REWARD_MIN,
+  RISK_PASS_BLOCKED_REGIONS,
+  RISK_PASS_GOLD_PER_LEVEL,
+  RISK_PASS_MAX_GAP,
+  RISK_PASS_MIN_LEVEL,
+  type RiskPassPrompt,
   FORGE_AMULET_LUCK_PER_LEVEL,
   FORGE_ARMOR_DEF_PER_LEVEL,
   FORGE_MAX_LEVEL,
@@ -137,10 +147,12 @@ import {
   type BoardTaskState,
   type QuestBoardPayload,
   type PortalDef,
+  type RegionMap,
   type BlueCreatureState,
   type CombatEndedPayload,
   type BossMechanic,
   type CombatEnemy,
+  type EliteTrait,
   type CombatState,
   type DuoRequestState,
   type CombatStatus,
@@ -172,9 +184,11 @@ import { generateEventForParty, type DmEvent } from './aiDm.js';
 import { rollD20, rollDiceExpression, rollDie } from './dice.js';
 import * as traits from './traits.js';
 import * as regionTraits from './regionTraits.js';
-import { spawnBlueCreatureEnemy, spawnBossForRegion, spawnEnemiesForParty } from './enemies.js';
+import { spawnBlueCreatureEnemy, spawnBossForRegion, spawnEnemiesForParty, type WorldSpawn } from './enemies.js';
 import {
   REGIONS,
+  enemyRegionFor,
+  worldInfo,
   STARTING_REGION_ID,
   findChestAt,
   findPortalAt,
@@ -217,7 +231,14 @@ export interface InternalRoom {
   visitedRegions: string[];
   unlockedPortals: string[];
   boardTasks: BoardTaskState[];
+  /** Phase 6: destination worlds opened early with a Pase de Riesgo (paid once per room). */
+  riskPasses?: string[];
   recentEventIds?: string[];
+}
+
+/** Phase 6: elites in tiers 4-5 have two traits. */
+function hasElite(enemy: CombatEnemy, trait: EliteTrait): boolean {
+  return enemy.elite === trait || enemy.elite2 === trait;
 }
 
 interface SocketBinding {
@@ -244,6 +265,8 @@ export type MoveOutcome =
         celestialDefeated: number;
       } | null;
       hitBlueCreature: boolean;
+      /** Phase 6: confirm card for a level-locked portal. */
+      riskPassPrompt?: RiskPassPrompt | null;
       mapNotice?: string;
       openedChest: {
         playerId: string;
@@ -502,6 +525,7 @@ export class RoomManager {
         room.visitedRegions = Array.isArray(room.visitedRegions) ? room.visitedRegions : ['valderroble'];
         if (!room.visitedRegions.includes('valderroble')) room.visitedRegions.push('valderroble');
         room.unlockedPortals = Array.isArray(room.unlockedPortals) ? room.unlockedPortals : [];
+        room.riskPasses = Array.isArray(room.riskPasses) ? room.riskPasses : [];
         room.boardTasks = Array.isArray(room.boardTasks) ? room.boardTasks : [];
         if (room.blueCreature) room.blueCreature.tier = room.blueCreature.tier ?? 1;
         for (const p of room.players) {
@@ -659,6 +683,7 @@ export class RoomManager {
       celestialDefeated: room.celestialDefeated ?? 0,
       visitedRegions: room.visitedRegions ?? ['valderroble'],
       unlockedPortals: room.unlockedPortals ?? [],
+      riskPasses: room.riskPasses ?? [],
       boardTasks: room.boardTasks ?? [],
     };
   }
@@ -704,6 +729,7 @@ export class RoomManager {
       celestialDefeated: 0,
       visitedRegions: ['valderroble'],
       unlockedPortals: [],
+      riskPasses: [],
       boardTasks: [],
       recentEventIds: [],
     };
@@ -913,6 +939,250 @@ export class RoomManager {
     return { room };
   }
 
+  /** Walks a party member through a portal: keys, level (or Pase de Riesgo), subclass, road tasks. */
+  private tryPortal(
+    room: InternalRoom,
+    player: PlayerState,
+    currentMap: RegionMap,
+    portal: PortalDef,
+    now: number
+  ): MoveOutcome | null {
+    if (portal.requiredKey && !(room.bossKeys ?? []).includes(portal.requiredKey)) {
+      const keyLabel = portal.requiredKeyLabel ?? portal.requiredKey;
+      return {
+        type: 'portal_blocked',
+        room,
+        message: `Necesitas la ${keyLabel}.`,
+        bubble: `Hace falta la ${keyLabel}.`,
+        tileX: portal.x,
+        tileY: portal.y,
+      };
+    }
+
+    // Phase 6: the level check can be replaced by a Pase de Riesgo; earlier worlds are always free
+    if (portal.minLevel && !this.portalLevelWaived(room, currentMap.id, portal)) {
+      const missing = room.players.filter((p) => (p.level ?? 1) < portal.minLevel!);
+      if (missing.length > 0) {
+        const names = missing.map((p) => `${p.name} (Nv.${p.level ?? 1})`).join(', ');
+        const risk = this.riskPassQuote(room, portal);
+        if (risk.ok) {
+          return {
+            type: 'moved',
+            room,
+            player,
+            steppedOnEventTile: false,
+            steppedOnCombatTile: false,
+            isBossCombatTile: false,
+            steppedOnShopTile: false,
+            steppedOnMinigameTile: false,
+            steppedOnSecretQuestionTile: false,
+            steppedOnSlotTile: false,
+            questBoard: null,
+            secretPortalPrompt: null,
+            riskPassPrompt: this.riskPassPrompt(room, player, portal, risk.price),
+            openedChest: null,
+            hitBlueCreature: false,
+            tileX: portal.x,
+            tileY: portal.y,
+          };
+        }
+        return {
+          type: 'portal_blocked',
+          room,
+          message: `Este portal requiere que todo el grupo sea Nivel ${portal.minLevel}+. Faltan: ${names}.${risk.reason ? ` ${risk.reason}` : ''}`,
+          bubble: risk.reason ?? `Hace falta que el grupo sea de nivel ${portal.minLevel}.`,
+          tileX: portal.x,
+          tileY: portal.y,
+        };
+      }
+    }
+
+    if ((portal.minLevel ?? 0) >= 5) {
+      const missingSubclass = room.players.filter((p) => (p.level ?? 1) >= 5 && !p.subclass);
+      if (missingSubclass.length > 0) {
+        const names = missingSubclass.map((p) => p.name).join(', ');
+        return {
+          type: 'portal_blocked',
+          room,
+          message: `Antes de salir hace falta una subclase (nivel 5). Faltan: ${names}.`,
+          bubble: 'Hace falta elegir una subclase.',
+          tileX: portal.x,
+          tileY: portal.y,
+        };
+      }
+    }
+
+    if (portal.requiresFinalUnlock && !room.secretRoomUnlocked) {
+      const hasFinalKey = (room.bossKeys ?? []).includes('key_final_boss');
+      const hasSanctumKey = Boolean(room.sanctumKey);
+      const celestialDefeated = room.celestialDefeated ?? 0;
+      if (!hasFinalKey || !hasSanctumKey || celestialDefeated < 3) {
+        return {
+          type: 'moved',
+          room,
+          player,
+          steppedOnEventTile: false,
+          steppedOnCombatTile: false,
+          isBossCombatTile: false,
+          steppedOnShopTile: false,
+          steppedOnMinigameTile: false,
+          steppedOnSecretQuestionTile: false,
+          steppedOnSlotTile: false,
+          questBoard: null,
+          secretPortalPrompt: {
+            hasFinalKey,
+            hasSanctumKey,
+            celestialDefeated,
+          },
+          openedChest: null,
+          hitBlueCreature: false,
+          tileX: portal.x,
+          tileY: portal.y,
+        };
+      }
+      room.secretRoomUnlocked = true;
+    }
+
+    const key = portalKey(currentMap.id, portal.x, portal.y);
+    const roadOpen =
+      !portalNeedsRoad(portal.targetRegionId, portal.minLevel) ||
+      (room.visitedRegions ?? []).includes(portal.targetRegionId) ||
+      (room.unlockedPortals ?? []).includes(key);
+    if (!roadOpen) {
+      const boardCooldownKey = `${room.code}:${player.id}:portal:${key}`;
+      const readyAt = this.boardCooldowns.get(boardCooldownKey) ?? 0;
+      const questBoard = now >= readyAt ? this.describeBoard(room, currentMap.id, portal) : null;
+      if (questBoard) this.boardCooldowns.set(boardCooldownKey, now + 8_000);
+      return {
+        type: 'moved',
+        room,
+        player,
+        steppedOnEventTile: false,
+        steppedOnCombatTile: false,
+        isBossCombatTile: false,
+        steppedOnShopTile: false,
+        steppedOnMinigameTile: false,
+        steppedOnSecretQuestionTile: false,
+        steppedOnSlotTile: false,
+        questBoard,
+        secretPortalPrompt: null,
+        openedChest: null,
+        hitBlueCreature: false,
+        tileX: portal.x,
+        tileY: portal.y,
+      };
+    }
+
+    const prevPortal = this.lastPortalAt.get(room.code) ?? 0;
+    if (now - prevPortal >= PORTAL_COOLDOWN_MS) {
+      this.lastPortalAt.set(room.code, now);
+      const targetMap = getRegion(portal.targetRegionId);
+      room.regionId = targetMap.id;
+
+      room.players.forEach((p, idx) => {
+        const pos = findWalkableNearby(targetMap, portal.targetX, portal.targetY, idx);
+        p.regionId = targetMap.id;
+        p.x = pos.x;
+        p.y = pos.y;
+      });
+
+      room.roamingMonsters = spawnRoamingMonstersForRegion(targetMap);
+      room.visitedRegions = room.visitedRegions ?? ['valderroble'];
+      if (!room.visitedRegions.includes(targetMap.id)) room.visitedRegions.push(targetMap.id);
+      this.advanceQuest(room, 'portal');
+      this.scheduleSave();
+      return {
+        type: 'teleported',
+        room,
+        fromRegionName: currentMap.name,
+        toRegionName: targetMap.name,
+        triggeredByName: player.name,
+      };
+    }
+    return null;
+  }
+
+  /** Phase 6: portals back to earlier worlds, and worlds with a Pase de Riesgo, skip the level check. */
+  private portalLevelWaived(room: InternalRoom, fromRegionId: string, portal: PortalDef): boolean {
+    if ((room.riskPasses ?? []).includes(portal.targetRegionId)) return true;
+    const from = worldInfo(fromRegionId);
+    const to = worldInfo(portal.targetRegionId);
+    return Boolean(from && to && to.tier < from.tier);
+  }
+
+  /** Phase 6: Pase de Riesgo price for a level-locked portal, or why it is not allowed. */
+  private riskPassQuote(room: InternalRoom, portal: PortalDef): { ok: true; price: number } | { ok: false; reason?: string } {
+    const minLevel = portal.minLevel ?? 0;
+    if (!minLevel || RISK_PASS_BLOCKED_REGIONS.includes(portal.targetRegionId) || portal.requiresFinalUnlock) {
+      return { ok: false };
+    }
+    if (room.players.length === 0) return { ok: false };
+    const lowest = Math.min(...room.players.map((p) => p.level ?? 1));
+    const gap = minLevel - lowest;
+    if (gap <= 0) return { ok: false };
+    if (lowest < RISK_PASS_MIN_LEVEL || gap > RISK_PASS_MAX_GAP) {
+      const need = Math.max(RISK_PASS_MIN_LEVEL, minLevel - RISK_PASS_MAX_GAP);
+      return { ok: false, reason: `Pase de Riesgo: el más bajo del grupo necesita Nivel ${need}+.` };
+    }
+    return { ok: true, price: RISK_PASS_GOLD_PER_LEVEL * gap };
+  }
+
+  private riskPassPrompt(room: InternalRoom, player: PlayerState, portal: PortalDef, price: number): RiskPassPrompt {
+    const target = getRegion(portal.targetRegionId);
+    const info = worldInfo(portal.targetRegionId);
+    return {
+      portalX: portal.x,
+      portalY: portal.y,
+      targetRegionId: target.id,
+      targetName: target.name,
+      price,
+      recommendedLevel: portal.minLevel ?? info?.minLv ?? 1,
+      tier: info?.tier ?? 1,
+      minLv: info?.minLv ?? portal.minLevel ?? 1,
+      maxLv: info?.maxLv ?? portal.minLevel ?? 1,
+      payerGold: player.gold ?? 0,
+    };
+  }
+
+  /**
+   * Phase 6: the player standing on a level-locked portal pays the Pase de Riesgo for the whole group.
+   * The server recalculates the price and checks gold, position and phase, then walks through the portal.
+   */
+  public buyRiskPass(
+    socketId: string,
+    portalX: number,
+    portalY: number
+  ): { room: InternalRoom; payerName: string; price: number; targetName: string; outcome: MoveOutcome | null } | { error: string } {
+    const binding = this.socketToBinding.get(socketId);
+    if (!binding) return { error: 'No estás en ninguna sala.' };
+    const room = this.rooms.get(binding.roomCode);
+    if (!room || room.phase !== 'playing' || room.combat || room.activeInternalEvent) {
+      return { error: 'Ahora no se puede usar el Pase de Riesgo.' };
+    }
+    const player = room.players.find((p) => p.id === binding.playerId);
+    if (!player) return { error: 'Jugador no encontrado.' };
+    const currentMap = getRegion(room.regionId);
+    const portal = findPortalAt(currentMap, portalX, portalY);
+    if (!portal || player.x !== portal.x || player.y !== portal.y || player.regionId !== room.regionId) {
+      return { error: 'Tienes que estar sobre el portal.' };
+    }
+    const targetName = getRegion(portal.targetRegionId).name;
+    if (this.portalLevelWaived(room, currentMap.id, portal)) {
+      return { room, payerName: player.name, price: 0, targetName, outcome: this.tryPortal(room, player, currentMap, portal, Date.now()) };
+    }
+    const quote = this.riskPassQuote(room, portal);
+    if (!quote.ok) return { error: quote.reason ?? 'Este portal no admite Pase de Riesgo.' };
+    if ((player.gold ?? 0) < quote.price) {
+      return { error: `Necesitas ${quote.price} monedas para el Pase de Riesgo.` };
+    }
+    player.gold = (player.gold ?? 0) - quote.price;
+    room.riskPasses = room.riskPasses ?? [];
+    if (!room.riskPasses.includes(portal.targetRegionId)) room.riskPasses.push(portal.targetRegionId);
+    this.scheduleSave();
+    const outcome = this.tryPortal(room, player, currentMap, portal, Date.now());
+    return { room, payerName: player.name, price: quote.price, targetName, outcome };
+  }
+
   public movePlayer(socketId: string, direction: Direction): MoveOutcome | null {
     const binding = this.socketToBinding.get(socketId);
     if (!binding) return null;
@@ -950,135 +1220,8 @@ export class RoomManager {
 
     const portal = findPortalAt(currentMap, nextX, nextY);
     if (portal) {
-      if (portal.requiredKey && !(room.bossKeys ?? []).includes(portal.requiredKey)) {
-        const keyLabel = portal.requiredKeyLabel ?? portal.requiredKey;
-        return {
-          type: 'portal_blocked',
-          room,
-          message: `Necesitas la ${keyLabel}.`,
-          bubble: `Hace falta la ${keyLabel}.`,
-          tileX: nextX,
-          tileY: nextY,
-        };
-      }
-
-      if (portal.minLevel) {
-        const missing = room.players.filter((p) => (p.level ?? 1) < portal.minLevel!);
-        if (missing.length > 0) {
-          const names = missing.map((p) => `${p.name} (Nv.${p.level ?? 1})`).join(', ');
-          return {
-            type: 'portal_blocked',
-            room,
-            message: `Este portal requiere que todo el grupo sea Nivel ${portal.minLevel}+. Faltan: ${names}.`,
-            bubble: `Hace falta que el grupo sea de nivel ${portal.minLevel}.`,
-            tileX: nextX,
-            tileY: nextY,
-          };
-        }
-      }
-
-      if ((portal.minLevel ?? 0) >= 5) {
-        const missingSubclass = room.players.filter((p) => (p.level ?? 1) >= 5 && !p.subclass);
-        if (missingSubclass.length > 0) {
-          const names = missingSubclass.map((p) => p.name).join(', ');
-          return {
-            type: 'portal_blocked',
-            room,
-            message: `Antes de salir hace falta una subclase (nivel 5). Faltan: ${names}.`,
-            bubble: 'Hace falta elegir una subclase.',
-            tileX: nextX,
-            tileY: nextY,
-          };
-        }
-      }
-
-      if (portal.requiresFinalUnlock && !room.secretRoomUnlocked) {
-        const hasFinalKey = (room.bossKeys ?? []).includes('key_final_boss');
-        const hasSanctumKey = Boolean(room.sanctumKey);
-        const celestialDefeated = room.celestialDefeated ?? 0;
-        if (!hasFinalKey || !hasSanctumKey || celestialDefeated < 3) {
-          return {
-            type: 'moved',
-            room,
-            player,
-            steppedOnEventTile: false,
-            steppedOnCombatTile: false,
-            isBossCombatTile: false,
-            steppedOnShopTile: false,
-            steppedOnMinigameTile: false,
-            steppedOnSecretQuestionTile: false,
-            steppedOnSlotTile: false,
-            questBoard: null,
-            secretPortalPrompt: {
-              hasFinalKey,
-              hasSanctumKey,
-              celestialDefeated,
-            },
-            openedChest: null,
-            hitBlueCreature: false,
-            tileX: nextX,
-            tileY: nextY,
-          };
-        }
-        room.secretRoomUnlocked = true;
-      }
-
-      const key = portalKey(currentMap.id, portal.x, portal.y);
-      const roadOpen =
-        !portalNeedsRoad(portal.targetRegionId, portal.minLevel) ||
-        (room.visitedRegions ?? []).includes(portal.targetRegionId) ||
-        (room.unlockedPortals ?? []).includes(key);
-      if (!roadOpen) {
-        const boardCooldownKey = `${room.code}:${player.id}:portal:${key}`;
-        const readyAt = this.boardCooldowns.get(boardCooldownKey) ?? 0;
-        const questBoard = now >= readyAt ? this.describeBoard(room, currentMap.id, portal) : null;
-        if (questBoard) this.boardCooldowns.set(boardCooldownKey, now + 8_000);
-        return {
-          type: 'moved',
-          room,
-          player,
-          steppedOnEventTile: false,
-          steppedOnCombatTile: false,
-          isBossCombatTile: false,
-          steppedOnShopTile: false,
-          steppedOnMinigameTile: false,
-          steppedOnSecretQuestionTile: false,
-          steppedOnSlotTile: false,
-          questBoard,
-          secretPortalPrompt: null,
-          openedChest: null,
-          hitBlueCreature: false,
-          tileX: nextX,
-          tileY: nextY,
-        };
-      }
-
-      const prevPortal = this.lastPortalAt.get(room.code) ?? 0;
-      if (now - prevPortal >= PORTAL_COOLDOWN_MS) {
-        this.lastPortalAt.set(room.code, now);
-        const targetMap = getRegion(portal.targetRegionId);
-        room.regionId = targetMap.id;
-
-        room.players.forEach((p, idx) => {
-          const pos = findWalkableNearby(targetMap, portal.targetX, portal.targetY, idx);
-          p.regionId = targetMap.id;
-          p.x = pos.x;
-          p.y = pos.y;
-        });
-
-        room.roamingMonsters = spawnRoamingMonstersForRegion(targetMap);
-        room.visitedRegions = room.visitedRegions ?? ['valderroble'];
-        if (!room.visitedRegions.includes(targetMap.id)) room.visitedRegions.push(targetMap.id);
-        this.advanceQuest(room, 'portal');
-        this.scheduleSave();
-        return {
-          type: 'teleported',
-          room,
-          fromRegionName: currentMap.name,
-          toRegionName: targetMap.name,
-          triggeredByName: player.name,
-        };
-      }
+      const portalOutcome = this.tryPortal(room, player, currentMap, portal, now);
+      if (portalOutcome) return portalOutcome;
     }
 
     const boardSpot = questBoardSpot(currentMap);
@@ -1245,9 +1388,10 @@ export class RoomManager {
       epico: 55,
       legendario: CHEST_LEGENDARY_GOLD,
       maldita: 55,
+      exclusivo: 55,
     };
-    // Same item pool as drops; a "legendario" result gives an épico item + gold.
-    const poolRarity: ItemRarity = rarity === 'legendario' ? 'epico' : rarity;
+    // Same item pool as drops; a "legendario" result gives an épico item + gold. Exclusivos never come from chests.
+    const poolRarity: ItemRarity = rarity === 'legendario' || rarity === 'exclusivo' ? 'epico' : rarity;
     const gold = Math.round(goldByRarity[rarity] * traits.goldMult(player));
     player.gold = (player.gold ?? 0) + gold;
     const xp = this.grantXp(player, this.xpShare(player, XP_SHARE_BY_RARITY[rarity])).gained;
@@ -1269,16 +1413,53 @@ export class RoomManager {
     };
   }
 
-  /** Rolls a drop rarity (comun/raro/epico/maldita) for the player's level. */
-  private rollDropRarity(level: number): ItemRarity {
-    const band = DROP_RARITY_BY_LEVEL.find((b) => level >= b.minLevel) ?? DROP_RARITY_BY_LEVEL[DROP_RARITY_BY_LEVEL.length - 1];
+  /** Phase 6: rolls a drop rarity (comun/raro/epico/maldita) for a world tier. */
+  private rollDropRarity(tier: number): ItemRarity {
+    const odds = dropOddsForTier(tier);
     const order: ItemRarity[] = ['comun', 'raro', 'epico', 'maldita'];
     let roll = Math.random() * 100;
     for (let i = 0; i < order.length; i++) {
-      if (roll < band.odds[i]) return order[i];
-      roll -= band.odds[i];
+      if (roll < odds[i]) return order[i];
+      roll -= odds[i];
     }
     return 'comun';
+  }
+
+  private avgPartyLevel(room: InternalRoom): number {
+    return room.players.reduce((sum, p) => sum + (p.level ?? 1), 0) / Math.max(1, room.players.length);
+  }
+
+  /** Phase 6: highest world tier the group has visited (the "normal drop table" outside fights). */
+  private highestVisitedTier(room: InternalRoom): number {
+    let tier = 1;
+    for (const id of room.visitedRegions ?? []) tier = Math.max(tier, worldInfo(id)?.tier ?? 1);
+    return tier;
+  }
+
+  /** Phase 6: tier of a world (special rooms use the highest visited tier). */
+  private tierOf(room: InternalRoom, regionId: string): number {
+    return worldInfo(regionId)?.tier ?? this.highestVisitedTier(room);
+  }
+
+  /**
+   * Phase 6: enemy level L. Average party level clamped to the world's range; while the party is
+   * below minLv (Pase de Riesgo) L = average + 1, at most minLv.
+   */
+  private worldSpawn(room: InternalRoom, regionId: string): WorldSpawn {
+    const avg = this.avgPartyLevel(room);
+    const info = worldInfo(regionId);
+    if (!info) return { tier: this.highestVisitedTier(room), level: avg };
+    const level = avg < info.minLv ? Math.min(info.minLv, avg + 1) : Math.min(avg, info.maxLv);
+    return { tier: info.tier, level };
+  }
+
+  /** Phase 6: EXP and gold drop 15% per party level above the world's maxLv (min 10%). */
+  private overlevelFactor(room: InternalRoom, regionId: string): number {
+    const info = worldInfo(regionId);
+    if (!info) return 1;
+    const above = Math.floor(this.avgPartyLevel(room)) - info.maxLv;
+    if (above <= 0) return 1;
+    return Math.max(OVERLEVEL_REWARD_MIN, 1 - OVERLEVEL_REWARD_CUT * above);
   }
 
   private giveDrop(player: PlayerState, itemId: string): LootDrop | null {
@@ -1292,8 +1473,11 @@ export class RoomManager {
    * Item drops after a win, rolled per player. Normal: 35% by level rarity.
    * Boss: first win in a region gives its legendary to everyone, later wins 25%.
    */
-  private rollFightLoot(room: InternalRoom, bossRegionId: string | null, eliteFight = false): Record<string, LootDrop[]> {
+  private rollFightLoot(room: InternalRoom, bossRegionId: string | null, eliteFight = false, celestial = false): Record<string, LootDrop[]> {
     const loot: Record<string, LootDrop[]> = {};
+    // Phase 6: drops by world, not player level
+    const tier = this.tierOf(room, room.regionId);
+    const exclusiveId = !bossRegionId && !celestial ? EXCLUSIVE_BY_REGION[room.regionId] : undefined;
     for (const p of room.players) {
       const drops: LootDrop[] = [];
       const legendaryId = bossRegionId ? LEGENDARY_BY_REGION[bossRegionId] : undefined;
@@ -1307,16 +1491,21 @@ export class RoomManager {
         }
       } else if (eliteFight) {
         // Phase 4: elite = guaranteed drop, one rarity step better (max épico)
-        const base = this.rollDropRarity(p.level ?? 1);
+        const base = this.rollDropRarity(tier);
         const rarity: ItemRarity = base === 'comun' ? 'raro' : 'epico';
         const pool = gearPool(rarity);
         const id = pool[Math.floor(Math.random() * pool.length)];
         const d = id ? this.giveDrop(p, id) : null;
         if (d) drops.push(d);
       } else if (Math.random() < NORMAL_DROP_CHANCE) {
-        const pool = gearPool(this.rollDropRarity(p.level ?? 1));
+        const pool = gearPool(this.rollDropRarity(tier));
         const id = pool[Math.floor(Math.random() * pool.length)];
         const d = id ? this.giveDrop(p, id) : null;
+        if (d) drops.push(d);
+      }
+      // Phase 6: the world's exclusive item (4% per player, 20% from elites)
+      if (exclusiveId && Math.random() < (eliteFight ? EXCLUSIVE_ELITE_DROP_CHANCE : EXCLUSIVE_DROP_CHANCE)) {
+        const d = this.giveDrop(p, exclusiveId);
         if (d) drops.push(d);
       }
       if (drops.length > 0) loot[p.id] = drops;
@@ -1779,11 +1968,14 @@ export class RoomManager {
       room.players.reduce((sum, p) => sum + (p.level ?? 1), 0) /
       Math.max(1, room.players.length);
     const partySize = room.players.length;
+    // Phase 6: enemies use the world's level L and tier (the Criatura Celeste keeps the party level)
+    const world = this.worldSpawn(room, room.regionId);
+    const enemyRegion = enemyRegionFor(room.regionId);
     const enemies = isBlueCreature
       ? [spawnBlueCreatureEnemy((room.celestialDefeated ?? 0) + 1, partySize, avgLevel)]
       : isBoss
-        ? [spawnBossForRegion(room.regionId, partySize, avgLevel)]
-        : spawnEnemiesForParty(room.regionId, partySize, avgLevel);
+        ? [spawnBossForRegion(enemyRegion, partySize, world)]
+        : spawnEnemiesForParty(enemyRegion, partySize, world);
     const turnEntries: CombatTurnEntry[] = [];
 
     for (const p of room.players) {
@@ -1812,7 +2004,7 @@ export class RoomManager {
 
     turnEntries.sort((a, b) => b.initiative - a.initiative || b.initiativeRoll - a.initiativeRoll);
     // Phase 4: a Veloz elite always acts first
-    const fast = enemies.find((e) => e.elite === 'veloz');
+    const fast = enemies.find((e) => hasElite(e, 'veloz'));
     if (fast) {
       const idx = turnEntries.findIndex((t) => t.id === fast.id);
       if (idx > 0) turnEntries.unshift(...turnEntries.splice(idx, 1));
@@ -1821,7 +2013,12 @@ export class RoomManager {
     for (const e of enemies) {
       if (e.elite) {
         const info = ELITE_TRAITS[e.elite];
-        phase4Log.push(`¡Élite! ${e.name} es ${info.name}: ${info.desc} Si ganáis, botín mejorado para todos.`);
+        const info2 = e.elite2 ? ELITE_TRAITS[e.elite2] : null;
+        phase4Log.push(
+          info2
+            ? `¡Élite! ${e.name} es ${info.name} y ${info2.name}: ${info.desc} ${info2.desc} Si ganáis, botín mejorado para todos.`
+            : `¡Élite! ${e.name} es ${info.name}: ${info.desc} Si ganáis, botín mejorado para todos.`
+        );
       }
       if (e.mechanic === 'shifting') {
         e.mech = { active: null, shiftSteps: 0 };
@@ -2128,11 +2325,14 @@ export class RoomManager {
     if (myStatuses.length > 0) {
       let dotTotal = 0;
       const nextStatuses: CombatStatus[] = [];
+      const poisoners: string[] = [];
       for (const st of myStatuses) {
         dotTotal += this.statusDot(st.kind, player.maxHp, false, (st.mult ?? 1) * (st.stacks ?? 1));
+        if (st.kind === 'poison' && st.sourceId && st.sourceId !== player.id) poisoners.push(st.sourceId);
         if (st.turns - 1 > 0) nextStatuses.push({ ...st, turns: st.turns - 1 });
       }
       combat.playerStatuses[player.id] = nextStatuses;
+      traits.onPoisonTick(this.traitWorld(room), poisoners);
       if (dotTotal > 0) {
         player.hp = Math.max(1, player.hp - dotTotal);
         combat.log = [...combat.log, `${player.name} sufre ${dotTotal} de daño por estado.`].slice(-20);
@@ -2168,6 +2368,7 @@ export class RoomManager {
       applyDamage: (dmg: number) => number;
     };
     const enemyInfo = (e: CombatEnemy): traits.AttackTarget => ({
+      id: e.id,
       hp: e.hp,
       maxHp: e.maxHp,
       isBoss: Boolean(e.isBoss),
@@ -2184,6 +2385,7 @@ export class RoomManager {
           def: this.playerDef(room, target),
           defending: combat.defendingIds.includes(target.id),
           info: {
+            id: target.id,
             hp: target.hp,
             maxHp: target.maxHp,
             isBoss: false,
@@ -3087,7 +3289,13 @@ export class RoomManager {
       }
     }
 
-    const heavy = !special && ((enemy.attacksMade ?? 0) + 1) % HEAVY_EVERY === 0;
+    const heavyEvery = enemy.heavyEvery ?? HEAVY_EVERY;
+    const heavy = !special && ((enemy.attacksMade ?? 0) + 1) % heavyEvery === 0;
+    // Phase 6: tier 3+ enemies alternate their two heavy-attack effects
+    if (heavy && enemy.specials && enemy.specials.length > 1) {
+      const heavyIndex = Math.floor(((enemy.attacksMade ?? 0) + 1) / heavyEvery) - 1;
+      enemy.special = enemy.specials[heavyIndex % enemy.specials.length];
+    }
     const plan: EnemyAttackPlan = {
       enemyId: enemy.id,
       targetId,
@@ -3136,10 +3344,8 @@ export class RoomManager {
       return { error: 'No se pudo completar el combate de Jefe.' };
     }
 
-    const avgLevel =
-      room.players.reduce((sum, p) => sum + (p.level ?? 1), 0) /
-      Math.max(1, room.players.length);
-    const boss = spawnBossForRegion(regionId || room.regionId, room.players.length, avgLevel);
+    const arenaRegion = regionId || room.regionId;
+    const boss = spawnBossForRegion(enemyRegionFor(arenaRegion), room.players.length, this.worldSpawn(room, arenaRegion));
 
     if (!victory) {
       const map = getRegion(room.regionId);
@@ -3255,11 +3461,14 @@ export class RoomManager {
       if (enemy.statuses && enemy.statuses.length > 0) {
         let dot = 0;
         const next: CombatStatus[] = [];
+        const poisoners: string[] = [];
         for (const st of enemy.statuses) {
           dot += this.statusDot(st.kind, enemy.maxHp, Boolean(enemy.isBoss), (st.mult ?? 1) * (st.stacks ?? 1));
+          if (st.kind === 'poison' && st.sourceId) poisoners.push(st.sourceId);
           if (st.turns - 1 > 0) next.push({ ...st, turns: st.turns - 1 });
         }
         enemy.statuses = next;
+        traits.onPoisonTick(world, poisoners);
         if (dot > 0) {
           enemy.hp = Math.max(0, enemy.hp - dot);
           combat.log = [...combat.log, `${enemy.name} sufre ${dot} de daño por quemadura/veneno.`].slice(-20);
@@ -3617,7 +3826,7 @@ export class RoomManager {
       enemy.statuses = (enemy.statuses ?? []).filter((s) => s.kind !== 'shielded');
       ctx.notes.push(`${enemy.name} se escudó, -40%`);
     }
-    const protector = combat.enemies.some((e) => e.id !== enemy.id && e.hp > 0 && e.elite === 'protector');
+    const protector = combat.enemies.some((e) => e.id !== enemy.id && e.hp > 0 && hasElite(e, 'protector'));
     if (protector) {
       d *= 1 - ELITE_PROTECT_PCT;
       ctx.notes.push('Protector -20%');
@@ -3650,7 +3859,7 @@ export class RoomManager {
       const back = this.hurtPlayerSoft(player, real * BOSS_MIRROR_PCT);
       if (back > 0) ctx.notes.push(`Espejo: te devuelve ${back}`);
     }
-    if (enemy.elite === 'espinoso' && real > 0) {
+    if (hasElite(enemy, 'espinoso') && real > 0) {
       const back = this.hurtPlayerSoft(player, real * ELITE_THORNS_PCT);
       if (back > 0) ctx.notes.push(`Espinoso: te devuelve ${back}`);
     }
@@ -3681,14 +3890,14 @@ export class RoomManager {
   ): void {
     const combat = room.combat as CombatState;
     if (dealt <= 0) return;
-    if (enemy.elite === 'vampirico' && enemy.hp > 0) {
+    if (hasElite(enemy, 'vampirico') && enemy.hp > 0) {
       const heal = Math.min(enemy.maxHp - enemy.hp, Math.max(1, Math.round(dealt * ELITE_VAMP_PCT)));
       if (heal > 0) {
         enemy.hp += heal;
         notes.push(`${enemy.name} se cura ${heal}`);
       }
     }
-    if (enemy.elite === 'maldito' && target.hp > 0) {
+    if (hasElite(enemy, 'maldito') && target.hp > 0) {
       this.addPlayerStatus(combat, target.id, { kind: 'cursed', turns: ELITE_CURSE_TURNS });
       if (!notes.includes('Maldición: curación a la mitad')) notes.push('Maldición: curación a la mitad');
     }
@@ -3708,7 +3917,7 @@ export class RoomManager {
     const combat = room.combat;
     if (!combat || combat.mode !== 'pve') return;
     for (const e of combat.enemies) {
-      if (e.hp <= 0 && e.elite === 'explosivo' && !e.exploded) {
+      if (e.hp <= 0 && hasElite(e, 'explosivo') && !e.exploded) {
         e.exploded = true;
         let total = 0;
         for (const p of room.players.filter((pl) => pl.hp > 0)) {
@@ -3882,7 +4091,7 @@ export class RoomManager {
     if (plan.special === 'wave') return '¡OLA! Ignora la Defensa; Defender la reduce a la mitad';
     const notes: string[] = [];
     if (plan.heavy && !enemy.isBoss) notes.push(ENEMY_SPECIAL_LABELS[enemy.special ?? 'plain']);
-    if (enemy.elite) notes.push(`Élite ${ELITE_TRAITS[enemy.elite].name}`);
+    if (enemy.elite) notes.push(`Élite ${ELITE_TRAITS[enemy.elite].name}${enemy.elite2 ? ` + ${ELITE_TRAITS[enemy.elite2].name}` : ''}`);
     if (this.activeMechanic(enemy) === 'gold_thief') notes.push('Roba 5% de oro');
     return notes.length > 0 ? notes.join(' · ') : undefined;
   }
@@ -3932,7 +4141,13 @@ export class RoomManager {
       notes.push('Uriel bloquea');
     }
     if (combat && damage > 0) {
-      const hit = traits.onHitTaken(this.traitWorld(room), player, damage, { enemy: attacker });
+      const hit = traits.onHitTaken(
+        this.traitWorld(room),
+        player,
+        damage,
+        { enemy: attacker },
+        dodgeReduction === DODGE_PERFECT_PCT
+      );
       damage = hit.damage;
       notes.push(...hit.notes);
     }
@@ -4004,7 +4219,8 @@ export class RoomManager {
     room: InternalRoom,
     bossFight: boolean,
     bossRegionId: string | null = null,
-    eliteFight = false
+    eliteFight = false,
+    celestial = false
   ): {
     xpByPlayer: Record<string, number>;
     goldByPlayer: Record<string, number>;
@@ -4014,10 +4230,16 @@ export class RoomManager {
   } {
     const xpByPlayer: Record<string, number> = {};
     const goldByPlayer: Record<string, number> = {};
+    // Phase 6: normal fight gold uses the enemy level L; over the world's maxLv rewards drop
+    const fightRegion = bossRegionId ?? room.regionId;
+    const worldLevel = Math.max(1, Math.round(this.worldSpawn(room, fightRegion).level));
+    const cut = celestial ? 1 : this.overlevelFactor(room, fightRegion);
     for (const p of room.players) {
-      const xp = this.xpShare(p, bossFight ? XP_SHARE.boss : XP_SHARE.normal);
+      const xp = Math.max(1, Math.round(this.xpShare(p, bossFight ? XP_SHARE.boss : XP_SHARE.normal) * cut));
       const gold = Math.round(
-        normalFightGold(p.level ?? 1) * (bossFight ? BOSS_GOLD_MULT : 1) * traits.goldMult(p)
+        (bossFight ? normalFightGold(p.level ?? 1) * BOSS_GOLD_MULT : normalFightGold(worldLevel)) *
+          traits.goldMult(p) *
+          cut
       );
       xpByPlayer[p.id] = this.grantXp(p, xp).gained;
       goldByPlayer[p.id] = gold;
@@ -4031,7 +4253,7 @@ export class RoomManager {
     const n = Math.max(1, room.players.length);
     const xpGained = Math.round(Object.values(xpByPlayer).reduce((a, b) => a + b, 0) / n);
     const goldGained = Math.round(Object.values(goldByPlayer).reduce((a, b) => a + b, 0) / n);
-    const lootByPlayer = this.rollFightLoot(room, bossRegionId, eliteFight);
+    const lootByPlayer = this.rollFightLoot(room, bossRegionId, eliteFight, celestial);
     return { xpByPlayer, goldByPlayer, lootByPlayer, xpGained, goldGained };
   }
 
@@ -4048,7 +4270,13 @@ export class RoomManager {
     let stolenPart = '';
     if (victory && combat) {
       const eliteFight = combat.enemies.some((e) => Boolean(e.elite));
-      const rewards = this.grantFightRewards(room, bossFight, combat.isBoss ? room.regionId : null, eliteFight);
+      const rewards = this.grantFightRewards(
+        room,
+        bossFight,
+        combat.isBoss ? room.regionId : null,
+        eliteFight,
+        Boolean(combat.isBlueCreature)
+      );
       // Phase 4: the Rey Trasgo returns stolen gold twice over
       for (const [pid, amount] of Object.entries(combat.stolenGold ?? {})) {
         const p = room.players.find((pl) => pl.id === pid);

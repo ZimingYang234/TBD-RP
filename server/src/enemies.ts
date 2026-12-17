@@ -2,8 +2,12 @@ import crypto from 'node:crypto';
 import {
   BOSS_DMG_PARTY_FACTOR,
   BOSS_MECHANIC_BY_REGION,
-  ELITE_CHANCE,
+  DUAL_EFFECT_TIER,
+  ELITE_CHANCE_BY_TIER,
+  ELITE_DOUBLE_TRAIT_TIER,
   ELITE_TRAITS,
+  HEAVY_EVERY_BY_TIER,
+  worldTierMults,
   CELESTIAL_HP_MULT,
   ENEMY_ROLES,
   NORMAL_DMG_PARTY_FACTOR,
@@ -69,28 +73,54 @@ function partyX(avgLevel: number): number {
   return Math.max(0, avgLevel - 1);
 }
 
-export function spawnEnemiesForParty(
-  regionId: string,
-  partySize: number,
-  avgLevel = 1
-): CombatEnemy[] {
+/** Phase 6: the world an enemy is spawned in. `level` is the enemy level L. */
+export interface WorldSpawn {
+  tier: number;
+  level: number;
+}
+
+function tierIdx(tier: number): number {
+  return Math.max(0, Math.min(4, Math.round(tier) - 1));
+}
+
+const EFFECT_GROUPS: EnemySpecial[][] = [['poison', 'burn'], ['weaken'], ['shield']];
+
+/** Phase 6: from tier 3 an enemy alternates its effect with one from another group. */
+function dualSpecials(primary: EnemySpecial): EnemySpecial[] {
+  const own = EFFECT_GROUPS.find((g) => g.includes(primary));
+  const options = EFFECT_GROUPS.filter((g) => g !== own).flat();
+  const second = options[Math.floor(Math.random() * options.length)] ?? 'weaken';
+  return [primary, second];
+}
+
+function pickElites(tier: number): { elite: EliteTrait; elite2?: EliteTrait } {
+  const keys = Object.keys(ELITE_TRAITS) as EliteTrait[];
+  const elite = keys[Math.floor(Math.random() * keys.length)];
+  if (tier < ELITE_DOUBLE_TRAIT_TIER) return { elite };
+  const rest = keys.filter((k) => k !== elite);
+  return { elite, elite2: rest[Math.floor(Math.random() * rest.length)] };
+}
+
+export function spawnEnemiesForParty(regionId: string, partySize: number, world: WorldSpawn): CombatEnemy[] {
   const pool = REGION_ENEMIES[regionId] ?? REGION_ENEMIES.valderroble;
   const players = Math.max(1, partySize);
   const count = players;
-  const x = partyX(avgLevel);
-  const level = Math.max(1, Math.round(avgLevel));
+  const x = partyX(world.level);
+  const level = Math.max(1, Math.round(world.level));
   const factor = partyFactor(NORMAL_DMG_PARTY_FACTOR, players);
-  const numerals = ['I', 'II', 'III'];
+  const mults = worldTierMults(world.tier);
+  const numerals = ['I', 'II', 'III', 'IV'];
   const enemies: CombatEnemy[] = [];
-  // Phase 4: 15% of normal fights have one elite (no stat increase)
-  const eliteIndex = Math.random() < ELITE_CHANCE ? Math.floor(Math.random() * count) : -1;
-  const eliteKeys = Object.keys(ELITE_TRAITS) as EliteTrait[];
+  // Phase 6: elite chance by world tier (one elite per fight)
+  const eliteIndex = Math.random() < ELITE_CHANCE_BY_TIER[tierIdx(world.tier)] ? Math.floor(Math.random() * count) : -1;
+  const heavyEvery = HEAVY_EVERY_BY_TIER[tierIdx(world.tier)];
 
   for (let i = 0; i < count; i++) {
     const tpl = pool[Math.floor(Math.random() * pool.length)];
     const role = ENEMY_ROLES[tpl.role];
     const suffix = count > 1 ? ` ${numerals[i] ?? String(i + 1)}` : '';
-    const maxHp = Math.max(1, Math.round(normalEnemyHp(x) * role.hp));
+    const maxHp = Math.max(1, Math.round(normalEnemyHp(x) * role.hp * mults.hp));
+    const special = tpl.special ?? 'plain';
     enemies.push({
       id: crypto.randomUUID(),
       name: `${tpl.name}${suffix}`,
@@ -98,12 +128,14 @@ export function spawnEnemiesForParty(
       maxHp,
       ac: enemyDefense(level),
       level,
-      dmg: normalEnemyDmg(x) * factor * role.dmg,
+      dmg: normalEnemyDmg(x) * factor * role.dmg * mults.dmg,
       initiativeMod: tpl.initiativeMod,
       role: tpl.role,
       attacksMade: 0,
-      special: tpl.special ?? 'plain',
-      ...(i === eliteIndex ? { elite: eliteKeys[Math.floor(Math.random() * eliteKeys.length)] } : {}),
+      special,
+      heavyEvery,
+      ...(world.tier >= DUAL_EFFECT_TIER ? { specials: dualSpecials(special) } : {}),
+      ...(i === eliteIndex ? pickElites(world.tier) : {}),
     });
   }
 
@@ -128,7 +160,9 @@ function makeBoss(
   partySize: number,
   avgLevel: number,
   hpMult = 1,
-  mechanic?: BossMechanic
+  mechanic?: BossMechanic,
+  dmgMult = 1,
+  heavyEvery?: number
 ): CombatEnemy {
   const players = Math.max(1, partySize);
   const x = partyX(avgLevel);
@@ -143,23 +177,30 @@ function makeBoss(
     maxHp,
     ac: enemyDefense(level),
     level,
-    dmg: bossDmg(x) * partyFactor(BOSS_DMG_PARTY_FACTOR, players),
+    dmg: bossDmg(x) * partyFactor(BOSS_DMG_PARTY_FACTOR, players) * dmgMult,
     initiativeMod,
     role: 'normal',
     attacksMade: 0,
     special: 'plain',
+    ...(heavyEvery ? { heavyEvery } : {}),
     ...(mechanic ? { mechanic, mech: { active: null } } : {}),
   };
 }
 
-export function spawnBossForRegion(
-  regionId: string,
-  partySize: number,
-  avgLevel = 1
-): CombatEnemy {
+export function spawnBossForRegion(regionId: string, partySize: number, world: WorldSpawn): CombatEnemy {
   const tpl = REGION_BOSSES[regionId] ?? REGION_BOSSES.valderroble;
   const key = REGION_BOSSES[regionId] ? regionId : 'valderroble';
-  return makeBoss(tpl.name, tpl.initiativeMod, partySize, avgLevel, 1, BOSS_MECHANIC_BY_REGION[key]);
+  const mults = worldTierMults(world.tier);
+  return makeBoss(
+    tpl.name,
+    tpl.initiativeMod,
+    partySize,
+    world.level,
+    mults.bossHp,
+    BOSS_MECHANIC_BY_REGION[key],
+    mults.bossDmg,
+    HEAVY_EVERY_BY_TIER[tierIdx(world.tier)]
+  );
 }
 
 export function spawnBlueCreatureEnemy(tier = 1, partySize = 1, avgLevel = 1): CombatEnemy {

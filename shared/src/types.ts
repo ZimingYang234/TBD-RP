@@ -44,7 +44,7 @@ export type RegionTheme =
   | 'cavern'
   | 'spaceship';
 
-export type ItemRarity = 'comun' | 'raro' | 'epico' | 'legendario' | 'maldita';
+export type ItemRarity = 'comun' | 'raro' | 'epico' | 'legendario' | 'maldita' | 'exclusivo';
 
 export type MythicId = 'uriel' | 'raphael';
 
@@ -104,6 +104,10 @@ export interface PortalDef {
   requiredKey?: string;
   requiredKeyLabel?: string;
   requiresFinalUnlock?: boolean;
+  /** Phase 6: destination world info (filled by worldMap.ts). */
+  targetTier?: number;
+  targetMinLv?: number;
+  targetMaxLv?: number;
 }
 
 export interface BlueCreatureState {
@@ -139,6 +143,26 @@ export interface RegionMap {
   spawn: { x: number; y: number };
   portals: PortalDef[];
   chests: ChestDef[];
+  /** Phase 6: world tier (1-5) and enemy level range. */
+  tier?: number;
+  minLv?: number;
+  maxLv?: number;
+  /** Phase 6: mini worlds use the enemies and boss of this region. */
+  parentRegionId?: string;
+}
+
+/** Phase 6: confirm card for entering a world early (Pase de Riesgo). */
+export interface RiskPassPrompt {
+  portalX: number;
+  portalY: number;
+  targetRegionId: string;
+  targetName: string;
+  price: number;
+  recommendedLevel: number;
+  tier: number;
+  minLv: number;
+  maxLv: number;
+  payerGold: number;
 }
 
 export type SkillNodeId =
@@ -278,6 +302,12 @@ export interface CombatEnemy {
   special?: EnemySpecial;
   /** Phase 4: elite trait (gold name). */
   elite?: EliteTrait;
+  /** Phase 6: second elite trait (tiers 4-5). */
+  elite2?: EliteTrait;
+  /** Phase 6: two heavy-attack effects that alternate (tier 3+). */
+  specials?: EnemySpecial[];
+  /** Phase 6: heavy attack every N attacks (by world tier). */
+  heavyEvery?: number;
   /** Phase 4: boss mechanic. */
   mechanic?: BossMechanic;
   mech?: BossMechState;
@@ -528,6 +558,8 @@ export interface PublicRoomState {
   visitedRegions?: string[];
   unlockedPortals?: string[];
   boardTasks?: BoardTaskState[];
+  /** Phase 6: destination worlds opened early with a Pase de Riesgo. */
+  riskPasses?: string[];
 }
 
 export interface JoinSuccessPayload {
@@ -606,6 +638,7 @@ export interface ServerToClientEvents {
   open_quest_board: (payload: QuestBoardPayload) => void;
   portal_hint: (payload: { x: number; y: number; message: string }) => void;
   open_slot: () => void;
+  open_risk_pass: (payload: RiskPassPrompt) => void;
   slot_result: (payload: SlotSpinPayload) => void;
   open_secret_portal_reqs: (payload: {
     hasFinalKey: boolean;
@@ -665,6 +698,7 @@ export interface ClientToServerEvents {
   unlock_skill: (payload: { skillId: SkillNodeId }) => void;
   choose_subclass: (payload: { subclassId: SubclassId }) => void;
   accept_board_task: (payload: { portalKey: string; kind: 'combat' | 'event' }) => void;
+  buy_risk_pass: (payload: { portalX: number; portalY: number }) => void;
   redeem_code: (payload: { code: string }) => void;
   export_save_code: () => void;
   load_save_code: (payload: { saveCode: string }) => void;

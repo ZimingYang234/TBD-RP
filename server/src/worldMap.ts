@@ -39,6 +39,26 @@ function parseGrid(rows: string[]): TileType[][] {
   });
 }
 
+/**
+ * Phase 6: world tier and enemy level range. Enemy level = average party level clamped to [minLv, maxLv].
+ * Mini worlds use the enemies and boss of their parent region.
+ */
+export const WORLD_LEVELS: Record<string, { tier: number; minLv: number; maxLv: number; parent?: string }> = {
+  valderroble: { tier: 1, minLv: 1, maxLv: 8 },
+  solceniza: { tier: 2, minLv: 5, maxLv: 16 },
+  ventisca: { tier: 2, minLv: 5, maxLv: 16 },
+  'pantano-bruma': { tier: 2, minLv: 5, maxLv: 16 },
+  'plano-astral': { tier: 3, minLv: 15, maxLv: 26 },
+  'ruinas-olvido': { tier: 3, minLv: 15, maxLv: 26 },
+  'archipielago-coral': { tier: 3, minLv: 15, maxLv: 26 },
+  'santuario-roble': { tier: 3, minLv: 15, maxLv: 26, parent: 'valderroble' },
+  'forja-oculta': { tier: 3, minLv: 15, maxLv: 26, parent: 'solceniza' },
+  'gruta-hielo': { tier: 3, minLv: 15, maxLv: 26, parent: 'ventisca' },
+  'abismo-cristal': { tier: 4, minLv: 25, maxLv: 32 },
+  'observatorio-astral': { tier: 4, minLv: 25, maxLv: 32, parent: 'plano-astral' },
+  'camara-final': { tier: 5, minLv: 30, maxLv: 34 },
+};
+
 function makeRegion(config: {
   id: string;
   name: string;
@@ -88,6 +108,14 @@ function makeRegion(config: {
     spawn: config.spawn,
     portals: config.portals,
     chests: config.chests,
+    ...(WORLD_LEVELS[config.id]
+      ? {
+          tier: WORLD_LEVELS[config.id].tier,
+          minLv: WORLD_LEVELS[config.id].minLv,
+          maxLv: WORLD_LEVELS[config.id].maxLv,
+          ...(WORLD_LEVELS[config.id].parent ? { parentRegionId: WORLD_LEVELS[config.id].parent } : {}),
+        }
+      : {}),
   };
 }
 
@@ -873,6 +901,27 @@ export const REGIONS: Record<string, RegionMap> = {
     chests: [],
   }),
 };
+
+// Phase 6: portals show the destination's level range and skulls
+for (const region of Object.values(REGIONS)) {
+  for (const portal of region.portals) {
+    const target = WORLD_LEVELS[portal.targetRegionId];
+    if (!target) continue;
+    portal.targetTier = target.tier;
+    portal.targetMinLv = target.minLv;
+    portal.targetMaxLv = target.maxLv;
+  }
+}
+
+/** Phase 6: world info for a region (special rooms without a tier return null). */
+export function worldInfo(regionId: string): { tier: number; minLv: number; maxLv: number; parent?: string } | null {
+  return WORLD_LEVELS[regionId] ?? null;
+}
+
+/** Phase 6: region whose enemies and boss a map uses (mini worlds use their parent). */
+export function enemyRegionFor(regionId: string): string {
+  return WORLD_LEVELS[regionId]?.parent ?? regionId;
+}
 
 export function findChestAt(map: RegionMap, x: number, y: number): ChestDef | undefined {
   return map.chests.find((c) => c.x === x && c.y === y);

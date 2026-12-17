@@ -79,6 +79,7 @@ export const RARITY_LABELS: Record<ItemRarity, string> = {
   epico: 'Épico',
   legendario: 'Legendario',
   maldita: 'Maldita',
+  exclusivo: 'Exclusivo',
 };
 
 export const RARITY_COLORS: Record<ItemRarity, string> = {
@@ -87,6 +88,7 @@ export const RARITY_COLORS: Record<ItemRarity, string> = {
   epico: '#c084fc',
   legendario: '#fbbf24',
   maldita: '#b91c1c',
+  exclusivo: '#d4a017',
 };
 
 // ---------------------------------------------------------------------------
@@ -106,6 +108,7 @@ export const GEAR_BASE: Record<
   epico: { weaponDice: '2d8', weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
   maldita: { weaponDice: '2d8', weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
   legendario: { weaponDice: '3d6', weaponAtk: 8, armorDef: 12, armorHp: 22, amuletLuck: 6 },
+  exclusivo: { weaponDice: '2d8', weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
 };
 
 export const ITEM_SETS: Record<ItemSetId, { name: string; bonus: string }> = {
@@ -190,6 +193,15 @@ const GEAR_LIST: ItemDef[] = [
   gear('weapon_reaper', 'Segadora', 'weapon', 'maldita', '+60% de daño, pero cada ataque te cuesta un 6% de tu vida máx.'),
   gear('armor_damned', 'Piel del Condenado', 'armor', 'maldita', '-35% de daño recibido, pero no puedes curarte en combate.'),
   gear('amulet_blood_pact', 'Pacto de Sangre', 'amulet', 'maldita', 'Daño x2 por debajo del 40% de vida, pero -30% de vida máx.', { hpPenaltyPct: 30 }),
+  // Exclusivo (phase 6): only drop in their own world
+  gear('weapon_warg_fang', 'Colmillo de Huargo', 'weapon', 'exclusivo', '+20% de daño si un aliado ya golpeó a ese objetivo esta ronda. En solitario: +10% siempre.'),
+  gear('weapon_ash_sting', 'Aguijón de Ceniza', 'weapon', 'exclusivo', 'Tus golpes a enemigos quemados les bajan el daño un 15% durante 1 turno.'),
+  gear('armor_yeti_hide', 'Piel de Yeti', 'armor', 'exclusivo', 'La primera vez que bajas del 50% de vida, te curas un 20%.'),
+  gear('amulet_witch_cauldron', 'Caldero de la Bruja', 'amulet', 'exclusivo', 'Cada tic de tu veneno te cura un 2% de tu vida máx.'),
+  gear('amulet_sentinel_lens', 'Lente del Centinela', 'amulet', 'exclusivo', '+15% de daño a enemigos con más % de vida que tú.'),
+  gear('armor_gargoyle_wings', 'Alas de Gárgola', 'armor', 'exclusivo', 'Tras una esquiva perfecta, el siguiente golpe que recibes hace -30%.'),
+  gear('weapon_giant_pincer', 'Pinza Gigante', 'weapon', 'exclusivo', '+25% de daño en tu primer ataque de cada combate y +10% en rondas pares.'),
+  gear('amulet_quartz_core', 'Núcleo de Cuarzo', 'amulet', 'exclusivo', 'Guarda el 10% del daño que recibes y lo suma a tu próximo especial.'),
 ];
 
 export const ITEMS_BY_ID: Record<string, ItemDef> = {
@@ -239,15 +251,35 @@ export const LEGENDARY_BY_REGION: Record<string, string> = {
   'camara-final': 'amulet_emperor_eye',
 };
 
+/** Phase 6: exclusive item of each world. */
+export const EXCLUSIVE_BY_REGION: Record<string, string> = {
+  valderroble: 'weapon_warg_fang',
+  solceniza: 'weapon_ash_sting',
+  ventisca: 'armor_yeti_hide',
+  'pantano-bruma': 'amulet_witch_cauldron',
+  'plano-astral': 'amulet_sentinel_lens',
+  'ruinas-olvido': 'armor_gargoyle_wings',
+  'archipielago-coral': 'weapon_giant_pincer',
+  'abismo-cristal': 'amulet_quartz_core',
+};
+/** Exclusive drop chance per player: normal fight / elite fight. */
+export const EXCLUSIVE_DROP_CHANCE = 0.04;
+export const EXCLUSIVE_ELITE_DROP_CHANCE = 0.2;
+
 /** Drops. */
 export const NORMAL_DROP_CHANCE = 0.35;
 export const BOSS_REPEAT_DROP_CHANCE = 0.25;
-/** Rarity odds in percent (comun/raro/epico/maldita) by level band. */
-export const DROP_RARITY_BY_LEVEL: Array<{ minLevel: number; odds: [number, number, number, number] }> = [
-  { minLevel: 20, odds: [10, 47, 40, 3] },
-  { minLevel: 10, odds: [30, 60, 10, 0] },
-  { minLevel: 1, odds: [80, 20, 0, 0] },
+/** Phase 6: rarity odds in percent (comun/raro/epico/maldita) by world tier (index = tier - 1). */
+export const DROP_RARITY_BY_TIER: Array<[number, number, number, number]> = [
+  [80, 20, 0, 0],
+  [40, 52, 8, 0],
+  [12, 55, 31, 2],
+  [0, 40, 55, 5],
+  [0, 40, 55, 5],
 ];
+export function dropOddsForTier(tier: number): [number, number, number, number] {
+  return DROP_RARITY_BY_TIER[Math.max(0, Math.min(DROP_RARITY_BY_TIER.length - 1, Math.round(tier) - 1))];
+}
 /** Chests/minigames: a "legendario" result gives an épico item plus this gold. */
 export const CHEST_LEGENDARY_GOLD = 100;
 
@@ -259,6 +291,7 @@ export const FORGE_BASE_COST: Record<ItemRarity, number> = {
   epico: 80,
   legendario: 150,
   maldita: 150,
+  exclusivo: 80,
 };
 /** Success chance in percent for +1..+5. */
 export const FORGE_SUCCESS_PCT = [100, 85, 70, 55, 40];
@@ -318,6 +351,18 @@ export const TRAIT = {
   damnedCut: 0.35,
   pactBelow: 0.4,
   pactMult: 2,
+  // Phase 6: exclusivo
+  wargAllyHitDmg: 0.2,
+  wargSoloDmg: 0.1,
+  ashStingCut: 0.15,
+  yetiBelow: 0.5,
+  yetiHeal: 0.2,
+  cauldronHeal: 0.02,
+  lensDmg: 0.15,
+  gargoyleCut: 0.3,
+  pincerFirstDmg: 0.25,
+  pincerEvenDmg: 0.1,
+  quartzStore: 0.1,
 };
 
 export interface ShopItemDef {
@@ -644,6 +689,34 @@ export function partyFactor(table: number[], players: number): number {
 export const ENEMY_HIT_MIN = 0.7;
 export const ENEMY_HIT_MAX = 1.3;
 export const HEAVY_EVERY = 3;
+/** Phase 6: heavy attack every N attacks by world tier (index = tier - 1). */
+export const HEAVY_EVERY_BY_TIER = [4, 3, 3, 3, 3];
+/** Phase 6: from this tier enemies alternate 2 heavy-attack effects. */
+export const DUAL_EFFECT_TIER = 3;
+
+/** Phase 6: worlds. Multipliers on top of the enemy formulas, by tier (index = tier - 1). */
+export const WORLD_TIER_MULTS: Array<{ hp: number; dmg: number; bossHp: number; bossDmg: number }> = [
+  { hp: 1, dmg: 1, bossHp: 1, bossDmg: 1 },
+  { hp: 1.2, dmg: 1.25, bossHp: 1.1, bossDmg: 1.1 },
+  { hp: 1.4, dmg: 1.2, bossHp: 1.2, bossDmg: 1.05 },
+  { hp: 1.6, dmg: 1.15, bossHp: 1.3, bossDmg: 1.05 },
+  { hp: 1.6, dmg: 1.15, bossHp: 1.45, bossDmg: 0.95 },
+];
+export function worldTierMults(tier: number) {
+  return WORLD_TIER_MULTS[Math.max(0, Math.min(WORLD_TIER_MULTS.length - 1, Math.round(tier) - 1))];
+}
+/** "Nivel 15-26 💀💀💀" */
+export function worldLevelLabel(minLv: number, maxLv: number, tier: number): string {
+  return `Nivel ${minLv}-${maxLv} ${'💀'.repeat(Math.max(1, Math.min(5, tier)))}`;
+}
+/** Phase 6: Pase de Riesgo. */
+export const RISK_PASS_GOLD_PER_LEVEL = 20;
+export const RISK_PASS_MIN_LEVEL = 3;
+export const RISK_PASS_MAX_GAP = 5;
+export const RISK_PASS_BLOCKED_REGIONS = ['camara-final', 'sala-secreta'];
+/** Phase 6: EXP and gold drop this much per level above the world's maxLv (min 10%). */
+export const OVERLEVEL_REWARD_CUT = 0.15;
+export const OVERLEVEL_REWARD_MIN = 0.1;
 export const HEAVY_MULT = 1.6;
 export const BOSS_PHASE2_AT = 0.5;
 export const BOSS_PHASE2_DMG_MULT = 1.2;
@@ -699,6 +772,7 @@ export const XP_SHARE_BY_RARITY: Record<ItemRarity, number> = {
   epico: 0.12,
   legendario: 0.18,
   maldita: 0.12,
+  exclusivo: 0.12,
 };
 
 /** Gold per player. */
@@ -732,7 +806,10 @@ export const ENEMY_SPECIAL_LABELS: Record<EnemySpecial, string> = {
   plain: 'Golpe pesado (x1.6)',
 };
 
-export const ELITE_CHANCE = 0.15;
+/** Phase 6: elite chance by world tier (index = tier - 1). Replaces the flat 15%. */
+export const ELITE_CHANCE_BY_TIER = [0.08, 0.15, 0.22, 0.3, 0.3];
+/** Phase 6: from this tier elites have 2 traits. */
+export const ELITE_DOUBLE_TRAIT_TIER = 4;
 export const ELITE_VAMP_PCT = 0.3;
 export const ELITE_THORNS_PCT = 0.1;
 export const ELITE_EXPLODE_MULT = 0.8;

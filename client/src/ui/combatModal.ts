@@ -271,8 +271,12 @@ export class CombatModal {
           const statusPills = this.renderStatusPills(enemy.statuses ?? []);
           const phaseBadge = enemy.bossPhase === 2 ? '<span class="status-tag tag-fury">FASE 2</span>' : '';
           const elite = enemy.elite ? ELITE_TRAITS[enemy.elite] : null;
+          const elite2 = enemy.elite2 ? ELITE_TRAITS[enemy.elite2] : null;
           const eliteBadge = elite
-            ? `<span class="status-tag tag-elite" title="${this.escapeHtml(elite.desc)}">Élite · ${this.escapeHtml(elite.name)}</span>`
+            ? `<span class="status-tag tag-elite" title="${this.escapeHtml(elite.desc)}">Élite · ${this.escapeHtml(elite.name)}</span>` +
+              (elite2
+                ? `<span class="status-tag tag-elite" title="${this.escapeHtml(elite2.desc)}">Élite · ${this.escapeHtml(elite2.name)}</span>`
+                : '')
             : '';
           const mech = enemy.mechanic ? BOSS_MECHANICS[enemy.mechanic] : null;
           const mechBadge = mech
@@ -912,7 +916,7 @@ export class CombatModal {
         const def = ITEMS_BY_ID[drop.itemId];
         const color = RARITY_COLORS[drop.rarity];
         return `
-          <div class="loot-card" style="border-color:${color}; --loot-glow:${color}">
+          <div class="loot-card${drop.rarity === 'exclusivo' ? ' rarity-exclusivo' : ''}" style="border-color:${color}; --loot-glow:${color}">
             <div class="loot-kicker" style="color:${color}">${RARITY_LABELS[drop.rarity]}</div>
             <div class="loot-name" style="color:${color}">${this.escapeHtml(drop.itemName)}</div>
             ${def ? `<div class="item-stats-line">${this.escapeHtml(statsLine(def))}</div>` : ''}

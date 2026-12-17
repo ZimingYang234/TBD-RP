@@ -5,7 +5,9 @@ import {
   RARITY_LABELS,
   TILE_SIZE,
   questBoardSpot,
+  worldLevelLabel,
   type Direction,
+  type PortalDef,
   type ItemRarity,
   type PlayerClass,
   type PublicPlayerState,
@@ -317,6 +319,18 @@ export class OverworldScene extends Phaser.Scene {
     else this.game.loop.wake();
   }
 
+  /** Phase 6: portal label with the destination's level range, skulls and Pase de Riesgo state. */
+  private portalLabelText(portal: PortalDef): string {
+    let text = portal.label;
+    if (portal.targetTier && portal.targetMinLv && portal.targetMaxLv) {
+      text += ` · ${worldLevelLabel(portal.targetMinLv, portal.targetMaxLv, portal.targetTier)}`;
+    }
+    if (portal.minLevel && (this.room?.riskPasses ?? []).includes(portal.targetRegionId)) {
+      text += ' · Pase abierto';
+    }
+    return text;
+  }
+
   private getTextResolution(): number {
     return this.quality === 'high' ? 2 : 1;
   }
@@ -520,7 +534,7 @@ export class OverworldScene extends Phaser.Scene {
       let tip: string | null = null;
       if (tile === 'portal') {
         const portal = this.room.map.portals.find((p) => p.x === tx && p.y === ty);
-        tip = portal ? `Portal ${portal.label}` : 'Portal';
+        tip = portal ? `Portal ${this.portalLabelText(portal)}` : 'Portal';
       } else if (tile === 'event') {
         tip = 'Evento (clic o camina aquí)';
       } else if (tile === 'combat') {
@@ -996,7 +1010,7 @@ export class OverworldScene extends Phaser.Scene {
       if (overlay) {
         const portalEl = document.createElement('div');
         portalEl.className = 'map-portal-label';
-        portalEl.textContent = portal.label;
+        portalEl.textContent = this.portalLabelText(portal);
         this.positionDomLabel(portalEl, labelX, labelY);
         overlay.appendChild(portalEl);
         this.domPortalEls.push(portalEl);
@@ -1197,6 +1211,7 @@ export class OverworldScene extends Phaser.Scene {
       epico: { body: 0x581c87, trim: 0xc084fc },
       maldita: { body: 0x450a0a, trim: 0xb91c1c },
       legendario: { body: 0x92400e, trim: 0xfbbf24 },
+      exclusivo: { body: 0x3b0764, trim: 0xd4a017 },
     };
     const palette = chestColors[rarity];
     const base = this.add

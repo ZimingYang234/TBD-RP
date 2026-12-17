@@ -306,6 +306,8 @@ io.on('connection', (socket) => {
       }
     } else if (outcome.steppedOnSecretQuestionTile) {
       socket.emit('open_secret_question', roomManager.getSecretQuestion());
+    } else if (outcome.riskPassPrompt) {
+      socket.emit('open_risk_pass', outcome.riskPassPrompt);
     } else if (outcome.secretPortalPrompt) {
       socket.emit('portal_hint', {
         x: outcome.tileX,
@@ -661,6 +663,41 @@ io.on('connection', (socket) => {
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
     io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+  });
+
+  socket.on('buy_risk_pass', (payload) => {
+    if (!payload || typeof payload.portalX !== 'number' || typeof payload.portalY !== 'number') return;
+    const result = roomManager.buyRiskPass(socket.id, payload.portalX, payload.portalY);
+    if ('error' in result) {
+      socket.emit('room_error', { message: result.error });
+      return;
+    }
+    const code = result.room.code;
+    if (result.price > 0) {
+      io.to(code).emit('system_notice', {
+        message: `${result.payerName} pagó ${result.price} monedas por el Pase de Riesgo a ${result.targetName}. ¡Zona peligrosa!`,
+      });
+    }
+    const outcome = result.outcome;
+    if (outcome?.type === 'teleported') {
+      io.to(code).emit('party_teleported', {
+        room: roomManager.toPublicRoom(outcome.room),
+        fromRegionName: outcome.fromRegionName,
+        toRegionName: outcome.toRegionName,
+        triggeredByName: outcome.triggeredByName,
+      });
+      io.to(code).emit('system_notice', {
+        message: `${outcome.triggeredByName} activó un portal: el grupo viajó a ${outcome.toRegionName}.`,
+      });
+      return;
+    }
+    io.to(code).emit('room_state', roomManager.toPublicRoom(result.room));
+    if (outcome?.type === 'portal_blocked') {
+      socket.emit('portal_hint', { x: outcome.tileX, y: outcome.tileY, message: outcome.bubble });
+      socket.emit('system_notice', { message: outcome.message });
+    } else if (outcome?.type === 'moved' && outcome.questBoard) {
+      socket.emit('open_quest_board', outcome.questBoard);
+    }
   });
 
   socket.on('choose_subclass', (payload) => {

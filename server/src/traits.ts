@@ -176,6 +176,8 @@ export function onDefend(world: TraitWorld, p: PlayerState): string[] {
 // ---------------------------------------------------------------------------
 
 export interface AttackTarget {
+  /** Enemy or rival id (Colmillo de Huargo). */
+  id?: string;
   hp: number;
   maxHp: number;
   isBoss: boolean;
@@ -228,6 +230,35 @@ export function onAttack(
     notes.push(`Segadora -${cost} PV`);
   }
   if (action === 'luck' && has(p, 'amulet_dice')) bonus += TRAIT.diceLuckDmg;
+  // Phase 6: exclusivo
+  if (has(p, 'weapon_warg_fang')) {
+    const others = world.players.filter((a) => a.id !== p.id);
+    if (others.length === 0) {
+      bonus += TRAIT.wargSoloDmg;
+      notes.push('Colmillo de Huargo');
+    } else if (target?.id) {
+      const hits = st(world, `hits:${target.id}`);
+      const round = world.combat.round ?? 0;
+      if (others.some((a) => hits[a.id] === round)) {
+        bonus += TRAIT.wargAllyHitDmg;
+        notes.push('Colmillo de Huargo');
+      }
+    }
+  }
+  if (has(p, 'amulet_sentinel_lens') && target && p.maxHp > 0 && target.hp / Math.max(1, target.maxHp) > p.hp / p.maxHp) {
+    bonus += TRAIT.lensDmg;
+    notes.push('Lente del Centinela');
+  }
+  if (has(p, 'weapon_giant_pincer')) {
+    if (!s.pincerUsed) {
+      s.pincerUsed = 1;
+      bonus += TRAIT.pincerFirstDmg;
+      notes.push('Pinza Gigante');
+    } else if ((world.combat.round ?? 0) % 2 === 0) {
+      bonus += TRAIT.pincerEvenDmg;
+      notes.push('Pinza Gigante (ronda par)');
+    }
+  }
   if (action === 'attack' && has(p, 'weapon_hydra_fang')) {
     mult *= 2 * TRAIT.hydraHitPct;
     notes.push('Hidra: doble golpe');
@@ -291,6 +322,23 @@ export function onAttackLanded(
   }
   if (has(p, 'weapon_sister')) s.sisterReady = 1;
 
+  // Phase 6: remember who hit what this round (Colmillo de Huargo)
+  const hitId = enemy?.id ?? rival?.id;
+  if (hitId) st(world, `hits:${hitId}`)[p.id] = world.combat.round ?? 0;
+  // Aguijón de Ceniza: hits on burning enemies lower their damage for 1 turn
+  if (has(p, 'weapon_ash_sting') && enemy && enemy.hp > 0 && (enemy.statuses ?? []).some((x) => x.kind === 'burn')) {
+    st(world, `enemy:${enemy.id}`).ashSting = 1;
+    notes.push('Aguijón: -15% daño');
+  }
+  // Núcleo de Cuarzo: stored damage goes into the next special
+  if (action === 'special' && has(p, 'amulet_quartz_core') && (s.quartz ?? 0) > 0) {
+    const extra = Math.round(s.quartz);
+    s.quartz = 0;
+    if (enemy && enemy.hp > 0) enemy.hp = Math.max(0, enemy.hp - extra);
+    else if (rival && rival.hp > 0) rival.hp = Math.max(1, rival.hp - extra);
+    notes.push(`Núcleo de Cuarzo +${extra}`);
+  }
+
   if (action === 'attack' && has(p, 'weapon_titan_hammer')) {
     s.titanCount = (s.titanCount ?? 0) + 1;
     if (s.titanCount % TRAIT.titanEvery === 0 && pve) {
@@ -318,11 +366,31 @@ export function onHitTaken(
   world: TraitWorld,
   victim: PlayerState,
   damage: number,
-  attacker: { enemy?: CombatEnemy; player?: PlayerState }
+  attacker: { enemy?: CombatEnemy; player?: PlayerState },
+  perfectDodge = false
 ): { damage: number; notes: string[] } {
   const notes: string[] = [];
   const s = st(world, victim.id);
   let dmg = damage;
+
+  // Phase 6: Aguijón de Ceniza weakened this enemy
+  if (attacker.enemy) {
+    const es = st(world, `enemy:${attacker.enemy.id}`);
+    if (es.ashSting) {
+      es.ashSting = 0;
+      dmg *= 1 - TRAIT.ashStingCut;
+      notes.push('Aguijón -15%');
+    }
+  }
+  // Phase 6: Alas de Gárgola, the hit after a perfect dodge
+  if (has(victim, 'armor_gargoyle_wings')) {
+    if (s.gargoyleReady) {
+      s.gargoyleReady = 0;
+      dmg *= 1 - TRAIT.gargoyleCut;
+      notes.push('Alas de Gárgola -30%');
+    }
+    if (perfectDodge) s.gargoyleReady = 1;
+  }
 
   if (attacker.enemy) {
     const chilled = (attacker.enemy.statuses ?? []).some((x) => x.kind === 'chilled');
@@ -371,6 +439,20 @@ export function onHitTaken(
   }
 
   if (dmg > 0) {
+    // Phase 6: Núcleo de Cuarzo stores 10% of the damage taken
+    if (has(victim, 'amulet_quartz_core')) s.quartz = (s.quartz ?? 0) + dmg * TRAIT.quartzStore;
+    // Phase 6: Piel de Yeti, the first time you fall under 50% you heal 20%
+    if (has(victim, 'armor_yeti_hide') && !s.yetiUsed) {
+      const left = victim.hp - dmg;
+      if (left > 0 && left < victim.maxHp * TRAIT.yetiBelow) {
+        s.yetiUsed = 1;
+        const heal = Math.round(victim.maxHp * TRAIT.yetiHeal);
+        if (!blocksHealing(victim) && heal > 0) {
+          dmg = Math.max(0, dmg - heal);
+          notes.push(`Piel de Yeti +${heal}`);
+        }
+      }
+    }
     if (has(victim, 'armor_thorns')) {
       const back = Math.max(1, Math.round(dmg * TRAIT.thornsReflect));
       if (attacker.enemy) attacker.enemy.hp = Math.max(0, attacker.enemy.hp - back);
@@ -412,6 +494,16 @@ export function onHitTaken(
     }
   }
   return { damage: dmg, notes };
+}
+
+/** Phase 6: Caldero de la Bruja, each tick of your poison heals you 2% max HP. */
+export function onPoisonTick(world: TraitWorld, sourceIds: string[]): void {
+  for (const id of sourceIds) {
+    const owner = world.players.find((p) => p.id === id);
+    if (!owner || owner.hp <= 0 || !has(owner, 'amulet_witch_cauldron')) continue;
+    const g = onHeal(world, owner, Math.max(1, Math.round(owner.maxHp * TRAIT.cauldronHeal)), false);
+    if (g > 0) world.log(`Caldero de la Bruja: ${owner.name} recupera ${g} de vida.`);
+  }
 }
 
 // ---------------------------------------------------------------------------

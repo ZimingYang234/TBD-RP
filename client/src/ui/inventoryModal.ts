@@ -86,7 +86,7 @@ export class InventoryModal {
       const lvl = id ? upgrades[id] ?? 0 : 0;
       const cursedLocked = Boolean(def && id && def.rarity === 'maldita' && !lifted.includes(id));
       return `
-        <div class="equip-box" style="${def ? `border-color:${color}88` : ''}">
+        <div class="equip-box${def?.rarity === 'exclusivo' ? ' rarity-exclusivo' : ''}" style="${def ? `border-color:${color}88` : ''}">
           <div class="field-label stat-row-inline">${slotIcon(slot)} ${SLOT_LABELS[slot]}</div>
           <div class="equip-value" style="color:${color}">
             ${def ? `${escapeHtml(def.name)}${lvl > 0 ? ` +${lvl}` : ''}` : 'Ninguno'}
@@ -146,7 +146,7 @@ export class InventoryModal {
       const setName = def?.set ? ` · Set ${def.set === 'igneo' ? 'Ígneo' : def.set === 'glacial' ? 'Glacial' : 'Hermandad'}` : '';
 
       slotsHtml.push(`
-        <div class="inv-slot-card" style="border-left: 3px solid ${rarityColor}">
+        <div class="inv-slot-card${rarity === 'exclusivo' ? ' rarity-exclusivo' : ''}" style="border-left: 3px solid ${rarityColor}">
           <div class="inv-slot-info">
             <div class="shop-item-head">
               <strong style="color:${rarityColor}">${escapeHtml(name)}${lvl > 0 ? ` +${lvl}` : ''}</strong>
