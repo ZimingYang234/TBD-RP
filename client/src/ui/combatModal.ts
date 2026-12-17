@@ -1,21 +1,25 @@
 import {
   MYTHICS,
   PLAYER_CLASSES,
-  SKILL_COOLDOWNS,
   SKILL_TREE,
-  ATTACK_CRIT_MIN,
-  ATTACK_MISS_MAX,
   DUO_BAR_MAX,
   DUO_PROMPT_MS,
-  RELAY_COOLDOWN,
-  LUCK_PER_POINT,
   ITEMS_BY_ID,
+  ADVICE_DEFAULT_MAX_LEVEL,
+  COMBAT_GROUP_UNLOCK,
+  TURN_INPUT_LOCK_MS,
+  WEAKNESS_LABELS,
+  combatGroupUnlocked,
   RARITY_COLORS,
   RARITY_LABELS,
   BOSS_MECHANICS,
   ELITE_TRAITS,
   damageReduction,
-  luckStreakMultiplier,
+  type ActionPreview,
+  type CombatGroup,
+  type CombatGuide,
+  type CombatEnemy,
+  type PublicPlayerState,
   type MythicId,
   type CombatEndedPayload,
   type CombatState,
@@ -25,6 +29,39 @@ import {
 } from '@tbd/shared';
 import { ICON_HEART, ICON_LUCK, ICON_POTION, ICON_RAPHAEL, ICON_SHIELD, ICON_SWORD, ICON_URIEL } from './icons';
 import { statsLine } from './itemText';
+
+/** Phase 7: the 4 big + 2 small buttons (same place and color every turn). */
+const GROUP_INFO: Record<CombatGroup, { label: string; icon: string; tip: string }> = {
+  attack: { label: 'Atacar', icon: ICON_SWORD, tip: 'Golpe con tu arma. 2d6: con 3 o menos fallas, con 11 o más es crítico.' },
+  skills: { label: 'Habilidades', icon: '✦', tip: 'Tu especial de clase, las habilidades del árbol y las míticas.' },
+  luck: { label: 'Suerte', icon: ICON_LUCK, tip: '50%: daño multiplicado por tu racha; si fallas pierdes un poco de vida.' },
+  defend: { label: 'Defender', icon: ICON_SHIELD, tip: 'Recibes un 20% menos de daño hasta tu próximo turno.' },
+  items: { label: 'Objetos', icon: ICON_POTION, tip: 'Pociones y bombas.' },
+  team: { label: 'Equipo', icon: '⚡', tip: 'Dúo, Relevo y Rescate: acciones con tus aliados.' },
+};
+
+const WEAKNESS_ICONS: Record<string, string> = { attack: '⚔', skill: '✦', luck: '★' };
+
+interface PendingAction {
+  action: CombatActionType | 'duo';
+  key: string;
+  targeted: boolean;
+}
+
+interface SubItem {
+  action: PendingAction['action'];
+  key: string;
+  targeted: boolean;
+  label: string;
+  icon: string;
+}
+
+function groupOf(action: string): CombatGroup | null {
+  if (action === 'attack' || action === 'luck' || action === 'defend') return action;
+  if (action === 'potion' || action === 'bomb') return 'items';
+  if (action === 'duo' || action === 'relay' || action === 'rescue') return 'team';
+  return 'skills';
+}
 
 export type CombatActionType =
   | 'attack'
@@ -69,6 +106,17 @@ export class CombatModal {
   private duoPromptId: string | null = null;
   private duoPromptTimer: number | null = null;
   private duoAnimSignature: string | null = null;
+  // Phase 7
+  private lastRoom: PublicRoomState | null = null;
+  private openGroup: CombatGroup | null = null;
+  private pending: PendingAction | null = null;
+  private turnKey: string | null = null;
+  private turnStartedAt = 0;
+  private showDetails = false;
+  private combatKeyListener: ((e: KeyboardEvent) => void) | null = null;
+  private tipEl: HTMLElement | null = null;
+  private newGroups = new Set<CombatGroup>();
+  private newGroupsCombatId: string | null = null;
 
   constructor(private readonly callbacks: CombatModalCallbacks) {}
 
@@ -95,6 +143,11 @@ export class CombatModal {
     }
     this.clearActionListeners();
     this.closeDuoPrompt();
+    this.hideTip();
+    if (this.combatKeyListener) {
+      window.removeEventListener('keydown', this.combatKeyListener);
+      this.combatKeyListener = null;
+    }
     if (this.overlayEl) {
       this.overlayEl.remove();
       this.overlayEl = null;
@@ -137,6 +190,7 @@ export class CombatModal {
 
   public render(room: PublicRoomState, myPlayerId: string | null): void {
     this.myPlayerId = myPlayerId;
+    this.lastRoom = room;
     if (this.outcome) {
       this.renderOutcome(this.outcome);
       return;
@@ -284,6 +338,11 @@ export class CombatModal {
             : '';
           const alertLine =
             enemy.alert && !isDead ? `<div class="enemy-alert">⚠ ${this.escapeHtml(enemy.alert)}</div>` : '';
+          const intentLine = isDead ? '' : this.renderIntent(enemy, myPlayerId);
+          const weakLine =
+            enemy.weakness && !isDead
+              ? `<span class="enemy-weak" title="Punto débil: ${WEAKNESS_LABELS[enemy.weakness]} hace +25% de daño">${WEAKNESS_ICONS[enemy.weakness]} Débil a ${WEAKNESS_LABELS[enemy.weakness]}</span>`
+              : '';
           return `
             <button
               type="button"
@@ -291,13 +350,14 @@ export class CombatModal {
               data-target-id="${enemy.id}"
               ${isDead ? 'disabled' : ''}
             >
+              ${intentLine}
               <div class="combat-card-head">
                 <strong class="${elite ? 'elite-name' : ''}">${this.escapeHtml(enemy.name)} ${phaseBadge}</strong>
-                <span class="badge badge-icon">${ICON_SHIELD} ${this.defenseLabel(enemy.ac)}</span>
+                ${weakLine}
               </div>
-              <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${enemy.hp}/${enemy.maxHp} • ${ICON_SWORD} Daño ~${Math.round(enemy.dmg)} • Nv. ${enemy.level}</div>
+              <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${enemy.hp}/${enemy.maxHp} • Nv. ${enemy.level} • <span title="${this.escapeHtml(this.defenseLabel(enemy.ac))}">${ICON_SHIELD} ${enemy.ac}</span></div>
               ${eliteBadge || mechBadge || statusPills ? `<div class="status-tags-row">${eliteBadge}${mechBadge}${statusPills}</div>` : ''}
-              ${alertLine}
+              ${enemy.intent ? '' : alertLine}
               <div class="hp-bar"><div class="hp-fill enemy-hp" style="width:${hpPct}%"></div></div>
               ${isSelected ? '<div class="target-tag">Objetivo seleccionado</div>' : ''}
               ${isDead ? '<div class="target-tag dead-tag">Derrotado</div>' : ''}
@@ -331,29 +391,43 @@ export class CombatModal {
         .join('');
     }
 
-    const freePotions = myPlayerId ? combat.potionsLeftByPlayer[myPlayerId] ?? 0 : 0;
-    const bagPotions = me?.inventory?.potion ?? 0;
-    const potionsLeft = freePotions + bagPotions;
-    const bombsLeft = me?.inventory?.bomb ?? 0;
-    const myCooldowns = myPlayerId ? combat.cooldownsByPlayer?.[myPlayerId] ?? {} : {};
-    const cooldownLeft = (key: string): number => myCooldowns[key] ?? 0;
-    const specialCd = cooldownLeft('special');
-    const myStreak = myPlayerId ? combat.luckStreakByPlayer?.[myPlayerId] ?? 0 : 0;
-    const nextLuckMult = luckStreakMultiplier(myStreak);
-    const luckPct = Math.round((me?.luckBonus ?? 0) * LUCK_PER_POINT * 100);
-    const unlockedTreeActives = SKILL_TREE.filter(
-      (n) =>
-        n.kind === 'active' &&
-        n.combatAction &&
-        (me?.unlockedSkills ?? []).includes(n.id)
-    );
-    const myClassCfg = me ? PLAYER_CLASSES[me.playerClass] : null;
+    const myLevel = me?.level ?? 1;
+    const groupMax = room.players.reduce((m, p) => Math.max(m, p.level ?? 1), 1);
+    const unlocked = (g: CombatGroup): boolean => combatGroupUnlocked(g, myLevel, groupMax);
+    const guide = isMyTurn && combat.guide && combat.guide.playerId === myPlayerId ? combat.guide : null;
     this.viewerRace = me?.race ?? null;
+
+    // New turn: forget old taps and ignore taps for the first 0.5 s
+    const turnKey = `${combat.id}:${combat.round}:${combat.turnIndex}:${relay ? relay.receiverId : ''}:${duoPending ? 1 : 0}`;
+    if (isMyTurn && turnKey !== this.turnKey) {
+      this.turnStartedAt = Date.now();
+      this.pending = null;
+      this.openGroup = null;
+      this.turnKey = turnKey;
+      // Consejo: aim at the enemy it talks about
+      const adv = guide?.advice;
+      if (adv?.targetId && this.adviceOn(myLevel) && combat.enemies.some((e) => e.id === adv.targetId && e.hp > 0)) {
+        if (this.selectedTargetId !== adv.targetId) {
+          this.selectedTargetId = adv.targetId;
+          this.renderCombat(room, combat, myPlayerId);
+          return;
+        }
+      }
+    }
+    this.turnKey = isMyTurn ? turnKey : null;
+    if (!isMyTurn) {
+      this.pending = null;
+      this.openGroup = null;
+    }
+    this.syncNewGroups(combat.id, unlocked);
+
     const roll = combat.lastRoll;
     const logHtml = combat.log
-      .slice(-5)
+      .slice(-8)
       .map((line) => `<div>${this.escapeHtml(line)}</div>`)
       .join('');
+    const feedback = roll ? roll.plain ?? roll.headline ?? roll.summary : '';
+    const feedbackCls = roll?.weakBonus ? 'cc-feedback weak' : roll?.actorKind === 'enemy' ? 'cc-feedback enemy' : 'cc-feedback';
 
     overlay.innerHTML = `
       <div class="modal-card combat-modal-card" role="dialog" aria-modal="true" aria-labelledby="combat-title">
@@ -367,7 +441,7 @@ export class CombatModal {
                 isMyTurn
                   ? relay
                     ? '¡RELEVO! Actúas ahora con +30% de daño'
-                    : '¡TU TURNO! Elige objetivo y acción'
+                    : '¡TU TURNO!'
                   : duoPending
                     ? 'Esperando respuesta al Dúo...'
                     : activeTurn
@@ -386,7 +460,7 @@ export class CombatModal {
 
         <div class="combat-arena-grid">
           <div>
-            <div class="field-label">${isPvp ? 'Rivales (haz clic para elegir objetivo)' : 'Enemigos (haz clic para elegir objetivo)'}</div>
+            <div class="field-label">${isPvp ? 'Rivales (toca para elegir objetivo)' : 'Enemigos (toca para elegir objetivo)'}</div>
             <div class="combat-enemies-list">${targetsHtml}</div>
           </div>
           <div>
@@ -395,78 +469,29 @@ export class CombatModal {
           </div>
         </div>
 
-        <div class="dice-stage" id="combat-dice-stage">
-          ${this.renderDiceStageHtml(roll)}
-        </div>
+        ${feedback ? `<div class="${feedbackCls}">${this.escapeHtml(feedback)}</div>` : ''}
 
         <div id="combat-action-qte-slot"></div>
 
-        <div class="combat-actions-bar">
-          <div class="combat-actions-grid">
-            <button type="button" id="combat-attack-btn" class="btn combat-action-btn" ${!isMyTurn || !this.selectedTargetId ? 'disabled' : ''}>
-              <span class="combat-btn-title stat-row-inline">${ICON_SWORD} Atacar</span>
-              <span class="combat-btn-sub">2d6: ${ATTACK_MISS_MAX} o menos falla, ${ATTACK_CRIT_MIN}+ crítico</span>
-            </button>
-            <button type="button" id="combat-luck-btn" class="btn btn-luck combat-action-btn" ${!isMyTurn || !this.selectedTargetId ? 'disabled' : ''}>
-              <span class="combat-btn-title stat-row-inline">${ICON_LUCK} Suerte (racha ${myStreak})</span>
-              <span class="combat-btn-sub">50%: siguiente x${nextLuckMult}${luckPct > 0 ? ` (+${luckPct}%)` : ''}</span>
-            </button>
-            ${
-              myClassCfg
-                ? `<button type="button" id="combat-special-btn" class="btn btn-special combat-action-btn" ${!isMyTurn || specialCd > 0 || !this.selectedTargetId ? 'disabled' : ''}>
-                    <span class="combat-btn-title">${this.escapeHtml(myClassCfg.specialName)}</span>
-                    <span class="combat-btn-sub">${specialCd > 0 ? this.cooldownText(specialCd) : `${this.escapeHtml(myClassCfg.specialDesc)} • Recarga ${SKILL_COOLDOWNS.special}`}</span>
-                  </button>`
-                : ''
-            }
-            <button type="button" id="combat-defend-btn" class="btn btn-secondary combat-action-btn" ${!isMyTurn ? 'disabled' : ''}>
-              <span class="combat-btn-title stat-row-inline">${ICON_SHIELD} Defender</span>
-              <span class="combat-btn-sub">-20% daño hasta tu turno</span>
-            </button>
-            ${this.renderMythicButtons(me, isMyTurn, combat)}
-            <button type="button" id="combat-potion-btn" class="btn btn-secondary combat-action-btn" ${!isMyTurn || potionsLeft <= 0 ? 'disabled' : ''}>
-              <span class="combat-btn-title stat-row-inline">${ICON_POTION} Poción (${potionsLeft})</span>
-              <span class="combat-btn-sub">Cura 30% de tu vida</span>
-            </button>
-            ${
-              unlockedTreeActives
-                .map((node) => {
-                  const action = node.combatAction ?? 'skill_safe';
-                  const cd = cooldownLeft(action);
-                  const needsTarget = action !== 'skill_shield';
-                  const disabled = !isMyTurn || cd > 0 || (needsTarget && !this.selectedTargetId);
-                  const sub =
-                    action === 'skill_shield'
-                      ? 'Cura al grupo, -20% daño'
-                      : action === 'skill_pierce'
-                        ? 'x1.4, ignora Defensa'
-                        : 'x1.5, nunca falla';
-                  return `<button type="button" class="btn btn-special combat-action-btn combat-tree-skill-btn" data-action="${action}" ${disabled ? 'disabled' : ''}>
-                    <span class="combat-btn-title">${this.escapeHtml(node.name)}</span>
-                    <span class="combat-btn-sub">${cd > 0 ? this.cooldownText(cd) : `${sub} • Recarga ${SKILL_COOLDOWNS[action]}`}</span>
-                  </button>`;
-                })
-                .join('')
-            }
-            ${
-              bombsLeft > 0
-                ? `<button type="button" id="combat-bomb-btn" class="btn btn-danger-outline combat-action-btn" ${!isMyTurn || !this.selectedTargetId ? 'disabled' : ''}>
-                    <span class="combat-btn-title">Bomba (${bombsLeft})</span>
-                    <span class="combat-btn-sub">Daño directo</span>
-                  </button>`
-                : ''
-            }
-          </div>
+        ${this.renderActionsHtml(room, combat, me ?? null, guide, isMyTurn, unlocked, Boolean(relay))}
+
+        <div class="cc-options">
+          <label class="cc-toggle"><input type="checkbox" id="cc-confirm-toggle" ${this.confirmActions() ? 'checked' : ''}/> Confirmar acciones</label>
+          <label class="cc-toggle"><input type="checkbox" id="cc-advice-toggle" ${this.adviceOn(myLevel) ? 'checked' : ''}/> Consejo</label>
+          <button type="button" id="cc-details-btn" class="btn btn-sm btn-secondary">${this.showDetails ? 'Ocultar detalles' : 'Detalles'}</button>
           ${
             isHost && activeTurn?.kind === 'player' && !isMyTurn
-              ? `<button type="button" id="combat-skip-btn" class="btn btn-secondary">Saltar turno (Líder)</button>`
+              ? `<button type="button" id="combat-skip-btn" class="btn btn-sm btn-secondary">Saltar turno (Líder)</button>`
               : ''
           }
         </div>
 
-        ${this.renderCoopHtml(room, combat, myPlayerId, isMyTurn, Boolean(relay))}
-
-        <div class="combat-mini-log">${logHtml}</div>
+        ${
+          this.showDetails
+            ? `<div class="dice-stage" id="combat-dice-stage">${this.renderDiceStageHtml(roll)}</div>
+               <div class="combat-mini-log">${logHtml}</div>`
+            : ''
+        }
       </div>
     `;
 
@@ -475,64 +500,40 @@ export class CombatModal {
         const id = btn.dataset.targetId;
         if (id) {
           this.selectedTargetId = id;
+          if (this.pending && this.pending.targeted) this.pending.key = id;
           this.renderCombat(room, combat, myPlayerId);
         }
       });
     });
-
-    overlay.querySelector('#combat-attack-btn')?.addEventListener('click', () => {
-      this.callbacks.onAction('attack', this.selectedTargetId ?? undefined);
+    overlay.querySelectorAll<HTMLButtonElement>('[data-group]').forEach((btn) => {
+      btn.addEventListener('click', () => this.onGroupTap(btn.dataset.group as CombatGroup));
     });
-    overlay.querySelector('#combat-luck-btn')?.addEventListener('click', () => {
-      this.callbacks.onAction('luck', this.selectedTargetId ?? undefined);
-    });
-    overlay.querySelector('#combat-special-btn')?.addEventListener('click', () => {
-      this.startSkillQte('special', this.selectedTargetId ?? undefined);
-    });
-    overlay.querySelector('#combat-defend-btn')?.addEventListener('click', () => {
-      this.callbacks.onAction('defend');
-    });
-    overlay.querySelector('#combat-potion-btn')?.addEventListener('click', () => {
-      this.callbacks.onAction('potion');
-    });
-    overlay.querySelectorAll<HTMLButtonElement>('[data-mythic]').forEach((btn) => {
+    overlay.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const action = btn.dataset.mythic;
-        if (action === 'mythic_uriel' || action === 'mythic_raphael') {
-          this.callbacks.onAction(action);
-        }
+        const act = btn.dataset.act as PendingAction['action'];
+        this.onActionTap(act, btn.dataset.key ?? '_', btn.dataset.targeted === '1');
       });
     });
-    overlay.querySelector('#combat-bomb-btn')?.addEventListener('click', () => {
-      this.callbacks.onAction('bomb', this.selectedTargetId ?? undefined);
+    overlay.querySelectorAll('#cc-back-btn, [data-back]').forEach((b) => b.addEventListener('click', () => this.goBack()));
+    overlay.querySelector('#cc-confirm-btn')?.addEventListener('click', () => this.confirmPending());
+    overlay.querySelector<HTMLInputElement>('#cc-confirm-toggle')?.addEventListener('change', (e) => {
+      this.store('tbd_confirm_actions', (e.target as HTMLInputElement).checked ? 'on' : 'off');
+      this.pending = null;
+      this.rerender();
     });
-    overlay.querySelectorAll<HTMLButtonElement>('.combat-tree-skill-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const action = btn.dataset.action as CombatActionType | undefined;
-        if (action) this.startSkillQte(action, this.selectedTargetId ?? undefined);
-      });
+    overlay.querySelector<HTMLInputElement>('#cc-advice-toggle')?.addEventListener('change', (e) => {
+      this.store('tbd_consejo', (e.target as HTMLInputElement).checked ? 'on' : 'off');
+      this.rerender();
+    });
+    overlay.querySelector('#cc-details-btn')?.addEventListener('click', () => {
+      this.showDetails = !this.showDetails;
+      this.rerender();
     });
     overlay.querySelector('#combat-skip-btn')?.addEventListener('click', () => {
       this.callbacks.onSkipTurn();
     });
-    overlay.querySelectorAll<HTMLButtonElement>('[data-duo-ally]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const allyId = btn.dataset.duoAlly;
-        if (allyId) this.callbacks.onDuoRequest(allyId, this.selectedTargetId ?? undefined);
-      });
-    });
-    overlay.querySelectorAll<HTMLButtonElement>('[data-relay-ally]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const allyId = btn.dataset.relayAlly;
-        if (allyId) this.callbacks.onAction('relay', allyId);
-      });
-    });
-    overlay.querySelectorAll<HTMLButtonElement>('[data-rescue-ally]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const allyId = btn.dataset.rescueAlly;
-        if (allyId) this.callbacks.onAction('rescue', allyId);
-      });
-    });
+    this.bindHoldTips(overlay);
+    this.installKeys();
     this.syncDuoPrompt(combat, myPlayerId);
 
     if (roll) {
@@ -548,65 +549,442 @@ export class CombatModal {
     }
   }
 
-  /** Duo bar, Relevo and Rescate. Hidden in solo and PvP. */
-  private renderCoopHtml(
+  // ---------------------------------------------------------------------------
+  // Phase 7: 4 big buttons + 2 small, two taps, Consejo, keys
+  // ---------------------------------------------------------------------------
+
+  private renderActionsHtml(
     room: PublicRoomState,
     combat: CombatState,
-    myPlayerId: string | null,
+    me: PublicPlayerState | null,
+    guide: CombatGuide | null,
     isMyTurn: boolean,
+    unlocked: (g: CombatGroup) => boolean,
     inRelay: boolean
   ): string {
-    if (combat.mode !== 'pve' || room.players.length < 2) return '';
-    const bar = Math.max(0, Math.min(DUO_BAR_MAX, combat.duoBar ?? 0));
-    const pct = Math.round((bar / DUO_BAR_MAX) * 100);
-    const full = bar >= DUO_BAR_MAX;
-    const allies = room.players.filter((p) => p.id !== myPlayerId);
-    const canPartner = (p: { hp: number; connected: boolean }) => p.hp > 0 && p.connected;
-    const relayCd = myPlayerId ? combat.cooldownsByPlayer?.[myPlayerId]?.relay ?? 0 : 0;
-    const rescued = combat.rescuedIds ?? [];
+    if (!me) return '';
+    const isPvp = combat.mode === 'pvp';
+    const coop = !isPvp && room.players.length > 1;
+    const target = this.selectedTargetId ?? '';
+    const pv = (act: string, key: string): ActionPreview | undefined => guide?.previews[act]?.[key];
+    const advice = guide && this.adviceOn(me.level ?? 1) ? guide.advice : null;
+    const items = this.groupItems(room, combat, me, guide);
+    const cds = combat.cooldownsByPlayer?.[me.id] ?? {};
 
-    const duoBtns = full
-      ? allies
-          .filter(canPartner)
-          .map(
-            (a) => `<button type="button" class="btn btn-duo combat-action-btn" data-duo-ally="${a.id}" ${!isMyTurn || !this.selectedTargetId ? 'disabled' : ''}>
-              <span class="combat-btn-title">Dúo con ${this.escapeHtml(a.name)}</span>
-              <span class="combat-btn-sub">Ataque combinado • ${Math.round(DUO_PROMPT_MS / 1000)} s para aceptar</span>
-            </button>`
-          )
-          .join('')
+    // Pending line
+    let previewLine = '';
+    if (this.pending && isMyTurn) {
+      const p = pv(this.pending.action, this.pending.key) ?? (this.pending.targeted ? undefined : pv(this.pending.action, '_'));
+      const label = this.actionLabel(this.pending.action, me);
+      const tName = this.nameOf(room, combat, this.pending.action === 'duo' ? target : this.pending.key);
+      const allyAct = this.pending.action === 'relay' || this.pending.action === 'rescue' || this.pending.action === 'duo';
+      const head =
+        this.pending.action === 'duo'
+          ? `Dúo con ${this.escapeHtml(this.nameOf(room, combat, this.pending.key))} a ${this.escapeHtml(tName)}`
+          : this.pending.targeted || allyAct
+            ? `${this.escapeHtml(label)} a ${this.escapeHtml(tName)}`
+            : this.escapeHtml(label);
+      const duoPv = this.pending.action === 'duo' ? pv('duo', target) : undefined;
+      const shown = duoPv ?? p;
+      previewLine = `
+        <div class="cc-preview-line" ${shown ? `title="${this.escapeHtml(shown.detail)}"` : ''}>
+          <span>${head}${shown ? `: <strong>${this.escapeHtml(shown.short)}</strong>` : ''}${shown?.weak ? ' <span class="cc-weak-tag">¡PUNTO DÉBIL!</span>' : ''}</span>
+          <span class="cc-preview-actions">
+            <button type="button" id="cc-confirm-btn" class="btn btn-sm">Confirmar (Enter)</button>
+            <button type="button" id="cc-back-btn" class="btn btn-sm btn-secondary">Atrás (Esc)</button>
+          </span>
+        </div>`;
+    } else if (isMyTurn) {
+      previewLine = `<div class="cc-preview-line cc-hint">${this.confirmActions() ? 'Toca una acción para ver qué hará; toca otra vez para confirmar.' : 'Toca una acción para usarla.'}</div>`;
+    }
+
+    const bigBtn = (g: 'attack' | 'skills' | 'luck' | 'defend', key: number): string => {
+      // Keep the slot so every button stays in the same place as new ones appear
+      if (!unlocked(g)) return '<div class="cc-big-empty" aria-hidden="true"></div>';
+      const info = GROUP_INFO[g];
+      let sub = '';
+      let tip = info.tip;
+      let disabled = !isMyTurn;
+      let badge = '';
+      if (g === 'attack' || g === 'luck') {
+        const p = pv(g, target);
+        if (p) {
+          sub = p.short;
+          tip = p.detail;
+        }
+        if (isMyTurn && !target) disabled = true;
+      } else if (g === 'defend') {
+        const p = pv('defend', '_');
+        if (p) {
+          sub = p.short;
+          tip = p.detail;
+        }
+      } else {
+        const ready = items.skills.length;
+        if (ready > 0) badge = `<span class="cc-badge">${ready}</span>`;
+        if (isMyTurn && ready === 0) {
+          disabled = true;
+          const left = Object.entries(cds)
+            .filter(([k]) => k !== 'relay')
+            .map(([, v]) => v)
+            .filter((v) => v > 0);
+          sub = left.length > 0 ? `Listo en ${Math.min(...left)} turno${Math.min(...left) === 1 ? '' : 's'}` : 'Sin habilidades';
+        } else if (ready > 0) {
+          sub = `${ready} lista${ready === 1 ? '' : 's'}`;
+        }
+      }
+      const sel =
+        (this.pending && groupOf(this.pending.action) === g) || this.openGroup === g ? ' cc-selected' : '';
+      const adv = advice && advice.group === g ? ' cc-advice' : '';
+      const fresh = this.newGroups.has(g) ? ' cc-new' : '';
+      return `<button type="button" class="cc-big cc-${g}${sel}${adv}${fresh}" data-group="${g}" title="${this.escapeHtml(tip)}" data-tip="${this.escapeHtml(tip)}" ${disabled ? 'disabled' : ''}>
+        <span class="cc-key">${key}</span>${badge}
+        ${fresh ? '<span class="cc-new-tag">¡Nuevo!</span>' : ''}
+        <span class="cc-big-title">${info.icon} ${info.label}</span>
+        ${sub ? `<span class="cc-big-sub">${this.escapeHtml(sub)}</span>` : ''}
+        ${adv && advice ? `<span class="cc-advice-reason">💡 ${this.escapeHtml(advice.reason)}</span>` : ''}
+      </button>`;
+    };
+
+    const smallBtn = (g: 'items' | 'team', key: number): string => {
+      if (!unlocked(g)) return '';
+      if (g === 'team' && !coop) return '';
+      const list = g === 'items' ? items.items : items.team;
+      // Off-turn, show what you carry; on your turn, hide if nothing can be used
+      const count = g === 'items' ? this.itemCount(combat, me) : list.length;
+      if (count === 0) return '';
+      if (isMyTurn && list.length === 0) return '';
+      const info = GROUP_INFO[g];
+      const glow =
+        g === 'team' &&
+        ((combat.duoBar ?? 0) >= DUO_BAR_MAX || room.players.some((p) => p.id !== me.id && p.hp <= 0 && !(combat.rescuedIds ?? []).includes(p.id)))
+          ? ' cc-glow'
+          : '';
+      const sel = this.openGroup === g ? ' cc-selected' : '';
+      const adv = advice && advice.group === g ? ' cc-advice' : '';
+      const fresh = this.newGroups.has(g) ? ' cc-new' : '';
+      return `<button type="button" class="cc-small cc-${g}${glow}${sel}${adv}${fresh}" data-group="${g}" title="${this.escapeHtml(info.tip)}" data-tip="${this.escapeHtml(info.tip)}" ${!isMyTurn ? 'disabled' : ''}>
+        <span class="cc-key">${key}</span><span class="cc-badge">${count}</span>
+        ${fresh ? '<span class="cc-new-tag">¡Nuevo!</span>' : ''}
+        <span>${info.icon} ${info.label}</span>
+        ${adv && advice ? `<span class="cc-advice-reason">💡 ${this.escapeHtml(advice.reason)}</span>` : ''}
+      </button>`;
+    };
+
+    let subPanel = '';
+    if (isMyTurn && this.openGroup && this.openGroup !== 'attack' && this.openGroup !== 'luck' && this.openGroup !== 'defend') {
+      const list =
+        this.openGroup === 'skills' ? items.skills : this.openGroup === 'items' ? items.items : items.team;
+      const btns = list
+        .map((it, i) => {
+          const p = it.targeted ? pv(it.action, target) : it.action === 'duo' ? pv('duo', target) : pv(it.action, it.key);
+          const sel = this.pending && this.pending.action === it.action && this.pending.key === it.key ? ' cc-selected' : '';
+          const adv =
+            advice && advice.action === it.action && (!advice.targetId || it.targeted || advice.targetId === it.key) ? ' cc-advice' : '';
+          const tip = p?.detail ?? it.label;
+          return `<button type="button" class="cc-sub-btn${sel}${adv}" data-act="${it.action}" data-key="${it.targeted ? target : it.key}" data-targeted="${it.targeted ? 1 : 0}" title="${this.escapeHtml(tip)}" data-tip="${this.escapeHtml(tip)}">
+            <span class="cc-key">${i + 1}</span>
+            <span class="cc-sub-title">${it.icon} ${this.escapeHtml(it.label)}</span>
+            ${p ? `<span class="cc-big-sub">${this.escapeHtml(p.short)}</span>` : ''}
+          </button>`;
+        })
+        .join('');
+      subPanel = `
+        <div class="cc-sub-panel">
+          <div class="cc-sub-head">
+            <strong>${GROUP_INFO[this.openGroup].label}</strong>
+            <button type="button" id="cc-back-btn" class="btn btn-sm btn-secondary">Atrás (Esc)</button>
+          </div>
+          <div class="cc-sub-grid">${btns}</div>
+        </div>`;
+      if (this.pending) {
+        // The pending line already has its own Atrás button
+        subPanel = subPanel.replace('id="cc-back-btn"', 'data-back="1"');
+      }
+    }
+
+    const duoBarHtml = coop
+      ? (() => {
+          const bar = Math.max(0, Math.min(DUO_BAR_MAX, combat.duoBar ?? 0));
+          const pct = Math.round((bar / DUO_BAR_MAX) * 100);
+          return `<div class="duo-bar-row">
+            <span class="duo-bar-label">Barra Dúo</span>
+            <div class="duo-bar ${bar >= DUO_BAR_MAX ? 'full' : ''}"><div class="duo-bar-fill" style="width:${pct}%"></div></div>
+            <span class="duo-bar-value">${bar}/${DUO_BAR_MAX}</span>
+          </div>${inRelay ? '<div class="coop-note">Relevo activo: este golpe hace +30% de daño.</div>' : ''}`;
+        })()
       : '';
-    const relayBtns = allies
-      .filter(canPartner)
-      .map(
-        (a) => `<button type="button" class="btn btn-secondary combat-action-btn" data-relay-ally="${a.id}" ${!isMyTurn || inRelay || relayCd > 0 ? 'disabled' : ''}>
-          <span class="combat-btn-title">Relevo → ${this.escapeHtml(a.name)}</span>
-          <span class="combat-btn-sub">${relayCd > 0 ? this.cooldownText(relayCd) : inRelay ? 'No durante un Relevo' : `Actúa ya con +30% daño • Recarga ${RELAY_COOLDOWN}`}</span>
-        </button>`
-      )
-      .join('');
-    const rescueBtns = allies
-      .filter((a) => a.hp <= 0)
-      .map((a) => {
-        const used = rescued.includes(a.id);
-        return `<button type="button" class="btn btn-heal combat-action-btn" data-rescue-ally="${a.id}" ${!isMyTurn || used ? 'disabled' : ''}>
-          <span class="combat-btn-title">Rescatar a ${this.escapeHtml(a.name)}</span>
-          <span class="combat-btn-sub">${used ? 'Ya rescatado en este combate' : 'Usa tu turno: vuelve con 30% de vida'}</span>
-        </button>`;
-      })
-      .join('');
 
     return `
-      <div class="coop-panel">
-        <div class="duo-bar-row">
-          <span class="duo-bar-label">Barra Dúo</span>
-          <div class="duo-bar ${full ? 'full' : ''}"><div class="duo-bar-fill" style="width:${pct}%"></div></div>
-          <span class="duo-bar-value">${bar}/${DUO_BAR_MAX}</span>
+      <div class="cc-actions">
+        ${previewLine}
+        <div class="cc-main-grid">
+          ${bigBtn('attack', 1)}${bigBtn('skills', 2)}${bigBtn('luck', 3)}${bigBtn('defend', 4)}
         </div>
-        ${inRelay ? '<div class="coop-note">Relevo activo: este golpe hace +30% de daño.</div>' : ''}
-        ${duoBtns || relayBtns || rescueBtns ? `<div class="combat-actions-grid coop-actions">${duoBtns}${relayBtns}${rescueBtns}</div>` : ''}
-      </div>
-    `;
+        <div class="cc-small-row">${smallBtn('items', 5)}${smallBtn('team', 6)}</div>
+        ${subPanel}
+        ${duoBarHtml}
+      </div>`;
+  }
+
+  /** Usable actions inside each small group, from the server previews (only what can be used). */
+  private groupItems(
+    room: PublicRoomState,
+    combat: CombatState,
+    me: PublicPlayerState,
+    guide: CombatGuide | null
+  ): { skills: SubItem[]; items: SubItem[]; team: SubItem[] } {
+    const out = { skills: [] as SubItem[], items: [] as SubItem[], team: [] as SubItem[] };
+    if (!guide) return out;
+    const has = (a: string): boolean => Boolean(guide.previews[a] && Object.keys(guide.previews[a]).length > 0);
+    const targeted = (a: string): boolean => has(a) && !guide.previews[a]._;
+    const cls = PLAYER_CLASSES[me.playerClass];
+    if (has('special')) {
+      out.skills.push({ action: 'special', key: '_', targeted: targeted('special'), label: cls.specialName, icon: '✦' });
+    }
+    for (const node of SKILL_TREE) {
+      const act = node.combatAction;
+      if (act && has(act)) out.skills.push({ action: act, key: '_', targeted: targeted(act), label: node.name, icon: '✦' });
+    }
+    for (const id of ['uriel', 'raphael'] as MythicId[]) {
+      const act = `mythic_${id}` as PendingAction['action'];
+      if (has(act)) {
+        out.skills.push({ action: act, key: '_', targeted: false, label: MYTHICS[id].name, icon: id === 'uriel' ? ICON_URIEL : ICON_RAPHAEL });
+      }
+    }
+    if (has('potion')) {
+      const left = (combat.potionsLeftByPlayer[me.id] ?? 0) + (me.inventory?.potion ?? 0);
+      out.items.push({ action: 'potion', key: '_', targeted: false, label: `Poción (${left})`, icon: ICON_POTION });
+    }
+    if (has('bomb')) out.items.push({ action: 'bomb', key: '_', targeted: true, label: `Bomba (${me.inventory?.bomb ?? 0})`, icon: '💣' });
+    const nameOf = (id: string): string => room.players.find((p) => p.id === id)?.name ?? '?';
+    for (const id of Object.keys(guide.previews.rescue ?? {})) {
+      out.team.push({ action: 'rescue', key: id, targeted: false, label: `Rescatar a ${nameOf(id)}`, icon: '✚' });
+    }
+    if (has('duo')) {
+      for (const a of room.players.filter((p) => p.id !== me.id && p.hp > 0 && p.connected)) {
+        out.team.push({ action: 'duo', key: a.id, targeted: false, label: `Dúo con ${a.name}`, icon: '⚡' });
+      }
+    }
+    for (const id of Object.keys(guide.previews.relay ?? {})) {
+      out.team.push({ action: 'relay', key: id, targeted: false, label: `Relevo → ${nameOf(id)}`, icon: '⇄' });
+    }
+    return out;
+  }
+
+  private itemCount(combat: CombatState, me: PublicPlayerState): number {
+    return (combat.potionsLeftByPlayer[me.id] ?? 0) + (me.inventory?.potion ?? 0) + (me.inventory?.bomb ?? 0);
+  }
+
+  private actionLabel(action: string, me: PublicPlayerState): string {
+    if (action === 'attack') return 'Atacar';
+    if (action === 'luck') return 'Suerte';
+    if (action === 'defend') return 'Defender';
+    if (action === 'potion') return 'Poción';
+    if (action === 'bomb') return 'Bomba';
+    if (action === 'duo') return 'Dúo';
+    if (action === 'relay') return 'Relevo';
+    if (action === 'rescue') return 'Rescatar';
+    if (action === 'special') return PLAYER_CLASSES[me.playerClass].specialName;
+    if (action === 'mythic_uriel') return MYTHICS.uriel.name;
+    if (action === 'mythic_raphael') return MYTHICS.raphael.name;
+    return SKILL_TREE.find((n) => n.combatAction === action)?.name ?? action;
+  }
+
+  private nameOf(room: PublicRoomState, combat: CombatState, id: string): string {
+    return (
+      combat.enemies.find((e) => e.id === id)?.name ??
+      room.players.find((p) => p.id === id)?.name ??
+      ''
+    );
+  }
+
+  private locked(): boolean {
+    return Date.now() - this.turnStartedAt < TURN_INPUT_LOCK_MS;
+  }
+
+  private onGroupTap(g: CombatGroup): void {
+    if (!this.turnKey || this.locked()) return;
+    if (g === 'attack' || g === 'luck') {
+      this.onActionTap(g, this.selectedTargetId ?? '', true);
+      return;
+    }
+    if (g === 'defend') {
+      this.onActionTap('defend', '_', false);
+      return;
+    }
+    this.pending = null;
+    this.openGroup = this.openGroup === g ? null : g;
+    this.rerender();
+  }
+
+  private onActionTap(action: PendingAction['action'], key: string, targeted: boolean): void {
+    if (!this.turnKey || this.locked()) return;
+    if (targeted && !key) return;
+    const same = this.pending && this.pending.action === action && this.pending.key === key;
+    if (!this.confirmActions() || same) {
+      this.pending = { action, key, targeted };
+      this.confirmPending();
+      return;
+    }
+    this.pending = { action, key, targeted };
+    this.rerender();
+  }
+
+  private confirmPending(): void {
+    const p = this.pending;
+    if (!p || !this.turnKey || this.locked()) return;
+    this.pending = null;
+    this.openGroup = null;
+    // Block double taps while the server answers
+    this.turnStartedAt = Date.now();
+    const target = p.key === '_' ? undefined : p.key;
+    if (p.action === 'duo') {
+      this.callbacks.onDuoRequest(p.key, this.selectedTargetId ?? undefined);
+    } else if (p.action === 'special' || p.action === 'skill_safe' || p.action === 'skill_pierce' || p.action === 'skill_shield') {
+      this.startSkillQte(p.action, p.targeted ? target : this.selectedTargetId ?? undefined);
+    } else {
+      this.callbacks.onAction(p.action, target);
+    }
+  }
+
+  private goBack(): void {
+    if (this.pending) this.pending = null;
+    else if (this.openGroup) this.openGroup = null;
+    else return;
+    this.rerender();
+  }
+
+  private rerender(): void {
+    if (this.lastRoom && this.lastRoom.combat) this.renderCombat(this.lastRoom, this.lastRoom.combat, this.myPlayerId);
+  }
+
+  private installKeys(): void {
+    if (this.combatKeyListener) return;
+    this.combatKeyListener = (e: KeyboardEvent) => {
+      if (!this.overlayEl || this.qteKeyListener || this.dodgeKeyListener) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.key === 'Escape') {
+        this.goBack();
+        return;
+      }
+      if (e.key === 'Enter') {
+        if (this.pending) {
+          e.preventDefault();
+          this.confirmPending();
+        }
+        return;
+      }
+      const n = Number(e.key);
+      if (!Number.isInteger(n) || n < 1 || n > 9) return;
+      if (this.openGroup) {
+        const btn = this.overlayEl.querySelectorAll<HTMLButtonElement>('.cc-sub-btn')[n - 1];
+        btn?.click();
+        return;
+      }
+      const groups: CombatGroup[] = ['attack', 'skills', 'luck', 'defend', 'items', 'team'];
+      const g = groups[n - 1];
+      const btn = g ? this.overlayEl.querySelector<HTMLButtonElement>(`[data-group="${g}"]`) : null;
+      if (btn && !btn.disabled) btn.click();
+    };
+    window.addEventListener('keydown', this.combatKeyListener);
+  }
+
+  /** Touch: hold a button to read its full explanation. */
+  private bindHoldTips(root: HTMLElement): void {
+    root.querySelectorAll<HTMLElement>('[data-tip]').forEach((el) => {
+      let timer: number | null = null;
+      el.addEventListener(
+        'touchstart',
+        () => {
+          timer = window.setTimeout(() => {
+            timer = null;
+            this.showTip(el, el.dataset.tip ?? '');
+          }, 450);
+        },
+        { passive: true }
+      );
+      const cancel = (): void => {
+        if (timer !== null) window.clearTimeout(timer);
+        timer = null;
+      };
+      el.addEventListener('touchend', (ev) => {
+        if (this.tipEl) {
+          ev.preventDefault();
+          window.setTimeout(() => this.hideTip(), 1800);
+        }
+        cancel();
+      });
+      el.addEventListener('touchmove', cancel, { passive: true });
+    });
+  }
+
+  private showTip(anchor: HTMLElement, text: string): void {
+    this.hideTip();
+    if (!text) return;
+    const tip = document.createElement('div');
+    tip.className = 'cc-tip';
+    tip.textContent = text;
+    document.body.appendChild(tip);
+    const r = anchor.getBoundingClientRect();
+    tip.style.left = `${Math.max(8, Math.min(window.innerWidth - 268, r.left))}px`;
+    tip.style.top = `${Math.max(8, r.top - tip.offsetHeight - 8)}px`;
+    this.tipEl = tip;
+  }
+
+  private hideTip(): void {
+    this.tipEl?.remove();
+    this.tipEl = null;
+  }
+
+  /** Buttons unlocked for the first time get a short "¡Nuevo!" pulse during that fight. */
+  private syncNewGroups(combatId: string, unlocked: (g: CombatGroup) => boolean): void {
+    if (this.newGroupsCombatId === combatId) return;
+    this.newGroupsCombatId = combatId;
+    this.newGroups = new Set();
+    let seen: string[] = [];
+    try {
+      seen = JSON.parse(window.localStorage.getItem('tbd_seen_groups') ?? '[]') as string[];
+    } catch {
+      seen = [];
+    }
+    const all: CombatGroup[] = ['attack', 'skills', 'luck', 'defend', 'items', 'team'];
+    const firstTime = seen.length === 0;
+    for (const g of all) {
+      if (!unlocked(g) || seen.includes(g)) continue;
+      // The very first fight shows the starting buttons without the pulse
+      if (!firstTime || COMBAT_GROUP_UNLOCK[g] > 1) this.newGroups.add(g);
+      seen.push(g);
+    }
+    this.store('tbd_seen_groups', JSON.stringify(seen));
+  }
+
+  private confirmActions(): boolean {
+    return this.read('tbd_confirm_actions') !== 'off';
+  }
+
+  private adviceOn(level: number): boolean {
+    const v = this.read('tbd_consejo');
+    if (v === 'on') return true;
+    if (v === 'off') return false;
+    return level <= ADVICE_DEFAULT_MAX_LEVEL;
+  }
+
+  private read(key: string): string | null {
+    try {
+      return window.localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+
+  private store(key: string, value: string): void {
+    try {
+      window.localStorage.setItem(key, value);
+    } catch {
+      /* private mode */
+    }
   }
 
   /** The invited ally sees a 6 s prompt to join the Duo attack. */
@@ -842,28 +1220,6 @@ export class CombatModal {
         }
       }
     }, 55);
-  }
-
-  private renderMythicButtons(
-    me: { id: string; unlockedMythics?: MythicId[] } | undefined,
-    isMyTurn: boolean,
-    combat: CombatState
-  ): string {
-    const owned = me?.unlockedMythics ?? [];
-    const used = me ? combat.mythicsUsedByPlayer?.[me.id] ?? [] : [];
-    return (['uriel', 'raphael'] as MythicId[])
-      .filter((id) => owned.includes(id))
-      .map((id) => {
-        const info = MYTHICS[id];
-        const spent = used.includes(id);
-        const icon = id === 'uriel' ? ICON_URIEL : ICON_RAPHAEL;
-        const action = id === 'uriel' ? 'mythic_uriel' : 'mythic_raphael';
-        return `<button type="button" class="btn btn-special combat-action-btn" data-mythic="${action}" ${!isMyTurn || spent ? 'disabled' : ''}>
-          <span class="combat-btn-title stat-row-inline">${icon} ${info.name}</span>
-          <span class="combat-btn-sub">${spent ? 'Usada' : this.escapeHtml(info.title)}</span>
-        </button>`;
-      })
-      .join('');
   }
 
   private renderFinalBlow(): void {
@@ -1165,6 +1521,23 @@ export class CombatModal {
     if (r.id === 'valderroble' && r.flower) live.push('🌸 Hay una flor');
     const liveHtml = live.length > 0 ? ` <span class="region-banner-live">${this.escapeHtml(live.join(' • '))}</span>` : '';
     return `<div class="region-banner ${combat.round === 1 ? 'region-banner-new' : ''}"><strong>${this.escapeHtml(r.name)}:</strong> ${this.escapeHtml(r.desc)}${liveHtml}</div>`;
+  }
+
+  /** Phase 7: what this enemy will do next, above its card. */
+  private renderIntent(enemy: CombatEnemy, myPlayerId: string | null): string {
+    const it = enemy.intent;
+    if (!it) return '';
+    const who = it.area ? 'todos' : it.targetId === myPlayerId ? 'Tú' : it.targetName;
+    const parts = [`→ ${this.escapeHtml(who)} ~${it.dmg}`];
+    if (it.effect) parts.push(this.escapeHtml(it.effect));
+    const icon = it.heavy ? '💥' : it.area ? '🌀' : '🗡';
+    const cls = `enemy-intent${it.heavy ? ' heavy' : ''}${it.targetId === myPlayerId || it.area ? ' at-me' : ''}`;
+    const tip = it.heavy
+      ? `Próximo ataque: GOLPE PESADO a ${it.targetName}, ~${it.dmg} de daño. Defender lo reduce.`
+      : `Próximo ataque: ${it.area ? 'a todo el grupo' : it.targetName}, ~${it.dmg} de daño.`;
+    return `<div class="${cls}" title="${this.escapeHtml(tip)}">${icon} ${it.heavy ? '<strong>¡PESADO!</strong> ' : ''}${parts.join(' · ')}${
+      it.mechanic ? `<div class="enemy-intent-mech">${this.escapeHtml(it.mechanic)}</div>` : ''
+    }</div>`;
   }
 
   private renderStatusPills(statuses: CombatStatus[]): string {

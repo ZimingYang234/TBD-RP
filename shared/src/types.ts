@@ -317,6 +317,57 @@ export interface CombatEnemy {
   exploded?: boolean;
   /** Phase 5: already came back once (Ruinas del Olvido). */
   revived?: boolean;
+  /** Phase 7: action type that deals +25% to this enemy (PvE only). */
+  weakness?: WeaknessKind;
+  /** Phase 7: player this enemy will attack next (planned in advance). */
+  intentTargetId?: string | null;
+  /** Phase 7: what this enemy will do next (sent to clients, recomputed each update). */
+  intent?: EnemyIntent | null;
+}
+
+/** Phase 7: the 4 big + 2 small combat buttons. */
+export type CombatGroup = 'attack' | 'skills' | 'luck' | 'defend' | 'items' | 'team';
+/** Phase 7: enemy weakness = which button hits harder. */
+export type WeaknessKind = 'attack' | 'skill' | 'luck';
+
+export interface EnemyIntent {
+  targetId: string | null;
+  targetName: string;
+  heavy: boolean;
+  area: boolean;
+  /** Estimated damage to the target (after its Defense). */
+  dmg: number;
+  /** Short effect text (Veneno, Quemadura, Escudo...). */
+  effect?: string;
+  /** Boss: next mechanic. */
+  mechanic?: string;
+}
+
+/** Phase 7: what one action would do, computed on the server with the real formulas. */
+export interface ActionPreview {
+  /** Max 4 words: "~34 daño", "¡Lo mata!", "Cura ~28". */
+  short: string;
+  /** Full explanation for the tooltip. */
+  detail: string;
+  kills?: boolean;
+  weak?: boolean;
+}
+
+export interface CombatAdvice {
+  group: CombatGroup;
+  /** Exact action inside the group, when there is one. */
+  action?: string;
+  targetId?: string;
+  /** Max 6 words. */
+  reason: string;
+}
+
+/** Phase 7: guide for the player who acts now (computed per update, never saved). */
+export interface CombatGuide {
+  playerId: string;
+  /** previews[action][targetId or "_"] */
+  previews: Record<string, Record<string, ActionPreview>>;
+  advice: CombatAdvice | null;
 }
 
 export interface CombatTurnEntry {
@@ -367,6 +418,10 @@ export interface DiceRollBreakdown {
   damageTotal?: number;
   healAmount?: number;
   summary: string;
+  /** Phase 7: one plain line for the big feedback text. */
+  plain?: string;
+  /** Phase 7: extra damage from hitting a weakness. */
+  weakBonus?: number;
 }
 
 export interface DuoRequestState {
@@ -418,6 +473,8 @@ export interface CombatState {
   region?: RegionCombatState | null;
   lastRoll: DiceRollBreakdown | null;
   log: string[];
+  /** Phase 7: previews and advice for the acting player (only in public state). */
+  guide?: CombatGuide | null;
 }
 
 export interface RegionCombatState {

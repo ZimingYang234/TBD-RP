@@ -56,6 +56,8 @@ import {
   ELITE_PROTECT_PCT,
   ELITE_THORNS_PCT,
   ELITE_TRAITS,
+  WEAKNESS_DMG_BONUS,
+  WEAKNESS_HP_BONUS,
   ELITE_VAMP_PCT,
   ENEMY_SHIELD_PCT,
   ENEMY_SPECIAL_LABELS,
@@ -184,6 +186,7 @@ import { generateEventForParty, type DmEvent } from './aiDm.js';
 import { rollD20, rollDiceExpression, rollDie } from './dice.js';
 import * as traits from './traits.js';
 import * as regionTraits from './regionTraits.js';
+import * as guide from './combatGuide.js';
 import { spawnBlueCreatureEnemy, spawnBossForRegion, spawnEnemiesForParty, type WorldSpawn } from './enemies.js';
 import {
   REGIONS,
@@ -672,7 +675,7 @@ export class RoomManager {
       players: publicPlayers,
       map: getRegion(room.regionId),
       activeEvent: this.toPublicActiveEvent(room.activeInternalEvent),
-      combat: room.combat,
+      combat: this.publicCombat(room),
       quest: room.quest ?? null,
       bossKeys: [...(room.bossKeys ?? [])],
       monsterKeys: { ...(room.monsterKeys ?? {}) },
@@ -686,6 +689,15 @@ export class RoomManager {
       riskPasses: room.riskPasses ?? [],
       boardTasks: room.boardTasks ?? [],
     };
+  }
+
+  /** Phase 7: combat state plus enemy intents and the acting player's guide. */
+  private publicCombat(room: InternalRoom): CombatState | null {
+    const combat = room.combat;
+    if (!combat) return null;
+    const turn = combat.turnOrder[combat.turnIndex];
+    guide.refreshIntents(combat, room.players, turn?.kind === 'enemy' ? turn.id : null);
+    return { ...combat, guide: guide.buildGuide(combat, room.players) };
   }
 
   public getBinding(socketId: string): SocketBinding | undefined {
@@ -2010,6 +2022,13 @@ export class RoomManager {
       if (idx > 0) turnEntries.unshift(...turnEntries.splice(idx, 1));
     }
     const phase4Log: string[] = [];
+    // Phase 7: each enemy has a weakness (+25% damage) and +10% HP to compensate; intent planned in advance
+    for (const e of enemies) {
+      e.weakness = guide.rollWeakness(room.players);
+      e.maxHp = Math.max(1, Math.round(e.maxHp * (1 + WEAKNESS_HP_BONUS)));
+      e.hp = e.maxHp;
+      e.intentTargetId = guide.pickIntentTarget(room.players);
+    }
     for (const e of enemies) {
       if (e.elite) {
         const info = ELITE_TRAITS[e.elite];
@@ -2272,6 +2291,10 @@ export class RoomManager {
       return { error: 'Tu personaje no puede actuar ahora.' };
     }
     const coop = combat.mode === 'pve';
+    // Phase 7: buttons appear by level; a hidden button cannot be used
+    if (action !== 'duo' && !guide.actionAllowed(action, player, room.players)) {
+      return { error: 'Aún no has desbloqueado esa acción.' };
+    }
     if ((action === 'relay' || action === 'rescue' || action === 'duo') && !coop) {
       return { error: 'Esa acción solo existe en combates cooperativos.' };
     }
@@ -2347,6 +2370,7 @@ export class RoomManager {
     const hitCtx = {
       weak: coop && this.hasPlayerStatus(combat, player.id, 'weak'),
       weakUsed: false,
+      weakBonus: 0,
       notes: traitNotes,
       regionMult: regionTraits.globalDamageMult(combat) * (1 - frostPenalty),
       regionNoted: false,
@@ -2963,6 +2987,11 @@ export class RoomManager {
     }
 
     if (hitCtx.weakUsed) this.removePlayerStatus(combat, player.id, 'weak');
+    if (hitCtx.weakBonus > 0) {
+      roll.weakBonus = hitCtx.weakBonus;
+      traitNotes.push(`¡Punto débil! +${hitCtx.weakBonus}`);
+    }
+    roll.plain = guide.plainLine(roll);
     if (traitNotes.length > 0) {
       roll.summary = `${roll.summary} (${traitNotes.join(', ')})`;
     }
@@ -3254,7 +3283,11 @@ export class RoomManager {
     let turnStart = true;
     let area = false;
     let special: EnemyAttackPlan['special'] | null = null;
-    let targetId = livingPlayers[Math.floor(Math.random() * livingPlayers.length)].id;
+    // Phase 7: the target was planned in advance (shown on the enemy card); plan again if it fell
+    if (!enemy.intentTargetId || !livingPlayers.some((p) => p.id === enemy.intentTargetId)) {
+      enemy.intentTargetId = guide.pickIntentTarget(room.players);
+    }
+    let targetId = enemy.intentTargetId ?? livingPlayers[Math.floor(Math.random() * livingPlayers.length)].id;
 
     if (enemy.isBoss && (combat.bossQueue ?? []).length === 0) {
       special = this.bossPlanSpecial(room, enemy);
@@ -3268,8 +3301,12 @@ export class RoomManager {
       turnStart = queue.length === 0;
       if (turnStart) {
         queue = [...livingPlayers.map((p) => p.id)].sort(() => Math.random() - 0.5);
+        // Phase 7: the planned target goes first
+        const planned = queue.indexOf(targetId);
+        if (planned > 0) queue.unshift(...queue.splice(planned, 1));
         if (enemy.bossPhase === 2 && queue.length > 0) {
-          queue[Math.floor(Math.random() * queue.length)] = BOSS_AREA_TOKEN;
+          const areaAt = queue.length > 1 ? 1 + Math.floor(Math.random() * (queue.length - 1)) : 0;
+          queue[areaAt] = BOSS_AREA_TOKEN;
         }
       }
       // Skip players that fell since the queue was built
@@ -3540,6 +3577,7 @@ export class RoomManager {
     const miss = !plan.special && diceTotal <= ATTACK_MISS_MAX;
     const spread = (): number => ENEMY_HIT_MIN + Math.random() * (ENEMY_HIT_MAX - ENEMY_HIT_MIN);
     const hitNotes: string[] = [];
+    let blockedByDefend = 0;
 
     if (shieldMove) {
       enemy.statuses = [
@@ -3560,6 +3598,7 @@ export class RoomManager {
         for (const lp of livingPlayers) {
           const raw = enemy.dmg * areaMult * spread() * heavyMult * phaseMult;
           const hit = this.resolveIncomingDamage(room, lp, raw, 0, enemy, areaOpts);
+          blockedByDefend += hit.blocked;
           lp.hp = Math.max(0, lp.hp - hit.damage);
           totalDealt += hit.damage;
           this.reflectUriel(room, hit.reflected);
@@ -3609,6 +3648,7 @@ export class RoomManager {
       if (!miss) {
         const raw = enemy.dmg * spread() * heavyMult * phaseMult;
         const resolved = this.resolveIncomingDamage(room, target, raw, dodgeReduction, enemy);
+        blockedByDefend = resolved.blocked;
         const finalDmg = resolved.damage;
         target.hp = Math.max(0, target.hp - finalDmg);
         this.reflectUriel(room, resolved.reflected);
@@ -3687,6 +3727,13 @@ export class RoomManager {
 
     traits.onKill(world);
     this.checkBossPhase(combat);
+    roll.plain = (shieldMove ? `${enemy.name} se escuda (-40% al próximo golpe) · ` : '') + (plan.area && roll.hit
+        ? `${blockedByDefend > 0 ? `Defender paró ${blockedByDefend} de daño · ` : ''}${enemy.name} golpea a todos: ${roll.damageTotal ?? 0} daño`
+        : guide.plainLine(roll, blockedByDefend));
+    // Phase 7: plan this enemy's next target now, so it shows on its card
+    if (!enemy.isBoss || (combat.bossQueue ?? []).length === 0) {
+      enemy.intentTargetId = guide.pickIntentTarget(room.players);
+    }
     combat.lastRoll = roll;
     combat.log = [...combat.log, roll.summary].slice(-20);
     this.afterEnemyDamage(room);
@@ -3811,10 +3858,17 @@ export class RoomManager {
     enemy: CombatEnemy,
     dmg: number,
     actionType: string,
-    ctx: { weak: boolean; weakUsed: boolean; notes: string[]; regionMult: number; regionNoted: boolean; regionNotes: string[] }
+    ctx: { weak: boolean; weakUsed: boolean; weakBonus?: number; notes: string[]; regionMult: number; regionNoted: boolean; regionNotes: string[] }
   ): number {
     const combat = room.combat as CombatState;
     let d = dmg * this.regionHitMult(ctx);
+    // Phase 7: hitting the weakness = +25%, then the weakness changes (never the same twice)
+    if (combat.mode === 'pve' && guide.hitsWeakness(enemy, actionType)) {
+      const before = d;
+      d *= 1 + WEAKNESS_DMG_BONUS;
+      ctx.weakBonus = (ctx.weakBonus ?? 0) + Math.max(1, Math.round(d - before));
+      enemy.weakness = guide.rollWeakness(room.players, enemy.weakness);
+    }
     if (ctx.weak) {
       d *= 1 - ENEMY_WEAKEN_PCT;
       if (!ctx.weakUsed) ctx.notes.push('Debilitado -30%');
@@ -4103,7 +4157,7 @@ export class RoomManager {
     dodgeReduction: number,
     attacker?: CombatEnemy,
     opts: { ignoreDef?: boolean; defendMult?: number } = {}
-  ): { damage: number; notes: string; reflected: number } {
+  ): { damage: number; notes: string; reflected: number; blocked: number } {
     const combat = room.combat;
     const dr = opts.ignoreDef ? 0 : damageReduction(this.playerDef(room, player));
     const defending = Boolean(combat?.defendingIds.includes(player.id));
@@ -4152,7 +4206,9 @@ export class RoomManager {
       notes.push(...hit.notes);
     }
     regionTraits.storeDamage(combat, damage);
-    return { damage, notes: notes.join('. '), reflected };
+    // Phase 7: damage that Defender stopped (for the feedback line)
+    const blocked = defending && damage > 0 ? Math.max(0, Math.round(damage / defendMult - damage)) : 0;
+    return { damage, notes: notes.join('. '), reflected, blocked };
   }
 
   private reflectUriel(room: InternalRoom, amount: number): void {

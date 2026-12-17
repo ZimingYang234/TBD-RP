@@ -11,6 +11,8 @@ import type {
   SkillNodeDef,
   SlotRarity,
   SubclassId,
+  CombatGroup,
+  WeaknessKind,
 } from './types.js';
 
 export const GAME_TITLE = 'TBD';
@@ -925,3 +927,44 @@ export const REGION_TIDE_PCT = 0.15;
 export const REGION_CRYSTAL_STORE_PCT = 0.15;
 export const REGION_CRYSTAL_EVERY = 3;
 export const REGION_CRYSTAL_MAX_PCT = 0.1;
+
+// Phase 7: clear combat
+/** Hitting an enemy's weakness: +25% damage. */
+export const WEAKNESS_DMG_BONUS = 0.25;
+/** Enemies get +10% HP to compensate for weaknesses (PvE). */
+export const WEAKNESS_HP_BONUS = 0.1;
+export const WEAKNESS_KINDS: WeaknessKind[] = ['attack', 'skill', 'luck'];
+export const WEAKNESS_LABELS: Record<WeaknessKind, string> = {
+  attack: 'Atacar',
+  skill: 'Habilidad',
+  luck: 'Suerte',
+};
+/** Which weakness an action uses (null = none; Dúo always counts). */
+export function weaknessOfAction(action: string): WeaknessKind | null {
+  if (action === 'attack') return 'attack';
+  if (action === 'luck') return 'luck';
+  if (action === 'special' || action === 'skill_safe' || action === 'skill_pierce') return 'skill';
+  return null;
+}
+/** Level at which each combat button appears. */
+export const COMBAT_GROUP_UNLOCK: Record<CombatGroup, number> = {
+  attack: 1,
+  defend: 1,
+  items: 1,
+  skills: 2,
+  luck: 3,
+  team: 4,
+};
+/** If anyone in the group has this level, Equipo is shown to everyone. */
+export const TEAM_GROUP_EARLY_LEVEL = 5;
+/** Consejo: low HP threshold for the potion advice. */
+export const ADVICE_LOW_HP_PCT = 0.35;
+/** Consejo is on by default up to this level. */
+export const ADVICE_DEFAULT_MAX_LEVEL = 7;
+/** Taps ignored at the start of your turn. */
+export const TURN_INPUT_LOCK_MS = 500;
+
+export function combatGroupUnlocked(group: CombatGroup, level: number, groupMaxLevel: number): boolean {
+  if (group === 'team' && groupMaxLevel >= TEAM_GROUP_EARLY_LEVEL) return true;
+  return level >= COMBAT_GROUP_UNLOCK[group];
+}
