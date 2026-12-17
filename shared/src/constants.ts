@@ -9,7 +9,7 @@ import type {
   PlayerClass,
   Race,
   SkillNodeDef,
-  SlotRarity,
+  SlotSymbol,
   SubclassId,
   CombatGroup,
   WeaknessKind,
@@ -50,14 +50,46 @@ export const LOCAL_BOSS_KEY_IDS = [
   'key_astral',
 ] as const;
 
-export const SLOT_COST_GOLD = 100;
+/** Phase 10: slot machine. A spin costs 10 + 2*level gold (no keys). */
+export function slotCost(level: number): number {
+  return 10 + 2 * Math.max(1, level);
+}
 
-export const SLOT_ODDS: Array<{ id: SlotRarity; label: string; pct: number }> = [
-  { id: 'comun', label: 'Común', pct: 25 },
-  { id: 'raro', label: 'Raro', pct: 35 },
-  { id: 'epico', label: 'Épico', pct: 30 },
-  { id: 'legendario', label: 'Legendario', pct: 9 },
-  { id: 'mitico', label: 'Mítico', pct: 1 },
+/** Phase 10: reel symbols and weights out of 20. */
+export const SLOT_SYMBOLS: Array<{ id: SlotSymbol; label: string; weight: number }> = [
+  { id: 'moneda', label: 'Moneda', weight: 6 },
+  { id: 'espada', label: 'Espada', weight: 5 },
+  { id: 'pocion', label: 'Poción', weight: 4 },
+  { id: 'gema', label: 'Gema', weight: 3 },
+  { id: 'estrella', label: 'Estrella', weight: 2 },
+];
+export const SLOT_BOTE_START = 200;
+export const SLOT_BOTE_SHARE = 0.1;
+/** Spins without a jackpot before the next one is a sure jackpot. */
+export const SLOT_PITY_SPINS = 60;
+/** Spins in a row without a prize before Fever (Moneda weight x2). */
+export const SLOT_FEVER_AFTER = 3;
+export const SLOT_HOLD_MS = 20000;
+/** Redeemed code that gives a 50% jackpot chance per paid spin. */
+export const SLOT_BOOST_CODE = 'N7QK-4MVR-X2LP';
+export const SLOT_BOOST_JACKPOT_PCT = 50;
+export const SLOT_PAIR_MULT: Record<SlotSymbol, number> = {
+  moneda: 1,
+  estrella: 1,
+  espada: 0.5,
+  pocion: 0.5,
+  gema: 0.5,
+};
+export const SLOT_MONEDA3_MULT = 4;
+export const SLOT_POTION3_HEAL = 0.5;
+export const SLOT_PRIZE_TABLE: Array<{ combo: string; prize: string }> = [
+  { combo: 'Estrella x3', prize: 'JACKPOT: mítico que te falte (o legendario) + todo el Bote' },
+  { combo: 'Moneda x3', prize: 'x4 la apuesta' },
+  { combo: 'Gema x3', prize: 'Objeto épico' },
+  { combo: 'Espada x3', prize: 'Objeto del botín normal' },
+  { combo: 'Poción x3', prize: 'Todo el grupo cura 50% + 1 poción cada uno' },
+  { combo: '2 Moneda o Estrella', prize: 'x1 la apuesta' },
+  { combo: '2 Espada, Poción o Gema', prize: 'x0.5 la apuesta' },
 ];
 
 export const MYTHICS: Record<

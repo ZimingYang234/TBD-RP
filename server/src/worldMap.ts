@@ -830,8 +830,8 @@ export const REGIONS: Record<string, RegionMap> = {
   'sala-fortuna': makeRegion({
     id: 'sala-fortuna',
     name: 'Slot machine',
-    subtitle: 'Una tirada. Una llave. Cien monedas.',
-    modifierLabel: 'Slot machine: 100 monedas y 1 llave de jefe local',
+    subtitle: 'Tres rodillos, un Bote para todos. Retén y vuelve a girar.',
+    modifierLabel: 'Slot machine: 10 + 2 x nivel monedas por tirada. Las Fichas Doradas tiran gratis.',
     theme: 'ruins',
     spawn: { x: 2, y: 1 },
     rows: [

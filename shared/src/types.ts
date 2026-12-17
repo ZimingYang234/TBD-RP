@@ -48,7 +48,9 @@ export type ItemRarity = 'comun' | 'raro' | 'epico' | 'legendario' | 'maldita' |
 
 export type MythicId = 'uriel' | 'raphael';
 
-export type SlotRarity = ItemRarity | 'mitico';
+/** Phase 10: slot machine reel symbols. */
+export type SlotSymbol = 'moneda' | 'espada' | 'pocion' | 'gema' | 'estrella';
+export type SlotPrize = 'none' | 'pair' | 'moneda3' | 'espada3' | 'pocion3' | 'gema3' | 'jackpot';
 
 export type ItemKind = 'consumable' | 'weapon' | 'armor' | 'amulet' | 'upgrade';
 
@@ -230,6 +232,12 @@ export interface PlayerState {
   legendaryClaimed?: string[];
   redeemedCodes: string[];
   tavernPlays?: number[];
+  /** Phase 10: spins since the last jackpot (60 = next one is a jackpot). */
+  slotPity?: number;
+  /** Phase 10: spins in a row without a prize (Fever after 3). */
+  slotDry?: number;
+  /** Phase 10: Fichas Doradas (free spins from boss wins). */
+  goldenTokens?: number;
   /** Phase 9: max HP added by Guardián (+10%). */
   subclassHpBonus?: number;
   /** Phase 9: 2 = subclass already uses the Phase 9 effects (old flat perks removed). */
@@ -586,13 +594,23 @@ export interface CombatEndedPayload {
 }
 
 export interface SlotSpinPayload {
-  rarity: SlotRarity;
+  /** hold = first stop, the player may hold reels and re-spin the rest once; done = paid. */
+  stage: 'hold' | 'done';
+  reels: SlotSymbol[];
+  /** Reels that were re-spun (done stage after Retener). */
+  respun?: boolean[];
+  bet: number;
+  ficha: boolean;
+  fever: boolean;
+  /** ms left to answer in the hold stage. */
+  holdMs?: number;
+  prize: SlotPrize;
   jackpot: boolean;
-  mythicId?: MythicId;
   gold: number;
-  xp: number;
+  mythicId?: MythicId;
   itemName?: string;
-  inventoryFull?: boolean;
+  /** Bag full: the player chooses to sell or swap this item. */
+  pendingItem?: { itemId: string; itemName: string; sellPrice: number };
   summary: string;
   room: PublicRoomState;
 }
@@ -656,6 +674,8 @@ export interface PublicRoomState {
   boardTasks?: BoardTaskState[];
   /** Phase 6: destination worlds opened early with a Pase de Riesgo. */
   riskPasses?: string[];
+  /** Phase 10: shared slot machine jackpot. */
+  slotBote?: number;
 }
 
 export interface GiftReceivedPayload {
@@ -748,6 +768,7 @@ export interface ServerToClientEvents {
   open_slot: () => void;
   open_risk_pass: (payload: RiskPassPrompt) => void;
   slot_result: (payload: SlotSpinPayload) => void;
+  slot_item_result: (payload: { summary: string; room: PublicRoomState }) => void;
   open_secret_portal_reqs: (payload: {
     hasFinalKey: boolean;
     hasSanctumKey: boolean;
@@ -820,7 +841,11 @@ export interface ClientToServerEvents {
     options: [string, string, string];
     correctIndex: number;
   }) => void;
-  spin_slot: () => void;
+  spin_slot: (payload?: { ficha?: boolean }) => void;
+  /** Phase 10: Retener. reroll[i] = true re-spins reel i once; none = keep the result. */
+  slot_finish: (payload: { reroll: boolean[] }) => void;
+  slot_item_choice: (payload: { action: 'sell' | 'swap'; dropItemId?: string }) => void;
+  close_slot: () => void;
   complete_minigame: (payload: {
     game: 'memory' | 'reflex' | 'chest_guess' | 'riddle' | 'arena';
     difficulty: 'normal' | 'dificil';

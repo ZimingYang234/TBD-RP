@@ -611,6 +611,114 @@ body {
   100% { transform: scale(1); opacity: 1; }
 }
 
+/* Phase 10: slot machine */
+.slot-card { position: relative; }
+.slot-header-btns { display: flex; gap: 8px; }
+.slot-bote {
+  text-align: center;
+  margin: 0 0 8px;
+  padding: 8px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.08), rgba(251, 191, 36, 0.22), rgba(251, 191, 36, 0.08));
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+  font-size: 1.05rem;
+}
+.slot-bote strong { font-size: 1.3rem; }
+.slot-reel {
+  position: relative;
+  padding: 0;
+  cursor: default;
+  font-family: inherit;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.slot-reel .slot-face { font-size: 2.4rem; line-height: 1; }
+.slot-reel.spinning .slot-face { visibility: hidden; }
+.slot-reel.slow { animation-duration: 0.35s; border-color: #f472b6; box-shadow: 0 0 16px rgba(244, 114, 182, 0.6); }
+.slot-reel.stopped { animation: reel-land 0.22s ease; }
+.slot-reel.holdable { cursor: pointer; }
+.slot-reel.holdable:hover { transform: translateY(-2px); }
+.slot-reel.held { border-color: #34d399; box-shadow: 0 0 14px rgba(52, 211, 153, 0.55); }
+.slot-held-tag {
+  position: absolute;
+  bottom: 4px;
+  left: 0;
+  right: 0;
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  color: #34d399;
+}
+@keyframes reel-land {
+  0% { transform: translateY(-6px); }
+  70% { transform: translateY(3px); }
+  100% { transform: translateY(0); }
+}
+.slot-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.slot-actions .btn { flex: 1 1 160px; }
+.slot-ficha-btn:not([disabled]) { border-color: #fbbf24; color: #fde68a; }
+.slot-hold-timer { margin: 4px 0 0; color: var(--muted); font-size: 0.88rem; }
+.slot-pity { margin-left: 10px; color: #fde68a; }
+.slot-fever {
+  margin-left: 10px;
+  color: #fb923c;
+  font-weight: 800;
+  animation: soon-pulse 1s ease-in-out infinite;
+}
+.slot-symbols { margin: 10px 0 0; font-size: 0.85rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; }
+.slot-note { margin: 8px 0 0; font-size: 0.8rem; color: var(--muted); line-height: 1.35; }
+.slot-odds .slot-odd strong { color: #fde68a; text-align: right; font-weight: 600; }
+.slot-item-choice {
+  margin: 8px 0;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(96, 165, 250, 0.55);
+  background: rgba(30, 41, 59, 0.6);
+}
+.slot-item-choice p { margin: 0 0 6px; }
+.slot-swap-label { font-size: 0.85rem; color: var(--muted); margin-top: 8px !important; }
+.slot-swap-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.slot-swap-btn { font-size: 0.8rem; padding: 4px 8px; }
+.slot-item-note { margin: 4px 0; color: #93c5fd; font-size: 0.9rem; }
+.slot-glow-pair { box-shadow: 0 0 22px rgba(96, 165, 250, 0.35); }
+.slot-glow-moneda3 { box-shadow: 0 0 30px rgba(251, 191, 36, 0.55); }
+.slot-glow-espada3 { box-shadow: 0 0 30px rgba(248, 113, 113, 0.5); }
+.slot-glow-pocion3 { box-shadow: 0 0 30px rgba(52, 211, 153, 0.5); }
+.slot-glow-gema3 { box-shadow: 0 0 30px rgba(192, 132, 252, 0.6); }
+.slot-glow-jackpot { box-shadow: 0 0 60px rgba(251, 191, 36, 0.75); }
+.slot-prize-pair, .slot-prize-moneda3, .slot-prize-espada3, .slot-prize-pocion3, .slot-prize-gema3 {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(251, 191, 36, 0.08);
+  animation: jackpot-pop 0.5s ease;
+}
+.slot-shake { animation: slot-shake 0.12s linear 7; }
+@keyframes slot-shake {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(-6px, 3px); }
+  50% { transform: translate(5px, -4px); }
+  75% { transform: translate(-4px, -2px); }
+  100% { transform: translate(0, 0); }
+}
+.slot-gold-rain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 9999;
+}
+.slot-gold-coin {
+  position: absolute;
+  top: -40px;
+  font-size: 1.6rem;
+  animation-name: slot-coin-fall;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes slot-coin-fall {
+  from { transform: translateY(0) rotate(0deg); opacity: 1; }
+  to { transform: translateY(110vh) rotate(540deg); opacity: 0.8; }
+}
+
 .icon-boss-key { color: #fbbf24; }
 .icon-uriel { color: #fde68a; }
 .icon-raphael { color: #a5f3fc; }

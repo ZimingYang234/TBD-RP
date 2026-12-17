@@ -352,14 +352,21 @@ const subclassModal = new SubclassModal((subclassId) => {
   socket.emit('choose_subclass', { subclassId });
 });
 
-const slotModal = new SlotModal(
-  () => {
-    socket.emit('spin_slot');
+const slotModal = new SlotModal({
+  onSpin: (ficha) => {
+    socket.emit('spin_slot', { ficha });
   },
-  () => {
+  onFinish: (reroll) => {
+    socket.emit('slot_finish', { reroll });
+  },
+  onItemChoice: (action, dropItemId) => {
+    socket.emit('slot_item_choice', { action, dropItemId });
+  },
+  onClose: () => {
+    socket.emit('close_slot');
     syncInputLock();
-  }
-);
+  },
+});
 
 function maybeOfferSubclass(): void {
   if (!currentRoom || currentRoom.phase !== 'playing' || subclassModal.isOpen()) return;
@@ -885,6 +892,7 @@ socket.on('room_joined', (payload) => {
 socket.on('room_state', (room) => {
   currentRoom = room;
   renderApp();
+  if (slotModal.isOpen()) slotModal.updateRoom(room);
   if (overworldScene && myPlayerId) {
     overworldScene.configure(room, myPlayerId, requestMove);
   }
@@ -1053,6 +1061,13 @@ socket.on('open_slot', () => {
 socket.on('slot_result', (payload) => {
   currentRoom = payload.room;
   slotModal.play(payload);
+  updateGameHud(payload.room);
+  if (payload.stage === 'done') addLog(`[Slot machine] ${payload.summary}`);
+});
+
+socket.on('slot_item_result', (payload) => {
+  currentRoom = payload.room;
+  slotModal.itemResolved(payload.summary, payload.room);
   updateGameHud(payload.room);
   addLog(`[Slot machine] ${payload.summary}`);
 });

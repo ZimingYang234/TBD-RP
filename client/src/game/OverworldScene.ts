@@ -550,7 +550,7 @@ export class OverworldScene extends Phaser.Scene {
       } else if (tile === 'boss') {
         tip = 'Jefe por turnos (2 llaves de monstruo)';
       } else if (tile === 'slot') {
-        tip = 'Slot machine (100 monedas y 1 llave)';
+        tip = 'Slot machine (10 + 2 x nivel monedas)';
       } else if (tile === 'chest') {
         const chest = this.room.map.chests?.find((c) => c.x === tx && c.y === ty);
         tip = chest ? `Cofre ${RARITY_LABELS[chest.rarity]} (clic o camina aquí)` : 'Cofre';

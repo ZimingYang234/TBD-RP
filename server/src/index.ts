@@ -146,6 +146,27 @@ setInterval(() => {
   }
 }, 500);
 
+/** Phase 10: pay a pending slot spin (close, leave, disconnect) and sell a waiting item. */
+function flushSlot(socketId: string): void {
+  const out = roomManager.flushSlot(socketId);
+  if (!out) return;
+  if (out.spin) {
+    emitToPlayer(out.roomCode, out.playerId, 'slot_result', out.spin);
+  }
+  const room = roomManager.getRoom(out.roomCode);
+  if (!room) return;
+  const pub = roomManager.toPublicRoom(room);
+  if (out.itemSummary) {
+    emitToPlayer(out.roomCode, out.playerId, 'slot_item_result', { summary: out.itemSummary, room: pub });
+  }
+  io.to(out.roomCode).emit('room_state', pub);
+}
+
+roomManager.onSlotAutoPaid = (roomCode, playerId, payload) => {
+  emitToPlayer(roomCode, playerId, 'slot_result', payload);
+  io.to(roomCode).emit('room_state', payload.room);
+};
+
 function emitEventResolved(roomCode: string, outcome: EventOutcomePayload): void {
   io.to(roomCode).emit('event_resolved', outcome);
   io.to(roomCode).emit('system_notice', {
@@ -871,14 +892,42 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('spin_slot', () => {
-    const result = roomManager.spinSlot(socket.id);
+  socket.on('spin_slot', (payload) => {
+    const result = roomManager.spinSlot(socket.id, Boolean(payload?.ficha));
     if ('error' in result) {
       socket.emit('room_error', { message: result.error });
       return;
     }
     socket.emit('slot_result', result);
     io.to(result.room.code).emit('room_state', result.room);
+  });
+
+  socket.on('slot_finish', (payload) => {
+    const reroll = Array.isArray(payload?.reroll) ? payload.reroll.map(Boolean) : [];
+    const result = roomManager.finishSlot(socket.id, reroll);
+    if ('error' in result) {
+      socket.emit('room_error', { message: result.error });
+      return;
+    }
+    socket.emit('slot_result', result);
+    io.to(result.room.code).emit('room_state', result.room);
+  });
+
+  socket.on('slot_item_choice', (payload) => {
+    if (!payload || (payload.action !== 'sell' && payload.action !== 'swap')) return;
+    const dropId = typeof payload.dropItemId === 'string' ? payload.dropItemId : undefined;
+    const result = roomManager.slotItemChoice(socket.id, payload.action, dropId);
+    if ('error' in result) {
+      socket.emit('room_error', { message: result.error });
+      return;
+    }
+    const room = roomManager.toPublicRoom(result.room);
+    socket.emit('slot_item_result', { summary: result.summary, room });
+    io.to(room.code).emit('room_state', room);
+  });
+
+  socket.on('close_slot', () => {
+    flushSlot(socket.id);
   });
 
   socket.on('play_tavern_dice', (payload) => {
@@ -939,6 +988,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('leave_room', () => {
+    flushSlot(socket.id);
     const result = roomManager.leaveRoom(socket.id);
     if (!result) return;
 
@@ -955,6 +1005,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    flushSlot(socket.id);
     const result = roomManager.disconnectSocket(socket.id);
     if (!result) return;
 

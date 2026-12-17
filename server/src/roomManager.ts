@@ -137,9 +137,19 @@ import {
   COMBAT_TILE_COOLDOWN_MS,
   EVENT_TILE_COOLDOWN_MS,
   ITEMS_BY_ID,
-  LOCAL_BOSS_KEY_IDS,
   MYTHICS,
-  SLOT_COST_GOLD,
+  slotCost,
+  SLOT_SYMBOLS,
+  SLOT_BOTE_START,
+  SLOT_BOTE_SHARE,
+  SLOT_PITY_SPINS,
+  SLOT_FEVER_AFTER,
+  SLOT_HOLD_MS,
+  SLOT_BOOST_CODE,
+  SLOT_BOOST_JACKPOT_PCT,
+  SLOT_PAIR_MULT,
+  SLOT_MONEDA3_MULT,
+  SLOT_POTION3_HEAL,
   MAX_INVENTORY_SLOTS,
   MAX_PLAYERS,
   MINIGAME_COOLDOWN_MS,
@@ -182,7 +192,8 @@ import {
   type EventTriggerType,
   type ItemRarity,
   type MythicId,
-  type SlotRarity,
+  type SlotSymbol,
+  type SlotPrize,
   type SlotSpinPayload,
   type PlayerClass,
   type PlayerState,
@@ -254,6 +265,19 @@ export interface InternalRoom {
   /** Phase 6: destination worlds opened early with a Pase de Riesgo (paid once per room). */
   riskPasses?: string[];
   recentEventIds?: string[];
+  /** Phase 10: shared slot machine jackpot (starts at 200). */
+  slotBote?: number;
+}
+
+/** Phase 10: a spin waiting for Retener (never saved). */
+interface SlotPending {
+  roomCode: string;
+  reels: SlotSymbol[];
+  bet: number;
+  ficha: boolean;
+  fever: boolean;
+  forced: boolean;
+  timer: NodeJS.Timeout;
 }
 
 /** Phase 6: elites in tiers 4-5 have two traits. */
@@ -392,6 +416,11 @@ export class RoomManager {
   /** Phase 8: Aprendiz players last seen per room (id -> level), never saved. */
   private aprendizSeen = new Map<string, Map<string, number>>();
   private roomNotices: Array<{ code: string; message: string }> = [];
+  /** Phase 10: pending slot spins and items waiting for sell/swap, by player id. */
+  private slotPending = new Map<string, SlotPending>();
+  private slotPendingItem = new Map<string, { roomCode: string; itemId: string }>();
+  /** Phase 10: called when a pending spin is paid after 20 s without an answer. */
+  public onSlotAutoPaid: ((roomCode: string, playerId: string, payload: SlotSpinPayload) => void) | null = null;
   private saveTimer: NodeJS.Timeout | null = null;
   private readonly storePath: string;
   private readonly secretQuestionPath: string;
@@ -722,6 +751,7 @@ export class RoomManager {
       unlockedPortals: room.unlockedPortals ?? [],
       riskPasses: room.riskPasses ?? [],
       boardTasks: room.boardTasks ?? [],
+      slotBote: room.slotBote ?? SLOT_BOTE_START,
     };
   }
 
@@ -4874,6 +4904,9 @@ export class RoomManager {
           room.blueCreature = null;
         }
       } else if (combat.isBoss) {
+        // Phase 10: every boss win gives a Ficha Dorada to each player
+        for (const p of room.players) p.goldenTokens = (p.goldenTokens ?? 0) + 1;
+        stolenPart += ' +1 Ficha Dorada para cada jugador.';
         if (room.regionId === 'camara-final') {
           room.bossKeys = room.bossKeys ?? [];
           if (!room.bossKeys.includes('key_final_boss')) {
@@ -5035,7 +5068,24 @@ export class RoomManager {
     return { room, notice: `${player.name} eligió la subclase ${def.name}: ${def.perk}` };
   }
 
-  public spinSlot(socketId: string): SlotSpinPayload | { error: string } {
+  // ---------------------------------------------------------------- Phase 10: slot machine
+
+  private rollSlotSymbol(fever: boolean): SlotSymbol {
+    const weights = SLOT_SYMBOLS.map((s) => (fever && s.id === 'moneda' ? s.weight * 2 : s.weight));
+    let roll = Math.random() * weights.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < SLOT_SYMBOLS.length; i++) {
+      if (roll < weights[i]) return SLOT_SYMBOLS[i].id;
+      roll -= weights[i];
+    }
+    return 'moneda';
+  }
+
+  private slotLabel(id: SlotSymbol): string {
+    return SLOT_SYMBOLS.find((s) => s.id === id)?.label ?? id;
+  }
+
+  /** Start a spin: pays the cost (or a Ficha Dorada) and stops the reels for Retener. */
+  public spinSlot(socketId: string, useFicha = false): SlotSpinPayload | { error: string } {
     const binding = this.socketToBinding.get(socketId);
     if (!binding) return { error: 'No estás en ninguna sala.' };
     const room = this.rooms.get(binding.roomCode);
@@ -5043,79 +5093,275 @@ export class RoomManager {
     if (!room || !player || room.phase !== 'playing') {
       return { error: 'Ahora no puedes tirar de la slot machine.' };
     }
-    if ((player.gold ?? 0) < SLOT_COST_GOLD) {
-      return { error: 'Necesitas 100 monedas.' };
-    }
-    const keyIndex = (room.bossKeys ?? []).findIndex((id) =>
-      (LOCAL_BOSS_KEY_IDS as readonly string[]).includes(id)
-    );
-    if (keyIndex < 0) {
-      return { error: 'Necesitas una llave de jefe local.' };
-    }
-    player.gold -= SLOT_COST_GOLD;
-    room.bossKeys = room.bossKeys ?? [];
-    room.bossKeys.splice(keyIndex, 1);
+    if (this.slotPending.has(player.id)) return { error: 'Primero termina la tirada actual.' };
+    if (this.slotPendingItem.has(player.id)) return { error: 'Primero decide qué hacer con el objeto ganado.' };
 
-    const roll = Math.random() * 100;
-    const mythicBoost = (player.redeemedCodes ?? []).includes('N7QK-4MVR-X2LP');
-    let rarity: SlotRarity = 'comun';
-    if (mythicBoost) {
-      if (roll < 50) rarity = 'mitico';
-      else if (roll < 59) rarity = 'legendario';
-      else if (roll < 74) rarity = 'epico';
-      else if (roll < 87) rarity = 'raro';
-    } else if (roll < 1) rarity = 'mitico';
-    else if (roll < 10) rarity = 'legendario';
-    else if (roll < 40) rarity = 'epico';
-    else if (roll < 75) rarity = 'raro';
-
-    if (rarity === 'mitico') {
-      const owned = player.unlockedMythics ?? [];
-      const pool = (['uriel', 'raphael'] as MythicId[]).filter((id) => !owned.includes(id));
-      if (pool.length === 0) {
-        player.gold += 400;
-        this.scheduleSave();
-        return {
-          rarity,
-          jackpot: true,
-          gold: 400,
-          xp: 0,
-          summary: 'Jackpot. Ya tienes a Uriel y a Raphael. La máquina deja 400 monedas.',
-          room: this.toPublicRoom(room),
-        };
-      }
-      const mythicId = pool[Math.floor(Math.random() * pool.length)];
-      player.unlockedMythics = [...owned, mythicId];
-      const info = MYTHICS[mythicId];
-      this.scheduleSave();
-      return {
-        rarity,
-        jackpot: true,
-        mythicId,
-        gold: 0,
-        xp: 0,
-        summary: `Jackpot. ${info.name}, ${info.title}. ${info.blurb}`,
-        room: this.toPublicRoom(room),
-      };
+    const cost = slotCost(player.level ?? 1);
+    if (useFicha) {
+      if ((player.goldenTokens ?? 0) <= 0) return { error: 'No tienes Fichas Doradas.' };
+      player.goldenTokens = (player.goldenTokens ?? 0) - 1;
+    } else {
+      if ((player.gold ?? 0) < cost) return { error: `Necesitas ${cost} monedas.` };
+      player.gold -= cost;
+      room.slotBote = (room.slotBote ?? SLOT_BOTE_START) + Math.max(1, Math.round(cost * SLOT_BOTE_SHARE));
     }
 
-    const reward = this.grantChestReward(player, rarity);
+    const fever = (player.slotDry ?? 0) >= SLOT_FEVER_AFTER;
+    const pity = (player.slotPity ?? 0) >= SLOT_PITY_SPINS;
+    const boost =
+      !useFicha &&
+      (player.redeemedCodes ?? []).includes(SLOT_BOOST_CODE) &&
+      Math.random() * 100 < SLOT_BOOST_JACKPOT_PCT;
+    const forced = pity || boost;
+    const reels: SlotSymbol[] = forced
+      ? ['estrella', 'estrella', 'estrella']
+      : [this.rollSlotSymbol(fever), this.rollSlotSymbol(fever), this.rollSlotSymbol(fever)];
+
+    const pending: SlotPending = {
+      roomCode: room.code,
+      reels,
+      bet: cost,
+      ficha: useFicha,
+      fever,
+      forced,
+      timer: setTimeout(() => this.autoPaySlot(player.id), SLOT_HOLD_MS),
+    };
+    this.slotPending.set(player.id, pending);
     this.scheduleSave();
-    const itemBit = reward.inventoryFull
-      ? ' La mochila está llena.'
-      : reward.itemName
-        ? ` Recibes ${reward.itemName}.`
-        : '';
     return {
-      rarity,
+      stage: 'hold',
+      reels: [...reels],
+      bet: cost,
+      ficha: useFicha,
+      fever,
+      holdMs: SLOT_HOLD_MS,
+      prize: 'none',
       jackpot: false,
-      gold: reward.gold,
-      xp: reward.xp,
-      itemName: reward.itemName,
-      inventoryFull: reward.inventoryFull,
-      summary: `${RARITY_LABELS[rarity]}. +${reward.gold} monedas y +${reward.xp} EXP.${itemBit}`,
+      gold: 0,
+      summary: 'Retén los rodillos que quieras y vuelve a girar el resto gratis, o quédate con el resultado.',
       room: this.toPublicRoom(room),
     };
+  }
+
+  /** Retener: re-spin the marked reels once (free), then pay. Nothing marked = keep. */
+  public finishSlot(socketId: string, reroll: boolean[]): SlotSpinPayload | { error: string } {
+    const binding = this.socketToBinding.get(socketId);
+    if (!binding) return { error: 'No estás en ninguna sala.' };
+    const pending = this.slotPending.get(binding.playerId);
+    if (!pending) return { error: 'No hay ninguna tirada pendiente.' };
+    const respun = [0, 1, 2].map((i) => Boolean(reroll?.[i]));
+    for (let i = 0; i < 3; i++) {
+      if (!respun[i]) continue;
+      // A sure jackpot stays a jackpot even if re-spun
+      pending.reels[i] = pending.forced ? 'estrella' : this.rollSlotSymbol(pending.fever);
+    }
+    return this.paySlot(binding.playerId, respun.some(Boolean) ? respun : undefined);
+  }
+
+  private autoPaySlot(playerId: string): void {
+    const pending = this.slotPending.get(playerId);
+    if (!pending) return;
+    const result = this.paySlot(playerId);
+    if ('error' in result) return;
+    this.onSlotAutoPaid?.(pending.roomCode, playerId, result);
+  }
+
+  /** Close / leave / disconnect: pay the pending spin and sell a waiting item. */
+  public flushSlot(socketId: string): { roomCode: string; playerId: string; spin?: SlotSpinPayload; itemSummary?: string } | null {
+    const binding = this.socketToBinding.get(socketId);
+    if (!binding) return null;
+    const out: { roomCode: string; playerId: string; spin?: SlotSpinPayload; itemSummary?: string } = {
+      roomCode: binding.roomCode,
+      playerId: binding.playerId,
+    };
+    if (this.slotPending.has(binding.playerId)) {
+      const r = this.paySlot(binding.playerId);
+      if (!('error' in r)) out.spin = r;
+    }
+    if (this.slotPendingItem.has(binding.playerId)) {
+      const r = this.resolveSlotItem(binding.playerId, 'sell');
+      if (!('error' in r)) out.itemSummary = r.summary;
+    }
+    return out.spin || out.itemSummary ? out : null;
+  }
+
+  private paySlot(playerId: string, respun?: boolean[]): SlotSpinPayload | { error: string } {
+    const pending = this.slotPending.get(playerId);
+    if (!pending) return { error: 'No hay ninguna tirada pendiente.' };
+    clearTimeout(pending.timer);
+    this.slotPending.delete(playerId);
+    const room = this.rooms.get(pending.roomCode);
+    const player = room?.players.find((p) => p.id === playerId);
+    if (!room || !player) return { error: 'Personaje no encontrado.' };
+
+    const reels = pending.reels;
+    const bet = pending.bet;
+    const counts = new Map<SlotSymbol, number>();
+    for (const r of reels) counts.set(r, (counts.get(r) ?? 0) + 1);
+    let triple: SlotSymbol | null = null;
+    let pair: SlotSymbol | null = null;
+    for (const [sym, n] of counts) {
+      if (n === 3) triple = sym;
+      else if (n === 2) pair = sym;
+    }
+
+    let prize: SlotPrize = 'none';
+    let gold = 0;
+    let mythicId: MythicId | undefined;
+    let itemId: string | undefined;
+    let summary = '';
+    const tier = this.highestVisitedTier(room);
+    const dropItem = (): string | undefined => {
+      const pool = gearPool(this.rollDropRarity(tier));
+      return pool[Math.floor(Math.random() * pool.length)];
+    };
+
+    if (triple === 'estrella') {
+      prize = 'jackpot';
+      const owned = player.unlockedMythics ?? [];
+      const pool = (['uriel', 'raphael'] as MythicId[]).filter((id) => !owned.includes(id));
+      const bote = room.slotBote ?? SLOT_BOTE_START;
+      gold = bote;
+      room.slotBote = SLOT_BOTE_START;
+      if (pool.length > 0) {
+        mythicId = pool[Math.floor(Math.random() * pool.length)];
+        player.unlockedMythics = [...owned, mythicId];
+        summary = `¡JACKPOT! ${MYTHICS[mythicId].name}, ${MYTHICS[mythicId].title}, y todo el Bote: +${bote} monedas.`;
+      } else {
+        const legs = gearPool('legendario');
+        itemId = legs[Math.floor(Math.random() * legs.length)];
+        summary = `¡JACKPOT! Un legendario y todo el Bote: +${bote} monedas.`;
+      }
+    } else if (triple === 'moneda') {
+      prize = 'moneda3';
+      gold = bet * SLOT_MONEDA3_MULT;
+      summary = `3 Monedas: +${gold} monedas (x${SLOT_MONEDA3_MULT}).`;
+    } else if (triple === 'espada') {
+      prize = 'espada3';
+      itemId = dropItem();
+      summary = '3 Espadas: un objeto del botín.';
+    } else if (triple === 'gema') {
+      prize = 'gema3';
+      const pool = gearPool('epico');
+      itemId = pool[Math.floor(Math.random() * pool.length)];
+      summary = '3 Gemas: un objeto épico.';
+    } else if (triple === 'pocion') {
+      prize = 'pocion3';
+      for (const p of room.players) {
+        if (p.hp > 0) p.hp = Math.min(p.maxHp, p.hp + Math.round(p.maxHp * SLOT_POTION3_HEAL));
+        this.addItemToInventory(p, 'potion');
+      }
+      summary = '3 Pociones: todo el grupo cura un 50% y recibe 1 poción.';
+    } else if (pair) {
+      prize = 'pair';
+      if (pending.ficha) {
+        itemId = dropItem();
+        summary = `Pareja de ${this.slotLabel(pair)}. La Ficha Dorada la cambia por un objeto del botín.`;
+      } else {
+        gold = Math.round(bet * SLOT_PAIR_MULT[pair]);
+        summary = `Pareja de ${this.slotLabel(pair)}: +${gold} monedas.`;
+      }
+    } else if (pending.ficha) {
+      itemId = dropItem();
+      summary = 'Sin premio. La Ficha Dorada te da un objeto del botín.';
+    } else {
+      summary = 'Sin premio esta vez.';
+    }
+
+    if (gold > 0) player.gold = (player.gold ?? 0) + gold;
+
+    let itemName: string | undefined;
+    let pendingItem: SlotSpinPayload['pendingItem'];
+    if (itemId) {
+      const def = ITEMS_BY_ID[itemId];
+      itemName = def?.name;
+      if (def) {
+        if (this.addItemToInventory(player, itemId)) {
+          summary += ` Recibes ${def.name}.`;
+        } else {
+          this.slotPendingItem.set(player.id, { roomCode: room.code, itemId });
+          pendingItem = { itemId, itemName: def.name, sellPrice: sellPrice(def.rarity) };
+          summary += ` Mochila llena: vende ${def.name} o cámbialo por algo.`;
+        }
+      }
+    }
+
+    // Counters: jackpot guarantee and Fever
+    player.slotPity = prize === 'jackpot' ? 0 : Math.min(SLOT_PITY_SPINS, (player.slotPity ?? 0) + 1);
+    player.slotDry = prize === 'none' && !pending.ficha ? (player.slotDry ?? 0) + 1 : 0;
+
+    if (triple) {
+      this.roomNotices.push({
+        code: room.code,
+        message:
+          prize === 'jackpot'
+            ? `¡JACKPOT! ${player.name} sacó 3 Estrellas en la slot machine y se lleva el Bote.`
+            : `${player.name} sacó 3 ${this.slotLabel(triple)}s en la slot machine. ${summary}`,
+      });
+    }
+
+    this.scheduleSave();
+    return {
+      stage: 'done',
+      reels: [...reels],
+      respun,
+      bet,
+      ficha: pending.ficha,
+      fever: pending.fever,
+      prize,
+      jackpot: prize === 'jackpot',
+      gold,
+      mythicId,
+      itemName,
+      pendingItem,
+      summary,
+      room: this.toPublicRoom(room),
+    };
+  }
+
+  /** Bag full after a prize: sell the new item, or drop a bag stack to keep it. */
+  public slotItemChoice(
+    socketId: string,
+    action: 'sell' | 'swap',
+    dropItemId?: string
+  ): { summary: string; room: InternalRoom } | { error: string } {
+    const binding = this.socketToBinding.get(socketId);
+    if (!binding) return { error: 'No estás en ninguna sala.' };
+    return this.resolveSlotItem(binding.playerId, action, dropItemId);
+  }
+
+  private resolveSlotItem(
+    playerId: string,
+    action: 'sell' | 'swap',
+    dropItemId?: string
+  ): { summary: string; room: InternalRoom } | { error: string } {
+    const waiting = this.slotPendingItem.get(playerId);
+    if (!waiting) return { error: 'No hay ningún objeto pendiente.' };
+    const room = this.rooms.get(waiting.roomCode);
+    const player = room?.players.find((p) => p.id === playerId);
+    const def = ITEMS_BY_ID[waiting.itemId];
+    if (!room || !player || !def) {
+      this.slotPendingItem.delete(playerId);
+      return { error: 'Personaje no encontrado.' };
+    }
+    if (action === 'swap') {
+      const owned = dropItemId ? player.inventory?.[dropItemId] ?? 0 : 0;
+      if (!dropItemId || owned <= 0) return { error: 'No tienes ese objeto en tu mochila.' };
+      const dropName = ITEMS_BY_ID[dropItemId]?.name ?? dropItemId;
+      delete player.inventory[dropItemId];
+      if (!this.addItemToInventory(player, waiting.itemId)) {
+        player.inventory[dropItemId] = owned;
+        return { error: 'No cabe en la mochila.' };
+      }
+      this.slotPendingItem.delete(playerId);
+      this.scheduleSave();
+      return { summary: `Cambias ${dropName} por ${def.name}.`, room };
+    }
+    const price = sellPrice(def.rarity);
+    player.gold = (player.gold ?? 0) + price;
+    this.slotPendingItem.delete(playerId);
+    this.scheduleSave();
+    return { summary: `Vendes ${def.name} por ${price} monedas.`, room };
   }
 
   public useItem(
@@ -5657,6 +5903,8 @@ export class RoomManager {
       rc: player.redeemedCodes ?? [],
       scv: player.subclassV ?? 2,
       shb: player.subclassHpBonus ?? 0,
+      sjp: player.slotPity ?? 0,
+      sfd: player.goldenTokens ?? 0,
     };
     const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
     const sig = this.signSavePayload(encoded);
@@ -5762,6 +6010,9 @@ export class RoomManager {
       // Phase 9: codes without scv still carry the old flat subclass perks
       player.subclassHpBonus = Math.max(0, Number(parsed.shb) || 0);
       player.subclassV = Number(parsed.scv) === 2 ? 2 : undefined;
+      // Phase 10: jackpot counter and Fichas Doradas (old codes default to 0)
+      player.slotPity = Math.max(0, Math.min(SLOT_PITY_SPINS, Math.floor(Number(parsed.sjp) || 0)));
+      player.goldenTokens = Math.max(0, Math.floor(Number(parsed.sfd) || 0));
       this.migrateSubclass(player);
       this.syncSubclassHp(player);
 
