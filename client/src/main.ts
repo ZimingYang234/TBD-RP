@@ -5,11 +5,16 @@ import {
   LOCAL_BOSS_KEY_IDS,
   MAX_INVENTORY_SLOTS,
   PLAYER_CLASSES,
+  ITEMS_BY_ID,
+  RARITY_COLORS,
+  RARITY_LABELS,
+  isGear,
   damageReduction,
   worldLevelLabel,
   xpForNextLevel,
   type Direction,
   type PublicRoomState,
+  type GiftReceivedPayload,
 } from '@tbd/shared';
 import './style.css';
 import {
@@ -184,8 +189,11 @@ const combatModal = new CombatModal({
   onSkipTurn: () => {
     socket.emit('skip_combat_turn');
   },
-  onDuoRequest: (allyId, targetId) => {
-    socket.emit('duo_request', { allyId, targetId });
+  onDuoRequest: (allyId, targetId, trio, allyIds) => {
+    socket.emit('duo_request', { allyId, targetId, ...(trio ? { trio: true, allyIds } : {}) });
+  },
+  onSupport: (kind) => {
+    socket.emit('combat_support', { kind });
   },
   onDuoRespond: (accept) => {
     socket.emit('duo_respond', { accept });
@@ -238,8 +246,11 @@ const inventoryModal = new InventoryModal({
   onDrop: (itemId) => {
     socket.emit('drop_item', { itemId });
   },
-  onGive: (itemId, targetPlayerId) => {
-    socket.emit('give_item', { itemId, targetPlayerId });
+  onGive: (itemId, targetPlayerId, qty) => {
+    socket.emit('give_item', { itemId, targetPlayerId, qty });
+  },
+  onGiveGold: (targetPlayerId, amount) => {
+    socket.emit('give_gold', { targetPlayerId, amount });
   },
   onClosed: () => {
     syncInputLock();
@@ -659,7 +670,7 @@ function updateGameHud(room: PublicRoomState): void {
     room.bossKeys?.length ?? 0,
     ...room.players.map(
       (p) =>
-        `${p.id}:${p.hp}:${p.maxHp}:${p.ac}:${p.attackMod}:${p.gold}:${p.xp}:${p.level}:${p.connected}:${p.luckBonus ?? 0}:${p.skillPoints ?? 0}:${p.equippedWeaponId ?? ''}:${p.equippedArmorId ?? ''}:${p.equippedAmuletId ?? ''}:${Object.keys(p.inventory ?? {}).length}`
+        `${p.id}:${p.hp}:${p.maxHp}:${p.ac}:${p.attackMod}:${p.gold}:${p.xp}:${p.level}:${p.connected}:${p.catchupMult ?? 1}:${p.luckBonus ?? 0}:${p.skillPoints ?? 0}:${p.equippedWeaponId ?? ''}:${p.equippedArmorId ?? ''}:${p.equippedAmuletId ?? ''}:${Object.keys(p.inventory ?? {}).length}`
     ),
   ].join('|');
 
@@ -748,6 +759,8 @@ function updateGameHud(room: PublicRoomState): void {
   }
 
   if (partyEl) {
+    // Phase 8: 4 players fit on a 1366x768 screen
+    partyEl.classList.toggle('compact', room.players.length >= 4);
     partyEl.innerHTML = room.players
       .map((p) => {
         const cfg = PLAYER_CLASSES[p.playerClass];
@@ -759,6 +772,13 @@ function updateGameHud(room: PublicRoomState): void {
               <span>
                 <span class="class-dot" style="background:${cfg.colorHex}; margin-right:6px;"></span>
                 <strong>${escapeHtml(p.name)}</strong>${isMe ? ' (Tú)' : ''}
+                ${
+                  p.aprendiz
+                    ? `<span class="aprendiz-badge" title="Va 4+ niveles por detrás del grupo: EXP x${p.catchupMult ?? 1}, pega más fuerte y recibe menos daño. Nunca bloquea portales.">Aprendiz: EXP x${p.catchupMult ?? 1}</span>`
+                    : (p.catchupMult ?? 1) > 1
+                      ? `<span class="aprendiz-badge soft" title="Va por detrás del grupo: gana más EXP.">EXP x${p.catchupMult}</span>`
+                      : ''
+                }
               </span>
               <span style="font-size:0.78rem; color:${p.connected ? '#7ee0a8' : '#ff9c8d'}">
                 ${p.connected ? 'En línea' : 'Desconectado'}
@@ -952,8 +972,13 @@ socket.on('combat_updated', ({ room, roll }) => {
   syncInputLock();
 });
 
-socket.on('enemy_telegraph', ({ enemyName, targetPlayerId, targetPlayerName, windowMs, heavy, area, note }) => {
-  combatModal.showDodgePrompt(enemyName, targetPlayerId, targetPlayerName, windowMs, Boolean(heavy), Boolean(area), note ?? '');
+socket.on('enemy_telegraph', ({ enemyName, targetPlayerId, targetPlayerName, windowMs, heavy, area, note, speed }) => {
+  combatModal.showDodgePrompt(enemyName, targetPlayerId, targetPlayerName, windowMs, Boolean(heavy), Boolean(area), note ?? '', speed ?? 1);
+});
+
+// Phase 8: "X te regaló Y" card with an Equipar button
+socket.on('gift_received', (gift) => {
+  showGiftCard(gift);
 });
 
 socket.on('combat_ended', (payload) => {
@@ -1080,6 +1105,37 @@ socket.on('room_error', ({ message, code }) => {
   lastError = message;
   renderApp();
 });
+
+function showGiftCard(gift: GiftReceivedPayload): void {
+  document.querySelector('.gift-card')?.remove();
+  const def = gift.itemId ? ITEMS_BY_ID[gift.itemId] : undefined;
+  // A cursed item is equipped from the bag (it asks for confirmation there)
+  const canEquip = Boolean(def && isGear(def) && def.rarity !== 'maldita');
+  const what = gift.gold
+    ? `${gift.gold} de oro`
+    : `${(gift.qty ?? 1) > 1 ? `${gift.qty}x ` : ''}${gift.itemName ?? gift.itemId ?? ''}`;
+  const el = document.createElement('div');
+  el.className = 'gift-card';
+  el.innerHTML = `
+    <div class="gift-card-title">🎁 ${escapeHtml(gift.fromName)} te regaló ${escapeHtml(what)}</div>
+    ${def ? `<div class="gift-card-sub" style="color:${RARITY_COLORS[def.rarity]}">${RARITY_LABELS[def.rarity]}</div>` : ''}
+    <div class="gift-card-actions">
+      ${canEquip ? '<button type="button" class="btn btn-sm" data-gift="equip">Equipar</button>' : ''}
+      <button type="button" class="btn btn-sm btn-secondary" data-gift="close">${canEquip ? 'Luego' : 'Genial'}</button>
+    </div>
+  `;
+  document.body.appendChild(el);
+  const timer = window.setTimeout(() => el.remove(), 12000);
+  el.querySelector('[data-gift="equip"]')?.addEventListener('click', () => {
+    if (gift.itemId) socket.emit('equip_item', { itemId: gift.itemId });
+    window.clearTimeout(timer);
+    el.remove();
+  });
+  el.querySelector('[data-gift="close"]')?.addEventListener('click', () => {
+    window.clearTimeout(timer);
+    el.remove();
+  });
+}
 
 socket.on('system_notice', ({ message }) => {
   addLog(message);

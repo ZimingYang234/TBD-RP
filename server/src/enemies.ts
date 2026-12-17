@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import {
   BOSS_DMG_PARTY_FACTOR,
+  BOSS_HP_PARTY_FACTOR,
+  ENEMY_COUNT_BY_PARTY,
+  NORMAL_HP_PARTY_FACTOR,
   BOSS_MECHANIC_BY_REGION,
   DUAL_EFFECT_TIER,
   ELITE_CHANCE_BY_TIER,
@@ -104,10 +107,12 @@ function pickElites(tier: number): { elite: EliteTrait; elite2?: EliteTrait } {
 export function spawnEnemiesForParty(regionId: string, partySize: number, world: WorldSpawn): CombatEnemy[] {
   const pool = REGION_ENEMIES[regionId] ?? REGION_ENEMIES.valderroble;
   const players = Math.max(1, partySize);
-  const count = players;
+  // Phase 8: 3 enemies max; 3-4 players get more HP and damage per enemy
+  const count = partyFactor(ENEMY_COUNT_BY_PARTY, players);
   const x = partyX(world.level);
   const level = Math.max(1, Math.round(world.level));
   const factor = partyFactor(NORMAL_DMG_PARTY_FACTOR, players);
+  const hpFactor = partyFactor(NORMAL_HP_PARTY_FACTOR, players);
   const mults = worldTierMults(world.tier);
   const numerals = ['I', 'II', 'III', 'IV'];
   const enemies: CombatEnemy[] = [];
@@ -119,7 +124,7 @@ export function spawnEnemiesForParty(regionId: string, partySize: number, world:
     const tpl = pool[Math.floor(Math.random() * pool.length)];
     const role = ENEMY_ROLES[tpl.role];
     const suffix = count > 1 ? ` ${numerals[i] ?? String(i + 1)}` : '';
-    const maxHp = Math.max(1, Math.round(normalEnemyHp(x) * role.hp * mults.hp));
+    const maxHp = Math.max(1, Math.round(normalEnemyHp(x) * role.hp * mults.hp * hpFactor));
     const special = tpl.special ?? 'plain';
     enemies.push({
       id: crypto.randomUUID(),
@@ -167,7 +172,7 @@ function makeBoss(
   const players = Math.max(1, partySize);
   const x = partyX(avgLevel);
   const level = Math.max(1, Math.round(avgLevel));
-  const maxHp = Math.max(1, Math.round(bossHp(x, players) * hpMult));
+  const maxHp = Math.max(1, Math.round(bossHp(x, players) * partyFactor(BOSS_HP_PARTY_FACTOR, players) * hpMult));
   return {
     id: crypto.randomUUID(),
     name,

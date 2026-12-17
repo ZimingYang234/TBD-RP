@@ -14,6 +14,8 @@ import {
   RARITY_LABELS,
   BOSS_MECHANICS,
   ELITE_TRAITS,
+  FORMATION_ROLES,
+  SUPPORT_MIN_PLAYERS,
   damageReduction,
   type ActionPreview,
   type CombatGroup,
@@ -37,13 +39,13 @@ const GROUP_INFO: Record<CombatGroup, { label: string; icon: string; tip: string
   luck: { label: 'Suerte', icon: ICON_LUCK, tip: '50%: daño multiplicado por tu racha; si fallas pierdes un poco de vida.' },
   defend: { label: 'Defender', icon: ICON_SHIELD, tip: 'Recibes un 20% menos de daño hasta tu próximo turno.' },
   items: { label: 'Objetos', icon: ICON_POTION, tip: 'Pociones y bombas.' },
-  team: { label: 'Equipo', icon: '⚡', tip: 'Dúo, Relevo y Rescate: acciones con tus aliados.' },
+  team: { label: 'Equipo', icon: '⚡', tip: 'Dúo, Trío, Relevo y Rescate: acciones con tus aliados.' },
 };
 
 const WEAKNESS_ICONS: Record<string, string> = { attack: '⚔', skill: '✦', luck: '★' };
 
 interface PendingAction {
-  action: CombatActionType | 'duo';
+  action: CombatActionType | 'duo' | 'trio';
   key: string;
   targeted: boolean;
 }
@@ -59,7 +61,7 @@ interface SubItem {
 function groupOf(action: string): CombatGroup | null {
   if (action === 'attack' || action === 'luck' || action === 'defend') return action;
   if (action === 'potion' || action === 'bomb') return 'items';
-  if (action === 'duo' || action === 'relay' || action === 'rescue') return 'team';
+  if (action === 'duo' || action === 'trio' || action === 'relay' || action === 'rescue') return 'team';
   return 'skills';
 }
 
@@ -80,7 +82,8 @@ export type CombatActionType =
 
 export interface CombatModalCallbacks {
   onAction: (action: CombatActionType, targetId?: string, qteScore?: number) => void;
-  onDuoRequest: (allyId: string, targetId?: string) => void;
+  onDuoRequest: (allyId: string, targetId?: string, trio?: boolean, allyIds?: string[]) => void;
+  onSupport: (kind: 'animar' | 'cubrir') => void;
   onDuoRespond: (accept: boolean) => void;
   onDodge: (quality: 'perfect' | 'medium' | 'bad') => void;
   onSkipTurn: () => void;
@@ -333,9 +336,13 @@ export class CombatModal {
                 : '')
             : '';
           const mech = enemy.mechanic ? BOSS_MECHANICS[enemy.mechanic] : null;
-          const mechBadge = mech
-            ? `<span class="status-tag tag-mech" title="${this.escapeHtml(mech.desc)}">${this.escapeHtml(mech.name)}</span>`
-            : '';
+          const mechBadge =
+            (mech
+              ? `<span class="status-tag tag-mech" title="${this.escapeHtml(mech.desc)}">${this.escapeHtml(mech.name)}</span>`
+              : '') +
+            (enemy.formation && !isDead
+              ? `<span class="status-tag tag-formation" title="${this.escapeHtml(FORMATION_ROLES[enemy.formation].desc)}">${FORMATION_ROLES[enemy.formation].icon} ${this.escapeHtml(FORMATION_ROLES[enemy.formation].name)}</span>`
+              : '');
           const alertLine =
             enemy.alert && !isDead ? `<div class="enemy-alert">⚠ ${this.escapeHtml(enemy.alert)}</div>` : '';
           const intentLine = isDead ? '' : this.renderIntent(enemy, myPlayerId);
@@ -379,6 +386,7 @@ export class CombatModal {
                 <span style="display:flex; align-items:center; gap:7px;">
                   <span class="class-dot" style="background:${cfg.colorHex}; color:${cfg.colorHex}"></span>
                   <strong>${this.escapeHtml(p.name)}${p.id === myPlayerId ? ' (Tú)' : ''}</strong>
+                  ${p.aprendiz ? `<span class="aprendiz-badge" title="Va 4+ niveles por detrás: gana más EXP, pega más fuerte y recibe menos daño.">Aprendiz: EXP x${p.catchupMult ?? 1}</span>` : ''}
                 </span>
                 <span class="badge badge-icon">${ICON_SHIELD} ${this.defenseLabel(p.ac)}</span>
               </div>
@@ -443,7 +451,9 @@ export class CombatModal {
                     ? '¡RELEVO! Actúas ahora con +30% de daño'
                     : '¡TU TURNO!'
                   : duoPending
-                    ? 'Esperando respuesta al Dúo...'
+                    ? combat.duoRequest?.trio
+                      ? 'Esperando respuesta al Trío...'
+                      : 'Esperando respuesta al Dúo...'
                     : activeTurn
                       ? `Turno de ${this.escapeHtml(actingName ?? '')}${relay ? ' (Relevo)' : ''}`
                       : 'Combate'
@@ -456,7 +466,8 @@ export class CombatModal {
         </div>
 
         ${this.renderRegionBanner(combat)}
-        <div class="turn-bar">${turnPillsHtml}</div>
+        ${this.renderSupportBanner(combat)}
+        <div class="turn-bar${combat.turnOrder.length > 6 ? ' compact' : ''}">${turnPillsHtml}</div>
 
         <div class="combat-arena-grid">
           <div>
@@ -516,6 +527,13 @@ export class CombatModal {
     });
     overlay.querySelectorAll('#cc-back-btn, [data-back]').forEach((b) => b.addEventListener('click', () => this.goBack()));
     overlay.querySelector('#cc-confirm-btn')?.addEventListener('click', () => this.confirmPending());
+    overlay.querySelectorAll<HTMLButtonElement>('[data-support]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const kind = btn.dataset.support === 'cubrir' ? 'cubrir' : 'animar';
+        btn.disabled = true;
+        this.callbacks.onSupport(kind);
+      });
+    });
     overlay.querySelector<HTMLInputElement>('#cc-confirm-toggle')?.addEventListener('change', (e) => {
       this.store('tbd_confirm_actions', (e.target as HTMLInputElement).checked ? 'on' : 'off');
       this.pending = null;
@@ -541,7 +559,7 @@ export class CombatModal {
       if (signature !== this.lastAnimatedSignature) {
         this.lastAnimatedSignature = signature;
         this.animateDice(roll);
-        if (roll.actionType === 'duo' && this.duoAnimSignature !== signature) {
+        if ((roll.actionType === 'duo' || roll.actionType === 'trio') && this.duoAnimSignature !== signature) {
           this.duoAnimSignature = signature;
           this.playDuoAnimation(roll);
         }
@@ -576,15 +594,18 @@ export class CombatModal {
     if (this.pending && isMyTurn) {
       const p = pv(this.pending.action, this.pending.key) ?? (this.pending.targeted ? undefined : pv(this.pending.action, '_'));
       const label = this.actionLabel(this.pending.action, me);
-      const tName = this.nameOf(room, combat, this.pending.action === 'duo' ? target : this.pending.key);
-      const allyAct = this.pending.action === 'relay' || this.pending.action === 'rescue' || this.pending.action === 'duo';
+      const teamUp = this.pending.action === 'duo' || this.pending.action === 'trio';
+      const tName = this.nameOf(room, combat, teamUp ? target : this.pending.key);
+      const allyAct = this.pending.action === 'relay' || this.pending.action === 'rescue' || teamUp;
       const head =
-        this.pending.action === 'duo'
+        this.pending.action === 'trio'
+          ? `Trío con ${this.escapeHtml(this.pending.key.split(',').map((id) => this.nameOf(room, combat, id)).join(' y '))} a ${this.escapeHtml(tName)}`
+          : this.pending.action === 'duo'
           ? `Dúo con ${this.escapeHtml(this.nameOf(room, combat, this.pending.key))} a ${this.escapeHtml(tName)}`
           : this.pending.targeted || allyAct
             ? `${this.escapeHtml(label)} a ${this.escapeHtml(tName)}`
             : this.escapeHtml(label);
-      const duoPv = this.pending.action === 'duo' ? pv('duo', target) : undefined;
+      const duoPv = teamUp ? pv(this.pending.action, target) : undefined;
       const shown = duoPv ?? p;
       previewLine = `
         <div class="cc-preview-line" ${shown ? `title="${this.escapeHtml(shown.detail)}"` : ''}>
@@ -677,7 +698,11 @@ export class CombatModal {
         this.openGroup === 'skills' ? items.skills : this.openGroup === 'items' ? items.items : items.team;
       const btns = list
         .map((it, i) => {
-          const p = it.targeted ? pv(it.action, target) : it.action === 'duo' ? pv('duo', target) : pv(it.action, it.key);
+          const p = it.targeted
+            ? pv(it.action, target)
+            : it.action === 'duo' || it.action === 'trio'
+              ? pv(it.action, target)
+              : pv(it.action, it.key);
           const sel = this.pending && this.pending.action === it.action && this.pending.key === it.key ? ' cc-selected' : '';
           const adv =
             advice && advice.action === it.action && (!advice.targetId || it.targeted || advice.targetId === it.key) ? ' cc-advice' : '';
@@ -723,6 +748,7 @@ export class CombatModal {
         </div>
         <div class="cc-small-row">${smallBtn('items', 5)}${smallBtn('team', 6)}</div>
         ${subPanel}
+        ${this.renderSupportButtons(room, combat, me, isMyTurn)}
         ${duoBarHtml}
       </div>`;
   }
@@ -766,6 +792,21 @@ export class CombatModal {
         out.team.push({ action: 'duo', key: a.id, targeted: false, label: `Dúo con ${a.name}`, icon: '⚡' });
       }
     }
+    // Phase 8: Trío. With 4 players you pick the two allies (one button per pair)
+    if (has('trio')) {
+      const ready = room.players.filter((p) => p.id !== me.id && p.hp > 0 && p.connected);
+      for (let i = 0; i < ready.length; i++) {
+        for (let j = i + 1; j < ready.length; j++) {
+          out.team.unshift({
+            action: 'trio',
+            key: `${ready[i].id},${ready[j].id}`,
+            targeted: false,
+            label: `Trío con ${ready[i].name} y ${ready[j].name}`,
+            icon: '✷',
+          });
+        }
+      }
+    }
     for (const id of Object.keys(guide.previews.relay ?? {})) {
       out.team.push({ action: 'relay', key: id, targeted: false, label: `Relevo → ${nameOf(id)}`, icon: '⇄' });
     }
@@ -783,6 +824,7 @@ export class CombatModal {
     if (action === 'potion') return 'Poción';
     if (action === 'bomb') return 'Bomba';
     if (action === 'duo') return 'Dúo';
+    if (action === 'trio') return 'Trío';
     if (action === 'relay') return 'Relevo';
     if (action === 'rescue') return 'Rescatar';
     if (action === 'special') return PLAYER_CLASSES[me.playerClass].specialName;
@@ -839,7 +881,10 @@ export class CombatModal {
     // Block double taps while the server answers
     this.turnStartedAt = Date.now();
     const target = p.key === '_' ? undefined : p.key;
-    if (p.action === 'duo') {
+    if (p.action === 'trio') {
+      const ids = p.key.split(',');
+      this.callbacks.onDuoRequest(ids[0], this.selectedTargetId ?? undefined, true, ids);
+    } else if (p.action === 'duo') {
       this.callbacks.onDuoRequest(p.key, this.selectedTargetId ?? undefined);
     } else if (p.action === 'special' || p.action === 'skill_safe' || p.action === 'skill_pierce' || p.action === 'skill_shield') {
       this.startSkillQte(p.action, p.targeted ? target : this.selectedTargetId ?? undefined);
@@ -990,7 +1035,14 @@ export class CombatModal {
   /** The invited ally sees a 6 s prompt to join the Duo attack. */
   private syncDuoPrompt(combat: CombatState, myPlayerId: string | null): void {
     const req = combat.duoRequest;
-    if (!req || req.toId !== myPlayerId) {
+    const invited = req
+      ? req.trio
+        ? Boolean(myPlayerId) &&
+          (req.toIds ?? []).includes(myPlayerId as string) &&
+          ![...(req.accepted ?? []), ...(req.declined ?? [])].includes(myPlayerId as string)
+        : req.toId === myPlayerId
+      : false;
+    if (!req || !invited) {
       this.closeDuoPrompt();
       return;
     }
@@ -1001,8 +1053,12 @@ export class CombatModal {
     el.className = 'duo-prompt';
     el.innerHTML = `
       <div class="duo-prompt-card">
-        <div class="duo-prompt-kicker">¡ATAQUE DÚO!</div>
-        <div class="duo-prompt-text"><strong>${this.escapeHtml(req.fromName)}</strong> quiere atacar contigo.</div>
+        <div class="duo-prompt-kicker">${req.trio ? '¡ATAQUE TRÍO!' : '¡ATAQUE DÚO!'}</div>
+        <div class="duo-prompt-text"><strong>${this.escapeHtml(req.fromName)}</strong> quiere atacar contigo${
+          req.trio
+            ? ` y con <strong>${this.escapeHtml((req.toNames ?? []).filter((_, i) => (req.toIds ?? [])[i] !== myPlayerId).join(''))}</strong>`
+            : ''
+        }.</div>
         <div class="duo-prompt-timer"><div class="duo-prompt-timer-fill"></div></div>
         <div class="duo-prompt-actions">
           <button type="button" class="btn btn-duo" data-duo-answer="yes">Aceptar</button>
@@ -1046,14 +1102,20 @@ export class CombatModal {
   /** Short full-screen flash for the Duo attack. */
   private playDuoAnimation(roll: DiceRollBreakdown): void {
     const el = document.createElement('div');
-    el.className = 'duo-flash';
+    const trio = roll.actionType === 'trio';
+    el.className = trio ? 'duo-flash trio-flash' : 'duo-flash';
     el.innerHTML = `
       <div class="duo-flash-names">
         <span class="duo-flash-name left">${this.escapeHtml(roll.actorName)}</span>
         <span class="duo-flash-x">×</span>
         <span class="duo-flash-name right">${this.escapeHtml(roll.partnerName ?? '')}</span>
+        ${
+          trio
+            ? `<span class="duo-flash-x">×</span><span class="duo-flash-name third">${this.escapeHtml(roll.partner2Name ?? '')}</span>`
+            : ''
+        }
       </div>
-      <div class="duo-flash-title">¡ATAQUE DÚO!</div>
+      <div class="duo-flash-title">${trio ? '¡ATAQUE TRÍO!' : '¡ATAQUE DÚO!'}</div>
       <div class="duo-flash-dmg">${roll.damageTotal ?? ''}</div>
     `;
     document.body.appendChild(el);
@@ -1342,12 +1404,17 @@ export class CombatModal {
     windowMs: number,
     heavy = false,
     area = false,
-    note = ''
+    note = '',
+    speed = 1
   ): void {
     const slot = this.overlayEl?.querySelector<HTMLElement>('#combat-action-qte-slot');
     if (!slot) return;
     this.clearActionListeners();
+    // Phase 8: 2+ enemies in a row play 1.5x faster
+    slot.classList.toggle('enemy-fast', speed > 1);
+    slot.style.setProperty('--enemy-speed', String(speed));
     const heavyTag =
+      (speed > 1 ? ' <span class="fast-tag">⏩ x1.5</span>' : '') +
       (heavy && !note ? ' <strong>¡GOLPE PESADO (x1.6)!</strong>' : '') +
       (note ? ` <strong>${this.escapeHtml(note)}</strong>` : '');
 
@@ -1505,6 +1572,39 @@ export class CombatModal {
   }
 
   /** Phase 5: small banner with the map rule (highlighted in round 1). */
+  /** Phase 8: Animar / Cubrir active this round. */
+  private renderSupportBanner(combat: CombatState): string {
+    const s = combat.support;
+    if (!s || s.round !== combat.round || (!s.animar && !s.cubrir)) return '';
+    const parts: string[] = [];
+    if (s.animar) parts.push(`📣 Animar (${this.escapeHtml(s.animar)}): +8% daño`);
+    if (s.cubrir) parts.push(`🛡️ Cubrir (${this.escapeHtml(s.cubrir)}): -8% daño recibido`);
+    return `<div class="support-banner">${parts.join(' · ')} <small>esta ronda</small></div>`;
+  }
+
+  /** Phase 8: Apoyo buttons while it is not your turn (3+ players, once per round). */
+  private renderSupportButtons(
+    room: PublicRoomState,
+    combat: CombatState,
+    me: PublicPlayerState,
+    isMyTurn: boolean
+  ): string {
+    if (combat.mode !== 'pve' || room.players.length < SUPPORT_MIN_PLAYERS || isMyTurn || me.hp <= 0) return '';
+    const s = combat.support && combat.support.round === combat.round ? combat.support : null;
+    const used = Boolean(s?.usedIds.includes(me.id));
+    const btn = (kind: 'animar' | 'cubrir', icon: string, label: string, tip: string): string => {
+      const taken = Boolean(s?.[kind]);
+      const disabled = used || taken;
+      const why = used ? 'Ya apoyaste esta ronda' : taken ? 'Ya activo esta ronda' : tip;
+      return `<button type="button" class="cc-support-btn" data-support="${kind}" title="${this.escapeHtml(why)}" data-tip="${this.escapeHtml(why)}" ${disabled ? 'disabled' : ''}>${icon} ${label}</button>`;
+    };
+    return `<div class="cc-support-row">
+      <span class="cc-support-label">Apoyo (1 por ronda):</span>
+      ${btn('animar', '📣', 'Animar', 'Todo el grupo hace +8% de daño esta ronda.')}
+      ${btn('cubrir', '🛡️', 'Cubrir', 'Todo el grupo recibe -8% de daño esta ronda.')}
+    </div>`;
+  }
+
   private renderRegionBanner(combat: CombatState): string {
     const r = combat.region;
     if (!r) return '';

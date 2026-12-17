@@ -8,6 +8,7 @@ import express from 'express';
 import { Server } from 'socket.io';
 import {
   DUO_PROMPT_MS,
+  ENEMY_CHAIN_SPEED,
   RACES,
   type SubclassId,
   type ClientToServerEvents,
@@ -56,15 +57,19 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(server, {
 const roomManager = new RoomManager(DATA_DIR);
 const enemyTurnTimers = new Map<string, NodeJS.Timeout>();
 
-function scheduleEnemyTurnIfNeeded(roomCode: string): void {
+function scheduleEnemyTurnIfNeeded(roomCode: string, chained = false): void {
   if (!roomManager.isEnemyTurnActive(roomCode)) return;
   if (enemyTurnTimers.has(roomCode)) return;
 
+  // Phase 8: 1.5x faster enemy animations when 2+ enemies act in a row
+  const fast = chained || roomManager.enemyRunLength(roomCode) >= 2;
+  const speed = fast ? ENEMY_CHAIN_SPEED : 1;
   const telegraph = roomManager.prepareEnemyTelegraph(roomCode);
   if (telegraph) {
     io.to(roomCode).emit('enemy_telegraph', {
       ...telegraph,
-      windowMs: 1700,
+      windowMs: Math.round(1700 / speed),
+      ...(fast ? { speed } : {}),
     });
   }
 
@@ -72,7 +77,7 @@ function scheduleEnemyTurnIfNeeded(roomCode: string): void {
     enemyTurnTimers.delete(roomCode);
     const outcome = roomManager.executeEnemyTurn(roomCode);
     if (!outcome) {
-      scheduleEnemyTurnIfNeeded(roomCode);
+      scheduleEnemyTurnIfNeeded(roomCode, true);
       return;
     }
 
@@ -86,11 +91,60 @@ function scheduleEnemyTurnIfNeeded(roomCode: string): void {
       room: roomManager.toPublicRoom(outcome.room),
       roll: outcome.roll,
     });
-    scheduleEnemyTurnIfNeeded(roomCode);
-  }, 1850);
+    scheduleEnemyTurnIfNeeded(roomCode, true);
+  }, Math.round(1850 / speed));
 
   enemyTurnTimers.set(roomCode, timer);
 }
+
+type StepResult =
+  | { type: 'ended'; outcome: import('@tbd/shared').CombatEndedPayload }
+  | { type: 'updated'; room: Parameters<RoomManager['toPublicRoom']>[0]; roll: import('@tbd/shared').DiceRollBreakdown }
+  | { room: Parameters<RoomManager['toPublicRoom']>[0]; declined: true };
+
+/** Phase 8: send the result of a Dúo/Trío answer or expiry. */
+function emitStepResult(result: StepResult): void {
+  if ('declined' in result) {
+    io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
+    return;
+  }
+  if (result.type === 'ended') {
+    const roomCode = result.outcome.room.code;
+    const t = enemyTurnTimers.get(roomCode);
+    if (t) {
+      clearTimeout(t);
+      enemyTurnTimers.delete(roomCode);
+    }
+    io.to(roomCode).emit('combat_ended', result.outcome);
+    io.to(roomCode).emit('system_notice', { message: result.outcome.summary });
+    return;
+  }
+  const publicRoom = roomManager.toPublicRoom(result.room);
+  io.to(publicRoom.code).emit('combat_updated', { room: publicRoom, roll: result.roll });
+  scheduleEnemyTurnIfNeeded(publicRoom.code);
+}
+
+/** Phase 8: sockets of one player (for the gift card). */
+function emitToPlayer<E extends keyof import('@tbd/shared').ServerToClientEvents>(
+  roomCode: string,
+  playerId: string,
+  event: E,
+  ...args: Parameters<import('@tbd/shared').ServerToClientEvents[E]>
+): void {
+  for (const id of io.sockets.adapter.rooms.get(roomCode) ?? []) {
+    if (roomManager.getBinding(id)?.playerId === playerId) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (io.to(id).emit as any)(event, ...args);
+    }
+  }
+}
+
+// Phase 8: room messages ("¡X ha alcanzado al grupo!")
+setInterval(() => {
+  for (const n of roomManager.drainRoomNotices()) {
+    io.to(n.code).emit('system_notice', { message: n.message });
+  }
+}, 500);
 
 function emitEventResolved(roomCode: string, outcome: EventOutcomePayload): void {
   io.to(roomCode).emit('event_resolved', outcome);
@@ -438,7 +492,9 @@ io.on('connection', (socket) => {
     const result = roomManager.requestDuo(
       socket.id,
       payload.allyId,
-      typeof payload.targetId === 'string' ? payload.targetId : undefined
+      typeof payload.targetId === 'string' ? payload.targetId : undefined,
+      payload.trio === true,
+      Array.isArray(payload.allyIds) ? payload.allyIds.filter((x): x is string => typeof x === 'string') : undefined
     );
     if ('error' in result) {
       socket.emit('room_error', { message: result.error });
@@ -449,7 +505,7 @@ io.on('connection', (socket) => {
     io.to(roomCode).emit('room_state', roomManager.toPublicRoom(result.room));
     setTimeout(() => {
       const expired = roomManager.expireDuo(roomCode, requestId);
-      if (expired) io.to(roomCode).emit('room_state', roomManager.toPublicRoom(expired));
+      if (expired && !('error' in expired)) emitStepResult(expired);
     }, DUO_PROMPT_MS + 300);
   });
 
@@ -459,24 +515,18 @@ io.on('connection', (socket) => {
       socket.emit('room_error', { message: result.error });
       return;
     }
-    if ('declined' in result) {
-      io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
+    emitStepResult(result);
+  });
+
+  socket.on('combat_support', (payload) => {
+    if (!payload || (payload.kind !== 'animar' && payload.kind !== 'cubrir')) return;
+    const result = roomManager.combatSupport(socket.id, payload.kind);
+    if ('error' in result) {
+      socket.emit('room_error', { message: result.error });
       return;
     }
-    if (result.type === 'ended') {
-      const roomCode = result.outcome.room.code;
-      const t = enemyTurnTimers.get(roomCode);
-      if (t) {
-        clearTimeout(t);
-        enemyTurnTimers.delete(roomCode);
-      }
-      io.to(roomCode).emit('combat_ended', result.outcome);
-      io.to(roomCode).emit('system_notice', { message: result.outcome.summary });
-      return;
-    }
-    const publicRoom = roomManager.toPublicRoom(result.room);
-    io.to(publicRoom.code).emit('combat_updated', { room: publicRoom, roll: result.roll });
-    scheduleEnemyTurnIfNeeded(publicRoom.code);
+    io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
+    io.to(result.room.code).emit('system_notice', { message: result.notice });
   });
 
   socket.on('skip_combat_turn', () => {
@@ -640,7 +690,8 @@ io.on('connection', (socket) => {
 
   socket.on('give_item', (payload) => {
     if (!payload || typeof payload.itemId !== 'string' || typeof payload.targetPlayerId !== 'string') return;
-    const result = roomManager.giveItem(socket.id, payload.itemId, payload.targetPlayerId);
+    const qty = typeof payload.qty === 'number' ? payload.qty : 1;
+    const result = roomManager.giveItem(socket.id, payload.itemId, payload.targetPlayerId, qty);
     if ('error' in result) {
       socket.emit('room_error', { message: result.error });
       return;
@@ -649,6 +700,20 @@ io.on('connection', (socket) => {
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
     io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    emitToPlayer(publicRoom.code, result.receiverId, 'gift_received', result.gift);
+  });
+
+  socket.on('give_gold', (payload) => {
+    if (!payload || typeof payload.targetPlayerId !== 'string' || typeof payload.amount !== 'number') return;
+    const result = roomManager.giveGold(socket.id, payload.targetPlayerId, payload.amount);
+    if ('error' in result) {
+      socket.emit('room_error', { message: result.error });
+      return;
+    }
+    const publicRoom = roomManager.toPublicRoom(result.room);
+    io.to(publicRoom.code).emit('room_state', publicRoom);
+    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    emitToPlayer(publicRoom.code, result.receiverId, 'gift_received', result.gift);
   });
 
   socket.on('accept_board_task', (payload) => {

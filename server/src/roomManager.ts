@@ -84,6 +84,18 @@ import {
   TAVERN_WIN_MIN,
   TAVERN_WIN_MULT,
   XP_SHARE,
+  normalFightXpShare,
+  FORMATION_HEAL_EVERY,
+  FORMATION_HEAL_PCT,
+  FORMATION_ROLES,
+  FORMATION_TIRADOR_DMG,
+  FORMATION_TIRADOR_HP,
+  SUPPORT_MIN_PLAYERS,
+  TRIO_MIN_PLAYERS,
+  TRIO_MULT,
+  TRIO_SPLASH_MULT,
+  type FormationRole,
+  type GiftReceivedPayload,
   XP_SHARE_BY_RARITY,
   BOSS_REPEAT_DROP_CHANCE,
   CHEST_LEGENDARY_GOLD,
@@ -187,6 +199,7 @@ import { rollD20, rollDiceExpression, rollDie } from './dice.js';
 import * as traits from './traits.js';
 import * as regionTraits from './regionTraits.js';
 import * as guide from './combatGuide.js';
+import * as party from './party.js';
 import { spawnBlueCreatureEnemy, spawnBossForRegion, spawnEnemiesForParty, type WorldSpawn } from './enemies.js';
 import {
   REGIONS,
@@ -372,6 +385,9 @@ export class RoomManager {
   private boardCooldowns = new Map<string, number>();
   private pendingEventRooms = new Set<string>();
   private pendingEnemyTarget = new Map<string, EnemyAttackPlan>();
+  /** Phase 8: Aprendiz players last seen per room (id -> level), never saved. */
+  private aprendizSeen = new Map<string, Map<string, number>>();
+  private roomNotices: Array<{ code: string; message: string }> = [];
   private saveTimer: NodeJS.Timeout | null = null;
   private readonly storePath: string;
   private readonly secretQuestionPath: string;
@@ -666,7 +682,17 @@ export class RoomManager {
   }
 
   public toPublicRoom(room: InternalRoom): PublicRoomState {
-    const publicPlayers: PublicPlayerState[] = room.players.map(({ token: _token, ...rest }) => rest);
+    // Phase 8: Aprendiz and the catch-up EXP multiplier are computed, never saved
+    const publicPlayers: PublicPlayerState[] = room.players.map(({ token: _token, ...rest }) => {
+      const p = room.players.find((x) => x.id === rest.id) as PlayerState;
+      const mult = party.catchupMult(p, room.players);
+      return {
+        ...rest,
+        ...(mult > 1 ? { catchupMult: mult } : {}),
+        ...(party.isAprendiz(p, room.players) ? { aprendiz: true } : {}),
+      };
+    });
+    this.checkCaughtUp(room);
     return {
       code: room.code,
       hostId: room.hostId,
@@ -973,7 +999,8 @@ export class RoomManager {
 
     // Phase 6: the level check can be replaced by a Pase de Riesgo; earlier worlds are always free
     if (portal.minLevel && !this.portalLevelWaived(room, currentMap.id, portal)) {
-      const missing = room.players.filter((p) => (p.level ?? 1) < portal.minLevel!);
+      // Phase 8: an Aprendiz never blocks a portal
+      const missing = party.groupMembers(room.players).filter((p) => (p.level ?? 1) < portal.minLevel!);
       if (missing.length > 0) {
         const names = missing.map((p) => `${p.name} (Nv.${p.level ?? 1})`).join(', ');
         const risk = this.riskPassQuote(room, portal);
@@ -1010,7 +1037,9 @@ export class RoomManager {
     }
 
     if ((portal.minLevel ?? 0) >= 5) {
-      const missingSubclass = room.players.filter((p) => (p.level ?? 1) >= 5 && !p.subclass);
+      const missingSubclass = party
+        .groupMembers(room.players)
+        .filter((p) => (p.level ?? 1) >= 5 && !p.subclass);
       if (missingSubclass.length > 0) {
         const names = missingSubclass.map((p) => p.name).join(', ');
         return {
@@ -1129,7 +1158,7 @@ export class RoomManager {
       return { ok: false };
     }
     if (room.players.length === 0) return { ok: false };
-    const lowest = Math.min(...room.players.map((p) => p.level ?? 1));
+    const lowest = Math.min(...party.groupMembers(room.players).map((p) => p.level ?? 1));
     const gap = minLevel - lowest;
     if (gap <= 0) return { ok: false };
     if (lowest < RISK_PASS_MIN_LEVEL || gap > RISK_PASS_MAX_GAP) {
@@ -1354,26 +1383,88 @@ export class RoomManager {
     };
   }
 
-  private grantXp(player: PlayerState, amount: number): { levels: number; gained: number } {
+  /** Phase 8: "¡X ha alcanzado al grupo!" when an Aprendiz levels out of it. */
+  private checkCaughtUp(room: InternalRoom): void {
+    const prev = this.aprendizSeen.get(room.code) ?? new Map<string, number>();
+    const next = new Map<string, number>();
+    for (const p of room.players) {
+      if (party.isAprendiz(p, room.players)) next.set(p.id, p.level ?? 1);
+    }
+    for (const [id, level] of prev) {
+      if (next.has(id)) continue;
+      const p = room.players.find((x) => x.id === id);
+      if (p && p.connected && (p.level ?? 1) > level) {
+        this.roomNotices.push({ code: room.code, message: `¡${p.name} ha alcanzado al grupo!` });
+      }
+    }
+    this.aprendizSeen.set(room.code, next);
+  }
+
+  /** Phase 8: room messages waiting to be sent (the server sends them every half second). */
+  public drainRoomNotices(): Array<{ code: string; message: string }> {
+    for (const room of this.rooms.values()) this.checkCaughtUp(room);
+    const out = this.roomNotices;
+    this.roomNotices = [];
+    return out;
+  }
+
+  /** Phase 8: the room a player is in (for the catch-up EXP multiplier). */
+  private roomOfPlayer(player: PlayerState): InternalRoom | null {
+    for (const room of this.rooms.values()) {
+      if (room.players.includes(player)) return room;
+    }
+    return null;
+  }
+
+  private grantXp(player: PlayerState, amount: number, roomHint?: InternalRoom): { levels: number; gained: number } {
     if (amount <= 0) return { levels: 0, gained: 0 };
     const gained = player.race === 'Human' ? Math.round(amount * HUMAN_XP_MULT) : amount;
-    player.xp = (player.xp ?? 0) + gained;
+    player.xp = player.xp ?? 0;
     player.level = player.level ?? 1;
+    // Phase 8: players behind the highest one get x2/x3/x4, applied as shares of each level,
+    // so one fight can give several levels
+    const room = roomHint ?? this.roomOfPlayer(player);
+    const mult = room ? party.catchupMult(player, room.players) : 1;
     let gainedLevels = 0;
-
-    while (player.xp >= xpForNextLevel(player.level)) {
-      player.xp -= xpForNextLevel(player.level);
-      player.level += 1;
-      if (skillPointOnLevel(player.level)) {
-        player.skillPoints = (player.skillPoints ?? 0) + 1;
+    if (mult > 1) {
+      let share = (gained * mult) / xpForNextLevel(player.level);
+      let total = 0;
+      for (let guard = 0; share > 0 && guard < 100; guard++) {
+        const need = xpForNextLevel(player.level);
+        const missing = Math.max(0, need - player.xp);
+        if (share * need >= missing) {
+          total += missing;
+          share -= missing / need;
+          player.xp = need;
+          this.levelUpOnce(player);
+          gainedLevels += 1;
+        } else {
+          const add = Math.round(share * need);
+          player.xp += add;
+          total += add;
+          share = 0;
+        }
       }
-      player.maxHp += HP_PER_LEVEL;
-      player.hp = Math.min(player.maxHp, player.hp + HP_PER_LEVEL);
-      player.attackMod += ATK_PER_LEVEL;
-      if (player.level % DEF_LEVEL_STEP === 0) player.ac += 1;
+      return { levels: gainedLevels, gained: total };
+    }
+    player.xp += gained;
+    while (player.xp >= xpForNextLevel(player.level)) {
+      this.levelUpOnce(player);
       gainedLevels += 1;
     }
     return { levels: gainedLevels, gained };
+  }
+
+  private levelUpOnce(player: PlayerState): void {
+    player.xp -= xpForNextLevel(player.level);
+    player.level += 1;
+    if (skillPointOnLevel(player.level)) {
+      player.skillPoints = (player.skillPoints ?? 0) + 1;
+    }
+    player.maxHp += HP_PER_LEVEL;
+    player.hp = Math.min(player.maxHp, player.hp + HP_PER_LEVEL);
+    player.attackMod += ATK_PER_LEVEL;
+    if (player.level % DEF_LEVEL_STEP === 0) player.ac += 1;
   }
 
   private countInventorySlots(player: PlayerState): number {
@@ -1437,8 +1528,9 @@ export class RoomManager {
     return 'comun';
   }
 
+  /** Phase 8: group level = average of the players who are not Aprendiz. */
   private avgPartyLevel(room: InternalRoom): number {
-    return room.players.reduce((sum, p) => sum + (p.level ?? 1), 0) / Math.max(1, room.players.length);
+    return party.groupLevel(room.players);
   }
 
   /** Phase 6: highest world tier the group has visited (the "normal drop table" outside fights). */
@@ -1976,9 +2068,7 @@ export class RoomManager {
       this.combatTileCooldowns.set(tileKey, now + COMBAT_TILE_COOLDOWN_MS);
     }
 
-    const avgLevel =
-      room.players.reduce((sum, p) => sum + (p.level ?? 1), 0) /
-      Math.max(1, room.players.length);
+    const avgLevel = this.avgPartyLevel(room);
     const partySize = room.players.length;
     // Phase 6: enemies use the world's level L and tier (the Criatura Celeste keeps the party level)
     const world = this.worldSpawn(room, room.regionId);
@@ -2028,6 +2118,20 @@ export class RoomManager {
       e.maxHp = Math.max(1, Math.round(e.maxHp * (1 + WEAKNESS_HP_BONUS)));
       e.hp = e.maxHp;
       e.intentTargetId = guide.pickIntentTarget(room.players);
+    }
+    // Phase 8: Formación, one of 3 enemies gets a role (not with an elite)
+    if (!isBoss && !isBlueCreature && enemies.length === 3 && !enemies.some((e) => e.elite)) {
+      const roles: FormationRole[] = ['guardian', 'tirador', 'sanador'];
+      const role = roles[Math.floor(Math.random() * roles.length)];
+      const e = enemies[Math.floor(Math.random() * enemies.length)];
+      e.formation = role;
+      if (role === 'tirador') {
+        e.maxHp = Math.max(1, Math.round(e.maxHp * FORMATION_TIRADOR_HP));
+        e.hp = e.maxHp;
+        e.dmg *= FORMATION_TIRADOR_DMG;
+      }
+      const info = FORMATION_ROLES[role];
+      phase4Log.push(`Formación: ${e.name} es ${info.icon} ${info.name}. ${info.desc}`);
     }
     for (const e of enemies) {
       if (e.elite) {
@@ -2200,6 +2304,19 @@ export class RoomManager {
 
     // New round
     combat.round += 1;
+    combat.support = null;
+    // Phase 8: Sanador heals the weakest enemy every 2 rounds
+    const healer = combat.enemies.find((e) => e.formation === 'sanador' && e.hp > 0);
+    if (healer && combat.mode === 'pve' && (combat.round - 1) % FORMATION_HEAL_EVERY === 0) {
+      const hurt = combat.enemies
+        .filter((e) => e.hp > 0 && e.hp < e.maxHp)
+        .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+      if (hurt) {
+        const heal = Math.min(hurt.maxHp - hurt.hp, Math.max(1, Math.round(hurt.maxHp * FORMATION_HEAL_PCT)));
+        hurt.hp += heal;
+        this.pushLog(combat, `✚ ${healer.name} (Sanador) cura ${heal} a ${hurt.name}.`);
+      }
+    }
     const uriel = combat.urielRoundsByPlayer ?? {};
     for (const id of Object.keys(uriel)) {
       if (uriel[id] > 0) uriel[id] -= 1;
@@ -2269,10 +2386,12 @@ export class RoomManager {
       | 'mythic_raphael'
       | 'relay'
       | 'rescue'
-      | 'duo',
+      | 'duo'
+      | 'trio',
     targetId?: string,
     qteScore = 0,
-    duoPartnerId?: string
+    duoPartnerId?: string,
+    trioPartnerId?: string
   ): CombatStepOutcome | { error: string } {
     const qte = Math.max(0, Math.min(3, Math.floor(Number(qteScore) || 0)));
     const qteBonus = qte * SKILL_QTE_BONUS_PER_POINT;
@@ -2295,7 +2414,7 @@ export class RoomManager {
     if (action !== 'duo' && !guide.actionAllowed(action, player, room.players)) {
       return { error: 'Aún no has desbloqueado esa acción.' };
     }
-    if ((action === 'relay' || action === 'rescue' || action === 'duo') && !coop) {
+    if ((action === 'relay' || action === 'rescue' || action === 'duo' || action === 'trio') && !coop) {
       return { error: 'Esa acción solo existe en combates cooperativos.' };
     }
     if (action === 'relay') {
@@ -2885,6 +3004,44 @@ export class RoomManager {
         damageTotal: total,
         summary,
       };
+    } else if (action === 'trio') {
+      // Phase 8: Ataque Trío, x3.5 to the target and x1 to every other enemy
+      const p1 = room.players.find((p) => p.id === duoPartnerId);
+      const p2 = room.players.find((p) => p.id === trioPartnerId);
+      if (!p1 || !p2) return { error: 'Tus compañeros de Trío ya no están.' };
+      const target = resolveTarget();
+      if ('error' in target) return target;
+      const tb = preAttack('duo', target.info);
+      const dmg = this.rollPlayerDamage(player, tb.bonus);
+      let total = target.applyDamage(hitFor(dmg.raw * tb.mult * TRIO_MULT, target));
+      let splash = 0;
+      for (const e of combat.enemies.filter((x) => x.hp > 0 && x.id !== target.id)) {
+        splash += this.damageEnemy(room, player, e, hitFor(dmg.raw * tb.mult * TRIO_SPLASH_MULT, { def: e.ac, defending: false }), action, hitCtx);
+      }
+      total += splash;
+      landed('duo', total, target.enemy ?? null, null);
+      combat.duoBar = 0;
+      const headline = `¡ATAQUE TRÍO! ${total} de daño${splash > 0 ? ` (${splash} a los demás)` : ''}`;
+      roll = {
+        actorId: player.id,
+        actorName: player.name,
+        actorKind: 'player',
+        partnerId: p1.id,
+        partnerName: p1.name,
+        partner2Id: p2.id,
+        partner2Name: p2.name,
+        targetId: target.id,
+        targetName: target.name,
+        actionType: 'trio',
+        headline,
+        hit: true,
+        critical: false,
+        damageDice: dmg.expr,
+        damageRolls: dmg.rolls,
+        damageMod: dmg.flat,
+        damageTotal: total,
+        summary: `${headline} — ${player.name}, ${p1.name} y ${p2.name} atacan juntos a ${target.name}.`,
+      };
     } else if (action === 'relay') {
       const ally = room.players.find((p) => p.id === targetId) as PlayerState;
       combat.relay = { giverId: player.id, receiverId: ally.id };
@@ -2966,6 +3123,7 @@ export class RoomManager {
     if (
       coop &&
       action !== 'duo' &&
+      action !== 'trio' &&
       roll.actorKind === 'player' &&
       roll.hit &&
       (roll.damageTotal ?? 0) > 0 &&
@@ -3032,11 +3190,16 @@ export class RoomManager {
     combat.duoBar = Math.min(DUO_BAR_MAX, Math.round((combat.duoBar ?? 0) + amount));
   }
 
-  /** The acting player asks a living, connected ally to join a Duo attack. */
+  /**
+   * The acting player asks a living, connected ally to join a Duo attack.
+   * Phase 8: with 3+ players it can be a Trío (two allies; with 4 players the active player picks them).
+   */
   public requestDuo(
     socketId: string,
     allyId: string,
-    targetId?: string
+    targetId?: string,
+    trio = false,
+    allyIds?: string[]
   ): { room: InternalRoom; request: DuoRequestState } | { error: string } {
     const binding = this.socketToBinding.get(socketId);
     if (!binding) return { error: 'No estás en ninguna sala.' };
@@ -3048,14 +3211,44 @@ export class RoomManager {
     if (combat.duoRequest) return { error: 'Ya hay una invitación de Dúo pendiente.' };
     if ((combat.duoBar ?? 0) < DUO_BAR_MAX) return { error: 'La barra de Dúo aún no está llena.' };
     const me = room.players.find((p) => p.id === binding.playerId);
-    const ally = room.players.find((p) => p.id === allyId);
     if (!me || me.hp <= 0) return { error: 'Tu personaje no puede actuar ahora.' };
-    if (!ally || ally.id === me.id || ally.hp <= 0 || !ally.connected) {
-      return { error: 'Elige un aliado vivo y conectado para el Dúo.' };
-    }
     const living = combat.enemies.filter((e) => e.hp > 0);
     const target = living.find((e) => e.id === targetId) ?? living[0];
     if (!target) return { error: 'No quedan enemigos vivos.' };
+    const ready = room.players.filter((p) => p.id !== me.id && p.hp > 0 && p.connected);
+
+    if (trio) {
+      if (room.players.length < TRIO_MIN_PLAYERS) return { error: 'El Trío necesita 3 jugadores o más.' };
+      let picked: PlayerState[];
+      if (ready.length === 2) {
+        picked = ready;
+      } else {
+        const ids = [...new Set(allyIds ?? [])];
+        picked = ready.filter((p) => ids.includes(p.id));
+        if (picked.length !== 2) return { error: 'Elige dos aliados vivos y conectados para el Trío.' };
+      }
+      if (picked.length !== 2) return { error: 'Hacen falta dos aliados vivos y conectados para el Trío.' };
+      const request: DuoRequestState = {
+        id: crypto.randomUUID(),
+        fromId: me.id,
+        fromName: me.name,
+        toId: picked[0].id,
+        toName: picked[0].name,
+        targetId: target.id,
+        expiresAt: Date.now() + DUO_PROMPT_MS,
+        trio: true,
+        toIds: picked.map((p) => p.id),
+        toNames: picked.map((p) => p.name),
+        accepted: [],
+        declined: [],
+      };
+      combat.duoRequest = request;
+      combat.log = [...combat.log, `${me.name} propone un ataque Trío a ${picked[0].name} y ${picked[1].name}...`].slice(-20);
+      return { room, request };
+    }
+
+    const ally = ready.find((p) => p.id === allyId);
+    if (!ally) return { error: 'Elige un aliado vivo y conectado para el Dúo.' };
     const request: DuoRequestState = {
       id: crypto.randomUUID(),
       fromId: me.id,
@@ -3080,9 +3273,27 @@ export class RoomManager {
     const room = this.rooms.get(binding.roomCode);
     const combat = room?.combat;
     const request = combat?.duoRequest;
-    if (!room || !combat || !request || request.toId !== binding.playerId) {
-      return { error: 'No hay ninguna invitación de Dúo para ti.' };
+    if (!room || !combat || !request) return { error: 'No hay ninguna invitación de Dúo para ti.' };
+
+    if (request.trio) {
+      const ids = request.toIds ?? [];
+      const answered = [...(request.accepted ?? []), ...(request.declined ?? [])];
+      if (!ids.includes(binding.playerId) || answered.includes(binding.playerId)) {
+        return { error: 'No hay ninguna invitación de Trío para ti.' };
+      }
+      const me = room.players.find((p) => p.id === binding.playerId);
+      const ok = accept && Date.now() <= request.expiresAt + 500 && Boolean(me && me.hp > 0);
+      if (ok) request.accepted = [...(request.accepted ?? []), binding.playerId];
+      else request.declined = [...(request.declined ?? []), binding.playerId];
+      const name = me?.name ?? '?';
+      combat.log = [...combat.log, ok ? `${name} se une al Trío.` : `${name} no se une al Trío.`].slice(-20);
+      if ((request.accepted ?? []).length + (request.declined ?? []).length < ids.length) {
+        return { room, declined: true };
+      }
+      return this.resolveTrio(room, request);
     }
+
+    if (request.toId !== binding.playerId) return { error: 'No hay ninguna invitación de Dúo para ti.' };
     combat.duoRequest = null;
     const ally = room.players.find((p) => p.id === request.toId);
     if (!accept || Date.now() > request.expiresAt + 500 || !ally || ally.hp <= 0) {
@@ -3092,14 +3303,90 @@ export class RoomManager {
     return this.runPlayerAction(room, request.fromId, 'duo', request.targetId, 0, request.toId);
   }
 
-  /** Called by the server timer: the invitation expires and nothing is spent. */
-  public expireDuo(roomCode: string, requestId: string): InternalRoom | null {
+  /** Phase 8: both answered (or time ran out). 2 yes = Trío, 1 yes = Dúo, 0 = nothing spent. */
+  private resolveTrio(
+    room: InternalRoom,
+    request: DuoRequestState
+  ): CombatStepOutcome | { room: InternalRoom; declined: true } | { error: string } {
+    const combat = room.combat as CombatState;
+    combat.duoRequest = null;
+    const yes = (request.accepted ?? []).filter((id) => {
+      const p = room.players.find((x) => x.id === id);
+      return Boolean(p && p.hp > 0);
+    });
+    if (yes.length >= 2) {
+      return this.runPlayerAction(room, request.fromId, 'trio', request.targetId, 0, yes[0], yes[1]);
+    }
+    if (yes.length === 1) {
+      const p = room.players.find((x) => x.id === yes[0]);
+      combat.log = [...combat.log, `Solo ${p?.name ?? '?'} se une: se convierte en Dúo.`].slice(-20);
+      return this.runPlayerAction(room, request.fromId, 'duo', request.targetId, 0, yes[0]);
+    }
+    combat.log = [...combat.log, `Nadie se une al Trío. No se gasta nada.`].slice(-20);
+    return { room, declined: true };
+  }
+
+  /** Called by the server timer: the invitation expires and nothing is spent (a Trío with one yes becomes a Dúo). */
+  public expireDuo(
+    roomCode: string,
+    requestId: string
+  ): CombatStepOutcome | { room: InternalRoom; declined: true } | { error: string } | null {
     const room = this.rooms.get(roomCode);
     const combat = room?.combat;
     if (!room || !combat || combat.duoRequest?.id !== requestId) return null;
+    const request = combat.duoRequest;
+    if (request.trio) return this.resolveTrio(room, request);
     combat.duoRequest = null;
     combat.log = [...combat.log, `Nadie respondió al Dúo. No se gasta nada.`].slice(-20);
-    return room;
+    return { room, declined: true };
+  }
+
+  /** Phase 8: Apoyo. While it is not your turn, once per round: Animar (+8% damage) or Cubrir (-8% taken). */
+  public combatSupport(
+    socketId: string,
+    kind: 'animar' | 'cubrir'
+  ): { room: InternalRoom; notice: string } | { error: string } {
+    const binding = this.socketToBinding.get(socketId);
+    if (!binding) return { error: 'No estás en ninguna sala.' };
+    const room = this.rooms.get(binding.roomCode);
+    const combat = room?.combat;
+    if (!room || room.phase !== 'combat' || !combat) return { error: 'No hay un combate activo.' };
+    if (combat.mode !== 'pve' || room.players.length < SUPPORT_MIN_PLAYERS) {
+      return { error: 'Apoyo solo existe en combates de 3 o más jugadores.' };
+    }
+    const me = room.players.find((p) => p.id === binding.playerId);
+    if (!me || me.hp <= 0) return { error: 'Tu personaje no puede apoyar ahora.' };
+    if (this.actingPlayerId(combat) === me.id) return { error: 'Apoyo se usa cuando no es tu turno.' };
+    if (!combat.support || combat.support.round !== combat.round) {
+      combat.support = { round: combat.round, animar: null, cubrir: null, usedIds: [] };
+    }
+    const sup = combat.support;
+    if (sup.usedIds.includes(me.id)) return { error: 'Ya apoyaste en esta ronda.' };
+    if (sup[kind]) return { error: `${kind === 'animar' ? 'Animar' : 'Cubrir'} ya está activo esta ronda (no se acumula).` };
+    sup[kind] = me.name;
+    sup.usedIds = [...sup.usedIds, me.id];
+    const notice =
+      kind === 'animar'
+        ? `📣 ${me.name} anima: todo el grupo hace +8% de daño esta ronda.`
+        : `🛡️ ${me.name} cubre: todo el grupo recibe -8% de daño esta ronda.`;
+    this.pushLog(combat, notice);
+    return { room, notice };
+  }
+
+  /** Phase 8: how many enemies act in a row from the current turn (for faster animations). */
+  public enemyRunLength(roomCode: string): number {
+    const room = this.rooms.get(roomCode);
+    const combat = room?.combat;
+    if (!room || !combat) return 0;
+    let n = 0;
+    const total = combat.turnOrder.length;
+    for (let i = 0; i < total; i++) {
+      const entry = combat.turnOrder[(combat.turnIndex + i) % total];
+      if (!this.isCombatantAlive(room, entry)) continue;
+      if (entry.kind !== 'enemy') break;
+      n += 1;
+    }
+    return n;
   }
 
   /** DEF of a player, including map modifiers. */
@@ -3862,6 +4149,12 @@ export class RoomManager {
   ): number {
     const combat = room.combat as CombatState;
     let d = dmg * this.regionHitMult(ctx);
+    // Phase 8: Aprendiz damage, Animar, Guardián
+    const p8 = party.outgoingMult(combat, room.players, player, enemy);
+    if (p8.mult !== 1) {
+      d *= p8.mult;
+      for (const n of p8.notes) if (!ctx.notes.includes(n)) ctx.notes.push(n);
+    }
     // Phase 7: hitting the weakness = +25%, then the weakness changes (never the same twice)
     if (combat.mode === 'pve' && guide.hitsWeakness(enemy, actionType)) {
       const before = d;
@@ -4163,8 +4456,10 @@ export class RoomManager {
     const defending = Boolean(combat?.defendingIds.includes(player.id));
     const defendMult = opts.defendMult ?? DEFEND_DAMAGE_MULT;
     const regionMult = regionTraits.globalDamageMult(combat);
-    let damage = raw * (1 - dr) * (defending ? defendMult : 1) * regionMult;
-    const notes: string[] = [];
+    // Phase 8: Aprendiz takes less, Cubrir
+    const p8 = party.incomingMult(combat, room.players, player);
+    let damage = raw * (1 - dr) * (defending ? defendMult : 1) * regionMult * p8.mult;
+    const notes: string[] = [...p8.notes];
     const regionNote = regionTraits.globalDamageNote(combat);
     if (regionNote) notes.push(regionNote);
     if (defending) notes.push(`Defendiendo, -${Math.round((1 - defendMult) * 100)}%`);
@@ -4290,14 +4585,19 @@ export class RoomManager {
     const fightRegion = bossRegionId ?? room.regionId;
     const worldLevel = Math.max(1, Math.round(this.worldSpawn(room, fightRegion).level));
     const cut = celestial ? 1 : this.overlevelFactor(room, fightRegion);
-    for (const p of room.players) {
-      const xp = Math.max(1, Math.round(this.xpShare(p, bossFight ? XP_SHARE.boss : XP_SHARE.normal) * cut));
+    // Phase 8: lowest first, so the catch-up multiplier uses the levels from before this fight
+    const byLevel = [...room.players].sort((a, b) => (a.level ?? 1) - (b.level ?? 1));
+    for (const p of byLevel) {
+      // Phase 8: faster start below level 5; an Aprendiz ignores the old-world EXP cut
+      const xpCut = party.isAprendiz(p, room.players) ? 1 : cut;
+      const share = bossFight ? XP_SHARE.boss : normalFightXpShare(p.level ?? 1);
+      const xp = Math.max(1, Math.round(this.xpShare(p, share) * xpCut));
       const gold = Math.round(
         (bossFight ? normalFightGold(p.level ?? 1) * BOSS_GOLD_MULT : normalFightGold(worldLevel)) *
           traits.goldMult(p) *
           cut
       );
-      xpByPlayer[p.id] = this.grantXp(p, xp).gained;
+      xpByPlayer[p.id] = this.grantXp(p, xp, room).gained;
       goldByPlayer[p.id] = gold;
       p.gold = (p.gold ?? 0) + gold;
       if (bossFight) {
@@ -4412,7 +4712,7 @@ export class RoomManager {
       lootByPlayer,
       lastRoll: finalRoll,
       summary: victory
-        ? `¡Victoria! El grupo derrotó a los enemigos (EXP ${bossFight ? '120%' : '40%'} de tu nivel y oro para cada uno).${keyPart}${healPart}${stolenPart}`
+        ? `¡Victoria! El grupo derrotó a los enemigos (EXP ${bossFight ? '120%' : '40% (50% por debajo de nivel 5)'} de tu nivel y oro para cada uno; quien va por detrás gana x2-x4).${keyPart}${healPart}${stolenPart}`
         : 'El grupo cayó en combate y despertó a salvo en la entrada del reino con 50% de PV.',
       room: this.toPublicRoom(room),
     };
@@ -4978,11 +5278,13 @@ export class RoomManager {
     return updated;
   }
 
+  /** Phase 8: give items to any player in the room (quantity, full bag and disconnected checks). */
   public giveItem(
     socketId: string,
     itemId: string,
-    targetPlayerId: string
-  ): { room: InternalRoom; notice: string } | { error: string } {
+    targetPlayerId: string,
+    rawQty = 1
+  ): { room: InternalRoom; notice: string; receiverId: string; gift: GiftReceivedPayload } | { error: string } {
     const binding = this.socketToBinding.get(socketId);
     if (!binding) return { error: 'No estás en ninguna sala.' };
 
@@ -4994,22 +5296,66 @@ export class RoomManager {
     const sender = room.players.find((p) => p.id === binding.playerId);
     const receiver = room.players.find((p) => p.id === targetPlayerId && p.id !== binding.playerId);
     if (!sender || !receiver) return { error: 'Jugador destino no encontrado.' };
+    if (!receiver.connected) return { error: `${receiver.name} está desconectado.` };
 
+    const def = ITEMS_BY_ID[itemId];
     const owned = sender.inventory?.[itemId] ?? 0;
     if (owned <= 0) return { error: 'No tienes ese objeto en tu mochila.' };
+    // Equipped items are not in the bag; a cursed item you wear can never be given
+    const slot = this.slotOf(itemId);
+    if (slot && this.getEquipped(sender, slot) === itemId && owned <= 0) {
+      return { error: 'No puedes regalar un objeto que llevas equipado.' };
+    }
+    const qty = Math.floor(Number(rawQty));
+    if (!Number.isFinite(qty) || qty < 1) return { error: 'Cantidad no válida.' };
+    if (qty > owned) return { error: `Solo tienes ${owned}.` };
 
     if (!this.addItemToInventory(receiver, itemId)) {
       return { error: `La mochila de ${receiver.name} (${MAX_INVENTORY_SLOTS}/${MAX_INVENTORY_SLOTS}) está llena.` };
     }
+    // Same stack from here on: the rest always fits
+    receiver.inventory[itemId] += qty - 1;
 
-    sender.inventory[itemId] = owned - 1;
+    // Forge levels do not travel with the item
+    sender.inventory[itemId] = owned - qty;
     if (sender.inventory[itemId] <= 0) delete sender.inventory[itemId];
 
     this.scheduleSave();
-    const def = ITEMS_BY_ID[itemId];
+    const name = def?.name ?? itemId;
+    const label = qty > 1 ? `${qty}x ${name}` : name;
     return {
       room,
-      notice: `${sender.name} le regaló ${def?.name ?? itemId} a ${receiver.name}.`,
+      notice: `🎁 ${sender.name} le regaló ${label} a ${receiver.name}.`,
+      receiverId: receiver.id,
+      gift: { fromName: sender.name, itemId, itemName: name, qty },
+    };
+  }
+
+  /** Phase 8: give gold (whole number, above 0, not more than owned). */
+  public giveGold(
+    socketId: string,
+    targetPlayerId: string,
+    rawAmount: number
+  ): { room: InternalRoom; notice: string; receiverId: string; gift: GiftReceivedPayload } | { error: string } {
+    const binding = this.socketToBinding.get(socketId);
+    if (!binding) return { error: 'No estás en ninguna sala.' };
+    const room = this.rooms.get(binding.roomCode);
+    if (!room || room.phase !== 'playing') return { error: 'Solo puedes regalar oro fuera de combate.' };
+    const sender = room.players.find((p) => p.id === binding.playerId);
+    const receiver = room.players.find((p) => p.id === targetPlayerId && p.id !== binding.playerId);
+    if (!sender || !receiver) return { error: 'Jugador destino no encontrado.' };
+    if (!receiver.connected) return { error: `${receiver.name} está desconectado.` };
+    const amount = Number(rawAmount);
+    if (!Number.isInteger(amount) || amount <= 0) return { error: 'Escribe una cantidad entera mayor que 0.' };
+    if (amount > (sender.gold ?? 0)) return { error: `Solo tienes ${sender.gold ?? 0} de oro.` };
+    sender.gold = (sender.gold ?? 0) - amount;
+    receiver.gold = (receiver.gold ?? 0) + amount;
+    this.scheduleSave();
+    return {
+      room,
+      notice: `🎁 ${sender.name} le regaló ${amount} de oro a ${receiver.name}.`,
+      receiverId: receiver.id,
+      gift: { fromName: sender.name, gold: amount },
     };
   }
 

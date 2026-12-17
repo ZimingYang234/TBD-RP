@@ -13,11 +13,12 @@ import type {
   SubclassId,
   CombatGroup,
   WeaknessKind,
+  FormationRole,
 } from './types.js';
 
 export const GAME_TITLE = 'TBD';
 
-export const MAX_PLAYERS = 3;
+export const MAX_PLAYERS = 4;
 export const ROOM_CODE_LENGTH = 4;
 export const TILE_SIZE = 64;
 export const MOVE_COOLDOWN_MS = 130;
@@ -682,9 +683,13 @@ export function bossHp(x: number, players: number): number {
 export function bossDmg(x: number): number {
   return 4.8 + 1.04 * x + 0.008 * x * x;
 }
-/** Damage factor by party size (index = players - 1). */
-export const NORMAL_DMG_PARTY_FACTOR = [0.9, 1, 1.2];
-export const BOSS_DMG_PARTY_FACTOR = [0.9, 1, 0.97];
+/** Party factors by players in the fight (index = players - 1). Phase 8: 3 and 4 players. */
+export const ENEMY_COUNT_BY_PARTY = [1, 2, 3, 3];
+export const NORMAL_HP_PARTY_FACTOR = [1, 1, 1.3, 1.7];
+export const NORMAL_DMG_PARTY_FACTOR = [0.9, 1, 1.08, 1.45];
+/** Boss HP on top of bossHp(x, players). */
+export const BOSS_HP_PARTY_FACTOR = [1, 1, 1.3, 1.2];
+export const BOSS_DMG_PARTY_FACTOR = [0.9, 1, 0.97, 1.02];
 export function partyFactor(table: number[], players: number): number {
   return table[Math.max(0, Math.min(table.length - 1, players - 1))];
 }
@@ -763,11 +768,60 @@ export function potionHeal(maxHp: number): number {
 
 /** EXP as a share of what the player needs for the next level. */
 export const XP_SHARE = {
+  /** Phase 8: below XP_EARLY_LEVEL normal fights give XP_SHARE_NORMAL_EARLY instead. */
   normal: 0.4,
   boss: 1.2,
   quest: 0.35,
   event: 0.2,
 };
+/** Phase 8: faster start. */
+export const XP_EARLY_LEVEL = 5;
+export const XP_SHARE_NORMAL_EARLY = 0.5;
+export function normalFightXpShare(level: number): number {
+  return level < XP_EARLY_LEVEL ? XP_SHARE_NORMAL_EARLY : XP_SHARE.normal;
+}
+
+/** Phase 8: Aprendiz (late friend). Levels behind the highest connected player. */
+export const APRENDIZ_MIN_GAP = 4;
+/** EXP multiplier by levels behind (first match wins). */
+export const CATCHUP_XP_MULTS: Array<{ behind: number; mult: number }> = [
+  { behind: 8, mult: 4 },
+  { behind: 4, mult: 3 },
+  { behind: 2, mult: 2 },
+];
+export function catchupXpMult(behind: number): number {
+  for (const row of CATCHUP_XP_MULTS) if (behind >= row.behind) return row.mult;
+  return 1;
+}
+/** Aprendiz damage dealt: x(1 + this * (group level - own level)). */
+export const APRENDIZ_DMG_PER_LEVEL = 0.2;
+
+/** Phase 8: Apoyo (3+ players, off-turn, once per round). */
+export const SUPPORT_MIN_PLAYERS = 3;
+export const SUPPORT_ANIMAR_PCT = 0.08;
+export const SUPPORT_CUBRIR_PCT = 0.08;
+/** Phase 8: Ataque Trío. */
+export const TRIO_MIN_PLAYERS = 3;
+export const TRIO_MULT = 3.5;
+export const TRIO_SPLASH_MULT = 1;
+/** Phase 8: Formación (one of 3 enemies gets a role). */
+export const FORMATION_ROLES: Record<FormationRole, { name: string; icon: string; desc: string }> = {
+  guardian: { name: 'Guardián', icon: '🛡️', desc: 'Mientras viva, los demás enemigos reciben -20% de daño.' },
+  tirador: { name: 'Tirador', icon: '🏹', desc: 'Menos vida (-15%) pero pega más fuerte (+15%).' },
+  sanador: { name: 'Sanador', icon: '✚', desc: 'Cada 2 rondas cura al enemigo más herido un 6% de su vida.' },
+};
+export const FORMATION_GUARD_PCT = 0.2;
+export const FORMATION_TIRADOR_HP = 0.85;
+export const FORMATION_TIRADOR_DMG = 1.15;
+export const FORMATION_HEAL_EVERY = 2;
+export const FORMATION_HEAL_PCT = 0.06;
+/** Phase 8: enemy animations speed when 2+ enemies act in a row. */
+export const ENEMY_CHAIN_SPEED = 1.5;
+
+/** Phase 8: gifts. */
+export const GIFT_GOLD_PRESETS = [10, 50, 100];
+export const RACE_ICONS: Record<Race, string> = { Human: '🧑', Elf: '🧝', Dwarf: '🧔' };
+
 export const XP_SHARE_BY_RARITY: Record<ItemRarity, number> = {
   comun: 0.05,
   raro: 0.08,

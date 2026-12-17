@@ -233,7 +233,12 @@ export interface PlayerState {
   connected: boolean;
 }
 
-export type PublicPlayerState = Omit<PlayerState, 'token'>;
+export type PublicPlayerState = Omit<PlayerState, 'token'> & {
+  /** Phase 8: computed, never saved. EXP multiplier for being behind the highest player (2, 3 or 4). */
+  catchupMult?: number;
+  /** Phase 8: computed, never saved. 4+ levels behind the highest connected player. */
+  aprendiz?: boolean;
+};
 
 export type RoomPhase = 'lobby' | 'playing' | 'event' | 'combat';
 
@@ -242,6 +247,8 @@ export type StatusKind = 'burn' | 'poison' | 'marked' | 'weak' | 'chilled' | 'fr
 
 /** Phase 4: effect of an enemy's every-3rd heavy attack. */
 export type EnemySpecial = 'poison' | 'burn' | 'weaken' | 'shield' | 'plain';
+/** Phase 8: Formación role of one of 3 enemies. */
+export type FormationRole = 'guardian' | 'tirador' | 'sanador';
 export type EliteTrait = 'vampirico' | 'espinoso' | 'explosivo' | 'veloz' | 'protector' | 'maldito';
 export type BossMechanic =
   | 'gold_thief'
@@ -323,6 +330,8 @@ export interface CombatEnemy {
   intentTargetId?: string | null;
   /** Phase 7: what this enemy will do next (sent to clients, recomputed each update). */
   intent?: EnemyIntent | null;
+  /** Phase 8: Formación role (3-enemy fights without an elite). */
+  formation?: FormationRole;
 }
 
 /** Phase 7: the 4 big + 2 small combat buttons. */
@@ -395,12 +404,17 @@ export interface DiceRollBreakdown {
     | 'potion'
     | 'bomb'
     | 'duo'
+    | 'trio'
+    | 'support'
     | 'relay'
     | 'rescue'
     | 'skip';
   /** Duo attack: the ally who joined it. */
   partnerId?: string;
   partnerName?: string;
+  /** Phase 8: Ataque Trío second ally. */
+  partner2Id?: string;
+  partner2Name?: string;
   luckOutcome?: 'jackpot' | 'backfire';
   headline?: string;
   d20?: number;
@@ -432,6 +446,21 @@ export interface DuoRequestState {
   toName: string;
   targetId: string;
   expiresAt: number;
+  /** Phase 8: Ataque Trío asks two allies (toIds). */
+  trio?: boolean;
+  toIds?: string[];
+  toNames?: string[];
+  accepted?: string[];
+  declined?: string[];
+}
+
+/** Phase 8: Apoyo of the current round (Animar / Cubrir). */
+export interface SupportState {
+  round: number;
+  /** Name of who used it this round. */
+  animar?: string | null;
+  cubrir?: string | null;
+  usedIds: string[];
 }
 
 export interface CombatState {
@@ -465,6 +494,8 @@ export interface CombatState {
   duoRequest?: DuoRequestState | null;
   /** Active Relevo: the receiver acts now in the giver's turn. */
   relay?: { giverId: string; receiverId: string } | null;
+  /** Phase 8: Apoyo of this round. */
+  support?: SupportState | null;
   /** Allies already revived with Rescate this fight. */
   rescuedIds?: string[];
   /** Phase 4: gold stolen by the Rey Trasgo, per player (returned x2 on victory). */
@@ -619,6 +650,14 @@ export interface PublicRoomState {
   riskPasses?: string[];
 }
 
+export interface GiftReceivedPayload {
+  fromName: string;
+  itemId?: string;
+  itemName?: string;
+  qty?: number;
+  gold?: number;
+}
+
 export interface JoinSuccessPayload {
   room: PublicRoomState;
   playerId: string;
@@ -674,7 +713,11 @@ export interface ServerToClientEvents {
     area?: boolean;
     /** Phase 4: what this attack does (special move, boss mechanic). */
     note?: string;
+    /** Phase 8: animation speed (1.5 when 2+ enemies act in a row). */
+    speed?: number;
   }) => void;
+  /** Phase 8: a friend gave you something. */
+  gift_received: (payload: GiftReceivedPayload) => void;
   combat_ended: (payload: CombatEndedPayload) => void;
   tavern_result: (payload: TavernResultPayload) => void;
   chest_opened: (payload: {
@@ -737,7 +780,8 @@ export interface ClientToServerEvents {
     targetId?: string;
     qteScore?: number;
   }) => void;
-  duo_request: (payload: { allyId: string; targetId?: string }) => void;
+  duo_request: (payload: { allyId: string; targetId?: string; trio?: boolean; allyIds?: string[] }) => void;
+  combat_support: (payload: { kind: 'animar' | 'cubrir' }) => void;
   duo_respond: (payload: { accept: boolean }) => void;
   combat_dodge: (payload: { quality: 'perfect' | 'medium' | 'bad' }) => void;
   complete_boss_arena: (payload: { victory: boolean; regionId: string }) => void;
@@ -751,7 +795,8 @@ export interface ClientToServerEvents {
   sell_item: (payload: { itemId: string }) => void;
   lift_curse: (payload: { slot: EquipSlot }) => void;
   drop_item: (payload: { itemId: string }) => void;
-  give_item: (payload: { itemId: string; targetPlayerId: string }) => void;
+  give_item: (payload: { itemId: string; targetPlayerId: string; qty?: number }) => void;
+  give_gold: (payload: { targetPlayerId: string; amount: number }) => void;
   unlock_skill: (payload: { skillId: SkillNodeId }) => void;
   choose_subclass: (payload: { subclassId: SubclassId }) => void;
   accept_board_task: (payload: { portalKey: string; kind: 'combat' | 'event' }) => void;

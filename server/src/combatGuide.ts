@@ -14,6 +14,8 @@ import {
   DMG_PER_ATK,
   DUO_BAR_MAX,
   DUO_MULT,
+  TRIO_MIN_PLAYERS,
+  TRIO_MULT,
   ELITE_PROTECT_PCT,
   ENEMY_SHIELD_PCT,
   ENEMY_SPECIAL_LABELS,
@@ -55,6 +57,7 @@ import {
 } from '@tbd/shared';
 import * as traits from './traits.js';
 import * as regionTraits from './regionTraits.js';
+import * as party from './party.js';
 
 // ---------------------------------------------------------------------------
 // Weakness
@@ -95,10 +98,10 @@ export function pickIntentTarget(players: PlayerState[]): string | null {
 }
 
 /** Estimated damage of an enemy hit on a player, after Defense / Defender / map rule. */
-function estimateIncoming(combat: CombatState, target: PlayerState, raw: number, defending?: boolean): number {
+function estimateIncoming(combat: CombatState, target: PlayerState, raw: number, defending?: boolean, players: PlayerState[] = []): number {
   const dr = damageReduction(target.ac);
   const def = defending ?? combat.defendingIds.includes(target.id);
-  const mult = regionTraits.globalDamageMult(combat);
+  const mult = regionTraits.globalDamageMult(combat) * party.incomingMult(combat, players, target).mult;
   return Math.max(1, Math.round(raw * (1 - dr) * (def ? DEFEND_DAMAGE_MULT : 1) * mult));
 }
 
@@ -149,7 +152,7 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
       targetName: area ? 'todos' : target?.name ?? '?',
       heavy: h.heavy,
       area,
-      dmg: target ? estimateIncoming(combat, target, raw) : Math.round(raw),
+      dmg: target ? estimateIncoming(combat, target, raw, undefined, players) : Math.round(raw),
       ...(h.effect ? { effect: h.effect } : {}),
       ...(e.alert ? { mechanic: e.alert } : {}),
     };
@@ -192,6 +195,7 @@ interface HitTarget {
 
 interface PreviewCtx {
   combat: CombatState;
+  players: PlayerState[];
   player: PlayerState;
   bonus: number;
   weak: boolean;
@@ -207,6 +211,8 @@ function estimateHit(ctx: PreviewCtx, raw: number, t: HitTarget, action: string,
   let weak = false;
   const e = t.enemy;
   if (e) {
+    // Phase 8: Aprendiz, Animar, Guardián
+    d *= party.outgoingMult(combat, ctx.players, player, e).mult;
     if (hitsWeakness(e, action)) {
       d *= 1 + WEAKNESS_DMG_BONUS;
       weak = true;
@@ -278,6 +284,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
   const inRelay = Boolean(combat.relay && combat.relay.receiverId === me.id);
   const ctx: PreviewCtx = {
     combat,
+    players,
     player: me,
     bonus: inRelay ? RELAY_DMG_BONUS : 0,
     weak: coop && (combat.playerStatuses?.[me.id] ?? []).some((s) => s.kind === 'weak'),
@@ -322,8 +329,8 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     for (const e of aimed) {
       const phaseMult = e.isBoss && e.bossPhase === 2 ? BOSS_PHASE2_DMG_MULT : 1;
       const raw = e.dmg * (e.intent?.heavy ? HEAVY_MULT : 1) * phaseMult * (e.intent?.area ? BOSS_AREA_MULT : 1);
-      without += estimateIncoming(combat, me, raw, false);
-      withDef += estimateIncoming(combat, me, raw, true);
+      without += estimateIncoming(combat, me, raw, false, players);
+      withDef += estimateIncoming(combat, me, raw, true, players);
     }
     put('defend', '_', {
       short: withDef < without ? `Recibes ~${withDef} en vez de ~${without}` : `Recibes ~${withDef} (-20%)`,
@@ -396,6 +403,14 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
         const e = t.enemy;
         const h = estimateHit(ctx, base * DUO_MULT, t, 'duo');
         put('duo', t.id, dmgPreview(h.dmg, t, Boolean(e?.weakness), `Ataque Dúo: tu aliado se une, x${DUO_MULT} o más según las clases. Siempre cuenta como punto débil.`));
+      }
+      // Phase 8: Ataque Trío with 3+ players and 2 allies ready
+      const ready = allies.filter((x) => x.hp > 0 && x.connected);
+      if (players.length >= TRIO_MIN_PLAYERS && ready.length >= 2) {
+        for (const t of targets) {
+          const h = estimateHit(ctx, base * TRIO_MULT, t, 'trio');
+          put('trio', t.id, dmgPreview(h.dmg, t, h.weak, `Ataque Trío: dos aliados se unen (6 s para aceptar). x${TRIO_MULT} al objetivo y x1 a los demás enemigos. Si solo acepta uno, se convierte en Dúo.`));
+        }
       }
     }
     const relayCd = cds.relay ?? 0;
@@ -497,6 +512,8 @@ export function plainLine(roll: DiceRollBreakdown, viewerBlocked = 0): string {
       return roll.summary;
     case 'duo':
       return `${weak}¡Dúo! ${dmg} daño${tgt ? ` a ${tgt}` : ''}`;
+    case 'trio':
+      return `${weak}¡Trío! ${dmg} daño en total`;
     case 'bomb':
       return `¡Bomba! ${dmg} daño a ${tgt}`;
     default:

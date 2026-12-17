@@ -2967,3 +2967,235 @@ body {
 }
 .cc-big-empty { min-height: 78px; border-radius: 14px; border: 2px dashed rgba(255, 255, 255, 0.06); }
 @media (max-width: 640px) { .cc-big-empty { display: none; } }
+
+/* ---------------------------------------------------------------------------
+   Phase 8: late friends, gifts, 3 and 4 players
+   --------------------------------------------------------------------------- */
+.aprendiz-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #0f172a;
+  background: linear-gradient(90deg, #86efac, #5eead4);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.aprendiz-badge.soft {
+  background: rgba(94, 234, 212, 0.18);
+  color: #5eead4;
+  border: 1px solid rgba(94, 234, 212, 0.45);
+}
+
+/* 4 players: the group panel fits on a 1366x768 Chromebook */
+.party-cards.compact {
+  gap: 5px;
+}
+.party-cards.compact .party-card {
+  padding: 5px 8px;
+  font-size: 0.8rem;
+}
+.party-cards.compact .party-stats-inline {
+  font-size: 0.76rem;
+  gap: 6px;
+}
+.party-cards.compact .hp-bar {
+  margin-top: 3px;
+  height: 5px;
+}
+@media (max-height: 800px) {
+  .party-cards.compact .party-card {
+    padding: 4px 7px;
+    font-size: 0.76rem;
+  }
+  .sidebar {
+    gap: 7px;
+    padding: 9px;
+  }
+}
+
+.turn-bar.compact {
+  gap: 4px;
+}
+.turn-bar.compact .turn-pill {
+  font-size: 0.72rem;
+  padding: 3px 7px;
+}
+
+.tag-formation {
+  background: rgba(56, 189, 248, 0.16);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.5);
+}
+
+.support-banner {
+  margin: 4px 0;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  color: #bbf7d0;
+  background: rgba(34, 197, 94, 0.12);
+  border: 1px solid rgba(34, 197, 94, 0.4);
+}
+.support-banner small {
+  color: var(--muted);
+}
+
+.cc-support-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.cc-support-label {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.cc-support-btn {
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(34, 197, 94, 0.6);
+  background: rgba(34, 197, 94, 0.14);
+  color: #dcfce7;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cc-support-btn:hover:not(:disabled) {
+  background: rgba(34, 197, 94, 0.28);
+}
+.cc-support-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.trio-flash .duo-flash-title {
+  color: #f472b6;
+  text-shadow: 0 0 24px rgba(244, 114, 182, 0.9);
+}
+.duo-flash-name.third {
+  animation: duo-pop 0.45s ease-out;
+}
+
+.enemy-fast .qte-banner,
+.enemy-fast .dodge-bar-wrap {
+  animation-duration: calc(1s / var(--enemy-speed, 1)) !important;
+}
+.fast-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  background: rgba(248, 113, 113, 0.2);
+  color: #fca5a5;
+}
+
+/* Gift menu */
+.gift-open-row {
+  display: flex;
+  justify-content: flex-end;
+  margin: 6px 0;
+}
+.gift-menu {
+  background: var(--panel-alt);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gift-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.gift-note {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.gift-qty,
+.gift-gold-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+}
+.gift-gold-input {
+  width: 80px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+.gift-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.gift-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.gift-row.off {
+  opacity: 0.55;
+}
+.gift-who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+}
+.gift-race {
+  font-size: 1.1rem;
+}
+.gift-meta {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.gift-btns {
+  display: flex;
+  gap: 6px;
+}
+
+/* Gift received card */
+.gift-card {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 3000;
+  max-width: 320px;
+  background: var(--panel);
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  animation: duo-pop 0.35s ease-out;
+}
+.gift-card-title {
+  font-weight: 800;
+}
+.gift-card-sub {
+  font-size: 0.8rem;
+  margin-top: 2px;
+}
+.gift-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}

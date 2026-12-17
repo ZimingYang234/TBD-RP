@@ -5,6 +5,9 @@ import {
   RARITY_LABELS,
   curseLiftCost,
   isGear,
+  GIFT_GOLD_PRESETS,
+  RACE_ICONS,
+  type PublicPlayerState,
   type EquipSlot,
   type PublicRoomState,
 } from '@tbd/shared';
@@ -15,7 +18,8 @@ export interface InventoryModalCallbacks {
   onUnequip: (slot: EquipSlot) => void;
   onUse: (itemId: string) => void;
   onDrop: (itemId: string) => void;
-  onGive: (itemId: string, targetPlayerId: string) => void;
+  onGive: (itemId: string, targetPlayerId: string, qty: number) => void;
+  onGiveGold: (targetPlayerId: string, amount: number) => void;
   onClosed: () => void;
 }
 
@@ -26,6 +30,10 @@ export class InventoryModal {
   private open = false;
   /** Maldita item waiting for the second click. */
   private confirmingCursed: string | null = null;
+  /** Phase 8: gift menu (item id, or '' for gold only). null = closed. */
+  private giftItemId: string | null = null;
+  private giftQty = 1;
+  private giftGold = GIFT_GOLD_PRESETS[0];
 
   constructor(private readonly callbacks: InventoryModalCallbacks) {}
 
@@ -36,6 +44,7 @@ export class InventoryModal {
   public show(room: PublicRoomState, myPlayerId: string | null): void {
     this.open = true;
     this.confirmingCursed = null;
+    this.giftItemId = null;
     this.render(room, myPlayerId);
   }
 
@@ -141,7 +150,6 @@ export class InventoryModal {
       const gear = isGear(def);
       const lvl = upgrades[itemId] ?? 0;
       const isUsable = itemId === 'potion' || itemId === 'elixir';
-      const firstAlly = allies[0];
       const confirming = this.confirmingCursed === itemId;
       const setName = def?.set ? ` · Set ${def.set === 'igneo' ? 'Ígneo' : def.set === 'glacial' ? 'Glacial' : 'Hermandad'}` : '';
 
@@ -172,8 +180,8 @@ export class InventoryModal {
             }
             ${isUsable ? `<button type="button" class="btn btn-sm inv-use-btn" data-item-id="${itemId}">Usar</button>` : ''}
             ${
-              firstAlly
-                ? `<button type="button" class="btn btn-secondary btn-sm inv-give-btn" data-item-id="${itemId}" data-target-id="${firstAlly.id}" title="Regalar a ${escapeHtml(firstAlly.name)}">Dar a ${escapeHtml(firstAlly.name)}</button>`
+              allies.length > 0
+                ? `<button type="button" class="btn btn-secondary btn-sm inv-give-btn" data-item-id="${itemId}">🎁 Regalar</button>`
                 : ''
             }
             <button type="button" class="btn btn-secondary btn-sm inv-drop-btn" data-item-id="${itemId}">Soltar</button>
@@ -192,9 +200,16 @@ export class InventoryModal {
           <span class="badge">Nivel ${me.level ?? 1}</span>
         </div>
 
+        ${this.giftItemId !== null ? this.renderGiftMenu(me, allies) : ''}
+
         <div class="equip-grid equip-grid-3">${equipHtml}</div>
         ${setsHtml}
 
+        ${
+          allies.length > 0 && this.giftItemId === null
+            ? `<div class="gift-open-row"><button type="button" class="btn btn-secondary btn-sm inv-give-gold-open">🎁 Regalar oro</button></div>`
+            : ''
+        }
         <div class="shop-items-list">${slotsHtml.join('')}</div>
 
         <div class="modal-footer" style="justify-content: flex-end;">
@@ -233,11 +248,17 @@ export class InventoryModal {
     });
     this.overlayEl.querySelectorAll<HTMLButtonElement>('.inv-give-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        if (btn.dataset.itemId && btn.dataset.targetId) {
-          this.callbacks.onGive(btn.dataset.itemId, btn.dataset.targetId);
-        }
+        if (!btn.dataset.itemId) return;
+        this.giftItemId = btn.dataset.itemId;
+        this.giftQty = 1;
+        this.rerender();
       });
     });
+    this.overlayEl.querySelector('.inv-give-gold-open')?.addEventListener('click', () => {
+      this.giftItemId = '';
+      this.rerender();
+    });
+    this.bindGiftMenu(me);
     this.overlayEl.querySelectorAll<HTMLButtonElement>('.inv-unequip-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const slot = btn.dataset.slot as EquipSlot | undefined;
@@ -247,6 +268,119 @@ export class InventoryModal {
     this.overlayEl.querySelector('#inv-close-btn')?.addEventListener('click', () => {
       this.hide();
     });
+  }
+
+  /** Phase 8: gift menu, every other player with level, race, free bag slots and what they wear. */
+  private renderGiftMenu(me: PublicPlayerState, allies: PublicPlayerState[]): string {
+    const itemId = this.giftItemId || null;
+    const owned = itemId ? me.inventory?.[itemId] ?? 0 : 0;
+    if (itemId && owned <= 0) {
+      this.giftItemId = '';
+      return this.renderGiftMenu(me, allies);
+    }
+    const def = itemId ? ITEMS_BY_ID[itemId] : null;
+    this.giftQty = Math.max(1, Math.min(owned || 1, this.giftQty));
+    const slot: EquipSlot | null =
+      def?.kind === 'weapon' ? 'weapon' : def?.kind === 'armor' ? 'armor' : def?.kind === 'amulet' ? 'amulet' : null;
+    const gold = me.gold ?? 0;
+    const goldOk = Number.isInteger(this.giftGold) && this.giftGold > 0 && this.giftGold <= gold;
+
+    const rows = allies
+      .map((a) => {
+        const used = Object.values(a.inventory ?? {}).filter((q) => q > 0).length;
+        const free = Math.max(0, MAX_INVENTORY_SLOTS - used);
+        const stacks = itemId ? (a.inventory?.[itemId] ?? 0) > 0 : false;
+        const wornId = slot ? equippedIn(a, slot) : null;
+        const worn = wornId ? ITEMS_BY_ID[wornId] : null;
+        let itemReason = '';
+        if (!a.connected) itemReason = 'Desconectado';
+        else if (free <= 0 && !stacks) itemReason = 'Mochila llena';
+        const goldReason = !a.connected ? 'Desconectado' : !goldOk ? (gold <= 0 ? 'No tienes oro' : 'Cantidad no válida') : '';
+        return `
+          <div class="gift-row${a.connected ? '' : ' off'}">
+            <div class="gift-who">
+              <span class="gift-race" title="${escapeHtml(a.race ?? '')}">${RACE_ICONS[a.race ?? 'Human']}</span>
+              <strong>${escapeHtml(a.name)}</strong>
+              <span class="badge">Nv. ${a.level ?? 1}</span>
+              <span class="gift-meta">Mochila: ${free} libre${free === 1 ? '' : 's'}</span>
+              ${slot ? `<span class="gift-meta">Lleva: ${worn ? escapeHtml(worn.name) : 'nada'}</span>` : ''}
+            </div>
+            <div class="gift-btns">
+              ${
+                itemId
+                  ? `<button type="button" class="btn btn-sm gift-item-btn" data-target-id="${a.id}" ${itemReason ? 'disabled' : ''} title="${escapeHtml(itemReason || 'Regalar')}">${itemReason ? escapeHtml(itemReason) : `Dar ${this.giftQty > 1 ? `${this.giftQty}x` : ''}`}</button>`
+                  : ''
+              }
+              <button type="button" class="btn btn-sm btn-secondary gift-gold-btn" data-target-id="${a.id}" ${goldReason ? 'disabled' : ''} title="${escapeHtml(goldReason || 'Regalar oro')}">${goldReason && !a.connected ? escapeHtml(goldReason) : `Dar ${goldOk ? this.giftGold : ''} oro`}</button>
+            </div>
+          </div>`;
+      })
+      .join('');
+
+    const qtyHtml =
+      itemId && owned > 1
+        ? `<div class="gift-qty">Cantidad:
+             <button type="button" class="btn btn-sm btn-secondary gift-qty-btn" data-d="-1">−</button>
+             <strong>${this.giftQty}</strong> / ${owned}
+             <button type="button" class="btn btn-sm btn-secondary gift-qty-btn" data-d="1">+</button>
+           </div>`
+        : '';
+    const presets = GIFT_GOLD_PRESETS.map(
+      (n) => `<button type="button" class="btn btn-sm ${this.giftGold === n ? '' : 'btn-secondary'} gift-gold-preset" data-n="${n}" ${n > gold ? 'disabled' : ''}>${n}</button>`
+    ).join('');
+    return `
+      <div class="gift-menu">
+        <div class="gift-head">
+          <strong>${def ? `🎁 Regalar ${escapeHtml(def.name)}` : '🎁 Regalar oro'}</strong>
+          <button type="button" class="btn btn-sm btn-secondary gift-close-btn">Cerrar</button>
+        </div>
+        ${def ? `<div class="gift-note">Las mejoras de la Forja no viajan con el objeto.</div>` : ''}
+        ${qtyHtml}
+        <div class="gift-gold-row">Regalar oro (tienes ${gold}): ${presets}
+          <input type="number" min="1" step="1" class="gift-gold-input" placeholder="Otra" value="${GIFT_GOLD_PRESETS.includes(this.giftGold) ? '' : this.giftGold}" />
+        </div>
+        <div class="gift-rows">${rows}</div>
+      </div>`;
+  }
+
+  private bindGiftMenu(me: PublicPlayerState): void {
+    const root = this.overlayEl;
+    if (!root || this.giftItemId === null) return;
+    root.querySelector('.gift-close-btn')?.addEventListener('click', () => {
+      this.giftItemId = null;
+      this.rerender();
+    });
+    root.querySelectorAll<HTMLButtonElement>('.gift-qty-btn').forEach((b) =>
+      b.addEventListener('click', () => {
+        const owned = this.giftItemId ? me.inventory?.[this.giftItemId] ?? 1 : 1;
+        this.giftQty = Math.max(1, Math.min(owned, this.giftQty + Number(b.dataset.d)));
+        this.rerender();
+      })
+    );
+    root.querySelectorAll<HTMLButtonElement>('.gift-gold-preset').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.giftGold = Number(b.dataset.n);
+        this.rerender();
+      })
+    );
+    root.querySelector<HTMLInputElement>('.gift-gold-input')?.addEventListener('change', (e) => {
+      const v = Math.floor(Number((e.target as HTMLInputElement).value));
+      this.giftGold = Number.isFinite(v) ? v : 0;
+      this.rerender();
+    });
+    root.querySelectorAll<HTMLButtonElement>('.gift-item-btn').forEach((b) =>
+      b.addEventListener('click', () => {
+        if (this.giftItemId && b.dataset.targetId) {
+          this.callbacks.onGive(this.giftItemId, b.dataset.targetId, this.giftQty);
+          this.giftItemId = null;
+        }
+      })
+    );
+    root.querySelectorAll<HTMLButtonElement>('.gift-gold-btn').forEach((b) =>
+      b.addEventListener('click', () => {
+        if (b.dataset.targetId) this.callbacks.onGiveGold(b.dataset.targetId, this.giftGold);
+      })
+    );
   }
 
   private rerender(): void {
