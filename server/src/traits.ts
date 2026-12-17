@@ -3,7 +3,12 @@
  * Per-fight state is kept in combat.traitState[playerId].
  */
 import {
+  DEFEND_DAMAGE_MULT,
   DODGE_PERFECT_PCT,
+  RACE_TUNING,
+  WEAKNESS_DMG_BONUS,
+  damageReduction,
+  forgeBonusMult,
   ELITE_CURSE_HEAL_MULT,
   FORGE_WEAPON_DMG_PER_LEVEL,
   ITEMS_BY_ID,
@@ -65,7 +70,8 @@ function addStatus(combat: CombatState | undefined, list: CombatStatus[] | undef
 
 /** A burn/poison applied by this player (Corazón de Ceniza doubles their burns). */
 export function makeStatus(p: PlayerState | null, kind: StatusKind): CombatStatus {
-  const status: CombatStatus = { kind, turns: STATUS_TURNS };
+  const turns = p && kind === 'burn' && p.subclass === 'mage' ? RACE_TUNING.mageBurnTurns : STATUS_TURNS;
+  const status: CombatStatus = { kind, turns };
   if (p) status.sourceId = p.id;
   if (p && kind === 'burn' && has(p, 'amulet_ash_heart')) status.mult = TRAIT.ashBurnMult;
   return status;
@@ -182,6 +188,8 @@ export interface AttackTarget {
   maxHp: number;
   isBoss: boolean;
   burning: boolean;
+  /** Phase 9: the enemy's intent targets an ally of the attacker (Caballero). */
+  intentAlly?: boolean;
 }
 
 /**
@@ -200,7 +208,10 @@ export function onAttack(
   const s = st(world, p.id);
 
   const weaponLevel = p.equippedWeaponId ? p.itemUpgrades?.[p.equippedWeaponId] ?? 0 : 0;
-  bonus += weaponLevel * FORGE_WEAPON_DMG_PER_LEVEL;
+  bonus += weaponLevel * FORGE_WEAPON_DMG_PER_LEVEL * forgeBonusMult(p.subclass);
+  const rb = raceAttackBonus(world, p, target, true);
+  bonus += rb.bonus;
+  notes.push(...rb.notes);
 
   if (has(p, 'weapon_rusty')) bonus += TRAIT.rustyDmg;
   if (has(p, 'weapon_club') && target && target.hp >= target.maxHp) {
@@ -321,6 +332,14 @@ export function onAttackLanded(
     if (g > 0) notes.push(`Robo de vida +${g}`);
   }
   if (has(p, 'weapon_sister')) s.sisterReady = 1;
+  // Phase 9: Berserker heals 10% of the damage dealt while under 30% HP
+  if (p.subclass === 'berserker' && damage > 0 && p.hp > 0 && p.hp < p.maxHp * RACE_TUNING.berserkHealBelow) {
+    const g = onHeal(world, p, Math.max(1, Math.round(damage * RACE_TUNING.berserkHeal)), false);
+    if (g > 0) {
+      notes.push(`Berserker +${g}`);
+      feed(world, `Berserker: ${p.name} se cura ${g}`);
+    }
+  }
 
   // Phase 6: remember who hit what this round (Colmillo de Huargo)
   const hitId = enemy?.id ?? rival?.id;
@@ -401,6 +420,15 @@ export function onHitTaken(
     }
   }
   if (has(victim, 'weapon_crossbow')) dmg *= 1 + TRAIT.crossbowTaken;
+  // Phase 9: Provocar (-30% for the dwarf) and Guardián (-15% for allies while Provocar is on)
+  const taunter = tauntOf(world);
+  if (taunter && taunter.id === victim.id) {
+    dmg *= 1 - RACE_TUNING.tauntCut;
+    notes.push('Provocar -30%');
+  } else if (taunter && taunter.subclass === 'guardian' && world.combat.mode === 'pve') {
+    dmg *= 1 - RACE_TUNING.guardianAllyCut;
+    notes.push('Guardián -15%');
+  }
   const firstHit = !s.hitsTaken;
   s.hitsTaken = (s.hitsTaken ?? 0) + 1;
   if (firstHit && has(victim, 'armor_glacial')) {
@@ -417,6 +445,21 @@ export function onHitTaken(
     notes.push('Silbato -50%');
   }
   dmg = Math.max(dmg > 0 ? 1 : 0, Math.round(dmg));
+
+  // Phase 9: Muralla, a living dwarf ally takes 25% of a hit aimed at an ally under 50% HP
+  if (dmg > 0 && world.combat.mode === 'pve' && victim.hp < victim.maxHp * RACE_TUNING.dwarfCoverBelow) {
+    const wall = world.players.find((a) => a.id !== victim.id && a.hp > 1 && (a.race ?? 'Human') === 'Dwarf');
+    if (wall) {
+      const part = Math.round(dmg * RACE_TUNING.dwarfCoverShare);
+      if (part > 0) {
+        const taken = Math.min(wall.hp - 1, Math.max(1, Math.round(part * (1 - damageReduction(wall.ac)))));
+        wall.hp = Math.max(1, wall.hp - taken);
+        dmg -= part;
+        notes.push(`Muralla: ${wall.name} cubre ${part}`);
+        feed(world, `Muralla: ${wall.name} recibe ${taken} por ${victim.name}`);
+      }
+    }
+  }
 
   // Escudo Gemelo: an ally takes 20% of this hit
   if (dmg > 0) {
@@ -458,6 +501,13 @@ export function onHitTaken(
       if (attacker.enemy) attacker.enemy.hp = Math.max(0, attacker.enemy.hp - back);
       else if (attacker.player) attacker.player.hp = Math.max(1, attacker.player.hp - back);
       notes.push(`Espinas ${back}`);
+    }
+    // Phase 9: Provocar solo, return 30% of the damage taken
+    if (taunter && taunter.id === victim.id && world.players.length === 1 && attacker.enemy) {
+      const back = Math.max(1, Math.round(dmg * RACE_TUNING.tauntSoloReflect));
+      attacker.enemy.hp = Math.max(0, attacker.enemy.hp - back);
+      notes.push(`Provocar devuelve ${back}`);
+      feed(world, `Provocar: ${victim.name} devuelve ${back}`);
     }
     if (has(victim, 'armor_embers') && chance(TRAIT.embersBurn)) {
       if (attacker.enemy) applyToEnemy(world, attacker.enemy, makeStatus(victim, 'burn'));
@@ -528,5 +578,160 @@ export function onKill(world: TraitWorld): void {
     const next = living[Math.floor(Math.random() * living.length)];
     applyToEnemy(world, next, makeStatus(owner, 'burn'));
     world.log(`Corazón de Ceniza: la quemadura salta a ${next.name}.`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Phase 9: races and subclasses
+// ---------------------------------------------------------------------------
+
+function raceOf(p: PlayerState): string {
+  return p.race ?? 'Human';
+}
+
+/** A short line for the plain feedback ("Muralla: Bruno recibe 6 por Ana"). */
+export function feed(world: TraitWorld, msg: string): void {
+  world.combat.raceFeed = [...(world.combat.raceFeed ?? []), msg].slice(-4);
+}
+
+/** Takes the feedback lines of the current action. */
+export function takeFeed(combat: CombatState): string[] {
+  const out = combat.raceFeed ?? [];
+  combat.raceFeed = [];
+  return out;
+}
+
+/** Race skills and passives that involve allies only work in PvE. */
+function coop(world: TraitWorld): boolean {
+  return world.combat.mode === 'pve';
+}
+
+/** Inspiración: the Duo bar fills 25% faster while a living Human is in the fight (does not stack). */
+export function inspirationRate(world: TraitWorld): number {
+  if (!coop(world) || world.players.length < 2) return 1;
+  return world.players.some((p) => p.hp > 0 && raceOf(p) === 'Human') ? RACE_TUNING.humanDuoRate : 1;
+}
+
+/** Rescate HP: a Human rescuer brings allies back at 50%. */
+export function rescueHpPct(world: TraitWorld, rescuer: PlayerState, base: number): number {
+  return coop(world) && raceOf(rescuer) === 'Human' ? RACE_TUNING.humanRescueHpPct : base;
+}
+
+/** Ojo Certero: extra crit chance in percent (separate roll). */
+export function raceCritPct(p: PlayerState): number {
+  return raceOf(p) === 'Elf' ? RACE_TUNING.elfCritPct : 0;
+}
+
+/** Ojo Certero: hitting a weakness gives +50% instead of +25%. */
+export function weaknessBonus(p: PlayerState): number {
+  return raceOf(p) === 'Elf' ? RACE_TUNING.elfWeaknessBonus : WEAKNESS_DMG_BONUS;
+}
+
+/** Muralla: a Dwarf's Defender cuts 35% instead of 20%. */
+export function defendMultFor(p: PlayerState): number {
+  return raceOf(p) === 'Dwarf' ? RACE_TUNING.dwarfDefendMult : DEFEND_DAMAGE_MULT;
+}
+
+/** The living player whose Provocar is active, if any. */
+export function tauntOf(world: Pick<TraitWorld, 'combat' | 'players'>): PlayerState | null {
+  const ts = world.combat.traitState ?? {};
+  return world.players.find((p) => p.hp > 0 && ts[p.id]?.taunt) ?? null;
+}
+
+/** Grito de Guerra is active this round. */
+export function shoutActive(world: TraitWorld): boolean {
+  const until = world.combat.traitState?._race?.shoutUntil ?? 0;
+  return until > 0 && (world.combat.round ?? 0) <= until;
+}
+
+/** Start of the player's own turn: Provocar ends, the Invocador counts turns. */
+export function onOwnTurnStart(world: TraitWorld, p: PlayerState): void {
+  const s = st(world, p.id);
+  if (s.taunt) s.taunt = 0;
+  s.ownTurns = (s.ownTurns ?? 0) + 1;
+}
+
+/** Invocador: the spirit hits on every 3rd own turn. */
+export function spiritReady(world: TraitWorld, p: PlayerState): boolean {
+  if (p.subclass !== 'summoner') return false;
+  const n = st(world, p.id).ownTurns ?? 0;
+  return n > 0 && n % RACE_TUNING.summonerEvery === 0;
+}
+
+/** Explorador: the first Atacar of each fight is a guaranteed crit. */
+export function explorerCrit(world: TraitWorld, p: PlayerState): boolean {
+  if (p.subclass !== 'explorer') return false;
+  const s = st(world, p.id);
+  if (s.explorerUsed) return false;
+  s.explorerUsed = 1;
+  return true;
+}
+
+/** Bailarín: a perfect dodge readies +40% on the next hit. Returns the Duo bar gain. */
+export function onPerfectDodge(world: TraitWorld, p: PlayerState): number {
+  if (p.subclass !== 'dancer') return 0;
+  st(world, p.id).danceReady = 1;
+  feed(world, `Bailarín: ${p.name} prepara +40%`);
+  return coop(world) ? RACE_TUNING.dancerDuo : 0;
+}
+
+/**
+ * Race and subclass damage bonuses (additive, like the other traits).
+ * `consume` = false only reads (previews).
+ */
+export function raceAttackBonus(
+  world: TraitWorld,
+  p: PlayerState,
+  target: AttackTarget | null,
+  consume: boolean
+): { bonus: number; notes: string[] } {
+  let bonus = 0;
+  const notes: string[] = [];
+  const s = world.combat.traitState?.[p.id] ?? {};
+  if (shoutActive(world) && p.hp > 0) {
+    bonus += RACE_TUNING.shoutDmg;
+    notes.push('Grito de Guerra');
+  }
+  if (p.subclass === 'knight' && target?.intentAlly && coop(world)) {
+    bonus += RACE_TUNING.knightDmg;
+    notes.push('Caballero');
+  }
+  if (p.subclass === 'dancer' && s.danceReady) {
+    if (consume) st(world, p.id).danceReady = 0;
+    bonus += RACE_TUNING.dancerDmg;
+    notes.push('Bailarín +40%');
+  }
+  if (p.subclass === 'berserker' && p.maxHp > 0) {
+    const missing = Math.max(0, 1 - p.hp / p.maxHp);
+    const b = Math.min(RACE_TUNING.berserkMax, missing * RACE_TUNING.berserkPerMissing);
+    if (b >= 0.01) {
+      bonus += b;
+      notes.push(`Berserker +${Math.round(b * 100)}%`);
+    }
+  }
+  return { bonus, notes };
+}
+
+/** Grito de Guerra. Returns the Duo bar gain and the HP healed (solo). */
+export function useShout(world: TraitWorld, p: PlayerState): { duo: number; healed: number } {
+  const r = st(world, '_race');
+  r.shoutUntil = (world.combat.round ?? 0) + 1;
+  if (world.players.length <= 1) {
+    const healed = onHeal(world, p, Math.max(1, Math.round(p.maxHp * RACE_TUNING.shoutSoloHeal)), false);
+    return { duo: 0, healed };
+  }
+  return { duo: RACE_TUNING.shoutDuo, healed: 0 };
+}
+
+/** Provocar: every enemy targets this player until their next turn. */
+export function useTaunt(world: TraitWorld, p: PlayerState): void {
+  for (const other of world.players) {
+    const os = world.combat.traitState?.[other.id];
+    if (os?.taunt) os.taunt = 0;
+  }
+  st(world, p.id).taunt = 1;
+  if (!coop(world)) return;
+  for (const e of world.combat.enemies) {
+    if (e.hp > 0) e.intentTargetId = p.id;
   }
 }

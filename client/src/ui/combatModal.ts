@@ -1,5 +1,6 @@
 import {
   MYTHICS,
+  RACE_SKILL,
   PLAYER_CLASSES,
   SKILL_TREE,
   DUO_BAR_MAX,
@@ -72,6 +73,7 @@ export type CombatActionType =
   | 'skill_safe'
   | 'skill_shield'
   | 'skill_pierce'
+  | 'skill_race'
   | 'defend'
   | 'potion'
   | 'bomb'
@@ -772,6 +774,10 @@ export class CombatModal {
       const act = node.combatAction;
       if (act && has(act)) out.skills.push({ action: act, key: '_', targeted: targeted(act), label: node.name, icon: '✦' });
     }
+    // Phase 9: race skill
+    if (has('skill_race')) {
+      out.skills.push({ action: 'skill_race', key: '_', targeted: targeted('skill_race'), label: RACE_SKILL[me.race ?? 'Human'].name, icon: '★' });
+    }
     for (const id of ['uriel', 'raphael'] as MythicId[]) {
       const act = `mythic_${id}` as PendingAction['action'];
       if (has(act)) {
@@ -828,6 +834,7 @@ export class CombatModal {
     if (action === 'relay') return 'Relevo';
     if (action === 'rescue') return 'Rescatar';
     if (action === 'special') return PLAYER_CLASSES[me.playerClass].specialName;
+    if (action === 'skill_race') return RACE_SKILL[me.race ?? 'Human'].name;
     if (action === 'mythic_uriel') return MYTHICS.uriel.name;
     if (action === 'mythic_raphael') return MYTHICS.raphael.name;
     return SKILL_TREE.find((n) => n.combatAction === action)?.name ?? action;

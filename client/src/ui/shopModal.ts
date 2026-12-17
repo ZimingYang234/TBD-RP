@@ -1,13 +1,13 @@
 import {
   FORGE_MAX_LEVEL,
-  FORGE_SUCCESS_PCT,
   ITEMS_BY_ID,
   RARITY_COLORS,
   RARITY_LABELS,
   SHOP_ITEMS,
   curseLiftCost,
   damageReduction,
-  forgeCost,
+  forgeCostFor,
+  forgeSuccessFor,
   isGear,
   sellPrice,
   type EquipSlot,
@@ -219,9 +219,11 @@ export class ShopModal {
       const color = RARITY_COLORS[def.rarity];
       const lvl = me.itemUpgrades?.[id] ?? 0;
       const maxed = lvl >= FORGE_MAX_LEVEL;
-      const cost = maxed ? 0 : forgeCost(def.rarity, lvl + 1);
-      const pct = maxed ? 0 : FORGE_SUCCESS_PCT[lvl];
-      const per = slot === 'weapon' ? '+3% daño' : slot === 'armor' ? '+1 DEF' : '+1 Suerte';
+      // Phase 9: Forjador pays -25%, +15 points of success, bonuses x1.5
+      const cost = maxed ? 0 : forgeCostFor(def.rarity, lvl + 1, me.subclass);
+      const pct = maxed ? 0 : forgeSuccessFor(lvl, me.subclass);
+      const smith = me.subclass === 'forgemaster';
+      const per = slot === 'weapon' ? (smith ? '+4.5% daño' : '+3% daño') : slot === 'armor' ? (smith ? '+1.5 DEF' : '+1 DEF') : smith ? '+1.5 Suerte' : '+1 Suerte';
       const cursed = def.rarity === 'maldita' && !(me.cursesLifted ?? []).includes(id);
       const liftCost = curseLiftCost(me.level ?? 1);
       return `

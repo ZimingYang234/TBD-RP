@@ -113,7 +113,11 @@ import {
   FORGE_AMULET_LUCK_PER_LEVEL,
   FORGE_ARMOR_DEF_PER_LEVEL,
   FORGE_MAX_LEVEL,
-  FORGE_SUCCESS_PCT,
+  forgeBonusMult,
+  forgeCostFor,
+  forgeSuccessFor,
+  RACE_SKILL,
+  RACE_TUNING,
   LEGENDARY_BY_REGION,
   NORMAL_DROP_CHANCE,
   curseLiftCost,
@@ -550,6 +554,8 @@ export class RoomManager {
         for (const p of room.players) {
           if (!p.race) p.race = 'Human';
           if (p.subclass === undefined) p.subclass = null;
+          // Phase 9: old flat subclass perks become the new effects
+          this.migrateSubclass(p);
         }
         if (!room.quest || typeof room.quest.target !== 'number') {
           room.quest = createQuestByIndex(0);
@@ -655,6 +661,8 @@ export class RoomManager {
       legendaryClaimed: [],
       redeemedCodes: [],
       tavernPlays: [],
+      subclassHpBonus: 0,
+      subclassV: 2,
       connected: true,
     };
   }
@@ -1465,6 +1473,62 @@ export class RoomManager {
     player.hp = Math.min(player.maxHp, player.hp + HP_PER_LEVEL);
     player.attackMod += ATK_PER_LEVEL;
     if (player.level % DEF_LEVEL_STEP === 0) player.ac += 1;
+    this.syncSubclassHp(player);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Phase 9: subclasses
+  // ---------------------------------------------------------------------------
+
+  /** Guardián: +10% max HP, kept in step with level-ups and gear. */
+  private syncSubclassHp(player: PlayerState): void {
+    const had = player.subclassHpBonus ?? 0;
+    const want = player.subclass === 'guardian' ? Math.round((player.maxHp - had) * RACE_TUNING.guardianHpPct) : 0;
+    if (want === had) return;
+    player.maxHp = Math.max(1, player.maxHp - had + want);
+    player.hp = Math.max(1, Math.min(player.maxHp, player.hp + Math.max(0, want - had)));
+    player.subclassHpBonus = want;
+  }
+
+  /** Forge DEF / luck of an armor or amulet at `level` (Forjador x1.5). */
+  private forgeStat(kind: string, level: number, subclass: SubclassId | null | undefined): number {
+    const per = kind === 'armor' ? FORGE_ARMOR_DEF_PER_LEVEL : kind === 'amulet' ? FORGE_AMULET_LUCK_PER_LEVEL : 0;
+    return Math.round(level * per * forgeBonusMult(subclass));
+  }
+
+  /** Re-applies forged armor/amulet bonuses when the subclass changes. */
+  private forgeGearDelta(player: PlayerState, from: SubclassId | null | undefined, to: SubclassId | null | undefined): void {
+    for (const id of [player.equippedArmorId, player.equippedAmuletId]) {
+      const def = id ? ITEMS_BY_ID[id] : undefined;
+      const level = id ? player.itemUpgrades?.[id] ?? 0 : 0;
+      if (!def || level <= 0) continue;
+      const diff = this.forgeStat(def.kind, level, to) - this.forgeStat(def.kind, level, from);
+      if (def.kind === 'armor') player.ac += diff;
+      if (def.kind === 'amulet') player.luckBonus = Math.max(0, (player.luckBonus ?? 0) + diff);
+    }
+  }
+
+  /** Saves from before Phase 9 have the old flat subclass perks in their stats: take them out once. */
+  private migrateSubclass(player: PlayerState): void {
+    if (player.subclassV === 2) return;
+    player.subclassV = 2;
+    player.subclassHpBonus = player.subclassHpBonus ?? 0;
+    const sub = player.subclass;
+    if (!sub) return;
+    if (sub === 'knight' || sub === 'mage' || sub === 'summoner') player.attackMod -= 1;
+    else if (sub === 'rogue') player.luckBonus = Math.max(0, (player.luckBonus ?? 0) - 1);
+    else if (sub === 'explorer' || sub === 'dancer') player.luckBonus = Math.max(0, (player.luckBonus ?? 0) - 2);
+    else if (sub === 'guardian') {
+      player.maxHp = Math.max(1, player.maxHp - 4);
+      player.hp = Math.max(1, Math.min(player.maxHp, player.hp));
+      player.ac -= 1;
+    } else if (sub === 'forgemaster') player.attackMod -= 2;
+    else if (sub === 'berserker') {
+      player.attackMod -= 3;
+      player.ac += 1;
+    }
+    this.forgeGearDelta(player, null, sub);
+    this.syncSubclassHp(player);
   }
 
   private countInventorySlots(player: PlayerState): number {
@@ -2338,6 +2402,7 @@ export class RoomManager {
       | 'skill_safe'
       | 'skill_shield'
       | 'skill_pierce'
+      | 'skill_race'
       | 'defend'
       | 'potion'
       | 'bomb'
@@ -2379,6 +2444,7 @@ export class RoomManager {
       | 'skill_safe'
       | 'skill_shield'
       | 'skill_pierce'
+      | 'skill_race'
       | 'defend'
       | 'potion'
       | 'bomb'
@@ -2414,7 +2480,7 @@ export class RoomManager {
     if (action !== 'duo' && !guide.actionAllowed(action, player, room.players)) {
       return { error: 'Aún no has desbloqueado esa acción.' };
     }
-    if ((action === 'relay' || action === 'rescue' || action === 'duo' || action === 'trio') && !coop) {
+    if ((action === 'relay' || action === 'rescue' || action === 'duo' || action === 'trio' || action === 'skill_race') && !coop) {
       return { error: 'Esa acción solo existe en combates cooperativos.' };
     }
     if (action === 'relay') {
@@ -2439,7 +2505,7 @@ export class RoomManager {
     // Validate cooldowns before anything changes
     const myCooldowns = combat.cooldownsByPlayer[player.id] ?? {};
     const cooldownKey: SkillCooldownKey | null =
-      action === 'special' || action === 'skill_safe' || action === 'skill_pierce' || action === 'skill_shield'
+      action === 'special' || action === 'skill_safe' || action === 'skill_pierce' || action === 'skill_shield' || action === 'skill_race'
         ? action
         : null;
     if (cooldownKey && (myCooldowns[cooldownKey] ?? 0) > 0) {
@@ -2456,11 +2522,14 @@ export class RoomManager {
     const world = this.traitWorld(room);
     const traitNotes: string[] = [];
     combat.playerStatuses = combat.playerStatuses ?? {};
+    combat.raceFeed = [];
 
     // Start-of-turn effects only on the player's own turn (not when acting through a Relevo)
     if (!inRelay) {
     // Clear previous defending stance when player's new turn begins
     combat.defendingIds = combat.defendingIds.filter((id) => id !== player.id);
+    // Phase 9: Provocar ends, the Invocador counts own turns
+    traits.onOwnTurnStart(world, player);
 
     // Tick player status effects (burn/poison) at start of turn
     const myStatuses = combat.playerStatuses[player.id] ?? [];
@@ -2490,6 +2559,7 @@ export class RoomManager {
       weak: coop && this.hasPlayerStatus(combat, player.id, 'weak'),
       weakUsed: false,
       weakBonus: 0,
+      forceWeak: false,
       notes: traitNotes,
       regionMult: regionTraits.globalDamageMult(combat) * (1 - frostPenalty),
       regionNoted: false,
@@ -2504,6 +2574,7 @@ export class RoomManager {
       name: string;
       def: number;
       defending: boolean;
+      defMult?: number;
       info: traits.AttackTarget;
       enemy?: CombatEnemy;
       rival?: PlayerState;
@@ -2516,6 +2587,9 @@ export class RoomManager {
       maxHp: e.maxHp,
       isBoss: Boolean(e.isBoss),
       burning: (e.statuses ?? []).some((x) => x.kind === 'burn'),
+      intentAlly: Boolean(
+        e.intent && ((e.intent.targetId && e.intent.targetId !== player.id) || (e.intent.area && room.players.length > 1))
+      ),
     });
     const resolveTarget = (): ResolvedTarget | { error: string } => {
       if (combat.mode === 'pvp') {
@@ -2527,6 +2601,7 @@ export class RoomManager {
           name: target.name,
           def: this.playerDef(room, target),
           defending: combat.defendingIds.includes(target.id),
+          defMult: traits.defendMultFor(target),
           info: {
             id: target.id,
             hp: target.hp,
@@ -2573,9 +2648,9 @@ export class RoomManager {
     ): void => {
       traitNotes.push(...traits.onAttackLanded(world, player, act, dealt, enemy, rival));
     };
-    const hitFor = (raw: number, target: { def: number; defending: boolean }, ignoreDef = false): number => {
+    const hitFor = (raw: number, target: { def: number; defending: boolean; defMult?: number }, ignoreDef = false): number => {
       const dr = ignoreDef ? 0 : damageReduction(target.def);
-      return Math.max(1, Math.round(raw * (1 - dr) * (target.defending ? DEFEND_DAMAGE_MULT : 1)));
+      return Math.max(1, Math.round(raw * (1 - dr) * (target.defending ? target.defMult ?? DEFEND_DAMAGE_MULT : 1)));
     };
 
     let roll: DiceRollBreakdown;
@@ -2586,15 +2661,25 @@ export class RoomManager {
 
       const dice: [number, number] = [rollDie(6), rollDie(6)];
       const diceTotal = dice[0] + dice[1];
-      const miss = diceTotal <= ATTACK_MISS_MAX;
+      // Phase 9: Explorador, the first Atacar of each fight is a guaranteed crit
+      const scoutCrit = traits.explorerCrit(world, player);
+      const miss = !scoutCrit && diceTotal <= ATTACK_MISS_MAX;
 
       if (!miss) {
-        let critical = diceTotal >= ATTACK_CRIT_MIN;
+        let critical = scoutCrit || diceTotal >= ATTACK_CRIT_MIN;
         const critBonus = Math.max(0, player.critBonus ?? 0);
         let bonusCrit = false;
+        if (scoutCrit) traitNotes.push('Explorador: crítico seguro');
         if (!critical && critBonus > 0 && Math.random() * 100 < critBonus) {
           critical = true;
           bonusCrit = true;
+        }
+        // Phase 9: Ojo Certero, +10% crit chance (separate roll)
+        const elfCrit = traits.raceCritPct(player);
+        if (!critical && elfCrit > 0 && Math.random() * 100 < elfCrit) {
+          critical = true;
+          bonusCrit = true;
+          traitNotes.push('Ojo Certero');
         }
         const tb = preAttack('attack', target.info);
         const dmg = this.rollPlayerDamage(player, tb.bonus);
@@ -2693,15 +2778,20 @@ export class RoomManager {
           summary: `¡Suerte! ${player.name} acierta ${streak + 1} seguida${streak + 1 === 1 ? '' : 's'} y golpea a ${target.name} con ${totalDmg} de daño (x${streakMult}).`,
         };
       } else {
-        const selfDmg = Math.max(1, Math.round(player.maxHp * LUCK_FAIL_HP_PCT));
+        // Phase 9: Pícaro, a failed Suerte costs no HP and the streak only drops by 1
+        const rogue = player.subclass === 'rogue';
+        const selfDmg = rogue ? 0 : Math.max(1, Math.round(player.maxHp * LUCK_FAIL_HP_PCT));
         player.hp =
           combat.mode === 'pvp'
             ? Math.max(0, player.hp - selfDmg)
             : Math.max(1, player.hp - selfDmg);
         const kept = traits.keepsStreakOnLuckFail(world, player);
-        if (!kept) combat.luckStreakByPlayer[player.id] = 0;
+        if (!kept) combat.luckStreakByPlayer[player.id] = rogue ? Math.max(0, streak - 1) : 0;
         if (kept) traitNotes.push('Corona Trasga: la racha sigue');
-        const headline = kept ? `¡Mala suerte! -${selfDmg} PV` : `¡Mala suerte! -${selfDmg} PV y racha perdida`;
+        if (rogue) traits.feed(world, `Pícaro: la racha baja a ${combat.luckStreakByPlayer[player.id]}`);
+        const headline = rogue
+          ? `¡Mala suerte! Sin daño (Pícaro)`
+          : kept ? `¡Mala suerte! -${selfDmg} PV` : `¡Mala suerte! -${selfDmg} PV y racha perdida`;
         roll = {
           actorId: player.id,
           actorName: player.name,
@@ -2874,6 +2964,74 @@ export class RoomManager {
           damageMod: dmg.flat,
           damageTotal: total,
           summary: `${headline} — ${player.name} atraviesa la defensa de ${target.name}.`,
+        };
+      }
+    } else if (action === 'skill_race') {
+      // Phase 9: race skills (PvE only)
+      const race = player.race ?? 'Human';
+      const skillName = RACE_SKILL[race].name;
+      if (race === 'Elf') {
+        // Disparo Certero: guaranteed crit, always counts as the weakness, never misses
+        const target = resolveTarget();
+        if ('error' in target) return target;
+        hitCtx.forceWeak = true;
+        const tb = preAttack('skill_safe', target.info);
+        const dmg = this.rollPlayerDamage(player, tb.bonus);
+        const total = target.applyDamage(hitFor(dmg.raw * tb.mult * CRIT_MULTIPLIER, target));
+        landed('skill_safe', total, target.enemy ?? null, target.rival ?? null);
+        const headline = `¡${skillName}! ${total} de daño`;
+        roll = {
+          actorId: player.id,
+          actorName: player.name,
+          actorKind: 'player',
+          targetId: target.id,
+          targetName: target.name,
+          actionType: 'skill_race',
+          headline,
+          hit: true,
+          critical: true,
+          damageDice: dmg.expr,
+          damageRolls: dmg.rolls,
+          damageMod: dmg.flat,
+          damageTotal: total,
+          summary: `${headline} — ${player.name} apunta al punto débil de ${target.name}.`,
+        };
+      } else if (race === 'Human') {
+        const r = traits.useShout(world, player);
+        if (r.duo > 0) this.addDuo(room, r.duo, false);
+        const solo = room.players.length <= 1;
+        const headline = solo
+          ? `¡${skillName}! +20% daño${r.healed > 0 ? ` y +${r.healed} PV` : ''}`
+          : `¡${skillName}! El grupo hace +20% de daño`;
+        roll = {
+          actorId: player.id,
+          actorName: player.name,
+          actorKind: 'player',
+          actionType: 'skill_race',
+          headline,
+          hit: true,
+          ...(r.healed > 0 ? { healAmount: r.healed } : {}),
+          summary: solo
+            ? `${headline} — ${player.name} grita y se anima hasta el final de la ronda siguiente.`
+            : `${headline} — ${player.name} anima al grupo hasta el final de la ronda siguiente (barra Dúo +${r.duo}).`,
+        };
+      } else {
+        traits.useTaunt(world, player);
+        guide.refreshIntents(combat, room.players, null);
+        const solo = room.players.length <= 1;
+        const headline = solo
+          ? `¡${skillName}! -30% daño y devuelve 30%`
+          : `¡${skillName}! Todos atacan a ${player.name}`;
+        roll = {
+          actorId: player.id,
+          actorName: player.name,
+          actorKind: 'player',
+          actionType: 'skill_race',
+          headline,
+          hit: true,
+          summary: solo
+            ? `${headline} — ${player.name} se planta: recibe -30% y devuelve el 30% del daño hasta su próximo turno.`
+            : `${headline} — ${player.name} provoca a los enemigos: le atacan solo a él y recibe -30% hasta su próximo turno.`,
         };
       }
     } else if (action === 'mythic_uriel' || action === 'mythic_raphael') {
@@ -3057,7 +3215,8 @@ export class RoomManager {
       };
     } else if (action === 'rescue') {
       const ally = room.players.find((p) => p.id === targetId) as PlayerState;
-      ally.hp = Math.max(1, Math.round(ally.maxHp * RESCUE_HP_PCT));
+      const rescuePct = traits.rescueHpPct(world, player, RESCUE_HP_PCT);
+      ally.hp = Math.max(1, Math.round(ally.maxHp * rescuePct));
       combat.playerStatuses[ally.id] = [];
       combat.rescuedIds = [...(combat.rescuedIds ?? []), ally.id];
       roll = {
@@ -3069,7 +3228,7 @@ export class RoomManager {
         actionType: 'rescue',
         headline: `¡Rescate! ${ally.name} vuelve con ${ally.hp} PV`,
         healAmount: ally.hp,
-        summary: `${player.name} usa su turno para levantar a ${ally.name}, que vuelve al combate con el 30% de su vida.`,
+        summary: `${player.name} usa su turno para levantar a ${ally.name}, que vuelve al combate con el ${Math.round(rescuePct * 100)}% de su vida.`,
       };
     } else if (action === 'defend') {
       combat.defendingIds.push(player.id);
@@ -3083,8 +3242,8 @@ export class RoomManager {
         actorName: player.name,
         actorKind: 'player',
         actionType: 'defend',
-        headline: '¡Guardia alta! (-20% daño)',
-        summary: `${player.name} adopta postura defensiva (recibe un 20% menos de daño hasta su próximo turno).`,
+        headline: `¡Guardia alta! (-${Math.round((1 - traits.defendMultFor(player)) * 100)}% daño)`,
+        summary: `${player.name} adopta postura defensiva (recibe un ${Math.round((1 - traits.defendMultFor(player)) * 100)}% menos de daño hasta su próximo turno).`,
       };
     } else {
       const freeLeft = combat.potionsLeftByPlayer[player.id] ?? 0;
@@ -3114,7 +3273,10 @@ export class RoomManager {
     // Cooldowns: the used skill starts its cooldown, then this own turn counts down every skill.
     // An action taken through a Relevo is not the player's own turn, so nothing counts down.
     const nextCooldowns: Record<string, number> = { ...myCooldowns };
-    if (cooldownKey) nextCooldowns[cooldownKey] = traits.cooldownFor(player, SKILL_COOLDOWNS[cooldownKey]);
+    if (cooldownKey) {
+      const baseCd = cooldownKey === 'skill_race' ? RACE_SKILL[player.race ?? 'Human'].cooldown : SKILL_COOLDOWNS[cooldownKey];
+      nextCooldowns[cooldownKey] = traits.cooldownFor(player, baseCd);
+    }
     if (action === 'relay') nextCooldowns.relay = RELAY_COOLDOWN;
     regionTraits.recordAction(combat, player.id, action);
     combat.cooldownsByPlayer[player.id] = inRelay ? nextCooldowns : this.countDownCooldowns(nextCooldowns);
@@ -3133,8 +3295,14 @@ export class RoomManager {
       this.addDuo(room, DUO_GAIN_HIT * traits.duoBarRate(player));
     }
 
-    // Class statuses on hit: Mago's special burns the target
-    if (coop && roll.hit && roll.targetId && player.playerClass === 'Wizard' && roll.actionType === 'special') {
+    // Phase 9: Mago (subclass), the special burns every enemy
+    if (coop && roll.hit && player.subclass === 'mage' && roll.actionType === 'special') {
+      for (const e of combat.enemies.filter((x) => x.hp > 0)) {
+        e.statuses = [...(e.statuses ?? []).filter((st) => st.kind !== 'burn'), traits.makeStatus(player, 'burn')];
+      }
+      traits.feed(world, 'Mago: todos los enemigos arden');
+    } else if (coop && roll.hit && roll.targetId && player.playerClass === 'Wizard' && roll.actionType === 'special') {
+      // Class statuses on hit: Mago's special burns the target
       const hitEnemy = combat.enemies.find((e) => e.id === roll.targetId);
       if (hitEnemy && hitEnemy.hp > 0) {
         hitEnemy.statuses = [
@@ -3144,12 +3312,36 @@ export class RoomManager {
       }
     }
 
+    // Phase 9: Invocador, the spirit hits a random enemy on every 3rd own turn
+    if (!inRelay && action !== 'relay' && traits.spiritReady(world, player)) {
+      const spiritDmg = this.rollPlayerDamage(player, 0).raw * RACE_TUNING.summonerPct;
+      if (coop) {
+        const pool = combat.enemies.filter((e) => e.hp > 0);
+        const victim = pool[Math.floor(Math.random() * pool.length)];
+        if (victim) {
+          const spiritCtx = { ...hitCtx, weak: false, forceWeak: false, weakBonus: 0, notes: [] as string[], regionNoted: true };
+          const dealt = this.damageEnemy(room, player, victim, hitFor(spiritDmg, { def: victim.ac, defending: false }), 'spirit', spiritCtx);
+          traits.feed(world, `Espíritu: ${dealt} a ${victim.name}`);
+          traitNotes.push(`Espíritu ${dealt}`);
+        }
+      } else {
+        const rival = room.players.find((p) => p.id !== player.id && p.hp > 0);
+        if (rival) {
+          const hit = traits.onHitTaken(world, rival, hitFor(spiritDmg, { def: rival.ac, defending: combat.defendingIds.includes(rival.id), defMult: traits.defendMultFor(rival) }), { player });
+          rival.hp = Math.max(0, rival.hp - hit.damage);
+          traits.feed(world, `Espíritu: ${hit.damage} a ${rival.name}`);
+        }
+      }
+    }
+
     if (hitCtx.weakUsed) this.removePlayerStatus(combat, player.id, 'weak');
     if (hitCtx.weakBonus > 0) {
       roll.weakBonus = hitCtx.weakBonus;
       traitNotes.push(`¡Punto débil! +${hitCtx.weakBonus}`);
     }
     roll.plain = guide.plainLine(roll);
+    const raceLines = traits.takeFeed(combat);
+    if (raceLines.length > 0) roll.plain = `${roll.plain} · ${raceLines.join(' · ')}`;
     if (traitNotes.length > 0) {
       roll.summary = `${roll.summary} (${traitNotes.join(', ')})`;
     }
@@ -3184,10 +3376,12 @@ export class RoomManager {
     return { type: 'updated', room, roll };
   }
 
-  private addDuo(room: InternalRoom, amount: number): void {
+  private addDuo(room: InternalRoom, amount: number, inspire = true): void {
     const combat = room.combat;
     if (!combat || combat.mode !== 'pve' || room.players.length < 2) return;
-    combat.duoBar = Math.min(DUO_BAR_MAX, Math.round((combat.duoBar ?? 0) + amount));
+    // Phase 9: Inspiración, +25% fill while a living Human is in the fight
+    const rate = inspire ? traits.inspirationRate(this.traitWorld(room)) : 1;
+    combat.duoBar = Math.min(DUO_BAR_MAX, Math.round((combat.duoBar ?? 0) + amount * rate));
   }
 
   /**
@@ -3572,8 +3766,11 @@ export class RoomManager {
     let special: EnemyAttackPlan['special'] | null = null;
     // Phase 7: the target was planned in advance (shown on the enemy card); plan again if it fell
     if (!enemy.intentTargetId || !livingPlayers.some((p) => p.id === enemy.intentTargetId)) {
-      enemy.intentTargetId = guide.pickIntentTarget(room.players);
+      enemy.intentTargetId = guide.pickIntentTarget(room.players, combat);
     }
+    // Phase 9: Provocar, every enemy attacks only the dwarf
+    const taunter = combat.mode === 'pve' ? traits.tauntOf({ combat, players: room.players }) : null;
+    if (taunter) enemy.intentTargetId = taunter.id;
     let targetId = enemy.intentTargetId ?? livingPlayers[Math.floor(Math.random() * livingPlayers.length)].id;
 
     if (enemy.isBoss && (combat.bossQueue ?? []).length === 0) {
@@ -3588,6 +3785,7 @@ export class RoomManager {
       turnStart = queue.length === 0;
       if (turnStart) {
         queue = [...livingPlayers.map((p) => p.id)].sort(() => Math.random() - 0.5);
+        if (taunter) queue = queue.map(() => taunter.id);
         // Phase 7: the planned target goes first
         const planned = queue.indexOf(targetId);
         if (planned > 0) queue.unshift(...queue.splice(planned, 1));
@@ -3609,7 +3807,7 @@ export class RoomManager {
       if (next === BOSS_AREA_TOKEN) {
         area = true;
       } else if (next) {
-        targetId = next;
+        targetId = taunter ? taunter.id : next;
       }
     }
 
@@ -3645,6 +3843,11 @@ export class RoomManager {
       const combat = room?.combat;
       const dodger = room?.players.find((p) => p.id === binding.playerId);
       if (room && dodger) this.addDuo(room, DUO_GAIN_PERFECT_DODGE * traits.duoBarRate(dodger));
+      // Phase 9: Bailarín
+      if (room && combat && dodger) {
+        const gain = traits.onPerfectDodge(this.traitWorld(room), dodger);
+        if (gain > 0) this.addDuo(room, gain, false);
+      }
       const rounds = combat?.urielRoundsByPlayer?.[binding.playerId] ?? 0;
       if (combat && rounds > 0) {
         combat.perfectDodgesByPlayer = combat.perfectDodgesByPlayer ?? {};
@@ -4017,9 +4220,12 @@ export class RoomManager {
     roll.plain = (shieldMove ? `${enemy.name} se escuda (-40% al próximo golpe) · ` : '') + (plan.area && roll.hit
         ? `${blockedByDefend > 0 ? `Defender paró ${blockedByDefend} de daño · ` : ''}${enemy.name} golpea a todos: ${roll.damageTotal ?? 0} daño`
         : guide.plainLine(roll, blockedByDefend));
+    // Phase 9: Muralla / Provocar / Bailarín lines
+    const raceLinesE = traits.takeFeed(combat);
+    if (raceLinesE.length > 0) roll.plain = `${roll.plain} · ${raceLinesE.join(' · ')}`;
     // Phase 7: plan this enemy's next target now, so it shows on its card
     if (!enemy.isBoss || (combat.bossQueue ?? []).length === 0) {
-      enemy.intentTargetId = guide.pickIntentTarget(room.players);
+      enemy.intentTargetId = guide.pickIntentTarget(room.players, combat);
     }
     combat.lastRoll = roll;
     combat.log = [...combat.log, roll.summary].slice(-20);
@@ -4145,7 +4351,7 @@ export class RoomManager {
     enemy: CombatEnemy,
     dmg: number,
     actionType: string,
-    ctx: { weak: boolean; weakUsed: boolean; weakBonus?: number; notes: string[]; regionMult: number; regionNoted: boolean; regionNotes: string[] }
+    ctx: { weak: boolean; weakUsed: boolean; weakBonus?: number; forceWeak?: boolean; notes: string[]; regionMult: number; regionNoted: boolean; regionNotes: string[] }
   ): number {
     const combat = room.combat as CombatState;
     let d = dmg * this.regionHitMult(ctx);
@@ -4156,9 +4362,10 @@ export class RoomManager {
       for (const n of p8.notes) if (!ctx.notes.includes(n)) ctx.notes.push(n);
     }
     // Phase 7: hitting the weakness = +25%, then the weakness changes (never the same twice)
-    if (combat.mode === 'pve' && guide.hitsWeakness(enemy, actionType)) {
+    // Phase 9: Ojo Certero (+50%), Disparo Certero always counts as the weakness
+    if (combat.mode === 'pve' && (ctx.forceWeak || guide.hitsWeakness(enemy, actionType))) {
       const before = d;
-      d *= 1 + WEAKNESS_DMG_BONUS;
+      d *= 1 + traits.weaknessBonus(player);
       ctx.weakBonus = (ctx.weakBonus ?? 0) + Math.max(1, Math.round(d - before));
       enemy.weakness = guide.rollWeakness(room.players, enemy.weakness);
     }
@@ -4454,7 +4661,7 @@ export class RoomManager {
     const combat = room.combat;
     const dr = opts.ignoreDef ? 0 : damageReduction(this.playerDef(room, player));
     const defending = Boolean(combat?.defendingIds.includes(player.id));
-    const defendMult = opts.defendMult ?? DEFEND_DAMAGE_MULT;
+    const defendMult = opts.defendMult ?? traits.defendMultFor(player);
     const regionMult = regionTraits.globalDamageMult(combat);
     // Phase 8: Aprendiz takes less, Cubrir
     const p8 = party.incomingMult(combat, room.players, player);
@@ -4818,26 +5025,14 @@ export class RoomManager {
     if (!def || def.race !== (player.race ?? 'Human')) {
       return { error: 'Esa subclase no pertenece a tu raza.' };
     }
+    // Phase 9: subclass effects live in traits.ts; only Guardián (HP) and Forjador (forge x1.5) touch stats
+    this.forgeGearDelta(player, null, subclassId);
     player.subclass = subclassId;
+    player.subclassV = 2;
     player.playerClass = def.archetype;
-    if (subclassId === 'knight' || subclassId === 'mage' || subclassId === 'summoner') {
-      player.attackMod += 1;
-    } else if (subclassId === 'rogue') {
-      player.luckBonus = (player.luckBonus ?? 0) + 1;
-    } else if (subclassId === 'explorer' || subclassId === 'dancer') {
-      player.luckBonus = (player.luckBonus ?? 0) + 2;
-    } else if (subclassId === 'guardian') {
-      player.maxHp += 4;
-      player.hp += 4;
-      player.ac += 1;
-    } else if (subclassId === 'forgemaster') {
-      player.attackMod += 2;
-    } else if (subclassId === 'berserker') {
-      player.attackMod += 3;
-      player.ac = Math.max(1, player.ac - 1);
-    }
+    this.syncSubclassHp(player);
     this.scheduleSave();
-    return { room, notice: `${player.name} eligió la subclase ${def.name}.` };
+    return { room, notice: `${player.name} eligió la subclase ${def.name}: ${def.perk}` };
   }
 
   public spinSlot(socketId: string): SlotSpinPayload | { error: string } {
@@ -5011,8 +5206,8 @@ export class RoomManager {
     const def = ITEMS_BY_ID[itemId];
     if (!def) return;
     const level = player.itemUpgrades?.[itemId] ?? 0;
-    const def2 = (def.defenseBonus ?? 0) + (def.kind === 'armor' ? level * FORGE_ARMOR_DEF_PER_LEVEL : 0);
-    const luck = (def.luckBonus ?? 0) + (def.kind === 'amulet' ? level * FORGE_AMULET_LUCK_PER_LEVEL : 0);
+    const def2 = (def.defenseBonus ?? 0) + (def.kind === 'armor' ? this.forgeStat('armor', level, player.subclass) : 0);
+    const luck = (def.luckBonus ?? 0) + (def.kind === 'amulet' ? this.forgeStat('amulet', level, player.subclass) : 0);
     if (def.attackBonus) player.attackMod += sign * def.attackBonus;
     if (def2) player.ac += sign * def2;
     if (luck) player.luckBonus = Math.max(0, (player.luckBonus ?? 0) + sign * luck);
@@ -5034,6 +5229,7 @@ export class RoomManager {
       player.maxHp = Math.max(1, player.maxHp - penalty);
     }
     player.hp = Math.max(1, Math.min(player.maxHp, player.hp));
+    this.syncSubclassHp(player);
   }
 
   private bindPlaying(
@@ -5144,11 +5340,11 @@ export class RoomManager {
     const level = player.itemUpgrades[itemId] ?? 0;
     if (level >= FORGE_MAX_LEVEL) return { error: `${def.name} ya está a +${FORGE_MAX_LEVEL}.` };
     const next = level + 1;
-    const cost = forgeCost(def.rarity, next);
+    const cost = forgeCostFor(def.rarity, next, player.subclass);
     if ((player.gold ?? 0) < cost) return { error: `No tienes suficientes monedas (cuesta ${cost}).` };
 
     player.gold -= cost;
-    const pct = FORGE_SUCCESS_PCT[level] ?? 0;
+    const pct = forgeSuccessFor(level, player.subclass);
     if (Math.random() * 100 >= pct) {
       this.scheduleSave();
       return {
@@ -5158,8 +5354,9 @@ export class RoomManager {
     }
 
     player.itemUpgrades[itemId] = next;
-    if (def.kind === 'armor') player.ac += FORGE_ARMOR_DEF_PER_LEVEL;
-    if (def.kind === 'amulet') player.luckBonus = (player.luckBonus ?? 0) + FORGE_AMULET_LUCK_PER_LEVEL;
+    const gain = this.forgeStat(def.kind, next, player.subclass) - this.forgeStat(def.kind, level, player.subclass);
+    if (def.kind === 'armor') player.ac += gain;
+    if (def.kind === 'amulet') player.luckBonus = (player.luckBonus ?? 0) + gain;
     this.scheduleSave();
     return { room, notice: `¡La Forja brilla! ${player.name} mejoró ${def.name} a +${next}.` };
   }
@@ -5458,6 +5655,8 @@ export class RoomManager {
       ac: player.ac,
       atk: player.attackMod,
       rc: player.redeemedCodes ?? [],
+      scv: player.subclassV ?? 2,
+      shb: player.subclassHpBonus ?? 0,
     };
     const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
     const sig = this.signSavePayload(encoded);
@@ -5560,6 +5759,11 @@ export class RoomManager {
       player.ac = Number.isFinite(Number(parsed.ac)) ? Number(parsed.ac) : player.ac;
       player.attackMod = Number.isFinite(Number(parsed.atk)) ? Number(parsed.atk) : player.attackMod;
       player.redeemedCodes = Array.isArray(parsed.rc) ? (parsed.rc as string[]) : [];
+      // Phase 9: codes without scv still carry the old flat subclass perks
+      player.subclassHpBonus = Math.max(0, Number(parsed.shb) || 0);
+      player.subclassV = Number(parsed.scv) === 2 ? 2 : undefined;
+      this.migrateSubclass(player);
+      this.syncSubclassHp(player);
 
       this.scheduleSave();
       return {
@@ -5610,6 +5814,8 @@ export class RoomManager {
     player.legendaryClaimed = [];
     player.redeemedCodes = [];
     player.tavernPlays = [];
+    player.subclassHpBonus = 0;
+    player.subclassV = 2;
 
     this.scheduleSave();
     return {

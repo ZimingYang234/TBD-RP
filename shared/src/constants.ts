@@ -406,21 +406,33 @@ export const SHOP_ITEMS: ShopItemDef[] = [
 
 export const RACE_LIST: Race[] = ['Human', 'Elf', 'Dwarf'];
 
-export const RACES: Record<Race, { name: string; perk: string; colorHex: string }> = {
+export const RACES: Record<
+  Race,
+  { name: string; perk: string; colorHex: string; role: string; passive: string; skill: string }
+> = {
   Human: {
     name: 'Humano',
     perk: '24 Vida, 15 Defensa, 4 Ataque. +10% EXP y 1 punto de habilidad extra al empezar.',
     colorHex: '#e7c27a',
+    role: 'Líder',
+    passive: 'Inspiración: la barra Dúo se llena un 25% más rápido y tu Rescate levanta con 50% de vida.',
+    skill: 'Grito de Guerra: aliados +20% daño hasta el final de la ronda siguiente y +15 a la barra Dúo.',
   },
   Elf: {
     name: 'Elfo',
     perk: '22 Vida, 13 Defensa, 6 Ataque. +3 Suerte y la zona de esquiva perfecta es más ancha.',
     colorHex: '#6ee7b7',
+    role: 'Precisión',
+    passive: 'Ojo Certero: +10% de crítico y el punto débil da +50% en vez de +25%.',
+    skill: 'Disparo Certero: crítico seguro que siempre cuenta como punto débil. Nunca falla.',
   },
   Dwarf: {
     name: 'Enano',
     perk: '28 Vida, 17 Defensa, 4 Ataque. El más resistente.',
     colorHex: '#f0a08a',
+    role: 'Protector',
+    passive: 'Muralla: Defender quita 35% y recibes el 25% del daño a un aliado con menos de 50% de vida.',
+    skill: 'Provocar: todos los enemigos te atacan solo a ti y recibes -30% hasta tu próximo turno.',
   },
 };
 
@@ -428,16 +440,71 @@ export const SUBCLASSES: Record<
   SubclassId,
   { name: string; race: Race; archetype: PlayerClass; perk: string }
 > = {
-  knight: { name: 'Caballero', race: 'Human', archetype: 'Fighter', perk: '+1 Ataque' },
-  rogue: { name: 'Pícaro', race: 'Human', archetype: 'Rogue', perk: '+1 Suerte' },
-  mage: { name: 'Mago', race: 'Human', archetype: 'Wizard', perk: '+1 Ataque' },
-  explorer: { name: 'Explorador', race: 'Elf', archetype: 'Rogue', perk: '+2 Suerte' },
-  summoner: { name: 'Invocador', race: 'Elf', archetype: 'Wizard', perk: '+1 Ataque' },
-  dancer: { name: 'Bailarín', race: 'Elf', archetype: 'Rogue', perk: '+2 Suerte' },
-  guardian: { name: 'Guardián', race: 'Dwarf', archetype: 'Fighter', perk: '+4 Vida y +1 Defensa' },
-  forgemaster: { name: 'Forjador', race: 'Dwarf', archetype: 'Fighter', perk: '+2 Ataque' },
-  berserker: { name: 'Berserker', race: 'Dwarf', archetype: 'Fighter', perk: '+3 Ataque y -1 Defensa' },
+  knight: { name: 'Caballero', race: 'Human', archetype: 'Fighter', perk: '+25% de daño a un enemigo que apunta a un aliado.' },
+  rogue: { name: 'Pícaro', race: 'Human', archetype: 'Rogue', perk: 'Fallar Suerte no te quita vida y la racha solo baja 1.' },
+  mage: { name: 'Mago', race: 'Human', archetype: 'Wizard', perk: 'Tus quemaduras duran 3 turnos y tu especial quema a todos los enemigos.' },
+  explorer: { name: 'Explorador', race: 'Elf', archetype: 'Rogue', perk: 'Tu primer Atacar de cada combate es un crítico seguro.' },
+  summoner: { name: 'Invocador', race: 'Elf', archetype: 'Wizard', perk: 'Un espíritu te ayuda: cada 3 turnos tuyos golpea a un enemigo al azar con el 60% de tu daño.' },
+  dancer: { name: 'Bailarín', race: 'Elf', archetype: 'Rogue', perk: 'Tras una esquiva perfecta tu próximo golpe hace +40% y la barra Dúo sube +10.' },
+  guardian: { name: 'Guardián', race: 'Dwarf', archetype: 'Fighter', perk: '+10% de vida máxima. Con Provocar activo, tus aliados reciben -15% de daño.' },
+  forgemaster: { name: 'Forjador', race: 'Dwarf', archetype: 'Fighter', perk: 'La Forja cuesta -25%, +15 puntos de éxito y sus mejoras valen x1.5.' },
+  berserker: { name: 'Berserker', race: 'Dwarf', archetype: 'Fighter', perk: '+1% de daño por cada 2% de vida que te falta (máx. +40%). Bajo 30% de vida, te curas el 10% del daño que haces.' },
 };
+
+/** Phase 9: race skills (Habilidades menu). */
+export const RACE_SKILL: Record<Race, { name: string; cooldown: number }> = {
+  Human: { name: 'Grito de Guerra', cooldown: 5 },
+  Elf: { name: 'Disparo Certero', cooldown: 4 },
+  Dwarf: { name: 'Provocar', cooldown: 4 },
+};
+/** Phase 9: race and subclass numbers (all percentages). */
+export const RACE_TUNING = {
+  /** Humano: Inspiración, Duo bar fill rate while a living Human is in the fight. */
+  humanDuoRate: 1.25,
+  humanRescueHpPct: 0.5,
+  /** Grito de Guerra. */
+  shoutDmg: 0.2,
+  shoutDuo: 15,
+  shoutSoloHeal: 0.1,
+  /** Elfo: Ojo Certero. */
+  elfCritPct: 10,
+  elfWeaknessBonus: 0.5,
+  /** Enano: Muralla. */
+  dwarfDefendMult: 0.65,
+  dwarfCoverShare: 0.25,
+  dwarfCoverBelow: 0.5,
+  /** Provocar. */
+  tauntCut: 0.3,
+  tauntSoloReflect: 0.3,
+  /** Subclasses. */
+  knightDmg: 0.25,
+  mageBurnTurns: 3,
+  summonerEvery: 3,
+  summonerPct: 0.6,
+  dancerDmg: 0.4,
+  dancerDuo: 10,
+  guardianHpPct: 0.1,
+  guardianAllyCut: 0.15,
+  forgeCostCut: 0.25,
+  forgeSuccessBonus: 15,
+  forgeBonusMult: 1.5,
+  berserkPerMissing: 0.5,
+  berserkMax: 0.4,
+  berserkHealBelow: 0.3,
+  berserkHeal: 0.1,
+};
+/** Phase 9: Forge cost, success chance and bonus multiplier (Forjador). */
+export function forgeCostFor(rarity: ItemRarity, nextLevel: number, subclass?: SubclassId | null): number {
+  const base = forgeCost(rarity, nextLevel);
+  return subclass === 'forgemaster' ? Math.round(base * (1 - RACE_TUNING.forgeCostCut)) : base;
+}
+export function forgeSuccessFor(level: number, subclass?: SubclassId | null): number {
+  const base = FORGE_SUCCESS_PCT[level] ?? 0;
+  return subclass === 'forgemaster' ? Math.min(100, base + RACE_TUNING.forgeSuccessBonus) : base;
+}
+export function forgeBonusMult(subclass?: SubclassId | null): number {
+  return subclass === 'forgemaster' ? RACE_TUNING.forgeBonusMult : 1;
+}
 
 export const SKILL_TREE: SkillNodeDef[] = [
   {
@@ -628,12 +695,13 @@ export const ELF_LUCK_BONUS = 3;
 export const HUMAN_XP_MULT = 1.1;
 
 /** Skill cooldowns, counted in the player's own turns. */
-export type SkillCooldownKey = 'special' | 'skill_safe' | 'skill_pierce' | 'skill_shield';
+export type SkillCooldownKey = 'special' | 'skill_safe' | 'skill_pierce' | 'skill_shield' | 'skill_race';
 export const SKILL_COOLDOWNS: Record<SkillCooldownKey, number> = {
   special: 3,
   skill_safe: 4,
   skill_pierce: 4,
   skill_shield: 5,
+  skill_race: 4,
 };
 export const SKILL_QTE_BONUS_PER_POINT = 0.05;
 export const SPECIAL_MULT = {
@@ -997,7 +1065,7 @@ export const WEAKNESS_LABELS: Record<WeaknessKind, string> = {
 export function weaknessOfAction(action: string): WeaknessKind | null {
   if (action === 'attack') return 'attack';
   if (action === 'luck') return 'luck';
-  if (action === 'special' || action === 'skill_safe' || action === 'skill_pierce') return 'skill';
+  if (action === 'special' || action === 'skill_safe' || action === 'skill_pierce' || action === 'skill_race' || action === 'spirit') return 'skill';
   return null;
 }
 /** Level at which each combat button appears. */

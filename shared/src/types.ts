@@ -230,6 +230,10 @@ export interface PlayerState {
   legendaryClaimed?: string[];
   redeemedCodes: string[];
   tavernPlays?: number[];
+  /** Phase 9: max HP added by Guardián (+10%). */
+  subclassHpBonus?: number;
+  /** Phase 9: 2 = subclass already uses the Phase 9 effects (old flat perks removed). */
+  subclassV?: number;
   connected: boolean;
 }
 
@@ -400,6 +404,8 @@ export interface DiceRollBreakdown {
     | 'skill_safe'
     | 'skill_shield'
     | 'skill_pierce'
+    | 'skill_race'
+    | 'spirit'
     | 'defend'
     | 'potion'
     | 'bomb'
@@ -506,6 +512,8 @@ export interface CombatState {
   log: string[];
   /** Phase 7: previews and advice for the acting player (only in public state). */
   guide?: CombatGuide | null;
+  /** Phase 9: short race/subclass lines for the plain feedback of the current action. */
+  raceFeed?: string[];
 }
 
 export interface RegionCombatState {
@@ -770,6 +778,7 @@ export interface ClientToServerEvents {
       | 'skill_safe'
       | 'skill_shield'
       | 'skill_pierce'
+      | 'skill_race'
       | 'defend'
       | 'potion'
       | 'bomb'

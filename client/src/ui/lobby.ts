@@ -46,7 +46,9 @@ export class LobbyUI {
             <span class="class-dot" style="background:${cfg.colorHex}; color:${cfg.colorHex}"></span>
             <span>${cfg.name}</span>
           </div>
-          <div class="class-desc">${cfg.perk}</div>
+          <div class="class-desc race-line"><strong>Rol:</strong> ${cfg.role}</div>
+          <div class="class-desc race-line"><strong>Pasiva:</strong> ${cfg.passive}</div>
+          <div class="class-desc race-line"><strong>Habilidad:</strong> ${cfg.skill}</div>
         </button>
       `;
     }).join('');

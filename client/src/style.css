@@ -153,6 +153,13 @@ body {
   color: var(--muted);
   line-height: 1.35;
 }
+.class-card .class-desc.race-line {
+  margin-top: 4px;
+  font-size: 0.76rem;
+}
+.class-card .class-desc.race-line strong {
+  color: var(--text, #f3ead8);
+}
 
 .actions-row {
   display: grid;

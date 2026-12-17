@@ -445,6 +445,7 @@ io.on('connection', (socket) => {
         'skill_safe',
         'skill_shield',
         'skill_pierce',
+        'skill_race',
         'defend',
         'potion',
         'bomb',
