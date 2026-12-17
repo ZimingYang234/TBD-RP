@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import {
   BOSS_DMG_PARTY_FACTOR,
+  BOSS_MECHANIC_BY_REGION,
+  ELITE_CHANCE,
+  ELITE_TRAITS,
   CELESTIAL_HP_MULT,
   ENEMY_ROLES,
   NORMAL_DMG_PARTY_FACTOR,
@@ -10,8 +13,11 @@ import {
   normalEnemyDmg,
   normalEnemyHp,
   partyFactor,
+  type BossMechanic,
   type CombatEnemy,
+  type EliteTrait,
   type EnemyRole,
+  type EnemySpecial,
 } from '@tbd/shared';
 
 /** Region templates keep only name, initiative and role. Stats come from the CORE formulas. */
@@ -19,41 +25,43 @@ interface EnemyTemplate {
   name: string;
   initiativeMod: number;
   role: EnemyRole;
+  /** Phase 4: what the every-3rd heavy attack does. */
+  special?: EnemySpecial;
 }
 
 const REGION_ENEMIES: Record<string, EnemyTemplate[]> = {
   valderroble: [
-    { name: 'Trasgo Saqueador', initiativeMod: 2, role: 'glass' },
-    { name: 'Lobo Huargo', initiativeMod: 3, role: 'normal' },
-    { name: 'Bandido del Robledal', initiativeMod: 2, role: 'tank' },
+    { name: 'Trasgo Saqueador', initiativeMod: 2, role: 'glass', special: 'plain' },
+    { name: 'Lobo Huargo', initiativeMod: 3, role: 'normal', special: 'poison' },
+    { name: 'Bandido del Robledal', initiativeMod: 2, role: 'tank', special: 'plain' },
   ],
   solceniza: [
-    { name: 'Escorpión de Ceniza', initiativeMod: 2, role: 'glass' },
-    { name: 'Salamandra Ígnea', initiativeMod: 3, role: 'tank' },
+    { name: 'Escorpión de Ceniza', initiativeMod: 2, role: 'glass', special: 'poison' },
+    { name: 'Salamandra Ígnea', initiativeMod: 3, role: 'tank', special: 'burn' },
   ],
   ventisca: [
-    { name: 'Espectro de Escarcha', initiativeMod: 3, role: 'glass' },
-    { name: 'Yeti de las Cumbres', initiativeMod: 2, role: 'tank' },
+    { name: 'Espectro de Escarcha', initiativeMod: 3, role: 'glass', special: 'weaken' },
+    { name: 'Yeti de las Cumbres', initiativeMod: 2, role: 'tank', special: 'weaken' },
   ],
   'plano-astral': [
-    { name: 'Centinela Astral', initiativeMod: 3, role: 'glass' },
-    { name: 'Devorador de Éter', initiativeMod: 3, role: 'tank' },
+    { name: 'Centinela Astral', initiativeMod: 3, role: 'glass', special: 'plain' },
+    { name: 'Devorador de Éter', initiativeMod: 3, role: 'tank', special: 'plain' },
   ],
   'pantano-bruma': [
-    { name: 'Saposaurio', initiativeMod: 2, role: 'tank' },
-    { name: 'Bruja del Lodo', initiativeMod: 3, role: 'glass' },
+    { name: 'Saposaurio', initiativeMod: 2, role: 'tank', special: 'poison' },
+    { name: 'Bruja del Lodo', initiativeMod: 3, role: 'glass', special: 'weaken' },
   ],
   'ruinas-olvido': [
-    { name: 'Esqueleto Guardián', initiativeMod: 2, role: 'glass' },
-    { name: 'Gárgola Antigua', initiativeMod: 2, role: 'tank' },
+    { name: 'Esqueleto Guardián', initiativeMod: 2, role: 'glass', special: 'shield' },
+    { name: 'Gárgola Antigua', initiativeMod: 2, role: 'tank', special: 'shield' },
   ],
   'archipielago-coral': [
-    { name: 'Sirena Abisal', initiativeMod: 4, role: 'glass' },
-    { name: 'Cangrejo Gigante', initiativeMod: 1, role: 'tank' },
+    { name: 'Sirena Abisal', initiativeMod: 4, role: 'glass', special: 'weaken' },
+    { name: 'Cangrejo Gigante', initiativeMod: 1, role: 'tank', special: 'shield' },
   ],
   'abismo-cristal': [
-    { name: 'Gólem de Cuarzo', initiativeMod: 2, role: 'tank' },
-    { name: 'Murciélago Sombrío', initiativeMod: 4, role: 'glass' },
+    { name: 'Gólem de Cuarzo', initiativeMod: 2, role: 'tank', special: 'shield' },
+    { name: 'Murciélago Sombrío', initiativeMod: 4, role: 'glass', special: 'poison' },
   ],
 };
 
@@ -74,6 +82,9 @@ export function spawnEnemiesForParty(
   const factor = partyFactor(NORMAL_DMG_PARTY_FACTOR, players);
   const numerals = ['I', 'II', 'III'];
   const enemies: CombatEnemy[] = [];
+  // Phase 4: 15% of normal fights have one elite (no stat increase)
+  const eliteIndex = Math.random() < ELITE_CHANCE ? Math.floor(Math.random() * count) : -1;
+  const eliteKeys = Object.keys(ELITE_TRAITS) as EliteTrait[];
 
   for (let i = 0; i < count; i++) {
     const tpl = pool[Math.floor(Math.random() * pool.length)];
@@ -91,6 +102,8 @@ export function spawnEnemiesForParty(
       initiativeMod: tpl.initiativeMod,
       role: tpl.role,
       attacksMade: 0,
+      special: tpl.special ?? 'plain',
+      ...(i === eliteIndex ? { elite: eliteKeys[Math.floor(Math.random() * eliteKeys.length)] } : {}),
     });
   }
 
@@ -109,7 +122,14 @@ const REGION_BOSSES: Record<string, EnemyTemplate> = {
   'camara-final': { name: 'Emperador del Abismo', initiativeMod: 4, role: 'normal' },
 };
 
-function makeBoss(name: string, initiativeMod: number, partySize: number, avgLevel: number, hpMult = 1): CombatEnemy {
+function makeBoss(
+  name: string,
+  initiativeMod: number,
+  partySize: number,
+  avgLevel: number,
+  hpMult = 1,
+  mechanic?: BossMechanic
+): CombatEnemy {
   const players = Math.max(1, partySize);
   const x = partyX(avgLevel);
   const level = Math.max(1, Math.round(avgLevel));
@@ -127,6 +147,8 @@ function makeBoss(name: string, initiativeMod: number, partySize: number, avgLev
     initiativeMod,
     role: 'normal',
     attacksMade: 0,
+    special: 'plain',
+    ...(mechanic ? { mechanic, mech: { active: null } } : {}),
   };
 }
 
@@ -136,7 +158,8 @@ export function spawnBossForRegion(
   avgLevel = 1
 ): CombatEnemy {
   const tpl = REGION_BOSSES[regionId] ?? REGION_BOSSES.valderroble;
-  return makeBoss(tpl.name, tpl.initiativeMod, partySize, avgLevel);
+  const key = REGION_BOSSES[regionId] ? regionId : 'valderroble';
+  return makeBoss(tpl.name, tpl.initiativeMod, partySize, avgLevel, 1, BOSS_MECHANIC_BY_REGION[key]);
 }
 
 export function spawnBlueCreatureEnemy(tier = 1, partySize = 1, avgLevel = 1): CombatEnemy {

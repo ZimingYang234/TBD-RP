@@ -1,4 +1,7 @@
 import type {
+  BossMechanic,
+  EliteTrait,
+  EnemySpecial,
   ItemDef,
   ItemRarity,
   ItemSetId,
@@ -716,4 +719,82 @@ export const BOSS_KEY_BY_REGION: Record<string, { id: string; label: string }> =
   solceniza: { id: 'key_solceniza', label: 'Llave de Solceniza' },
   ventisca: { id: 'key_ventisca', label: 'Llave de Ventisca' },
   'plano-astral': { id: 'key_astral', label: 'Llave Astral' },
+};
+
+/** Phase 4: enemies and bosses. */
+/** Ice/siren/witch heavy attack: the target's next hit deals this much less. */
+export const ENEMY_WEAKEN_PCT = 0.3;
+/** Stone/crab/golem/skeleton heavy attack: no x1.6, the enemy shields its next hit taken. */
+export const ENEMY_SHIELD_PCT = 0.4;
+export const ENEMY_SPECIAL_LABELS: Record<EnemySpecial, string> = {
+  poison: 'Golpe pesado + Veneno',
+  burn: 'Golpe pesado + Quemadura',
+  weaken: 'Golpe pesado: tu próximo golpe -30%',
+  shield: 'Se escuda (-40% al próximo golpe que reciba)',
+  plain: 'Golpe pesado (x1.6)',
+};
+
+export const ELITE_CHANCE = 0.15;
+export const ELITE_VAMP_PCT = 0.3;
+export const ELITE_THORNS_PCT = 0.1;
+export const ELITE_EXPLODE_MULT = 0.8;
+export const ELITE_PROTECT_PCT = 0.2;
+export const ELITE_CURSE_HEAL_MULT = 0.5;
+export const ELITE_CURSE_TURNS = 2;
+export const ELITE_TRAITS: Record<EliteTrait, { name: string; desc: string }> = {
+  vampirico: { name: 'Vampírico', desc: 'Se cura un 30% del daño que hace.' },
+  espinoso: { name: 'Espinoso', desc: 'Devuelve un 10% del daño que recibe.' },
+  explosivo: { name: 'Explosivo', desc: 'Al morir explota contra todo el grupo.' },
+  veloz: { name: 'Veloz', desc: 'Siempre actúa primero.' },
+  protector: { name: 'Protector', desc: 'Mientras viva, sus aliados reciben -20% de daño.' },
+  maldito: { name: 'Maldito', desc: 'Sus golpes reducen tu curación a la mitad durante 2 turnos.' },
+};
+
+export const BOSS_GOLD_STEAL_PCT = 0.05;
+export const BOSS_CHARGE_EVERY = 4;
+export const BOSS_CHARGE_MULT = 1.5;
+export const BOSS_CHARGE_CANCEL_PCT = 0.12;
+export const BOSS_FREEZE_EVERY = 3;
+export const BOSS_REGROW_PCT = 0.05;
+export const BOSS_ARMOR_CUT = 0.5;
+export const BOSS_WAVE_EVERY = 3;
+export const BOSS_WAVE_MULT = 1;
+/** Leviatán wave ignores DEF; only Defender halves it. */
+export const BOSS_WAVE_DEFEND_MULT = 0.5;
+export const BOSS_MIRROR_PCT = 0.2;
+export const BOSS_SKILL_BLOCK_TURNS = 2;
+export const BOSS_MECHANICS: Record<BossMechanic, { name: string; desc: string }> = {
+  gold_thief: { name: 'Ladrón', desc: 'Roba un 5% de tu oro por golpe. Si ganáis, lo devuelve doble.' },
+  charge: {
+    name: 'Aliento',
+    desc: 'Cada 4 rondas carga un aliento (x1.5 a todos). Hacedle un 12% de su vida mientras carga para cancelarlo.',
+  },
+  freeze: {
+    name: 'Congelación',
+    desc: 'Marca a un jugador para congelarlo (pierde un turno) salvo que un aliado golpee antes al jefe. En solitario, Defender lo evita.',
+  },
+  swap: {
+    name: 'Vacío',
+    desc: 'Una vez intercambia el % de vida del más sano y el más herido. En solitario bloquea una habilidad 2 turnos.',
+  },
+  regrow: { name: 'Regeneración', desc: 'Recupera un 5% de vida por ronda salvo que esté quemado o envenenado.' },
+  armor: {
+    name: 'Coraza',
+    desc: 'Recibe -50% de daño hasta que lo golpeen 2 tipos de acción distintos en la misma ronda.',
+  },
+  wave: { name: 'Marea', desc: 'Cada 3 rondas lanza una ola a todos que ignora la Defensa. Solo Defender la reduce a la mitad.' },
+  mirror: { name: 'Espejo', desc: 'En las rondas pares refleja un 20% del daño de Suerte y habilidades.' },
+  shifting: { name: 'Cambiante', desc: 'Cada 25% de vida perdida cambia a la mecánica de otro jefe.' },
+};
+/** Boss mechanic by region. */
+export const BOSS_MECHANIC_BY_REGION: Record<string, BossMechanic> = {
+  valderroble: 'gold_thief',
+  solceniza: 'charge',
+  ventisca: 'freeze',
+  'plano-astral': 'swap',
+  'pantano-bruma': 'regrow',
+  'ruinas-olvido': 'armor',
+  'archipielago-coral': 'wave',
+  'abismo-cristal': 'mirror',
+  'camara-final': 'shifting',
 };

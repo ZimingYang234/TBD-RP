@@ -213,7 +213,38 @@ export type PublicPlayerState = Omit<PlayerState, 'token'>;
 
 export type RoomPhase = 'lobby' | 'playing' | 'event' | 'combat';
 
-export type StatusKind = 'burn' | 'poison' | 'marked' | 'weak' | 'chilled' | 'frozen';
+/** weak: the player's next hit deals -30%. cursed: healing halved. shielded (enemy): next hit taken -40%. */
+export type StatusKind = 'burn' | 'poison' | 'marked' | 'weak' | 'chilled' | 'frozen' | 'cursed' | 'shielded';
+
+/** Phase 4: effect of an enemy's every-3rd heavy attack. */
+export type EnemySpecial = 'poison' | 'burn' | 'weaken' | 'shield' | 'plain';
+export type EliteTrait = 'vampirico' | 'espinoso' | 'explosivo' | 'veloz' | 'protector' | 'maldito';
+export type BossMechanic =
+  | 'gold_thief'
+  | 'charge'
+  | 'freeze'
+  | 'swap'
+  | 'regrow'
+  | 'armor'
+  | 'wave'
+  | 'mirror'
+  | 'shifting';
+
+/** Per-boss mechanic state (server bookkeeping, also read by the UI). */
+export interface BossMechState {
+  /** Mechanic in use now (the Emperador switches it). */
+  active: Exclude<BossMechanic, 'shifting'> | null;
+  charging?: boolean;
+  chargeDamage?: number;
+  freezeTargetId?: string | null;
+  freezeCancelled?: boolean;
+  swap?: 'pending' | 'done';
+  lastHitType?: string;
+  lastHitRound?: number;
+  brokenRound?: number;
+  /** Emperador: 25% steps already used (1..3). */
+  shiftSteps?: number;
+}
 
 export interface CombatStatus {
   kind: StatusKind;
@@ -241,6 +272,17 @@ export interface CombatEnemy {
   role?: 'normal' | 'tank' | 'glass';
   /** Attacks made so far; every 3rd one is heavy. */
   attacksMade?: number;
+  /** Phase 4: what the heavy attack does. */
+  special?: EnemySpecial;
+  /** Phase 4: elite trait (gold name). */
+  elite?: EliteTrait;
+  /** Phase 4: boss mechanic. */
+  mechanic?: BossMechanic;
+  mech?: BossMechState;
+  /** Short warning shown on the card (next boss move). */
+  alert?: string | null;
+  /** Explosivo already went off. */
+  exploded?: boolean;
 }
 
 export interface CombatTurnEntry {
@@ -336,6 +378,8 @@ export interface CombatState {
   relay?: { giverId: string; receiverId: string } | null;
   /** Allies already revived with Rescate this fight. */
   rescuedIds?: string[];
+  /** Phase 4: gold stolen by the Rey Trasgo, per player (returned x2 on victory). */
+  stolenGold?: Record<string, number>;
   lastRoll: DiceRollBreakdown | null;
   log: string[];
 }
@@ -519,6 +563,8 @@ export interface ServerToClientEvents {
     windowMs: number;
     heavy?: boolean;
     area?: boolean;
+    /** Phase 4: what this attack does (special move, boss mechanic). */
+    note?: string;
   }) => void;
   combat_ended: (payload: CombatEndedPayload) => void;
   tavern_result: (payload: TavernResultPayload) => void;

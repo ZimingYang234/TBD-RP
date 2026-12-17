@@ -12,6 +12,8 @@ import {
   ITEMS_BY_ID,
   RARITY_COLORS,
   RARITY_LABELS,
+  BOSS_MECHANICS,
+  ELITE_TRAITS,
   damageReduction,
   luckStreakMultiplier,
   type MythicId,
@@ -268,6 +270,16 @@ export class CombatModal {
           const isDead = enemy.hp <= 0;
           const statusPills = this.renderStatusPills(enemy.statuses ?? []);
           const phaseBadge = enemy.bossPhase === 2 ? '<span class="status-tag tag-fury">FASE 2</span>' : '';
+          const elite = enemy.elite ? ELITE_TRAITS[enemy.elite] : null;
+          const eliteBadge = elite
+            ? `<span class="status-tag tag-elite" title="${this.escapeHtml(elite.desc)}">Élite · ${this.escapeHtml(elite.name)}</span>`
+            : '';
+          const mech = enemy.mechanic ? BOSS_MECHANICS[enemy.mechanic] : null;
+          const mechBadge = mech
+            ? `<span class="status-tag tag-mech" title="${this.escapeHtml(mech.desc)}">${this.escapeHtml(mech.name)}</span>`
+            : '';
+          const alertLine =
+            enemy.alert && !isDead ? `<div class="enemy-alert">⚠ ${this.escapeHtml(enemy.alert)}</div>` : '';
           return `
             <button
               type="button"
@@ -276,11 +288,12 @@ export class CombatModal {
               ${isDead ? 'disabled' : ''}
             >
               <div class="combat-card-head">
-                <strong>${this.escapeHtml(enemy.name)} ${phaseBadge}</strong>
+                <strong class="${elite ? 'elite-name' : ''}">${this.escapeHtml(enemy.name)} ${phaseBadge}</strong>
                 <span class="badge badge-icon">${ICON_SHIELD} ${this.defenseLabel(enemy.ac)}</span>
               </div>
               <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${enemy.hp}/${enemy.maxHp} • ${ICON_SWORD} Daño ~${Math.round(enemy.dmg)} • Nv. ${enemy.level}</div>
-              ${statusPills ? `<div class="status-tags-row">${statusPills}</div>` : ''}
+              ${eliteBadge || mechBadge || statusPills ? `<div class="status-tags-row">${eliteBadge}${mechBadge}${statusPills}</div>` : ''}
+              ${alertLine}
               <div class="hp-bar"><div class="hp-fill enemy-hp" style="width:${hpPct}%"></div></div>
               ${isSelected ? '<div class="target-tag">Objetivo seleccionado</div>' : ''}
               ${isDead ? '<div class="target-tag dead-tag">Derrotado</div>' : ''}
@@ -967,15 +980,20 @@ export class CombatModal {
     targetPlayerName: string,
     windowMs: number,
     heavy = false,
-    area = false
+    area = false,
+    note = ''
   ): void {
     const slot = this.overlayEl?.querySelector<HTMLElement>('#combat-action-qte-slot');
     if (!slot) return;
     this.clearActionListeners();
-    const heavyTag = heavy ? ' <strong>¡GOLPE PESADO (x1.6)!</strong>' : '';
+    const heavyTag =
+      (heavy && !note ? ' <strong>¡GOLPE PESADO (x1.6)!</strong>' : '') +
+      (note ? ` <strong>${this.escapeHtml(note)}</strong>` : '');
 
     if (area) {
-      slot.innerHTML = `<div class="qte-banner qte-watch">${this.escapeHtml(enemyName)} prepara un <strong>ATAQUE EN ÁREA</strong> contra todo el grupo.${heavyTag}</div>`;
+      slot.innerHTML = note
+        ? `<div class="qte-banner qte-watch">${this.escapeHtml(enemyName)}:${heavyTag}</div>`
+        : `<div class="qte-banner qte-watch">${this.escapeHtml(enemyName)} prepara un <strong>ATAQUE EN ÁREA</strong> contra todo el grupo.${heavyTag}</div>`;
       return;
     }
 
@@ -1130,9 +1148,11 @@ export class CombatModal {
       burn: { text: 'Quemado', cls: 'tag-burn' },
       poison: { text: 'Veneno', cls: 'tag-poison' },
       marked: { text: 'Marcado (Combo)', cls: 'tag-marked' },
-      weak: { text: 'Débil', cls: 'tag-burn' },
+      weak: { text: 'Débil (próx. golpe -30%)', cls: 'tag-burn' },
       chilled: { text: 'Helado', cls: 'tag-marked' },
       frozen: { text: 'Congelado', cls: 'tag-marked' },
+      cursed: { text: 'Maldito (curas -50%)', cls: 'tag-fury' },
+      shielded: { text: 'Escudo (-40%)', cls: 'tag-marked' },
     };
     return statuses
       .map((s) => {

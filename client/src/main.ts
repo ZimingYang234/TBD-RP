@@ -932,8 +932,8 @@ socket.on('combat_updated', ({ room, roll }) => {
   syncInputLock();
 });
 
-socket.on('enemy_telegraph', ({ enemyName, targetPlayerId, targetPlayerName, windowMs, heavy, area }) => {
-  combatModal.showDodgePrompt(enemyName, targetPlayerId, targetPlayerName, windowMs, Boolean(heavy), Boolean(area));
+socket.on('enemy_telegraph', ({ enemyName, targetPlayerId, targetPlayerName, windowMs, heavy, area, note }) => {
+  combatModal.showDodgePrompt(enemyName, targetPlayerId, targetPlayerName, windowMs, Boolean(heavy), Boolean(area), note ?? '');
 });
 
 socket.on('combat_ended', (payload) => {

@@ -4,6 +4,7 @@
  */
 import {
   DODGE_PERFECT_PCT,
+  ELITE_CURSE_HEAL_MULT,
   FORGE_WEAPON_DMG_PER_LEVEL,
   ITEMS_BY_ID,
   STATUS_TURNS,
@@ -133,8 +134,10 @@ export function blocksHealing(p: PlayerState): boolean {
 export function onHeal(world: TraitWorld, p: PlayerState, amount: number, share = true): number {
   if (amount <= 0 || p.hp <= 0) return 0;
   if (blocksHealing(p)) return 0;
+  // Phase 4: Maldito elites halve healing
+  const cursed = (world.combat?.playerStatuses?.[p.id] ?? []).some((s) => s.kind === 'cursed');
   const before = p.hp;
-  p.hp = Math.min(p.maxHp, p.hp + Math.round(amount));
+  p.hp = Math.min(p.maxHp, p.hp + Math.max(cursed ? 1 : 0, Math.round(amount * (cursed ? ELITE_CURSE_HEAL_MULT : 1))));
   const gained = p.hp - before;
   if (share && has(p, 'amulet_bond') && gained > 0) {
     const part = Math.max(1, Math.round(gained * TRAIT.bondShare));

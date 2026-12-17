@@ -39,6 +39,28 @@ import {
   FROST_DEF_BONUS,
   HEAVY_EVERY,
   HEAVY_MULT,
+  BOSS_CHARGE_CANCEL_PCT,
+  BOSS_CHARGE_EVERY,
+  BOSS_CHARGE_MULT,
+  BOSS_FREEZE_EVERY,
+  BOSS_GOLD_STEAL_PCT,
+  BOSS_MECHANICS,
+  BOSS_MIRROR_PCT,
+  BOSS_REGROW_PCT,
+  BOSS_ARMOR_CUT,
+  BOSS_SKILL_BLOCK_TURNS,
+  BOSS_WAVE_DEFEND_MULT,
+  BOSS_WAVE_EVERY,
+  BOSS_WAVE_MULT,
+  ELITE_CURSE_TURNS,
+  ELITE_EXPLODE_MULT,
+  ELITE_PROTECT_PCT,
+  ELITE_THORNS_PCT,
+  ELITE_TRAITS,
+  ELITE_VAMP_PCT,
+  ENEMY_SHIELD_PCT,
+  ENEMY_SPECIAL_LABELS,
+  ENEMY_WEAKEN_PCT,
   HP_PER_LEVEL,
   HUMAN_XP_MULT,
   LEVEL_DICE_STEP,
@@ -118,6 +140,7 @@ import {
   type PortalDef,
   type BlueCreatureState,
   type CombatEndedPayload,
+  type BossMechanic,
   type CombatEnemy,
   type CombatState,
   type DuoRequestState,
@@ -302,6 +325,8 @@ interface EnemyAttackPlan {
   area: boolean;
   /** First attack of this enemy's turn (statuses tick, Raphael heals). */
   turnStart: boolean;
+  /** Phase 4 boss move that replaces this turn's attacks. */
+  special?: 'charging' | 'breath' | 'wave';
 }
 
 export class RoomManager {
@@ -1267,7 +1292,7 @@ export class RoomManager {
    * Item drops after a win, rolled per player. Normal: 35% by level rarity.
    * Boss: first win in a region gives its legendary to everyone, later wins 25%.
    */
-  private rollFightLoot(room: InternalRoom, bossRegionId: string | null): Record<string, LootDrop[]> {
+  private rollFightLoot(room: InternalRoom, bossRegionId: string | null, eliteFight = false): Record<string, LootDrop[]> {
     const loot: Record<string, LootDrop[]> = {};
     for (const p of room.players) {
       const drops: LootDrop[] = [];
@@ -1280,6 +1305,14 @@ export class RoomManager {
           const d = this.giveDrop(p, legendaryId);
           if (d) drops.push(d);
         }
+      } else if (eliteFight) {
+        // Phase 4: elite = guaranteed drop, one rarity step better (max épico)
+        const base = this.rollDropRarity(p.level ?? 1);
+        const rarity: ItemRarity = base === 'comun' ? 'raro' : 'epico';
+        const pool = gearPool(rarity);
+        const id = pool[Math.floor(Math.random() * pool.length)];
+        const d = id ? this.giveDrop(p, id) : null;
+        if (d) drops.push(d);
       } else if (Math.random() < NORMAL_DROP_CHANCE) {
         const pool = gearPool(this.rollDropRarity(p.level ?? 1));
         const id = pool[Math.floor(Math.random() * pool.length)];
@@ -1778,6 +1811,27 @@ export class RoomManager {
     }
 
     turnEntries.sort((a, b) => b.initiative - a.initiative || b.initiativeRoll - a.initiativeRoll);
+    // Phase 4: a Veloz elite always acts first
+    const fast = enemies.find((e) => e.elite === 'veloz');
+    if (fast) {
+      const idx = turnEntries.findIndex((t) => t.id === fast.id);
+      if (idx > 0) turnEntries.unshift(...turnEntries.splice(idx, 1));
+    }
+    const phase4Log: string[] = [];
+    for (const e of enemies) {
+      if (e.elite) {
+        const info = ELITE_TRAITS[e.elite];
+        phase4Log.push(`¡Élite! ${e.name} es ${info.name}: ${info.desc} Si ganáis, botín mejorado para todos.`);
+      }
+      if (e.mechanic === 'shifting') {
+        e.mech = { active: null, shiftSteps: 0 };
+        const info = BOSS_MECHANICS.shifting;
+        phase4Log.push(`${e.name} (${info.name}): ${info.desc}`);
+      } else if (e.mechanic) {
+        const info = BOSS_MECHANICS[e.mechanic];
+        phase4Log.push(`${e.name} (${info.name}): ${info.desc}`);
+      }
+    }
 
     const potionsLeftByPlayer: Record<string, number> = {};
     for (const p of room.players) {
@@ -1807,8 +1861,13 @@ export class RoomManager {
         isBoss
           ? `¡JEFE DEL REINO! Aparece ${enemies[0].name}. Iniciativa: ${initSummary}.`
           : `¡Combate iniciado! Orden de iniciativa: ${initSummary}.`,
+        ...phase4Log,
       ],
     };
+    for (const e of enemies) {
+      if (e.mechanic === 'shifting') this.switchEmperor(room.combat, e);
+    }
+    this.refreshAllAlerts(room);
     room.phase = 'combat';
     this.scheduleSave();
     return room;
@@ -1894,7 +1953,7 @@ export class RoomManager {
     const total = combat.turnOrder.length;
     for (let step = 1; step <= total; step++) {
       const nextIdx = (combat.turnIndex + step) % total;
-      if (combat.turnIndex + step >= total) {
+      if (combat.turnIndex + step === total) {
         combat.round += 1;
         const uriel = combat.urielRoundsByPlayer ?? {};
         for (const id of Object.keys(uriel)) {
@@ -1904,7 +1963,15 @@ export class RoomManager {
       }
       const candidate = combat.turnOrder[nextIdx];
       if (this.isCombatantAlive(room, candidate)) {
+        // Phase 4: a frozen player loses this turn
+        if (candidate.kind === 'player' && this.hasPlayerStatus(combat, candidate.id, 'frozen')) {
+          this.removePlayerStatus(combat, candidate.id, 'frozen');
+          combat.defendingIds = combat.defendingIds.filter((id) => id !== candidate.id);
+          this.pushLog(combat, `${candidate.name} está congelado y pierde su turno.`);
+          continue;
+        }
         combat.turnIndex = nextIdx;
+        if (candidate.kind === 'enemy') this.refreshAllAlerts(room);
         return;
       }
     }
@@ -2059,6 +2126,13 @@ export class RoomManager {
     }
     }
 
+    // Phase 4: a weakened player's next hit deals -30%
+    const hitCtx = {
+      weak: coop && this.hasPlayerStatus(combat, player.id, 'weak'),
+      weakUsed: false,
+      notes: traitNotes,
+    };
+
     type ResolvedTarget = {
       id: string;
       name: string;
@@ -2112,10 +2186,7 @@ export class RoomManager {
         defending: false,
         info: enemyInfo(target),
         enemy: target,
-        applyDamage: (dmg: number) => {
-          target.hp = Math.max(0, target.hp - dmg);
-          return dmg;
-        },
+        applyDamage: (dmg: number) => this.damageEnemy(room, player, target, dmg, action, hitCtx),
       };
     };
     const preAttack = (act: traits.DamageAction, info: traits.AttackTarget | null) => {
@@ -2311,8 +2382,7 @@ export class RoomManager {
           let sum = 0;
           for (const e of living) {
             const hit = hitFor(dmg.raw * tb.mult * mult, { def: e.ac, defending: false });
-            e.hp = Math.max(0, e.hp - hit);
-            sum += hit;
+            sum += this.damageEnemy(room, player, e, hit, action, hitCtx);
           }
           landed('special', sum, living[0] ?? null, null);
           const headline =
@@ -2514,8 +2584,7 @@ export class RoomManager {
         const living = combat.enemies.filter((e) => e.hp > 0);
         for (const e of living) {
           const hit = hitFor(dmg.raw * tb.mult * DUO_MULT_FIGHTER_WIZARD_ALL, { def: e.ac, defending: false });
-          e.hp = Math.max(0, e.hp - hit);
-          total += hit;
+          total += this.damageEnemy(room, player, e, hit, action, hitCtx);
           e.statuses = [...(e.statuses ?? []).filter((x) => x.kind !== 'burn'), traits.makeStatus(player, 'burn')];
         }
         targetName = `${living.length} enemigo(s)`;
@@ -2665,6 +2734,7 @@ export class RoomManager {
       }
     }
 
+    if (hitCtx.weakUsed) this.removePlayerStatus(combat, player.id, 'weak');
     if (traitNotes.length > 0) {
       roll.summary = `${roll.summary} (${traitNotes.join(', ')})`;
     }
@@ -2673,6 +2743,7 @@ export class RoomManager {
 
     combat.lastRoll = roll;
     combat.log = [...combat.log, roll.summary].slice(-20);
+    this.afterEnemyDamage(room);
 
     if (combat.mode === 'pvp') {
       const livingPlayers = room.players.filter((p) => p.hp > 0);
@@ -2912,6 +2983,7 @@ export class RoomManager {
     targetPlayerName: string;
     heavy: boolean;
     area: boolean;
+    note?: string;
   } | null {
     const room = this.rooms.get(roomCode);
     if (!room || room.phase !== 'combat' || !room.combat) return null;
@@ -2919,12 +2991,14 @@ export class RoomManager {
     if (!plan) return null;
     const enemy = room.combat.enemies.find((e) => e.id === plan.enemyId);
     const target = room.players.find((p) => p.id === plan.targetId);
+    const note = enemy ? this.telegraphNote(room, plan, enemy) : undefined;
     return {
       enemyName: enemy?.name ?? 'Enemigo',
       targetPlayerId: plan.area ? '' : plan.targetId,
       targetPlayerName: plan.area ? 'todo el grupo' : target?.name ?? '',
-      heavy: plan.heavy,
+      heavy: plan.heavy && enemy?.special !== 'shield',
       area: plan.area,
+      ...(note ? { note } : {}),
     };
   }
 
@@ -2946,9 +3020,17 @@ export class RoomManager {
 
     let turnStart = true;
     let area = false;
+    let special: EnemyAttackPlan['special'] | null = null;
     let targetId = livingPlayers[Math.floor(Math.random() * livingPlayers.length)].id;
 
-    if (enemy.isBoss) {
+    if (enemy.isBoss && (combat.bossQueue ?? []).length === 0) {
+      special = this.bossPlanSpecial(room, enemy);
+    }
+    if (special) {
+      // The special move replaces every attack of this turn
+      combat.bossQueue = [];
+      area = true;
+    } else if (enemy.isBoss) {
       let queue = combat.bossQueue ?? [];
       turnStart = queue.length === 0;
       if (turnStart) {
@@ -2974,7 +3056,7 @@ export class RoomManager {
       }
     }
 
-    const heavy = ((enemy.attacksMade ?? 0) + 1) % HEAVY_EVERY === 0;
+    const heavy = !special && ((enemy.attacksMade ?? 0) + 1) % HEAVY_EVERY === 0;
     const plan: EnemyAttackPlan = {
       enemyId: enemy.id,
       targetId,
@@ -2982,6 +3064,7 @@ export class RoomManager {
       heavy,
       area,
       turnStart,
+      ...(special ? { special } : {}),
     };
     this.pendingEnemyTarget.set(room.code, plan);
     return plan;
@@ -3150,6 +3233,7 @@ export class RoomManager {
           enemy.hp = Math.max(0, enemy.hp - dot);
           combat.log = [...combat.log, `${enemy.name} sufre ${dot} de daño por quemadura/veneno.`].slice(-20);
           this.checkBossPhase(combat);
+          this.afterEnemyDamage(room);
           traits.onKill(world);
           if (enemy.hp <= 0) {
             const anyAlive = combat.enemies.some((e) => e.hp > 0);
@@ -3176,42 +3260,87 @@ export class RoomManager {
       }
     }
 
+    if (plan.turnStart && enemy.isBoss) this.bossTurnStart(room, enemy);
+
     const livingPlayers = room.players.filter((p) => p.hp > 0);
     if (livingPlayers.length === 0) {
       return { type: 'ended', outcome: this.finishCombat(room, false) };
     }
 
+    if (plan.special === 'charging') {
+      const need = Math.ceil(enemy.maxHp * BOSS_CHARGE_CANCEL_PCT);
+      const chargeRoll: DiceRollBreakdown = {
+        actorId: enemy.id,
+        actorName: enemy.name,
+        actorKind: 'enemy',
+        targetName: 'todo el grupo',
+        actionType: 'skip',
+        headline: '¡Carga su aliento!',
+        summary: `${enemy.name} carga su aliento de ceniza. ¡Hacedle ${need} de daño (12% de su vida) antes de su próximo turno para cancelarlo!`,
+      };
+      this.refreshBossAlert(combat, enemy, room);
+      combat.lastRoll = chargeRoll;
+      combat.log = [...combat.log, chargeRoll.summary].slice(-20);
+      combat.bossQueue = [];
+      this.advanceTurnIndex(room);
+      this.scheduleSave();
+      return { type: 'updated', room, roll: chargeRoll };
+    }
+
     enemy.attacksMade = (enemy.attacksMade ?? 0) + 1;
     const phaseMult = enemy.isBoss && enemy.bossPhase === 2 ? BOSS_PHASE2_DMG_MULT : 1;
-    const heavyMult = plan.heavy ? HEAVY_MULT : 1;
-    const heavyNote = plan.heavy ? ' ¡Golpe pesado!' : '';
+    // Shield types do not hit harder: they shield themselves instead
+    const shieldMove = plan.heavy && enemy.special === 'shield';
+    const heavyMult = plan.heavy && !shieldMove ? HEAVY_MULT : 1;
+    const heavyNote = plan.heavy && !shieldMove ? ' ¡Golpe pesado!' : '';
     const dice: [number, number] = [rollDie(6), rollDie(6)];
     const diceTotal = dice[0] + dice[1];
-    const miss = diceTotal <= ATTACK_MISS_MAX;
+    // Breath and wave are signature moves: they never miss
+    const miss = !plan.special && diceTotal <= ATTACK_MISS_MAX;
     const spread = (): number => ENEMY_HIT_MIN + Math.random() * (ENEMY_HIT_MAX - ENEMY_HIT_MIN);
+    const hitNotes: string[] = [];
+
+    if (shieldMove) {
+      enemy.statuses = [
+        ...(enemy.statuses ?? []).filter((st) => st.kind !== 'shielded'),
+        { kind: 'shielded', turns: 2 },
+      ];
+      hitNotes.push(`${enemy.name} se escuda (-40% al próximo golpe)`);
+    }
 
     let roll: DiceRollBreakdown;
 
     if (plan.area) {
       let totalDealt = 0;
+      const areaMult =
+        plan.special === 'breath' ? BOSS_CHARGE_MULT : plan.special === 'wave' ? BOSS_WAVE_MULT : BOSS_AREA_MULT;
+      const areaOpts = plan.special === 'wave' ? { ignoreDef: true, defendMult: BOSS_WAVE_DEFEND_MULT } : {};
       if (!miss) {
         for (const lp of livingPlayers) {
-          const raw = enemy.dmg * BOSS_AREA_MULT * spread() * heavyMult * phaseMult;
-          const hit = this.resolveIncomingDamage(room, lp, raw, 0, enemy);
+          const raw = enemy.dmg * areaMult * spread() * heavyMult * phaseMult;
+          const hit = this.resolveIncomingDamage(room, lp, raw, 0, enemy, areaOpts);
           lp.hp = Math.max(0, lp.hp - hit.damage);
           totalDealt += hit.damage;
           this.reflectUriel(room, hit.reflected);
-          combat.playerStatuses = combat.playerStatuses ?? {};
-          const cur = combat.playerStatuses[lp.id] ?? [];
-          combat.playerStatuses[lp.id] = [
-            ...cur.filter((s) => s.kind !== 'burn'),
-            { kind: 'burn', turns: STATUS_TURNS },
-          ];
+          this.onEnemyHitPlayer(room, enemy, lp, hit.damage, hitNotes);
+          if (plan.special !== 'wave') {
+            combat.playerStatuses = combat.playerStatuses ?? {};
+            const cur = combat.playerStatuses[lp.id] ?? [];
+            combat.playerStatuses[lp.id] = [
+              ...cur.filter((s) => s.kind !== 'burn'),
+              { kind: 'burn', turns: STATUS_TURNS },
+            ];
+          }
         }
       }
+      const moveName =
+        plan.special === 'breath' ? '¡Aliento de Ceniza!' : plan.special === 'wave' ? '¡Ola del Leviatán!' : '¡Furia del Jefe!';
+      const extraNote = hitNotes.length > 0 ? ` (${hitNotes.join(', ')})` : '';
       const headline = miss
         ? '¡Furia del Jefe fallida!'
-        : `¡Furia del Jefe!${heavyNote} ${totalDealt} en total + Quemadura`;
+        : plan.special === 'wave'
+          ? `${moveName} ${totalDealt} en total`
+          : `${moveName}${heavyNote} ${totalDealt} en total + Quemadura`;
       roll = {
         actorId: enemy.id,
         actorName: enemy.name,
@@ -3227,7 +3356,7 @@ export class RoomManager {
         damageTotal: totalDealt,
         summary: miss
           ? `${enemy.name} desata su furia contra todo el grupo, pero falla (2d6: ${diceTotal}).`
-          : `¡Furia del Jefe! ${enemy.name} golpea a todo el grupo (${totalDealt} de daño en total y Quemadura).`,
+          : `${moveName} ${enemy.name} golpea a todo el grupo (${totalDealt} de daño en total${plan.special === 'wave' ? '' : ' y Quemadura'}).${extraNote}`,
       };
     } else {
       const target =
@@ -3242,6 +3371,16 @@ export class RoomManager {
         const finalDmg = resolved.damage;
         target.hp = Math.max(0, target.hp - finalDmg);
         this.reflectUriel(room, resolved.reflected);
+        if (plan.heavy && target.hp > 0) {
+          if (enemy.special === 'poison' || enemy.special === 'burn') {
+            this.addPlayerStatus(combat, target.id, { kind: enemy.special, turns: STATUS_TURNS });
+            hitNotes.push(enemy.special === 'poison' ? 'Veneno' : 'Quemadura');
+          } else if (enemy.special === 'weaken') {
+            this.addPlayerStatus(combat, target.id, { kind: 'weak', turns: 2 });
+            hitNotes.push('tu próximo golpe -30%');
+          }
+        }
+        this.onEnemyHitPlayer(room, enemy, target, finalDmg, hitNotes);
         let statusNote = '';
         if (Math.random() < 0.25) {
           const applied: StatusKind =
@@ -3260,8 +3399,9 @@ export class RoomManager {
           ];
           statusNote = applied === 'poison' ? ' (+Veneno)' : ' (+Quemadura)';
         }
+        if (hitNotes.length > 0) statusNote += ` (${hitNotes.join(', ')})`;
         const dodgeNote = resolved.notes ? ` (${resolved.notes})` : '';
-        const headline = plan.heavy
+        const headline = plan.heavy && !shieldMove
           ? `¡Golpe pesado! ${finalDmg} de daño${dodgeNote}${statusNote}`
           : `¡Impacto enemigo! ${finalDmg} de daño${dodgeNote}${statusNote}`;
         roll = {
@@ -3311,7 +3451,7 @@ export class RoomManager {
           hit: false,
           critical: false,
           fumble: true,
-          summary: `${chosen.summary} (2d6: ${dice[0]}+${dice[1]}=${diceTotal})`,
+          summary: `${chosen.summary} (2d6: ${dice[0]}+${dice[1]}=${diceTotal})${hitNotes.length > 0 ? ` (${hitNotes.join(', ')})` : ''}`,
         };
       }
     }
@@ -3320,6 +3460,7 @@ export class RoomManager {
     this.checkBossPhase(combat);
     combat.lastRoll = roll;
     combat.log = [...combat.log, roll.summary].slice(-20);
+    this.afterEnemyDamage(room);
 
     const anyPlayerAlive = room.players.some((p) => p.hp > 0);
     if (!anyPlayerAlive) {
@@ -3345,19 +3486,393 @@ export class RoomManager {
     return { type: 'updated', room, roll };
   }
 
+  // ---------------------------------------------------------------------------
+  // Phase 4: enemies and bosses
+  // ---------------------------------------------------------------------------
+
+  private hasPlayerStatus(combat: CombatState, playerId: string, kind: StatusKind): boolean {
+    return (combat.playerStatuses?.[playerId] ?? []).some((s) => s.kind === kind);
+  }
+
+  private addPlayerStatus(combat: CombatState, playerId: string, status: CombatStatus): void {
+    combat.playerStatuses = combat.playerStatuses ?? {};
+    const cur = combat.playerStatuses[playerId] ?? [];
+    combat.playerStatuses[playerId] = [...cur.filter((s) => s.kind !== status.kind), status];
+  }
+
+  private removePlayerStatus(combat: CombatState, playerId: string, kind: StatusKind): void {
+    if (!combat.playerStatuses?.[playerId]) return;
+    combat.playerStatuses[playerId] = combat.playerStatuses[playerId].filter((s) => s.kind !== kind);
+  }
+
+  private pushLog(combat: CombatState, msg: string): void {
+    combat.log = [...combat.log, msg].slice(-20);
+  }
+
+  /** Non-lethal damage to a player (reflections, explosions). */
+  private hurtPlayerSoft(player: PlayerState, amount: number): number {
+    const before = player.hp;
+    player.hp = Math.max(Math.min(1, player.hp), player.hp - Math.max(0, Math.round(amount)));
+    return before - player.hp;
+  }
+
+  /** The boss mechanic in use (the Emperador switches). */
+  private activeMechanic(enemy: CombatEnemy): Exclude<BossMechanic, 'shifting'> | null {
+    if (!enemy.mechanic) return null;
+    if (enemy.mechanic !== 'shifting') return enemy.mechanic;
+    return enemy.mech?.active ?? null;
+  }
+
+  private mirrorActive(combat: CombatState): boolean {
+    return combat.round % 2 === 0;
+  }
+
+  /** Refreshes the warning line on a boss card. */
+  private refreshBossAlert(combat: CombatState, enemy: CombatEnemy, room: InternalRoom): void {
+    const mech = this.activeMechanic(enemy);
+    const st = enemy.mech;
+    if (!mech || !st) {
+      enemy.alert = null;
+      return;
+    }
+    const prefix = enemy.mechanic === 'shifting' ? `${BOSS_MECHANICS[mech].name}: ` : '';
+    let alert: string | null = null;
+    if (mech === 'charge') {
+      if (st.charging) {
+        const need = Math.ceil(enemy.maxHp * BOSS_CHARGE_CANCEL_PCT);
+        alert = `¡Cargando aliento! ${st.chargeDamage ?? 0}/${need} para cancelarlo`;
+      } else {
+        const next = (BOSS_CHARGE_EVERY - (combat.round % BOSS_CHARGE_EVERY)) % BOSS_CHARGE_EVERY;
+        alert = next === 0 ? 'Carga el aliento esta ronda' : `Carga el aliento en ${next} ronda(s)`;
+      }
+    } else if (mech === 'freeze') {
+      const target = room.players.find((p) => p.id === st.freezeTargetId);
+      if (target) alert = st.freezeCancelled ? `Congelación de ${target.name} cancelada` : `Va a congelar a ${target.name}`;
+    } else if (mech === 'swap') {
+      if (st.swap === 'pending') alert = 'Prepara el Vacío para su próximo turno';
+    } else if (mech === 'regrow') {
+      const stopped = (enemy.statuses ?? []).some((s) => s.kind === 'burn' || s.kind === 'poison');
+      alert = stopped ? 'Regeneración detenida (quemado/envenenado)' : 'Regenera 5% por ronda';
+    } else if (mech === 'armor') {
+      alert = st.brokenRound === combat.round ? 'Coraza rota esta ronda' : 'Coraza: -50% de daño';
+    } else if (mech === 'wave') {
+      const next = combat.round % BOSS_WAVE_EVERY === 0 ? 0 : BOSS_WAVE_EVERY - (combat.round % BOSS_WAVE_EVERY);
+      alert = next === 0 ? '¡Ola esta ronda! Defended' : `Ola en ${next} ronda(s)`;
+    } else if (mech === 'mirror') {
+      alert = this.mirrorActive(combat) ? 'Espejo activo: refleja Suerte y habilidades' : 'Espejo inactivo esta ronda';
+    } else if (mech === 'gold_thief') {
+      alert = 'Roba oro con cada golpe';
+    }
+    enemy.alert = alert ? `${prefix}${alert}` : null;
+  }
+
+  private refreshAllAlerts(room: InternalRoom): void {
+    const combat = room.combat;
+    if (!combat || combat.mode !== 'pve') return;
+    for (const e of combat.enemies) if (e.mechanic) this.refreshBossAlert(combat, e, room);
+  }
+
+  /**
+   * A player hit lands on an enemy: applies weak, shields, Protector, Coloso armor,
+   * the crystal mirror and Espinoso. Returns the damage really dealt.
+   */
+  private damageEnemy(
+    room: InternalRoom,
+    player: PlayerState,
+    enemy: CombatEnemy,
+    dmg: number,
+    actionType: string,
+    ctx: { weak: boolean; weakUsed: boolean; notes: string[] }
+  ): number {
+    const combat = room.combat as CombatState;
+    let d = dmg;
+    if (ctx.weak) {
+      d *= 1 - ENEMY_WEAKEN_PCT;
+      if (!ctx.weakUsed) ctx.notes.push('Debilitado -30%');
+      ctx.weakUsed = true;
+    }
+    const shield = (enemy.statuses ?? []).some((s) => s.kind === 'shielded');
+    if (shield) {
+      d *= 1 - ENEMY_SHIELD_PCT;
+      enemy.statuses = (enemy.statuses ?? []).filter((s) => s.kind !== 'shielded');
+      ctx.notes.push(`${enemy.name} se escudó, -40%`);
+    }
+    const protector = combat.enemies.some((e) => e.id !== enemy.id && e.hp > 0 && e.elite === 'protector');
+    if (protector) {
+      d *= 1 - ELITE_PROTECT_PCT;
+      ctx.notes.push('Protector -20%');
+    }
+    const mech = this.activeMechanic(enemy);
+    const st = enemy.mech;
+    if (mech === 'armor' && st) {
+      const solo = room.players.filter((p) => p.hp > 0).length <= 1;
+      if (st.brokenRound !== combat.round) {
+        if (st.lastHitType && st.lastHitType !== actionType && (st.lastHitRound === combat.round || solo)) {
+          st.brokenRound = combat.round;
+          this.pushLog(combat, `¡La coraza de ${enemy.name} se rompe esta ronda!`);
+        } else {
+          d *= 1 - BOSS_ARMOR_CUT;
+          ctx.notes.push('Coraza -50%');
+        }
+      }
+      st.lastHitType = actionType;
+      st.lastHitRound = combat.round;
+    }
+    const dealt = Math.max(1, Math.round(d));
+    const before = enemy.hp;
+    enemy.hp = Math.max(0, enemy.hp - dealt);
+    const real = before - enemy.hp;
+
+    const reflectable = actionType === 'luck' || actionType === 'special' || actionType === 'skill_safe' || actionType === 'skill_pierce';
+    if (mech === 'mirror' && reflectable && this.mirrorActive(combat) && real > 0) {
+      const back = this.hurtPlayerSoft(player, real * BOSS_MIRROR_PCT);
+      if (back > 0) ctx.notes.push(`Espejo: te devuelve ${back}`);
+    }
+    if (enemy.elite === 'espinoso' && real > 0) {
+      const back = this.hurtPlayerSoft(player, real * ELITE_THORNS_PCT);
+      if (back > 0) ctx.notes.push(`Espinoso: te devuelve ${back}`);
+    }
+    if (mech === 'charge' && st?.charging) {
+      st.chargeDamage = (st.chargeDamage ?? 0) + real;
+    }
+    if (mech === 'freeze' && st?.freezeTargetId && !st.freezeCancelled && st.freezeTargetId !== player.id && real > 0) {
+      st.freezeCancelled = true;
+      this.pushLog(combat, `${player.name} golpea a ${enemy.name} a tiempo: ¡la congelación se cancela!`);
+    }
+    return real;
+  }
+
+  /** An enemy hit a player: Vampírico, Maldito and the Rey Trasgo's gold theft. */
+  private onEnemyHitPlayer(
+    room: InternalRoom,
+    enemy: CombatEnemy,
+    target: PlayerState,
+    dealt: number,
+    notes: string[]
+  ): void {
+    const combat = room.combat as CombatState;
+    if (dealt <= 0) return;
+    if (enemy.elite === 'vampirico' && enemy.hp > 0) {
+      const heal = Math.min(enemy.maxHp - enemy.hp, Math.max(1, Math.round(dealt * ELITE_VAMP_PCT)));
+      if (heal > 0) {
+        enemy.hp += heal;
+        notes.push(`${enemy.name} se cura ${heal}`);
+      }
+    }
+    if (enemy.elite === 'maldito' && target.hp > 0) {
+      this.addPlayerStatus(combat, target.id, { kind: 'cursed', turns: ELITE_CURSE_TURNS });
+      if (!notes.includes('Maldición: curación a la mitad')) notes.push('Maldición: curación a la mitad');
+    }
+    if (this.activeMechanic(enemy) === 'gold_thief') {
+      const stolen = Math.floor((target.gold ?? 0) * BOSS_GOLD_STEAL_PCT);
+      if (stolen > 0) {
+        target.gold = (target.gold ?? 0) - stolen;
+        combat.stolenGold = combat.stolenGold ?? {};
+        combat.stolenGold[target.id] = (combat.stolenGold[target.id] ?? 0) + stolen;
+        notes.push(`roba ${stolen} de oro a ${target.name}`);
+      }
+    }
+  }
+
+  /** After any damage: Explosivo elites blow up, the Emperador shifts mechanic. */
+  private afterEnemyDamage(room: InternalRoom): void {
+    const combat = room.combat;
+    if (!combat || combat.mode !== 'pve') return;
+    for (const e of combat.enemies) {
+      if (e.hp <= 0 && e.elite === 'explosivo' && !e.exploded) {
+        e.exploded = true;
+        let total = 0;
+        for (const p of room.players.filter((pl) => pl.hp > 0)) {
+          const raw = e.dmg * ELITE_EXPLODE_MULT * (ENEMY_HIT_MIN + Math.random() * (ENEMY_HIT_MAX - ENEMY_HIT_MIN));
+          const hit = this.resolveIncomingDamage(room, p, raw, 0, e);
+          total += this.hurtPlayerSoft(p, hit.damage);
+        }
+        this.pushLog(combat, `¡${e.name} explota al morir! ${total} de daño en total al grupo.`);
+      }
+      if (e.mechanic === 'shifting' && e.hp > 0 && e.mech) {
+        const lostSteps = Math.min(3, Math.floor((1 - e.hp / e.maxHp) / 0.25));
+        if (lostSteps > (e.mech.shiftSteps ?? 0)) {
+          e.mech.shiftSteps = lostSteps;
+          this.switchEmperor(combat, e);
+        }
+      }
+    }
+    this.refreshAllAlerts(room);
+  }
+
+  private switchEmperor(combat: CombatState, e: CombatEnemy): void {
+    const options = (Object.keys(BOSS_MECHANICS) as BossMechanic[]).filter(
+      (m): m is Exclude<BossMechanic, 'shifting'> => m !== 'shifting' && m !== e.mech?.active
+    );
+    const next = options[Math.floor(Math.random() * options.length)];
+    e.mech = { active: next, shiftSteps: e.mech?.shiftSteps ?? 0 };
+    this.pushLog(combat, `¡${e.name} cambia de poder! Ahora usa ${BOSS_MECHANICS[next].name}: ${BOSS_MECHANICS[next].desc}`);
+  }
+
+  /**
+   * Boss turn start, before its attacks are planned: decides charge/breath/wave turns.
+   * Returns a special move that replaces this turn's attacks, or null.
+   */
+  private bossPlanSpecial(room: InternalRoom, enemy: CombatEnemy): EnemyAttackPlan['special'] | null {
+    const combat = room.combat as CombatState;
+    const mech = this.activeMechanic(enemy);
+    const st = enemy.mech;
+    if (!st) return null;
+    if (mech === 'charge') {
+      if (st.charging) {
+        st.charging = false;
+        const need = Math.ceil(enemy.maxHp * BOSS_CHARGE_CANCEL_PCT);
+        if ((st.chargeDamage ?? 0) >= need) {
+          this.pushLog(combat, `¡Aliento cancelado! El grupo hizo ${st.chargeDamage} de daño a ${enemy.name}.`);
+          return null;
+        }
+        return 'breath';
+      }
+      if (combat.round % BOSS_CHARGE_EVERY === 0) {
+        st.charging = true;
+        st.chargeDamage = 0;
+        return 'charging';
+      }
+    }
+    if (mech === 'wave' && combat.round % BOSS_WAVE_EVERY === 0) return 'wave';
+    return null;
+  }
+
+  /** Boss turn start: warnings one turn before, Hidra regrowth, freeze, Vacío. */
+  private bossTurnStart(room: InternalRoom, enemy: CombatEnemy): void {
+    const combat = room.combat as CombatState;
+    const mech = this.activeMechanic(enemy);
+    const st = enemy.mech;
+    if (!mech || !st) return;
+    const living = room.players.filter((p) => p.hp > 0);
+    const nextRound = combat.round + 1;
+
+    if (mech === 'charge' && !st.charging && nextRound % BOSS_CHARGE_EVERY === 0) {
+      this.pushLog(combat, `Aviso: ${enemy.name} cargará su aliento la próxima ronda. Hacedle un 12% de su vida para cancelarlo.`);
+    }
+    if (mech === 'wave' && nextRound % BOSS_WAVE_EVERY === 0) {
+      this.pushLog(combat, `Aviso: ${enemy.name} lanzará una ola la próxima ronda. ¡Defended para reducirla a la mitad!`);
+    }
+    if (mech === 'mirror') {
+      this.pushLog(
+        combat,
+        nextRound % 2 === 0
+          ? `Aviso: las escamas de ${enemy.name} brillarán la próxima ronda (refleja 20% de Suerte y habilidades).`
+          : `Las escamas de ${enemy.name} se apagan la próxima ronda.`
+      );
+    }
+    if (mech === 'regrow') {
+      const stopped = (enemy.statuses ?? []).some((s) => s.kind === 'burn' || s.kind === 'poison');
+      if (stopped) {
+        this.pushLog(combat, `${enemy.name} no puede regenerarse: está quemado o envenenado.`);
+      } else if (enemy.hp < enemy.maxHp) {
+        const heal = Math.min(enemy.maxHp - enemy.hp, Math.max(1, Math.round(enemy.maxHp * BOSS_REGROW_PCT)));
+        enemy.hp += heal;
+        this.pushLog(combat, `${enemy.name} regenera ${heal} de vida. ¡Quemadlo o envenenadlo para detenerlo!`);
+      }
+    }
+    if (mech === 'freeze') {
+      if (st.freezeTargetId) {
+        const target = room.players.find((p) => p.id === st.freezeTargetId);
+        const others = room.players.filter((p) => p.hp > 0 && p.connected && p.id !== st.freezeTargetId);
+        const defended = others.length === 0 && Boolean(target && combat.defendingIds.includes(target.id));
+        if (target && target.hp > 0 && !st.freezeCancelled && !defended) {
+          this.addPlayerStatus(combat, target.id, { kind: 'frozen', turns: 2 });
+          this.pushLog(combat, `¡${enemy.name} congela a ${target.name}! Pierde su próximo turno.`);
+        } else if (target && defended) {
+          this.pushLog(combat, `${target.name} se defiende y evita la congelación.`);
+        }
+        st.freezeTargetId = null;
+        st.freezeCancelled = false;
+      } else if (combat.round % BOSS_FREEZE_EVERY === BOSS_FREEZE_EVERY - 1 && living.length > 0) {
+        const target = living[Math.floor(Math.random() * living.length)];
+        st.freezeTargetId = target.id;
+        st.freezeCancelled = false;
+        const solo = room.players.filter((p) => p.hp > 0 && p.connected && p.id !== target.id).length === 0;
+        this.pushLog(
+          combat,
+          solo
+            ? `Aviso: ${enemy.name} congelará a ${target.name} en su próximo turno. ¡Defiéndete para evitarlo!`
+            : `Aviso: ${enemy.name} congelará a ${target.name} en su próximo turno, salvo que un aliado lo golpee antes.`
+        );
+      }
+    }
+    if (mech === 'swap' && st.swap !== 'done') {
+      if (st.swap === 'pending') {
+        st.swap = 'done';
+        if (living.length >= 2) {
+          const byPct = [...living].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp);
+          const weak = byPct[0];
+          const strong = byPct[byPct.length - 1];
+          const weakPct = weak.hp / weak.maxHp;
+          const strongPct = strong.hp / strong.maxHp;
+          weak.hp = Math.max(1, Math.round(strongPct * weak.maxHp));
+          strong.hp = Math.max(1, Math.round(weakPct * strong.maxHp));
+          this.pushLog(
+            combat,
+            `¡Vacío! ${enemy.name} intercambia la vida de ${strong.name} y ${weak.name} (${Math.round(strongPct * 100)}% ↔ ${Math.round(weakPct * 100)}%).`
+          );
+        } else if (living.length === 1) {
+          const p = living[0];
+          const skills: SkillCooldownKey[] = ['special'];
+          for (const node of SKILL_TREE) {
+            if (node.combatAction && (p.unlockedSkills ?? []).includes(node.id)) {
+              skills.push(node.combatAction as SkillCooldownKey);
+            }
+          }
+          const pick = skills[Math.floor(Math.random() * skills.length)];
+          combat.cooldownsByPlayer = combat.cooldownsByPlayer ?? {};
+          const cds = { ...(combat.cooldownsByPlayer[p.id] ?? {}) };
+          cds[pick] = Math.max(cds[pick] ?? 0, BOSS_SKILL_BLOCK_TURNS);
+          combat.cooldownsByPlayer[p.id] = cds;
+          const label: Record<string, string> = {
+            special: 'Especial',
+            skill_safe: 'Golpe Seguro',
+            skill_pierce: 'Descarga Certera',
+            skill_shield: 'Escudo de Grupo',
+          };
+          this.pushLog(combat, `¡Vacío! ${enemy.name} bloquea ${label[pick] ?? pick} de ${p.name} durante 2 turnos.`);
+        }
+      } else if (enemy.bossPhase === 2 || enemy.hp <= enemy.maxHp * BOSS_PHASE2_AT) {
+        st.swap = 'pending';
+        this.pushLog(
+          combat,
+          living.length >= 2
+            ? `Aviso: ${enemy.name} intercambiará la vida del más sano y el más herido en su próximo turno.`
+            : `Aviso: ${enemy.name} bloqueará una de tus habilidades en su próximo turno.`
+        );
+      }
+    }
+    this.refreshBossAlert(combat, enemy, room);
+  }
+
+  /** Telegraph text for the planned enemy move. */
+  private telegraphNote(room: InternalRoom, plan: EnemyAttackPlan, enemy: CombatEnemy): string | undefined {
+    if (plan.special === 'charging') return `${enemy.name} empieza a cargar su aliento. ¡Hacedle un 12% de su vida para cancelarlo!`;
+    if (plan.special === 'breath') return '¡ALIENTO DE CENIZA! x1.5 a todo el grupo';
+    if (plan.special === 'wave') return '¡OLA! Ignora la Defensa; Defender la reduce a la mitad';
+    const notes: string[] = [];
+    if (plan.heavy && !enemy.isBoss) notes.push(ENEMY_SPECIAL_LABELS[enemy.special ?? 'plain']);
+    if (enemy.elite) notes.push(`Élite ${ELITE_TRAITS[enemy.elite].name}`);
+    if (this.activeMechanic(enemy) === 'gold_thief') notes.push('Roba 5% de oro');
+    return notes.length > 0 ? notes.join(' · ') : undefined;
+  }
+
   private resolveIncomingDamage(
     room: InternalRoom,
     player: PlayerState,
     raw: number,
     dodgeReduction: number,
-    attacker?: CombatEnemy
+    attacker?: CombatEnemy,
+    opts: { ignoreDef?: boolean; defendMult?: number } = {}
   ): { damage: number; notes: string; reflected: number } {
     const combat = room.combat;
-    const dr = damageReduction(this.playerDef(room, player));
+    const dr = opts.ignoreDef ? 0 : damageReduction(this.playerDef(room, player));
     const defending = Boolean(combat?.defendingIds.includes(player.id));
-    let damage = raw * (1 - dr) * (defending ? DEFEND_DAMAGE_MULT : 1);
+    const defendMult = opts.defendMult ?? DEFEND_DAMAGE_MULT;
+    let damage = raw * (1 - dr) * (defending ? defendMult : 1);
     const notes: string[] = [];
-    if (defending) notes.push('Defendiendo, -20%');
+    if (defending) notes.push(`Defendiendo, -${Math.round((1 - defendMult) * 100)}%`);
     if (dodgeReduction > 0) {
       const perfect = dodgeReduction === DODGE_PERFECT_PCT;
       const pct = perfect ? traits.perfectDodgePct(player) : dodgeReduction;
@@ -3454,7 +3969,8 @@ export class RoomManager {
   private grantFightRewards(
     room: InternalRoom,
     bossFight: boolean,
-    bossRegionId: string | null = null
+    bossRegionId: string | null = null,
+    eliteFight = false
   ): {
     xpByPlayer: Record<string, number>;
     goldByPlayer: Record<string, number>;
@@ -3481,7 +3997,7 @@ export class RoomManager {
     const n = Math.max(1, room.players.length);
     const xpGained = Math.round(Object.values(xpByPlayer).reduce((a, b) => a + b, 0) / n);
     const goldGained = Math.round(Object.values(goldByPlayer).reduce((a, b) => a + b, 0) / n);
-    const lootByPlayer = this.rollFightLoot(room, bossRegionId);
+    const lootByPlayer = this.rollFightLoot(room, bossRegionId, eliteFight);
     return { xpByPlayer, goldByPlayer, lootByPlayer, xpGained, goldGained };
   }
 
@@ -3495,8 +4011,21 @@ export class RoomManager {
     let earnedBossKeyLabel: string | null = null;
     const bossFight = Boolean(combat?.isBoss || combat?.isBlueCreature);
 
+    let stolenPart = '';
     if (victory && combat) {
-      const rewards = this.grantFightRewards(room, bossFight, combat.isBoss ? room.regionId : null);
+      const eliteFight = combat.enemies.some((e) => Boolean(e.elite));
+      const rewards = this.grantFightRewards(room, bossFight, combat.isBoss ? room.regionId : null, eliteFight);
+      // Phase 4: the Rey Trasgo returns stolen gold twice over
+      for (const [pid, amount] of Object.entries(combat.stolenGold ?? {})) {
+        const p = room.players.find((pl) => pl.id === pid);
+        if (!p || amount <= 0) continue;
+        p.gold = (p.gold ?? 0) + amount * 2;
+        rewards.goldByPlayer[pid] = (rewards.goldByPlayer[pid] ?? 0) + amount;
+      }
+      if (Object.values(combat.stolenGold ?? {}).some((v) => v > 0)) {
+        stolenPart = ' El oro robado vuelve doble.';
+      }
+      if (eliteFight) stolenPart += ' Élite derrotado: botín mejorado para todos.';
       Object.assign(xpByPlayer, rewards.xpByPlayer);
       Object.assign(goldByPlayer, rewards.goldByPlayer);
       Object.assign(lootByPlayer, rewards.lootByPlayer);
@@ -3565,7 +4094,7 @@ export class RoomManager {
       lootByPlayer,
       lastRoll: finalRoll,
       summary: victory
-        ? `¡Victoria! El grupo derrotó a los enemigos (EXP ${bossFight ? '120%' : '40%'} de tu nivel y oro para cada uno).${keyPart}${healPart}`
+        ? `¡Victoria! El grupo derrotó a los enemigos (EXP ${bossFight ? '120%' : '40%'} de tu nivel y oro para cada uno).${keyPart}${healPart}${stolenPart}`
         : 'El grupo cayó en combate y despertó a salvo en la entrada del reino con 50% de PV.',
       room: this.toPublicRoom(room),
     };

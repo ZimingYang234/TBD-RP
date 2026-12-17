@@ -1599,6 +1599,30 @@ body {
   border: 1px solid rgba(250, 204, 21, 0.55);
 }
 
+.tag-elite {
+  background: rgba(234, 179, 8, 0.22);
+  color: #facc15;
+  border: 1px solid rgba(234, 179, 8, 0.6);
+}
+
+.tag-mech {
+  background: rgba(139, 92, 246, 0.22);
+  color: #c4b5fd;
+  border: 1px solid rgba(139, 92, 246, 0.6);
+}
+
+.elite-name {
+  color: #facc15;
+  text-shadow: 0 0 6px rgba(250, 204, 21, 0.45);
+}
+
+.enemy-alert {
+  margin: 4px 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #fcd34d;
+}
+
 .tag-fury {
   background: rgba(239, 68, 68, 0.25);
   color: #fca5a5;
