@@ -1,3 +1,4 @@
+import { hintOnce } from './hints';
 import {
   ITEMS_BY_ID,
   MAX_INVENTORY_SLOTS,
@@ -250,12 +251,14 @@ export class InventoryModal {
       btn.addEventListener('click', () => {
         if (!btn.dataset.itemId) return;
         this.giftItemId = btn.dataset.itemId;
+        hintOnce('gift', 'Regalar: elige un aliado y la cantidad. También puedes regalar oro.');
         this.giftQty = 1;
         this.rerender();
       });
     });
     this.overlayEl.querySelector('.inv-give-gold-open')?.addEventListener('click', () => {
       this.giftItemId = '';
+      hintOnce('gift', 'Regalar: elige un aliado y la cantidad. También puedes regalar oro.');
       this.rerender();
     });
     this.bindGiftMenu(me);

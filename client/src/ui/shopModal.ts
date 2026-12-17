@@ -1,3 +1,4 @@
+import { hintOnce } from './hints';
 import {
   FORGE_MAX_LEVEL,
   ITEMS_BY_ID,
@@ -171,6 +172,9 @@ export class ShopModal {
     this.overlayEl.querySelectorAll<HTMLButtonElement>('.shop-tab').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.tab = (btn.dataset.tab as ShopTab) ?? 'shop';
+        if (this.tab === 'forge') {
+          hintOnce('forge', `Forja: mejora un objeto hasta +${FORGE_MAX_LEVEL}. Si falla pierdes el oro, no el objeto.`);
+        }
         this.render(this.lastRoom, this.lastPlayerId);
       });
     });

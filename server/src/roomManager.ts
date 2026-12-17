@@ -70,6 +70,13 @@ import {
   LUCK_PER_POINT,
   RACE_BASE_STATS,
   SAVE_CODE_PREFIX,
+  COLLECTION_ITEM_IDS,
+  SUBCLASS_MIN_LEVEL,
+  COLLECTION_REWARDS,
+  DISCOVER_BOSS_PREFIX,
+  DISCOVER_ELITE_PREFIX,
+  collectionItemsFound,
+  collectionStepsReached,
   SAVE_VERSION,
   SKILL_COOLDOWNS,
   SKILL_PIERCE_MULT,
@@ -692,6 +699,8 @@ export class RoomManager {
       tavernPlays: [],
       subclassHpBonus: 0,
       subclassV: 2,
+      discovered: [],
+      collectionClaimed: 0,
       connected: true,
     };
   }
@@ -719,6 +728,8 @@ export class RoomManager {
   }
 
   public toPublicRoom(room: InternalRoom): PublicRoomState {
+    // Phase 11: Grimorio collection (items the group has, shared with everyone)
+    this.syncCollection(room);
     // Phase 8: Aprendiz and the catch-up EXP multiplier are computed, never saved
     const publicPlayers: PublicPlayerState[] = room.players.map(({ token: _token, ...rest }) => {
       const p = room.players.find((x) => x.id === rest.id) as PlayerState;
@@ -753,6 +764,47 @@ export class RoomManager {
       boardTasks: room.boardTasks ?? [],
       slotBote: room.slotBote ?? SLOT_BOTE_START,
     };
+  }
+
+  /** Phase 11: every item any member holds counts as found for the whole group. */
+  private syncCollection(room: InternalRoom): void {
+    const ids = new Set<string>();
+    const collectible = new Set(COLLECTION_ITEM_IDS);
+    for (const p of room.players) {
+      for (const id of p.discovered ?? []) ids.add(id);
+      for (const [id, n] of Object.entries(p.inventory ?? {})) if (n > 0 && collectible.has(id)) ids.add(id);
+      for (const id of [p.equippedWeaponId, p.equippedArmorId, p.equippedAmuletId]) if (id && collectible.has(id)) ids.add(id);
+    }
+    this.discover(room, [...ids]);
+  }
+
+  /** Phase 11: add Grimorio ids to every player and pay collection rewards (25/50/75/100%). */
+  private discover(room: InternalRoom, ids: string[]): void {
+    let changed = false;
+    for (const p of room.players) {
+      p.discovered = Array.isArray(p.discovered) ? p.discovered : [];
+      for (const id of ids) {
+        if (!p.discovered.includes(id)) {
+          p.discovered.push(id);
+          changed = true;
+        }
+      }
+      const reached = collectionStepsReached(collectionItemsFound(p.discovered));
+      let claimed = Math.max(0, Math.floor(p.collectionClaimed ?? 0));
+      while (claimed < reached && claimed < COLLECTION_REWARDS.length) {
+        const r = COLLECTION_REWARDS[claimed];
+        p.gold = (p.gold ?? 0) + r.gold;
+        if (r.goldenTokens > 0) p.goldenTokens = (p.goldenTokens ?? 0) + r.goldenTokens;
+        claimed += 1;
+        changed = true;
+        this.roomNotices.push({
+          code: room.code,
+          message: `Grimorio: ${p.name} tiene el ${r.pct}% de los objetos. +${r.gold} oro${r.goldenTokens > 0 ? ` y +${r.goldenTokens} Ficha Dorada` : ''}.`,
+        });
+      }
+      p.collectionClaimed = claimed;
+    }
+    if (changed) this.scheduleSave();
   }
 
   /** Phase 7: combat state plus enemy intents and the acting player's guide. */
@@ -4881,6 +4933,14 @@ export class RoomManager {
         stolenPart = ' El oro robado vuelve doble.';
       }
       if (eliteFight) stolenPart += ' Élite derrotado: botín mejorado para todos.';
+      // Phase 11: beaten bosses and elite traits appear in the Grimorio
+      const beaten: string[] = [];
+      if (combat.isBoss) beaten.push(`${DISCOVER_BOSS_PREFIX}${room.regionId}`);
+      for (const e of combat.enemies) {
+        if (e.elite) beaten.push(`${DISCOVER_ELITE_PREFIX}${e.elite}`);
+        if (e.elite2) beaten.push(`${DISCOVER_ELITE_PREFIX}${e.elite2}`);
+      }
+      if (beaten.length > 0) this.discover(room, beaten);
       Object.assign(xpByPlayer, rewards.xpByPlayer);
       Object.assign(goldByPlayer, rewards.goldByPlayer);
       Object.assign(lootByPlayer, rewards.lootByPlayer);
@@ -5052,7 +5112,7 @@ export class RoomManager {
     const room = this.rooms.get(binding.roomCode);
     const player = room?.players.find((p) => p.id === binding.playerId);
     if (!room || !player) return { error: 'Personaje no encontrado.' };
-    if ((player.level ?? 1) < 5) return { error: 'La subclase se elige al llegar a nivel 5.' };
+    if ((player.level ?? 1) < SUBCLASS_MIN_LEVEL) return { error: `La subclase se elige al llegar a nivel ${SUBCLASS_MIN_LEVEL}.` };
     if (player.subclass) return { error: 'Ya elegiste una subclase.' };
     const def = SUBCLASSES[subclassId];
     if (!def || def.race !== (player.race ?? 'Human')) {
@@ -5905,6 +5965,8 @@ export class RoomManager {
       shb: player.subclassHpBonus ?? 0,
       sjp: player.slotPity ?? 0,
       sfd: player.goldenTokens ?? 0,
+      dc: player.discovered ?? [],
+      ccl: player.collectionClaimed ?? 0,
     };
     const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
     const sig = this.signSavePayload(encoded);
@@ -6013,6 +6075,11 @@ export class RoomManager {
       // Phase 10: jackpot counter and Fichas Doradas (old codes default to 0)
       player.slotPity = Math.max(0, Math.min(SLOT_PITY_SPINS, Math.floor(Number(parsed.sjp) || 0)));
       player.goldenTokens = Math.max(0, Math.floor(Number(parsed.sfd) || 0));
+      // Phase 11: Grimorio (old codes: empty, rebuilt from the bag)
+      player.discovered = Array.isArray(parsed.dc)
+        ? (parsed.dc as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 500)
+        : [];
+      player.collectionClaimed = Math.max(0, Math.min(COLLECTION_REWARDS.length, Math.floor(Number(parsed.ccl) || 0)));
       this.migrateSubclass(player);
       this.syncSubclassHp(player);
 

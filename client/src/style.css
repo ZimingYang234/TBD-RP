@@ -3314,3 +3314,280 @@ body {
   gap: 8px;
   margin-top: 8px;
 }
+
+/* ---------------------------------------------------------------------------
+   Phase 11: hints, Grimorio and practice tutorial
+   --------------------------------------------------------------------------- */
+.hint-card {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  max-width: 320px;
+  z-index: 8000;
+  background: var(--panel-alt);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  font-size: 0.9rem;
+  animation: hint-in 0.25s ease-out;
+}
+@keyframes hint-in {
+  from { transform: translateY(12px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.hint-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  gap: 8px;
+}
+.hint-off {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+.hint-target {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 2px;
+  animation: hint-pulse 1.2s ease-in-out infinite;
+}
+@keyframes hint-pulse {
+  50% { outline-color: transparent; }
+}
+
+.guide-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(560px, 100vw);
+  z-index: 7000;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  box-shadow: -10px 0 30px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  padding: 12px;
+  gap: 8px;
+}
+.gb-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.gb-header > div:first-child {
+  flex: 1;
+}
+.gb-count {
+  font-size: 0.8rem;
+  color: var(--accent);
+  font-weight: 700;
+}
+.gb-hints {
+  font-size: 0.8rem;
+}
+.gb-search {
+  width: 100%;
+}
+.gb-main {
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+}
+.gb-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 128px;
+  flex-shrink: 0;
+  overflow-y: auto;
+}
+.gb-tab {
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 6px 8px;
+  text-align: left;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.gb-tab.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.gb-body {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.gb-entry {
+  margin-bottom: 12px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.gb-entry.focus {
+  background: rgba(242, 183, 73, 0.1);
+  border: 1px solid var(--accent);
+}
+.gb-entry h3 {
+  margin: 0 0 6px;
+  font-size: 0.95rem;
+  color: var(--accent);
+}
+.gb-tabtag {
+  font-size: 0.7rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+.gb-lines {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+.gb-note {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.gb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.gb-table th,
+.gb-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 4px 6px;
+  text-align: left;
+  vertical-align: top;
+}
+.gb-table th {
+  color: var(--muted);
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .gb-main {
+    flex-direction: column;
+  }
+  .gb-tabs {
+    flex-direction: row;
+    width: auto;
+    overflow-x: auto;
+  }
+  .gb-tab {
+    white-space: nowrap;
+  }
+}
+
+.cc-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cc-info-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  font-weight: 700;
+  font-style: italic;
+}
+
+.tut-step {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--accent);
+  margin: 6px 0 10px;
+}
+.tut-arena {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.tut-card {
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tut-name {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.tut-weak {
+  font-size: 0.72rem;
+  color: #fde68a;
+  border: 1px solid #fde68a;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-left: 4px;
+}
+.tut-hp {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.tut-intent {
+  background: rgba(224, 90, 71, 0.15);
+  border: 1px solid var(--danger);
+  color: #ffb4a8;
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 0.8rem;
+  cursor: default;
+}
+.tut-feedback {
+  margin: 10px 0;
+  min-height: 1.4em;
+}
+.tut-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tut-btn:disabled,
+.tut-intent:disabled {
+  opacity: 0.45;
+}
+.tut-glow {
+  opacity: 1 !important;
+  cursor: pointer !important;
+  box-shadow: 0 0 0 3px var(--accent), 0 0 18px rgba(242, 183, 73, 0.7);
+  animation: hint-pulse 1.2s ease-in-out infinite;
+}
+.tut-dodge {
+  position: relative;
+  height: 22px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  margin: 8px 0 12px;
+  overflow: hidden;
+}
+.tut-dodge-zone {
+  position: absolute;
+  left: 40%;
+  width: 20%;
+  top: 0;
+  bottom: 0;
+  background: rgba(72, 184, 120, 0.5);
+}
+.tut-dodge-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  margin-left: -2px;
+  background: #fff;
+}

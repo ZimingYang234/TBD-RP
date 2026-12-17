@@ -242,6 +242,10 @@ export interface PlayerState {
   subclassHpBonus?: number;
   /** Phase 9: 2 = subclass already uses the Phase 9 effects (old flat perks removed). */
   subclassV?: number;
+  /** Phase 11: Grimorio ids found or beaten by the group (item ids, boss:<region>, elite:<trait>). */
+  discovered?: string[];
+  /** Phase 11: collection reward steps already paid (0-4). */
+  collectionClaimed?: number;
   connected: boolean;
 }
 

@@ -1122,3 +1122,132 @@ export function combatGroupUnlocked(group: CombatGroup, level: number, groupMaxL
   if (group === 'team' && groupMaxLevel >= TEAM_GROUP_EARLY_LEVEL) return true;
   return level >= COMBAT_GROUP_UNLOCK[group];
 }
+
+// ---------------------------------------------------------------------------
+// Phase 11: one source of truth for enemies, bosses and maps (used by the server and the Grimorio)
+// ---------------------------------------------------------------------------
+
+/** Enemy template: only name, initiative, role and heavy-attack effect. Stats come from the CORE formulas. */
+export interface EnemyTemplateDef {
+  name: string;
+  initiativeMod: number;
+  role: EnemyRole;
+  special?: EnemySpecial;
+}
+
+export const REGION_ENEMIES: Record<string, EnemyTemplateDef[]> = {
+  valderroble: [
+    { name: 'Trasgo Saqueador', initiativeMod: 2, role: 'glass', special: 'plain' },
+    { name: 'Lobo Huargo', initiativeMod: 3, role: 'normal', special: 'poison' },
+    { name: 'Bandido del Robledal', initiativeMod: 2, role: 'tank', special: 'plain' },
+  ],
+  solceniza: [
+    { name: 'Escorpión de Ceniza', initiativeMod: 2, role: 'glass', special: 'poison' },
+    { name: 'Salamandra Ígnea', initiativeMod: 3, role: 'tank', special: 'burn' },
+  ],
+  ventisca: [
+    { name: 'Espectro de Escarcha', initiativeMod: 3, role: 'glass', special: 'weaken' },
+    { name: 'Yeti de las Cumbres', initiativeMod: 2, role: 'tank', special: 'weaken' },
+  ],
+  'plano-astral': [
+    { name: 'Centinela Astral', initiativeMod: 3, role: 'glass', special: 'plain' },
+    { name: 'Devorador de Éter', initiativeMod: 3, role: 'tank', special: 'plain' },
+  ],
+  'pantano-bruma': [
+    { name: 'Saposaurio', initiativeMod: 2, role: 'tank', special: 'poison' },
+    { name: 'Bruja del Lodo', initiativeMod: 3, role: 'glass', special: 'weaken' },
+  ],
+  'ruinas-olvido': [
+    { name: 'Esqueleto Guardián', initiativeMod: 2, role: 'glass', special: 'shield' },
+    { name: 'Gárgola Antigua', initiativeMod: 2, role: 'tank', special: 'shield' },
+  ],
+  'archipielago-coral': [
+    { name: 'Sirena Abisal', initiativeMod: 4, role: 'glass', special: 'weaken' },
+    { name: 'Cangrejo Gigante', initiativeMod: 1, role: 'tank', special: 'shield' },
+  ],
+  'abismo-cristal': [
+    { name: 'Gólem de Cuarzo', initiativeMod: 2, role: 'tank', special: 'shield' },
+    { name: 'Murciélago Sombrío', initiativeMod: 4, role: 'glass', special: 'poison' },
+  ],
+};
+
+/** Boss of each region. arenaHp is the HP of the boss arena minigame (Jefe button). */
+export const REGION_BOSSES: Record<string, EnemyTemplateDef & { arenaHp: number }> = {
+  valderroble: { name: 'Rey Trasgo Gruk', initiativeMod: 2, role: 'normal', arenaHp: 220 },
+  solceniza: { name: 'Dragón Menor de Ceniza', initiativeMod: 3, role: 'normal', arenaHp: 260 },
+  ventisca: { name: 'Señor de la Escarcha', initiativeMod: 2, role: 'normal', arenaHp: 280 },
+  'plano-astral': { name: 'Titán del Vacío', initiativeMod: 3, role: 'normal', arenaHp: 340 },
+  'pantano-bruma': { name: 'Hidra del Pantano', initiativeMod: 2, role: 'normal', arenaHp: 270 },
+  'ruinas-olvido': { name: 'Coloso de Piedra', initiativeMod: 1, role: 'normal', arenaHp: 300 },
+  'archipielago-coral': { name: 'Leviatán de Coral', initiativeMod: 3, role: 'normal', arenaHp: 320 },
+  'abismo-cristal': { name: 'Dragón de Cristal', initiativeMod: 3, role: 'normal', arenaHp: 380 },
+  'camara-final': { name: 'Emperador del Abismo', initiativeMod: 4, role: 'normal', arenaHp: 460 },
+};
+export const BOSS_ARENA_DEFAULT_HP = 280;
+
+/**
+ * Phase 6: world tier and enemy level range. Enemy level = average party level clamped to [minLv, maxLv].
+ * Mini worlds use the enemies and boss of their parent region.
+ */
+export const WORLD_LEVELS: Record<string, { tier: number; minLv: number; maxLv: number; parent?: string }> = {
+  valderroble: { tier: 1, minLv: 1, maxLv: 8 },
+  solceniza: { tier: 2, minLv: 5, maxLv: 16 },
+  ventisca: { tier: 2, minLv: 5, maxLv: 16 },
+  'pantano-bruma': { tier: 2, minLv: 5, maxLv: 16 },
+  'plano-astral': { tier: 3, minLv: 15, maxLv: 26 },
+  'ruinas-olvido': { tier: 3, minLv: 15, maxLv: 26 },
+  'archipielago-coral': { tier: 3, minLv: 15, maxLv: 26 },
+  'santuario-roble': { tier: 3, minLv: 15, maxLv: 26, parent: 'valderroble' },
+  'forja-oculta': { tier: 3, minLv: 15, maxLv: 26, parent: 'solceniza' },
+  'gruta-hielo': { tier: 3, minLv: 15, maxLv: 26, parent: 'ventisca' },
+  'abismo-cristal': { tier: 4, minLv: 25, maxLv: 32 },
+  'observatorio-astral': { tier: 4, minLv: 25, maxLv: 32, parent: 'plano-astral' },
+  'camara-final': { tier: 5, minLv: 30, maxLv: 34 },
+};
+
+/**
+ * Names of the maps listed in the Grimorio (the server map layouts use these names too).
+ * hidden: shown as "???" until the group has visited it. The secret room is not listed here on purpose.
+ */
+export const REGION_INFO: Record<string, { name: string; short: string; subtitle: string; hidden?: boolean }> = {
+  valderroble: { name: 'Reino de Valderroble', short: 'Valderroble', subtitle: 'Encrucijada Esmeralda' },
+  solceniza: { name: 'Reino de Solceniza', short: 'Solceniza', subtitle: 'Dunas y Forjas Ardientes' },
+  ventisca: { name: 'Reino de Ventisca', short: 'Ventisca', subtitle: 'Cumbres del Invierno Eterno' },
+  'pantano-bruma': { name: 'Pantano de la Bruma', short: 'Pantano Bruma', subtitle: 'Ciénagas de Niebla Eterna' },
+  'plano-astral': { name: 'Plano Astral', short: 'Plano Astral', subtitle: 'Santuario entre Estrellas' },
+  'ruinas-olvido': { name: 'Ruinas del Olvido', short: 'Ruinas del Olvido', subtitle: 'Templos de Piedra Antigua' },
+  'archipielago-coral': { name: 'Archipiélago de Coral', short: 'Archipiélago', subtitle: 'Islas de Arrecifes Profundos' },
+  'abismo-cristal': { name: 'Abismo de Cristal', short: 'Abismo Cristal', subtitle: 'Cavernas de Cuarzo Vivo' },
+  'santuario-roble': { name: 'Claro Secreto del Roble', short: 'Claro del Roble', subtitle: 'Santuario Oculto de Valderroble', hidden: true },
+  'forja-oculta': { name: 'Forja Oculta de Solceniza', short: 'Forja Oculta', subtitle: 'Crisol Secreto del Desierto', hidden: true },
+  'gruta-hielo': { name: 'Gruta Secreta de Ventisca', short: 'Gruta de Hielo', subtitle: 'Caverna Oculta de Escarcha', hidden: true },
+  'observatorio-astral': { name: 'Observatorio Secreto Astral', short: 'Observatorio', subtitle: 'Cúpula Oculta de las Estrellas', hidden: true },
+  'camara-final': { name: 'Cámara del Rey Final', short: 'Cámara Final', subtitle: 'Santuario del Emperador (Nv. 10+)' },
+  'sala-fortuna': { name: 'Slot machine', short: 'Slot machine', subtitle: 'Tres rodillos, un Bote para todos. Retén y vuelve a girar.' },
+};
+/** Grimorio map order. */
+export const GUIDE_REGION_ORDER = Object.keys(REGION_INFO);
+
+/** Phase 11: collection (Grimorio). Discovered ids: item ids, `boss:<regionId>`, `elite:<trait>`. */
+export const DISCOVER_BOSS_PREFIX = 'boss:';
+export const DISCOVER_ELITE_PREFIX = 'elite:';
+/** Items that count for the collection (all gear). */
+export const COLLECTION_ITEM_IDS: string[] = Object.keys(ITEMS_BY_ID).filter((id) => isGear(ITEMS_BY_ID[id]));
+/** Rewards at 25/50/75/100% of the items found. */
+export const COLLECTION_REWARDS: Array<{ pct: number; gold: number; goldenTokens: number }> = [
+  { pct: 25, gold: 100, goldenTokens: 0 },
+  { pct: 50, gold: 200, goldenTokens: 0 },
+  { pct: 75, gold: 400, goldenTokens: 0 },
+  { pct: 100, gold: 500, goldenTokens: 1 },
+];
+export function collectionItemsFound(discovered: string[] | undefined): number {
+  const set = new Set(discovered ?? []);
+  return COLLECTION_ITEM_IDS.filter((id) => set.has(id)).length;
+}
+/** How many collection reward steps this many found items reaches. */
+export function collectionStepsReached(found: number): number {
+  const total = COLLECTION_ITEM_IDS.length || 1;
+  return COLLECTION_REWARDS.filter((r) => found * 100 >= r.pct * total).length;
+}
+/** Phase 9: level at which the subclass is chosen. */
+export const SUBCLASS_MIN_LEVEL = 5;

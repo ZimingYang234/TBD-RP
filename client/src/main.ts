@@ -1,6 +1,18 @@
 import type Phaser from 'phaser';
 import {
+  BOSS_ARENA_DEFAULT_HP,
   BOSS_KEY_BY_REGION,
+  COMBAT_GROUP_UNLOCK,
+  DUO_BAR_MAX,
+  RACE_SKILL,
+  REGION_BOSSES,
+  REGION_INFO,
+  REGION_TRAITS,
+  SPRING_HEAL_PCT,
+  SUBCLASSES,
+  SUBCLASS_MIN_LEVEL,
+  SUPPORT_MIN_PLAYERS,
+  combatGroupUnlocked,
   GAME_TITLE,
   LOCAL_BOSS_KEY_IDS,
   MAX_INVENTORY_SLOTS,
@@ -28,7 +40,9 @@ import { EventModal } from './ui/eventModal';
 import { CombatModal } from './ui/combatModal';
 import { ShopModal } from './ui/shopModal';
 import { TavernModal } from './ui/tavernModal';
-import { TutorialModal } from './ui/tutorialModal';
+import { TutorialModal, tutorialDone } from './ui/tutorialModal';
+import { GuideModal } from './ui/guideModal';
+import { hintOnce } from './ui/hints';
 import { InventoryModal } from './ui/inventoryModal';
 import { ChestModal } from './ui/chestModal';
 import { SkillTreeModal } from './ui/skillTreeModal';
@@ -79,20 +93,9 @@ function showKeysModal(room: PublicRoomState): void {
   overlay.id = 'keys-overlay';
   overlay.className = 'modal-overlay';
   const monster = room.monsterKeys ?? {};
-  const regionNames: Record<string, string> = {
-    valderroble: 'Valderroble',
-    solceniza: 'Solceniza',
-    ventisca: 'Ventisca',
-    'plano-astral': 'Plano Astral',
-    'pantano-bruma': 'Pantano Bruma',
-    'ruinas-olvido': 'Ruinas del Olvido',
-    'archipielago-coral': 'Archipiélago',
-    'abismo-cristal': 'Abismo Cristal',
-    'camara-final': 'Cámara Final',
-  };
   const monsterLines = Object.entries(monster)
     .filter(([, count]) => count > 0)
-    .map(([region, count]) => `<li>${escapeHtml(regionNames[region] ?? region)}: <strong>${count}</strong></li>`)
+    .map(([region, count]) => `<li>${escapeHtml(REGION_INFO[region]?.short ?? region)}: <strong>${count}</strong></li>`)
     .join('') || '<li>Ninguna</li>';
   const bossLines = (LOCAL_BOSS_KEY_IDS as readonly string[])
     .map((id) => {
@@ -159,12 +162,34 @@ const lobbyUI = new LobbyUI(appEl, {
     renderApp();
   },
   onOpenTutorial: () => {
-    tutorialModal.show();
+    tutorialModal.show(null);
   },
 });
 
 const tutorialModal = new TutorialModal(() => {
   syncInputLock();
+  if (currentRoom && currentRoom.phase !== 'lobby') checkHints(currentRoom);
+});
+
+// Phase 11: Grimorio (G key, HUD button, combat "i"). Never pauses the game.
+const guideModal = new GuideModal();
+
+function myPlayer(room: PublicRoomState | null = currentRoom) {
+  return room?.players.find((p) => p.id === myPlayerId) ?? null;
+}
+
+function openGuide(page?: string): void {
+  guideModal.show(currentRoom, myPlayerId, page);
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'g' && e.key !== 'G') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target as HTMLElement | null;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  if (!currentRoom || currentRoom.phase === 'lobby' || tutorialModal.isOpen()) return;
+  e.preventDefault();
+  guideModal.toggle(currentRoom, myPlayerId);
 });
 
 const eventModal = new EventModal({
@@ -200,6 +225,10 @@ const combatModal = new CombatModal({
   },
   onOutcomeClosed: () => {
     syncInputLock();
+  },
+  onOpenGuide: () => {
+    if (!currentRoom) return;
+    openGuide(currentRoom.combat?.isBoss ? `boss:${currentRoom.regionId}` : `map:${currentRoom.regionId}`);
   },
 });
 
@@ -371,7 +400,7 @@ const slotModal = new SlotModal({
 function maybeOfferSubclass(): void {
   if (!currentRoom || currentRoom.phase !== 'playing' || subclassModal.isOpen()) return;
   const me = currentRoom.players.find((p) => p.id === myPlayerId);
-  if (!me || (me.level ?? 1) < 5 || me.subclass) return;
+  if (!me || (me.level ?? 1) < SUBCLASS_MIN_LEVEL || me.subclass) return;
   subclassModal.show(me.race ?? 'Human');
 }
 
@@ -450,6 +479,7 @@ function renderGameShell(room: PublicRoomState): void {
           <div class="topbar-right">
             <button type="button" id="hud-progress-btn" class="btn btn-secondary">Guardar / Reiniciar</button>
             <button type="button" id="hud-keys-btn" class="btn btn-secondary">Llaves</button>
+            <button type="button" id="hud-guide-btn" class="btn btn-secondary" title="Grimorio (G)">📖 Grimorio</button>
             <button type="button" id="hud-tutorial-btn" class="btn btn-secondary">? Tutorial</button>
             <div id="hud-quality-slot"></div>
             <span class="badge" id="hud-net-status"></span>
@@ -530,18 +560,8 @@ function renderGameShell(room: PublicRoomState): void {
 
     document.querySelector('#hud-boss-btn')?.addEventListener('click', () => {
       if (!currentRoom || currentRoom.phase !== 'playing') return;
-      const bossNames: Record<string, { name: string; hp: number }> = {
-        valderroble: { name: 'Rey Trasgo Gruk', hp: 220 },
-        solceniza: { name: 'Dragón Menor de Ceniza', hp: 260 },
-        ventisca: { name: 'Señor de la Escarcha', hp: 280 },
-        'plano-astral': { name: 'Titán del Vacío', hp: 340 },
-        'pantano-bruma': { name: 'Hidra del Pantano', hp: 270 },
-        'ruinas-olvido': { name: 'Coloso de Piedra', hp: 300 },
-        'archipielago-coral': { name: 'Leviatán de Coral', hp: 320 },
-        'abismo-cristal': { name: 'Dragón de Cristal', hp: 380 },
-        'camara-final': { name: 'Emperador del Abismo', hp: 460 },
-      };
-      const meta = bossNames[currentRoom.regionId] ?? { name: 'Jefe del Reino', hp: 280 };
+      const boss = REGION_BOSSES[currentRoom.regionId];
+      const meta = { name: boss?.name ?? 'Jefe del Reino', hp: boss?.arenaHp ?? BOSS_ARENA_DEFAULT_HP };
       arenaModal.showBossBattle(meta.name, meta.hp, currentRoom.regionId);
       syncInputLock();
     });
@@ -560,6 +580,7 @@ function renderGameShell(room: PublicRoomState): void {
     document.querySelector('#hud-shop-btn')?.addEventListener('click', () => {
       if (currentRoom && currentRoom.phase === 'playing') {
         shopModal.show(currentRoom, myPlayerId);
+        hintOnce('shop', 'Tienda: compra pociones. Pestañas Forja y Vender para mejorar o vender equipo.');
         syncInputLock();
       }
     });
@@ -607,9 +628,18 @@ function renderGameShell(room: PublicRoomState): void {
     });
 
     document.querySelector('#hud-tutorial-btn')?.addEventListener('click', () => {
-      tutorialModal.show();
+      tutorialModal.show(myPlayer());
       syncInputLock();
     });
+
+    document.querySelector('#hud-guide-btn')?.addEventListener('click', () => {
+      guideModal.toggle(currentRoom, myPlayerId);
+    });
+
+    // Phase 11: first game starts with the practice fight
+    if (!tutorialDone() && room.phase === 'playing') {
+      tutorialModal.show(myPlayer(room));
+    }
 
     document.querySelector('#hud-leave-btn')?.addEventListener('click', () => {
       clearSession();
@@ -651,6 +681,8 @@ function renderGameShell(room: PublicRoomState): void {
 
   updateGameHud(room);
   maybeOfferSubclass();
+  guideModal.update(room);
+  checkHints(room);
   renderLogs();
   eventModal.render(room, myPlayerId);
   combatModal.render(room, myPlayerId);
@@ -811,6 +843,77 @@ function updateGameHud(room: PublicRoomState): void {
   }
 }
 
+let lastHintRegion: string | null = null;
+
+/** Phase 11: one-time hints that come from the room state. */
+function checkHints(room: PublicRoomState): void {
+  const me = myPlayer(room);
+  if (!me || tutorialModal.isOpen()) return;
+  if (room.regionId !== lastHintRegion) {
+    lastHintRegion = room.regionId;
+    const info = REGION_INFO[room.regionId];
+    const trait = REGION_TRAITS[room.regionId];
+    if (info) {
+      hintOnce(
+        `map:${room.regionId}`,
+        trait ? `${info.short}: ${trait.name}. Lee su regla en el Grimorio (G).` : `${info.short}. Mira el Grimorio (G) para saber más.`,
+        '#hud-guide-btn'
+      );
+    }
+  }
+  if ((me.skillPoints ?? 0) > 0) {
+    hintOnce('skill-points', 'Tienes puntos de habilidad. Gástalos en el Árbol de Habilidades.', '#hud-skills-btn');
+  }
+  if (me.subclass && SUBCLASSES[me.subclass]) {
+    hintOnce('subclass', `Subclase ${SUBCLASSES[me.subclass].name}: su efecto está en el Grimorio, pestaña Razas.`);
+  }
+  if (me.aprendiz) {
+    hintOnce('aprendiz', 'Eres Aprendiz: ganas más EXP y pegas más fuerte hasta alcanzar al grupo.');
+  }
+  const owned = [
+    ...Object.keys(me.inventory ?? {}).filter((id) => (me.inventory[id] ?? 0) > 0),
+    me.equippedWeaponId,
+    me.equippedArmorId,
+    me.equippedAmuletId,
+  ].filter((id): id is string => Boolean(id));
+  if (owned.some((id) => ITEMS_BY_ID[id]?.set)) {
+    hintOnce('set-piece', 'Pieza de set: junta las 3 piezas del mismo set para ganar su bonus.');
+  }
+  if (owned.some((id) => ITEMS_BY_ID[id]?.rarity === 'maldita')) {
+    hintOnce('cursed', 'Objeto maldito: muy fuerte pero con una pega. Lee su efecto antes de equiparlo.');
+  }
+  const combat = room.combat;
+  if (!combat) return;
+  if (room.phase === 'combat' && combat.mode === 'pve') {
+    if ((me.level ?? 1) >= COMBAT_GROUP_UNLOCK.skills) {
+      hintOnce('race-skill', `Habilidad de raza: ${RACE_SKILL[me.race ?? 'Human'].name}. La tienes en Habilidades.`);
+    }
+    const groupMax = Math.max(...room.players.map((p) => p.level ?? 1));
+    if (room.players.length >= SUPPORT_MIN_PLAYERS && combatGroupUnlocked('team', me.level ?? 1, groupMax)) {
+      hintOnce('apoyo', 'Fuera de tu turno, Equipo > Apoyo: Animar sube el daño, Cubrir baja el recibido.');
+    }
+  }
+  if (combat.isBoss) {
+    hintOnce('boss', 'Jefe: tiene una mecánica especial. Pulsa i para leerla en el Grimorio.', '#cc-info-btn');
+  }
+  if (combat.enemies.some((e) => e.elite && e.hp > 0)) {
+    hintOnce('elite', 'Nombre dorado: es un élite con rasgos extra. Si lo vences, mejor botín.');
+  }
+  const statuses = [
+    ...(combat.playerStatuses?.[me.id] ?? []),
+    ...combat.enemies.flatMap((e) => e.statuses ?? []),
+  ];
+  if (statuses.some((st) => st.kind === 'burn' || st.kind === 'poison')) {
+    hintOnce('dot', 'Quemadura y veneno quitan vida al empezar cada turno durante unos turnos.');
+  }
+  if ((combat.duoBar ?? 0) >= DUO_BAR_MAX && combat.mode === 'pve' && room.players.length >= 2) {
+    hintOnce('duo-full', '¡Barra Dúo llena! En Equipo, invita a un aliado a un ataque Dúo.');
+  }
+  if (combat.mode === 'pve' && room.players.some((p) => p.id !== me.id && p.hp <= 0)) {
+    hintOnce('fallen-ally', 'Un aliado cayó. Usa Rescate en Equipo para levantarlo.');
+  }
+}
+
 function renderApp(): void {
   if (
     currentRoom &&
@@ -932,6 +1035,7 @@ socket.on('party_teleported', (payload) => {
 
 socket.on('event_started', (payload) => {
   currentRoom = payload.room;
+  hintOnce('event', 'Evento: cada jugador vota una opción. Gana la más votada.');
   eventModal.clearOutcome();
   renderApp();
   if (overworldScene && myPlayerId) {
@@ -991,6 +1095,9 @@ socket.on('gift_received', (gift) => {
 
 socket.on('combat_ended', (payload) => {
   currentRoom = payload.room;
+  if (myPlayerId && (payload.lootByPlayer?.[myPlayerId]?.length ?? 0) > 0) {
+    hintOnce('item-drop', 'Nuevo objeto en tu mochila. Ábrela para equiparlo.', '#hud-bag-btn');
+  }
   combatModal.setOutcome(payload);
   addLog(`[Combate] ${payload.summary}`);
   renderApp();
@@ -1011,6 +1118,7 @@ socket.on('chest_opened', (payload) => {
   updateGameHud(payload.room);
   inventoryModal.render(payload.room, myPlayerId);
   if (payload.playerId === myPlayerId) {
+    hintOnce('chest', 'Cofre: botín al azar. Se vuelve a llenar al cabo de un rato.');
     chestModal.show({
       rarity: payload.rarity,
       gold: payload.gold,
@@ -1047,6 +1155,7 @@ socket.on('portal_hint', ({ x, y, message }) => {
 socket.on('open_quest_board', (payload) => {
   if (currentRoom && currentRoom.phase === 'playing') {
     questBoardModal.show(payload);
+    hintOnce('quest-board', 'Tablón: cumple el encargo para abrir el portal de este camino.');
     syncInputLock();
   }
 });
@@ -1054,6 +1163,7 @@ socket.on('open_quest_board', (payload) => {
 socket.on('open_slot', () => {
   if (currentRoom && currentRoom.phase === 'playing') {
     slotModal.show(currentRoom, myPlayerId);
+    hintOnce('slot', 'Slot machine: retén rodillos y vuelve a girar. El Bote es de todo el grupo.');
     syncInputLock();
   }
 });
@@ -1093,6 +1203,7 @@ socket.on('save_code_generated', ({ saveCode }) => {
 socket.on('open_shop', () => {
   if (currentRoom && currentRoom.phase === 'playing') {
     shopModal.show(currentRoom, myPlayerId);
+    hintOnce('shop', 'Tienda: compra pociones. Pestañas Forja y Vender para mejorar o vender equipo.');
     syncInputLock();
   }
 });
@@ -1154,6 +1265,9 @@ function showGiftCard(gift: GiftReceivedPayload): void {
 
 socket.on('system_notice', ({ message }) => {
   addLog(message);
+  if (message.startsWith('Fuente Curativa')) {
+    hintOnce('fountain', `Fuente: cura al grupo un ${Math.round(SPRING_HEAL_PCT * 100)}% de su vida. Luego tarda en volver.`);
+  }
 });
 
 renderApp();

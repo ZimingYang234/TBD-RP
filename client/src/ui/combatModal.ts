@@ -90,6 +90,8 @@ export interface CombatModalCallbacks {
   onDodge: (quality: 'perfect' | 'medium' | 'bad') => void;
   onSkipTurn: () => void;
   onOutcomeClosed: () => void;
+  /** Phase 11: "i" button opens the Grimorio on this map or boss. */
+  onOpenGuide?: () => void;
 }
 
 export class CombatModal {
@@ -462,9 +464,12 @@ export class CombatModal {
               }
             </h2>
           </div>
-          <span class="source-pill ${isMyTurn ? 'source-ai' : 'source-cache'}">
-            ${isMyTurn ? 'Tu turno' : activeTurn?.kind === 'enemy' ? 'Turno enemigo' : 'Esperando'}
-          </span>
+          <div class="cc-header-right">
+            <button type="button" id="cc-info-btn" class="btn btn-sm btn-secondary cc-info-btn" title="Grimorio (G)" aria-label="Abrir el Grimorio">i</button>
+            <span class="source-pill ${isMyTurn ? 'source-ai' : 'source-cache'}">
+              ${isMyTurn ? 'Tu turno' : activeTurn?.kind === 'enemy' ? 'Turno enemigo' : 'Esperando'}
+            </span>
+          </div>
         </div>
 
         ${this.renderRegionBanner(combat)}
@@ -545,6 +550,7 @@ export class CombatModal {
       this.store('tbd_consejo', (e.target as HTMLInputElement).checked ? 'on' : 'off');
       this.rerender();
     });
+    overlay.querySelector('#cc-info-btn')?.addEventListener('click', () => this.callbacks.onOpenGuide?.());
     overlay.querySelector('#cc-details-btn')?.addEventListener('click', () => {
       this.showDetails = !this.showDetails;
       this.rerender();

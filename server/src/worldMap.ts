@@ -3,6 +3,8 @@ import {
   questBoardSpot,
   BOSS_PORTAL_MIN_LEVEL,
   REGION_TRAITS,
+  REGION_INFO,
+  WORLD_LEVELS,
   type BlueCreatureState,
   type ChestDef,
   type PortalDef,
@@ -39,25 +41,7 @@ function parseGrid(rows: string[]): TileType[][] {
   });
 }
 
-/**
- * Phase 6: world tier and enemy level range. Enemy level = average party level clamped to [minLv, maxLv].
- * Mini worlds use the enemies and boss of their parent region.
- */
-export const WORLD_LEVELS: Record<string, { tier: number; minLv: number; maxLv: number; parent?: string }> = {
-  valderroble: { tier: 1, minLv: 1, maxLv: 8 },
-  solceniza: { tier: 2, minLv: 5, maxLv: 16 },
-  ventisca: { tier: 2, minLv: 5, maxLv: 16 },
-  'pantano-bruma': { tier: 2, minLv: 5, maxLv: 16 },
-  'plano-astral': { tier: 3, minLv: 15, maxLv: 26 },
-  'ruinas-olvido': { tier: 3, minLv: 15, maxLv: 26 },
-  'archipielago-coral': { tier: 3, minLv: 15, maxLv: 26 },
-  'santuario-roble': { tier: 3, minLv: 15, maxLv: 26, parent: 'valderroble' },
-  'forja-oculta': { tier: 3, minLv: 15, maxLv: 26, parent: 'solceniza' },
-  'gruta-hielo': { tier: 3, minLv: 15, maxLv: 26, parent: 'ventisca' },
-  'abismo-cristal': { tier: 4, minLv: 25, maxLv: 32 },
-  'observatorio-astral': { tier: 4, minLv: 25, maxLv: 32, parent: 'plano-astral' },
-  'camara-final': { tier: 5, minLv: 30, maxLv: 34 },
-};
+export { WORLD_LEVELS };
 
 function makeRegion(config: {
   id: string;
@@ -136,8 +120,8 @@ export const STARTING_REGION_ID = 'valderroble';
 export const REGIONS: Record<string, RegionMap> = {
   valderroble: makeRegion({
     id: 'valderroble',
-    name: 'Reino de Valderroble',
-    subtitle: 'Encrucijada Esmeralda',
+    name: REGION_INFO['valderroble'].name,
+    subtitle: REGION_INFO['valderroble'].subtitle,
     theme: 'verdant',
     spawn: { x: 9, y: 7 },
     rows: [
@@ -228,8 +212,8 @@ export const REGIONS: Record<string, RegionMap> = {
 
   solceniza: makeRegion({
     id: 'solceniza',
-    name: 'Reino de Solceniza',
-    subtitle: 'Dunas y Forjas Ardientes',
+    name: REGION_INFO['solceniza'].name,
+    subtitle: REGION_INFO['solceniza'].subtitle,
     theme: 'desert',
     spawn: { x: 2, y: 7 },
     rows: [
@@ -293,8 +277,8 @@ export const REGIONS: Record<string, RegionMap> = {
 
   ventisca: makeRegion({
     id: 'ventisca',
-    name: 'Reino de Ventisca',
-    subtitle: 'Cumbres del Invierno Eterno',
+    name: REGION_INFO['ventisca'].name,
+    subtitle: REGION_INFO['ventisca'].subtitle,
     theme: 'frost',
     spawn: { x: 10, y: 12 },
     rows: [
@@ -358,8 +342,8 @@ export const REGIONS: Record<string, RegionMap> = {
 
   'plano-astral': makeRegion({
     id: 'plano-astral',
-    name: 'Plano Astral',
-    subtitle: 'Santuario entre Estrellas',
+    name: REGION_INFO['plano-astral'].name,
+    subtitle: REGION_INFO['plano-astral'].subtitle,
     theme: 'astral',
     spawn: { x: 10, y: 7 },
     rows: [
@@ -431,8 +415,8 @@ export const REGIONS: Record<string, RegionMap> = {
 
   'pantano-bruma': makeRegion({
     id: 'pantano-bruma',
-    name: 'Pantano de la Bruma',
-    subtitle: 'Ciénagas de Niebla Eterna',
+    name: REGION_INFO['pantano-bruma'].name,
+    subtitle: REGION_INFO['pantano-bruma'].subtitle,
     theme: 'swamp',
     spawn: { x: 10, y: 2 },
     rows: [
@@ -476,8 +460,8 @@ export const REGIONS: Record<string, RegionMap> = {
 
   'ruinas-olvido': makeRegion({
     id: 'ruinas-olvido',
-    name: 'Ruinas del Olvido',
-    subtitle: 'Templos de Piedra Antigua',
+    name: REGION_INFO['ruinas-olvido'].name,
+    subtitle: REGION_INFO['ruinas-olvido'].subtitle,
     theme: 'ruins',
     spawn: { x: 2, y: 7 },
     rows: [
@@ -520,8 +504,8 @@ export const REGIONS: Record<string, RegionMap> = {
 
   'archipielago-coral': makeRegion({
     id: 'archipielago-coral',
-    name: 'Archipiélago de Coral',
-    subtitle: 'Islas de Arrecifes Profundos',
+    name: REGION_INFO['archipielago-coral'].name,
+    subtitle: REGION_INFO['archipielago-coral'].subtitle,
     theme: 'ocean',
     spawn: { x: 17, y: 7 },
     rows: [
@@ -565,8 +549,8 @@ export const REGIONS: Record<string, RegionMap> = {
 
   'abismo-cristal': makeRegion({
     id: 'abismo-cristal',
-    name: 'Abismo de Cristal',
-    subtitle: 'Cavernas de Cuarzo Vivo',
+    name: REGION_INFO['abismo-cristal'].name,
+    subtitle: REGION_INFO['abismo-cristal'].subtitle,
     theme: 'cavern',
     spawn: { x: 10, y: 12 },
     rows: [
@@ -609,8 +593,8 @@ export const REGIONS: Record<string, RegionMap> = {
 
   'santuario-roble': makeRegion({
     id: 'santuario-roble',
-    name: 'Claro Secreto del Roble',
-    subtitle: 'Santuario Oculto de Valderroble',
+    name: REGION_INFO['santuario-roble'].name,
+    subtitle: REGION_INFO['santuario-roble'].subtitle,
     theme: 'verdant',
     spawn: { x: 2, y: 7 },
     rows: [
@@ -645,8 +629,8 @@ export const REGIONS: Record<string, RegionMap> = {
 
   'forja-oculta': makeRegion({
     id: 'forja-oculta',
-    name: 'Forja Oculta de Solceniza',
-    subtitle: 'Crisol Secreto del Desierto',
+    name: REGION_INFO['forja-oculta'].name,
+    subtitle: REGION_INFO['forja-oculta'].subtitle,
     theme: 'desert',
     spawn: { x: 2, y: 7 },
     rows: [
@@ -681,8 +665,8 @@ export const REGIONS: Record<string, RegionMap> = {
 
   'gruta-hielo': makeRegion({
     id: 'gruta-hielo',
-    name: 'Gruta Secreta de Ventisca',
-    subtitle: 'Caverna Oculta de Escarcha',
+    name: REGION_INFO['gruta-hielo'].name,
+    subtitle: REGION_INFO['gruta-hielo'].subtitle,
     theme: 'frost',
     spawn: { x: 2, y: 7 },
     rows: [
@@ -717,8 +701,8 @@ export const REGIONS: Record<string, RegionMap> = {
 
   'observatorio-astral': makeRegion({
     id: 'observatorio-astral',
-    name: 'Observatorio Secreto Astral',
-    subtitle: 'Cúpula Oculta de las Estrellas',
+    name: REGION_INFO['observatorio-astral'].name,
+    subtitle: REGION_INFO['observatorio-astral'].subtitle,
     theme: 'astral',
     spawn: { x: 2, y: 7 },
     rows: [
@@ -753,8 +737,8 @@ export const REGIONS: Record<string, RegionMap> = {
 
   'camara-final': makeRegion({
     id: 'camara-final',
-    name: 'Cámara del Rey Final',
-    subtitle: 'Santuario del Emperador (Nv. 10+)',
+    name: REGION_INFO['camara-final'].name,
+    subtitle: REGION_INFO['camara-final'].subtitle,
     theme: 'boss',
     spawn: { x: 2, y: 7 },
     rows: [
@@ -829,8 +813,8 @@ export const REGIONS: Record<string, RegionMap> = {
 
   'sala-fortuna': makeRegion({
     id: 'sala-fortuna',
-    name: 'Slot machine',
-    subtitle: 'Tres rodillos, un Bote para todos. Retén y vuelve a girar.',
+    name: REGION_INFO['sala-fortuna'].name,
+    subtitle: REGION_INFO['sala-fortuna'].subtitle,
     modifierLabel: 'Slot machine: 10 + 2 x nivel monedas por tirada. Las Fichas Doradas tiran gratis.',
     theme: 'ruins',
     spawn: { x: 2, y: 1 },

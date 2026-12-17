@@ -13,6 +13,8 @@ import {
   worldTierMults,
   CELESTIAL_HP_MULT,
   ENEMY_ROLES,
+  REGION_BOSSES,
+  REGION_ENEMIES,
   NORMAL_DMG_PARTY_FACTOR,
   bossDmg,
   bossHp,
@@ -23,54 +25,8 @@ import {
   type BossMechanic,
   type CombatEnemy,
   type EliteTrait,
-  type EnemyRole,
   type EnemySpecial,
 } from '@tbd/shared';
-
-/** Region templates keep only name, initiative and role. Stats come from the CORE formulas. */
-interface EnemyTemplate {
-  name: string;
-  initiativeMod: number;
-  role: EnemyRole;
-  /** Phase 4: what the every-3rd heavy attack does. */
-  special?: EnemySpecial;
-}
-
-const REGION_ENEMIES: Record<string, EnemyTemplate[]> = {
-  valderroble: [
-    { name: 'Trasgo Saqueador', initiativeMod: 2, role: 'glass', special: 'plain' },
-    { name: 'Lobo Huargo', initiativeMod: 3, role: 'normal', special: 'poison' },
-    { name: 'Bandido del Robledal', initiativeMod: 2, role: 'tank', special: 'plain' },
-  ],
-  solceniza: [
-    { name: 'Escorpión de Ceniza', initiativeMod: 2, role: 'glass', special: 'poison' },
-    { name: 'Salamandra Ígnea', initiativeMod: 3, role: 'tank', special: 'burn' },
-  ],
-  ventisca: [
-    { name: 'Espectro de Escarcha', initiativeMod: 3, role: 'glass', special: 'weaken' },
-    { name: 'Yeti de las Cumbres', initiativeMod: 2, role: 'tank', special: 'weaken' },
-  ],
-  'plano-astral': [
-    { name: 'Centinela Astral', initiativeMod: 3, role: 'glass', special: 'plain' },
-    { name: 'Devorador de Éter', initiativeMod: 3, role: 'tank', special: 'plain' },
-  ],
-  'pantano-bruma': [
-    { name: 'Saposaurio', initiativeMod: 2, role: 'tank', special: 'poison' },
-    { name: 'Bruja del Lodo', initiativeMod: 3, role: 'glass', special: 'weaken' },
-  ],
-  'ruinas-olvido': [
-    { name: 'Esqueleto Guardián', initiativeMod: 2, role: 'glass', special: 'shield' },
-    { name: 'Gárgola Antigua', initiativeMod: 2, role: 'tank', special: 'shield' },
-  ],
-  'archipielago-coral': [
-    { name: 'Sirena Abisal', initiativeMod: 4, role: 'glass', special: 'weaken' },
-    { name: 'Cangrejo Gigante', initiativeMod: 1, role: 'tank', special: 'shield' },
-  ],
-  'abismo-cristal': [
-    { name: 'Gólem de Cuarzo', initiativeMod: 2, role: 'tank', special: 'shield' },
-    { name: 'Murciélago Sombrío', initiativeMod: 4, role: 'glass', special: 'poison' },
-  ],
-};
 
 function partyX(avgLevel: number): number {
   return Math.max(0, avgLevel - 1);
@@ -146,18 +102,6 @@ export function spawnEnemiesForParty(regionId: string, partySize: number, world:
 
   return enemies;
 }
-
-const REGION_BOSSES: Record<string, EnemyTemplate> = {
-  valderroble: { name: 'Rey Trasgo Gruk', initiativeMod: 2, role: 'normal' },
-  solceniza: { name: 'Dragón Menor de Ceniza', initiativeMod: 3, role: 'normal' },
-  ventisca: { name: 'Señor de la Escarcha', initiativeMod: 2, role: 'normal' },
-  'plano-astral': { name: 'Titán del Vacío', initiativeMod: 3, role: 'normal' },
-  'pantano-bruma': { name: 'Hidra del Pantano', initiativeMod: 2, role: 'normal' },
-  'ruinas-olvido': { name: 'Coloso de Piedra', initiativeMod: 1, role: 'normal' },
-  'archipielago-coral': { name: 'Leviatán de Coral', initiativeMod: 3, role: 'normal' },
-  'abismo-cristal': { name: 'Dragón de Cristal', initiativeMod: 3, role: 'normal' },
-  'camara-final': { name: 'Emperador del Abismo', initiativeMod: 4, role: 'normal' },
-};
 
 function makeBoss(
   name: string,
