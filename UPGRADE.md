@@ -1,123 +1,101 @@
-# UPGRADE SPEC (TBD RPG)
+# UPGRADE SPEC (TBD RPG) - remaining phases
 
 ## RULES
-- Do ONLY the phase you are asked for. Read only: RULES, CORE and that phase's section.
-- `server/src/roomManager.ts` is ~3800 lines: never read it whole. Grep the method name, read that range.
+- Phases 1-5 are already done (core combat, items, duo, enemies and bosses, maps). Their rules live in the code: the code is the truth, do not rebuild them. Only change what your phase lists.
+- Do ONLY the phase you are asked for. Read only: RULES and that phase's section.
+- `server/src/roomManager.ts` is ~5300 lines: never read it whole. Grep the method name, read that range. Same for `client/src/style.css`.
 - Never read `node_modules`, `dist`, `events.json`, `package-lock.json`.
-- All rules run on the server. New tuning numbers go in `shared/src/constants.ts`, types in `shared/src/types.ts`. UI text in Spanish.
-- Must work with 1, 2 and 3 players, and with a player disconnected. PvP uses the same damage formula.
-- Do not change map layouts, minigame gameplay, mythics (still 1 per fight), events or the AI DM unless listed.
+- All rules run on the server. Tuning numbers go in `shared/src/constants.ts`, types in `shared/src/types.ts`. UI text in Spanish.
+- Must work with 1 to `MAX_PLAYERS` players, and with a player disconnected. PvP uses the same damage formula.
+- Do not break saves: keep `v: 2` and `TBD2-`. New fields get a default when missing.
+- Do not change map layouts, minigame gameplay, mythics, events or the AI DM unless listed.
 - Finish with `npm run build`, fix errors, then reply in max 8 lines: what changed, what to test. No other docs.
 
-## CORE (phase 1; later phases build on this)
-**Rolls.** Every attack rolls 2d6 (replaces d20 to-hit; CA no longer causes misses). Total 3 or less = miss, for players and enemies. Players: 11+ = crit x1.75; extra `critBonus` is a separate chance when the roll was not a crit. Remove "roce".
-**Defense.** `dr = min(0.5, DEF/(DEF+60))`. UI shows "Defensa X (-Y%)". Defender: damage taken x0.8 on top of DEF until your next turn. Replaces every "+2 CA" effect, Escudo de Grupo included.
-**Player damage.** `(weaponDice + floor(level/5)d6 + classMod + 5% maxHP) * (1 + ATK*0.02) * (1 + bonuses) * (1 - targetDr)`. No weapon = 1d8. classMod: Rogue 4, others 3. Remove `scaleDamageByDefense`.
-**Level 1 stats.** Human 24 HP, 15 DEF, 4 ATK. Elf 22/13/6. Dwarf 28/17/4. Per level: +4 HP, +1 ATK, +1 DEF every 2 levels. Keep the other race perks. Classes no longer own damage dice, so Mago and Invocador work correctly.
-**Skills use cooldowns (own turns), not once per fight.** Special 3, Golpe Seguro 4, Descarga Certera 4, Escudo de Grupo 5. Multiples of one player-damage roll, never miss, quick-time bonus +5% per point:
-- Guerrero: x1.0 to every enemy (x1.6 if only one is left). Pícaro: x1.8. Mago: x1.6 + burn. Golpe Seguro x1.5. Descarga x1.4, ignores DEF.
-**Suerte = streak.** Always 50%. Wins in a row deal x2, x3, x4, x5 (stays at 5), +2% per Luck point. A fail resets the streak and costs 5% max HP (not lethal in PvE). Show streak and next multiplier on the button. Streak ends with the fight. Nothing else uses Luck.
-**Dodge** stays: perfect -30%, medium -15%.
-**Status.** Burn 4% and poison 3% of the victim's max HP per turn, 2 turns; on bosses 1.5% and 1%.
-**Enemies.** x = average party level - 1. DEF = 10 + 0.6*level.
-- Normal: one per player. HP = 42 + 6.8x + 0.023x². DMG = 6.2 + 1.33x + 0.011x². DMG factor by party size 1/2/3: 0.9 / 1 / 1.2.
-- Boss: HP = (79 + 12.78x + 0.044x²) * (1 + 0.75*(players-1)). DMG = 4.8 + 1.04x + 0.008x². Factor 0.9 / 1 / 0.97. Attacks once per player each round. Phase 2 at 50% HP: DMG x1.2, no other stat change; its area attack replaces one attack and deals 0.7 DMG to all.
-- Each hit = DMG * random(0.7-1.3). Every 3rd attack of an enemy is a heavy one: x1.6, announced in the telegraph.
-- Region templates keep only name, initiative and role: normal, tank (HP x1.15, DMG x0.9), glass (HP x0.88, DMG x1.1).
-- Criatura Celeste tiers 1/2/3: boss formulas with HP x1.1/1.2/1.3. Emperador: boss formulas.
-**Healing.** No heal after normal wins. After a boss win, raise each player below 50% HP to 50%. Potion (2 free per fight + bought) = 30% max HP. Fuente = 20% max HP to the whole group, 60 s cooldown. Defeat still returns you at 50%.
-**EXP** as a share of what the player needs for the next level: normal fight 40%, boss 120%, quest 35%, event 20%, chest/minigame by rarity 5/8/12/18%. Keep the existing level curve.
-**Gold per player:** normal fight 20 + 4*level, boss 5x that. Tavern: total 8-11 pays x2, 12 pays x4.
-**Fresh start.** Saved rooms get `v: 2`; ignore older ones when loading (do not delete the file). Save codes become `TBD2-` and must also include race, subclass, mythics and, from phase 2, amulet and upgrades; reject `TBD1-`.
+## PHASE 6: WORLDS (missing from phases 1-5)
+Now every world uses only the party level, so all enemies have similar HP. Fix in `server/src/enemies.ts` and `worldMap.ts`.
+**Worlds.** Each region gets `tier`, `minLv`, `maxLv` in `worldMap.ts`. Enemy level L = average party level clamped to that range, so old worlds stop growing and become easy. Multipliers apply on top of the formulas below:
+| Tier | Regions | Levels | HP normal | DMG normal | HP boss | DMG boss |
+|---|---|---|---|---|---|---|
+| 1 | valderroble | 1-8 | 1 | 1 | 1 | 1 |
+| 2 | solceniza, ventisca, pantano-bruma | 5-16 | 1.2 | 1.25 | 1.1 | 1.1 |
+| 3 | plano-astral, ruinas-olvido, archipielago-coral, santuario-roble, forja-oculta, gruta-hielo | 15-26 | 1.4 | 1.2 | 1.2 | 1.05 |
+| 4 | abismo-cristal, observatorio-astral | 25-32 | 1.6 | 1.15 | 1.3 | 1.05 |
+| 5 | camara-final | 30-34 | 1.6 | 1.15 | 1.45 | 0.95 |
 
-## PHASE 2: ITEMS
-`ItemDef`: add kind `amulet`, rarity `maldita` (color #b91c1c), `dice`, `set`, `trait`. Add `equippedAmuletId`. Replace the 8 old items (keep the ids of those marked *). Bag = 12 slots. Put all trait effects in one new file `server/src/traits.ts` with hooks (onAttack, onHitTaken, onTurnStart, onHeal, onKill) called from roomManager; do not scatter item ids through roomManager.
+Mini worlds use the enemies and boss of their parent region. Portals and the HUD show "Nivel 15-26" and 1-5 skulls.
+**Pase de Riesgo (enter early).** A level-locked portal can be opened early by paying 20 gold * (portal `minLevel` - level of the lowest player). Allowed only if that player is at least level 3 and at most 5 levels below; otherwise show which level is needed. Stepping on it shows a confirm card: price, recommended level, skulls, "Zona peligrosa". The player who confirms pays for the whole group. The server recalculates the price and checks the gold, position and phase. Paid once per destination world per room: store it in `room.riskPasses`, on disk, and show those portals as open. It only replaces the level check: boss keys, subclass and road tasks still apply. Not available for `camara-final` or the secret room. While the party average is below the world's minLv, L = party average + 1 (max minLv) instead of clamping up to minLv; drops stay those of that world. Portals back to earlier worlds are always free.
+L replaces the average party level in the existing enemy formulas (x = L - 1, DEF = 10 + 0.6*L). Criatura Celeste keeps the party level: no cap, no world multiplier.
+**EXP and gold.** Normal fight gold uses L. If the party is above the world's maxLv, fight and boss EXP and gold drop 15% per level above it (minimum 10%).
+**Drops by world, not player level.** Replace `DROP_RARITY_BY_LEVEL`: comun/raro/epico/maldita T1 80/20/0/0, T2 40/52/8/0, T3 12/55/31/2, T4-5 0/40/55/5. "Normal drop table" anywhere else = the table of the highest tier the group has visited.
+**Harder worlds fight smarter.** Heavy attack every 4th attack in tier 1, every 3rd in the rest. From tier 3 an enemy has 2 effects and alternates them (add one from another group). Elite chance by tier 8/15/22/30/30% (replaces 15%). In tiers 4-5 elites have 2 traits.
+**New items.** Add rarity `exclusivo` (color #d4a017, Forge base cost 80) with traits in `traits.ts`:
+Exclusivo (épico stats, purple-gold border; only drops in its world, 4% per player per normal fight, 20% from elites, never from chests or slot)
+- valderroble: Colmillo de Huargo (weapon) +20% dmg if an ally already hit that target this round; solo: +10% always
+- solceniza: Aguijón de Ceniza (weapon) hits on burning enemies lower their DMG 15% for 1 turn
+- ventisca: Piel de Yeti (armor) the first time you fall under 50% HP, heal 20%
+- pantano-bruma: Caldero de la Bruja (amulet) your poison ticks also heal you 2% max HP
+- plano-astral: Lente del Centinela (amulet) +15% dmg to enemies with a higher HP % than yours
+- ruinas-olvido: Alas de Gárgola (armor) after a perfect dodge, the next hit -30%
+- archipielago-coral: Pinza Gigante (weapon) +25% dmg on your first attack each fight, +10% on even rounds
+- abismo-cristal: Núcleo de Cuarzo (amulet) stores 10% of damage taken, added to your next special
 
-Base stats by rarity (the trait is added on top):
-| | weapon | armor | amulet |
-|---|---|---|---|
-| comun | 1d10, +1 ATK | +2 DEF, +4 HP | +1 Luck |
-| raro | 2d6, +3 ATK | +5 DEF, +8 HP | +2 Luck |
-| epico, maldita | 2d8, +5 ATK | +8 DEF, +14 HP | +4 Luck |
-| legendario | 3d6, +8 ATK | +12 DEF, +22 HP | +6 Luck |
+## PHASE 7: CLEAR COMBAT
+Problem: players press random buttons because there are up to 12 equal buttons with small technical text. Goal: understand the turn in 2 seconds, and have a reason to choose. Files: `client/src/ui/combatModal.ts`, its CSS, and the combat state on the server.
 
-Común
-- Weapons: Espada Oxidada* +5% dmg | Garrote +15% dmg to full-HP enemies | Daga Mellada 10% poison
-- Armor: Cota de Cuero* +2 DEF | Chaleco Remendado +6 HP | Escudo de Madera first hit taken each fight -25%
-- Amulets: Trébol Seco +2 Luck | Diente de Lobo +5% crit | Bolsa Rota +15% gold
+**1. Fewer buttons.** Always the same 4 big ones, same place and color: **Atacar** (red), **Habilidades** (blue, opens special + skill tree + mythics), **Suerte** (purple), **Defender** (green). Below, 2 small ones: **Objetos** (potion, bomb) and **Equipo** (Dúo, Relevo, Rescate). Number badge on groups with something ready. Equipo glows when the Duo bar is full or an ally has fallen. Hide what cannot be used; never show a wall of disabled buttons. Keys 1-6, Esc goes back.
 
-Raro
-- Weapons: Hoja Élfica* +12% crit | Daga Sangrienta 8% lifesteal | Ballesta Pesada +25% dmg, +10% dmg taken
-- Armor: Malla de Acero* +5 DEF +8 HP | Cota de Espinas reflects 15% | Túnica Ligera perfect dodge -50%, -3 DEF
-- Amulets: Dado Cargado Suerte +20% dmg | Frasco Eterno potions +30% | Silbato once per fight, an ally falling under 30% HP takes -50% from the next hit
+**2. Show results, not formulas.** The server sends a preview of each action for each target, using the real damage functions. Each button shows one icon and max 4 words: "~34 daño", "¡Lo mata!", "50%: ~68 o -3 vida", "Cura ~28", "Recibes ~12 en vez de ~15". The full explanation goes in a tooltip (hover, or hold on touch).
 
-Épico (sets of 3; the bonus needs all 3)
-- Ígneo: Mandoble Ígneo* 30% burn | Coraza de Brasas burns attackers 30% | Ascua Viva +20% dmg to burning. SET: special burns all enemies
-- Glacial: Hacha de Hielo 25% target's next hit -30% | Coraza Glacial* first hit each fight -50% | Copo Negro +30% dmg on the attack after Defender. SET: Defender also covers allies
-- Hermandad: Lanza Hermana next ally hit +15% | Escudo Gemelo takes 20% of allies' damage | Vínculo your healing also gives allies 40% of it. SET: Duo bar fills 30% faster
+**3. Enemy intent.** Plan each enemy's next attack in advance (target, heavy or not, effect) and show it above the enemy: icon + "→ Ana ~18". Heavy = big and red. If the target falls, plan again. Bosses also show their next mechanic here.
 
-Legendario (boss drop; solo players get the co-op part themselves)
-- valderroble: Corona Trasga (amulet) first Suerte fail each fight keeps the streak
-- solceniza: Corazón de Ceniza (amulet) your burns deal double, spread when the target dies
-- ventisca: Manto Helado (armor) 20% chance an attacker loses its next turn (bosses: 10%)
-- plano-astral: Martillo del Titán (weapon) every 3rd attack hits all enemies
-- pantano-bruma: Colmillo de Hidra (weapon) attacks hit twice at 60%
-- ruinas-olvido: Égida Eterna* (armor) once per fight survive a deadly hit with 1 HP
-- archipielago-coral: Escamas del Leviatán (armor) 25% of damage taken heals the weakest ally
-- abismo-cristal: Matadragones* (weapon) +25% dmg to bosses
-- camara-final: Ojo del Emperador (amulet) cooldowns -1 (min 2)
+**4. Weakness: a reason to change buttons.** Each enemy shows one weakness icon: Atacar, Habilidad or Suerte. Hitting with that type = +25% damage and "¡PUNTO DÉBIL!". It changes after being hit with it, never the same twice in a row. A Duo attack always counts. Enemies get +10% HP to compensate. Not in PvP.
 
-Maldita
-- Segadora (weapon) +60% dmg, each attack costs 6% max HP
-- Piel del Condenado (armor) -35% dmg taken, cannot be healed in fights
-- Pacto de Sangre (amulet) x2 dmg under 40% HP, -30% max HP
-- They cannot be removed or replaced until the player pays 150 + 10*level gold. Warn and confirm before equipping.
+**5. Two taps.** First tap selects the action: big preview line in the center ("Atacar a Lobo Huargo: ~34 daño"), target highlighted. Second tap on the same button, or Enter, confirms. Ignore all taps for the first 0.5 s of your turn, so leftover clicks do nothing. Option "Confirmar acciones" (on by default, localStorage in try/catch).
 
-**Drops.** Each player rolls separately: normal fight 35%. Rarity comun/raro/epico/maldita by level: 1-9 80/20/0/0, 10-19 30/60/10/0, 20+ 10/47/40/3. Boss: first win gives its legendary to every player, later wins 25%. Chests and minigames use the same item pool by rarity; their "legendario" result gives an épico item + 100 gold. Leave the slot machine for phase 6; only keep it compiling.
-**Forge** (new tab in the shop). Upgrade an equipped item +1 to +5, stored per item id per player. Cost = base * next level; base comun 20, raro 40, epico 80, legendario and maldita 150. Success 100/85/70/55/40%. A fail loses the gold, never the item or its level. Each +: weapon +3% dmg, armor +1 DEF, amulet +1 Luck.
-**Shop.** Remove Filo rúnico, Armadura templada and Amuleto de la Suerte (replaced by the Forge). Add selling for half of the Forge base cost.
-**UI.** 3 equipment slots, rarity color, trait text, set progress (2/3), and a loot card after a win.
+**6. Consejo.** The best button glows with a reason of max 6 words. First match wins: ally fallen → Rescate; your HP under 35% and you have a potion → Poción; a heavy hit aimed at you → Defender; Duo bar full → Dúo; weakness available → that button; skill ready → Habilidades; otherwise Atacar. On by default until level 8, then off; can be changed in combat.
 
-## PHASE 3: PLAYING TOGETHER
-- **Duo bar** (shared, 0-100, resets each fight, hidden solo): +12 per player hit, +8 per perfect dodge. At 100 the active player can press "Dúo": a connected, living ally gets a 6 s prompt. Accept = combined attack, bar to 0, uses only the active player's turn. No answer or decline = nothing is spent.
-- Damage x2.5 of the active player's roll to the target, plus by class pair: Guerrero+Pícaro: that hit crits (total x3). Guerrero+Mago: x1.5 to all enemies + burn instead. Pícaro+Mago: removes burn and poison from the target, +40% for each. Same class: x2.8.
-- **Relevo:** give your turn to a living ally, who acts now with +30% dmg and still keeps their own turn. 3-turn cooldown per giver. No Relevo during a Relevo.
-- **Rescate:** use your turn to revive a fallen ally at 30% HP. Once per ally per fight.
-- Remove the old +3/+6 combo bonus. Give the Duo attack a short full-screen animation.
+**7. Learn step by step.** Buttons appear by player level, with a short "¡Nuevo!" pulse: level 1 Atacar, Defender, Objetos; level 2 Habilidades; level 3 Suerte; level 4 Equipo. If the group already has someone at level 5+, Equipo appears from the start, because friends need Rescate. The server must not require any hidden action.
 
-## PHASE 4: ENEMIES AND BOSSES
-- **Special moves.** The every-3rd heavy attack gets an effect by enemy: wolves, scorpion, toad, bat: poison. Fire types: burn. Ice, siren, witch: target's next hit -30%. Stone, crab, golem, skeleton: instead of x1.6, shield itself (-40% next hit). Bandit, goblin, sentinel, devourer: plain x1.6.
-- **Elites.** 15% of normal fights, max one per fight, NO stat increase. Gold name + one trait: Vampírico (heals 30% of damage dealt), Espinoso (reflects 10%), Explosivo (on death 0.8 DMG to all), Veloz (always acts first), Protector (others take -20% while it lives), Maldito (its hits reduce your healing by half for 2 turns). Guaranteed drop for everyone, one rarity step better (max épico).
-- **Boss mechanics** (one each, announced in the log one turn before):
-  - Rey Trasgo: steals 5% gold per hit, returned double if you win.
-  - Dragón de Ceniza: charges every 4th round (1.5 DMG to all); cancel it by dealing 12% of its max HP that round.
-  - Señor de la Escarcha: freezes one player (skips a turn) unless an ally hits it first; solo: Defender prevents it.
-  - Titán del Vacío: swaps the HP % of the healthiest and weakest player once; solo: blocks one random skill for 2 turns.
-  - Hidra: regrows 5% HP per round unless burning or poisoned.
-  - Coloso: takes -50% until hit by 2 different action types in the same round.
-  - Leviatán: every 3rd round a wave; only Defender halves it.
-  - Dragón de Cristal: reflects 20% of Suerte and skill damage every other round.
-  - Emperador: every 25% HP lost it switches to another boss's mechanic.
+**8. Clear feedback.** After each action, one big line in plain words: "Defender paró 8 de daño", "¡Punto débil! +9", "Fallaste: sacaste 3". Move the dice formula and the log behind a small "Detalles" button.
 
-## PHASE 5: MAPS
-Replace the old region modifiers (`modifierLabel` and their code) with these. Show the rule in a small banner at the start of combat. Put the logic in one new file `server/src/regionTraits.ts`.
-- valderroble: from round 2, every 2 rounds a flower appears: the next player or enemy to act heals 12% max HP (bosses 4%).
-- solceniza: each round everyone deals +5% damage (max +30%).
-- ventisca: a player using the same action twice in a row deals -30% on the second.
-- plano-astral: turn order reverses every 3 rounds.
-- pantano-bruma: poison stacks up to 3, on players and enemies.
-- ruinas-olvido: each normal enemy revives once at 25% HP unless killed by a Duo attack or a skill.
-- archipielago-coral: odd rounds +15% dmg for all, even rounds -15% damage taken for all.
-- abismo-cristal: crystals store 15% of all damage dealt; every 3rd round they explode, split between everyone (max 10% of each target's max HP).
+## PHASE 8: LATE FRIENDS, GIFTS, 3 AND 4 PLAYERS
 
-## PHASE 6: SLOT MACHINE
+**Faster start.** Normal fights give 50% of the EXP needed while the player is below level 5 (40% from level 5).
+
+**Aprendiz (late friend).** New players still join at level 1 with no gear. A player is Aprendiz while 4+ levels below the highest connected player. Compute it when needed, do not save it. Show a badge "Aprendiz: EXP x4".
+- EXP from every source by levels behind the highest player: 8+ x4, 4-7 x3, 2-3 x2. Apply it as shares of each level, so one fight can give several levels. Aprendices ignore the EXP cut for old worlds.
+- The group level (enemy level L, EXP cut, risk pass price, portal level checks) uses only players who are not Aprendiz. An Aprendiz never blocks a portal for level or subclass, but still counts as a player for number of enemies and boss HP.
+- In fights, an Aprendiz deals damage x(1 + 0.2 * (group level - own level)) and takes damage x(own max HP / highest ally max HP), never above x1. Not in PvP.
+- When they stop being Aprendiz: room message "¡{name} ha alcanzado al grupo!".
+
+**Gift menu.** Bug: `client/src/ui/inventoryModal.ts` only offers `firstAlly`, so the third and fourth players can never get gifts. The server `giveItem` already accepts any player.
+- "Regalar" on an item opens a small menu: every other player with name, level, race icon, free bag slots, and what they wear in that slot. Full bag or disconnected = disabled with the reason. Quantity picker if you own more than 1.
+- "Regalar oro" in the same menu: 10 / 50 / 100 / custom, checked on the server (whole number, above 0, not more than owned).
+- With only one friend, still show the menu. Equipped and cursed-equipped items cannot be given. Forge levels do not travel with the item. The receiver sees a card "X te regaló Y" with an Equipar button.
+
+**4 players.** `MAX_PLAYERS = 4`. Check everything that assumes 3: lobby, overworld sprites and spawn spots, group HUD, combat ally list, turn bar, PvP, quests, votes. The group panel must fit on a 1366x768 Chromebook.
+
+**3 and 4 players: longer fights, less waiting.** Party factors (1/2/3/4 players in the fight):
+| | enemies | HP normal | DMG normal | HP boss (on top of its formula) | DMG boss |
+|---|---|---|---|---|---|
+| 3 | 3 | x1.3 | 1.08 | x1.3 | 0.97 |
+| 4 | 3 | x1.7 | 1.45 | x1.2 | 1.02 |
+
+1 and 2 players do not change. These replace the party factors for 3 in `constants.ts`.
+- **Apoyo:** while it is not your turn, press one button once per round: Animar (all allies +8% damage this round) or Cubrir (all allies take -8% this round). The same type does not stack. Never pauses the fight.
+- **Ataque Trío:** at 100 Duo bar, the active player can choose Dúo or Trío. Trío asks two allies (6 s; with 4 players the active player picks them); if both accept: x3.5 to the target and x1 to other enemies, own animation. If one declines or does not answer, it becomes a Dúo with the one who accepted.
+- **Formación:** one of the 3 enemies gets a role with an icon, at random: Guardián (others take -20% while it lives), Tirador (HP x0.85, DMG x1.15), Sanador (every 2 rounds heals the weakest enemy 6% max HP). If the fight has an elite, skip this.
+- Play enemy animations at 1.5x speed when 2 or more enemies act in a row.
+- New combat buttons follow the rules of phase 7 (clear combat).
+
+## PHASE 9: SLOT MACHINE
 Replace the rules of `spinSlot` and the UI of `client/src/ui/slotModal.ts`. Remove SLOT_ODDS and SLOT_COST_GOLD.
 - **Cost:** 10 + 2*level gold. No boss key: those also open secret doors. The machine never takes keys again.
 - **3 independent reels**, rolled on the server. Weights out of 20: Moneda 6, Espada 5, Poción 4, Gema 3, Estrella 2.
 - **Retener:** after the first stop, the player holds any reels and re-spins the rest once for free, or keeps the result. The server stores the pending spin per player; closing, disconnecting or 20 s without an answer pays the current result.
 - **Prizes** (bet = cost; best match only):
   - 2 equal: Moneda or Estrella x1 bet; Espada, Poción or Gema x0.5.
-  - 3 Moneda: x4 bet. 3 Espada: item from the normal drop table for the player's level. 3 Poción: whole group healed 50% + 1 potion each. 3 Gema: épico item.
+  - 3 Moneda: x4 bet. 3 Espada: item from the normal drop table. 3 Poción: whole group healed 50% + 1 potion each. 3 Gema: épico item.
   - 3 Estrella = JACKPOT: a mythic the player lacks (a random legendary if they own both) + the whole Bote.
 - **Bote:** shared per room, starts at 200, grows by 10% of every bet, resets to 200 after a jackpot. Always visible.
 - **Guarantee:** 60 spins by a player without a jackpot = the next one is a jackpot. Show the counter "Jackpot asegurado en N". Include it in save codes.
@@ -128,18 +106,18 @@ Replace the rules of `spinSlot` and the UI of `client/src/ui/slotModal.ts`. Remo
 - **Feel:** reels stop one by one, the third slows down when the first two match, glow by prize, screen shake and gold rain on JACKPOT, message to the whole room on 3 equal. Prize table visible at the side. Short sounds made with Web Audio, with a mute button; no audio files.
 - Update the texts of region `sala-fortuna`.
 
-## PHASE 7: TUTORIAL AND GUIDE BOOK (always last)
+## PHASE 10: TUTORIAL AND GUIDE BOOK (always last)
 **Golden rule: one source of truth.** Numbers and item, set, boss and map texts come from `shared` constants, never retyped in the client. Where a later phase left a text only on the server, move it to `shared`.
 
 **Tutorial** (rewrite `client/src/ui/tutorialModal.ts`)
-- First game: a solo practice fight run fully in the client against a dummy, max 2 minutes, always skippable. One highlighted button per step, one sentence each: Atacar, dodge, special + cooldown, Defender, Suerte streak, potion. It gives no rewards and does not touch server state. The "? Tutorial" button replays it.
-- After that, **one-time hints**: one generic function `hintOnce(id, text, targetSelector?)`, a small card that does not block the game. Show the first time each appears: shop, Forge, chest, fountain, quest board, event, boss, elite, burn/poison, item drop, set piece, cursed item, Duo bar full, fallen ally, entering each map, slot machine, level-up with skill points.
+- First game: a solo practice fight run fully in the client against a dummy, max 2 minutes, always skippable. One highlighted button per step, one sentence each, learning by doing: Atacar, read the enemy intent, Defender against a heavy hit, dodge, hit the weakness with the special, Suerte streak, potion. The step only advances when the player does the right thing. It gives no rewards and does not touch server state. The "? Tutorial" button replays it.
+- After that, **one-time hints**: one generic function `hintOnce(id, text, targetSelector?)`, a small card that does not block the game. Show the first time each appears: shop, Forge, chest, fountain, quest board, event, boss, elite, burn/poison, item drop, set piece, cursed item, Duo bar full, fallen ally, entering each map, slot machine, level-up with skill points, Aprendiz, gift menu, Apoyo.
 - Max 1 hint at a time, max 20 words. Seen ids in localStorage (wrap in try/catch). "Desactivar pistas" option.
 
 **Grimorio** (guide book, new file `client/src/ui/guideModal.ts`)
 - Opens with key G or a HUD button, also during combat without pausing it. Search box on top, tabs at the side, short lines and tables, no long paragraphs.
-- Tabs: Básico | Combate | Clases y habilidades | Objetos | Sets y Forja | Equipo (Duo, Relevo, Rescate) | Enemigos y jefes | Mapas | Slot y Taberna | Glosario.
-- **Collection:** items, elites and bosses show as "???" until the group finds or beats them; show "Objetos 12/39". Store discovered ids per player on the server and in save codes. Reward at 25/50/75/100% of items: 100/200/400 gold, then 1 Ficha Dorada + 500 gold.
+- Tabs: Básico | Combate | Clases y habilidades | Objetos | Sets y Forja | Equipo (Duo, Trío, Apoyo, Relevo, Rescate, Aprendiz) | Enemigos y jefes | Mapas | Slot y Taberna | Glosario.
+- **Collection:** items, elites and bosses show as "???" until the group finds or beats them; show "Objetos 12/47". Store discovered ids per player on the server and in save codes. Reward at 25/50/75/100% of items: 100/200/400 gold, then 1 Ficha Dorada + 500 gold.
 - Combat "i" button: opens the Grimorio on the current map or boss page.
 - Keep secrets: do not list redeem codes, the secret room or how to open it.
 - Replace `GUIA_DE_JUEGO.md` with a one-page quick start that points to the Grimorio.
