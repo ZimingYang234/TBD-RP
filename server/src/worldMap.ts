@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import {
   questBoardSpot,
   BOSS_PORTAL_MIN_LEVEL,
+  REGION_TRAITS,
   type BlueCreatureState,
   type ChestDef,
   type PortalDef,
@@ -78,7 +79,8 @@ function makeRegion(config: {
     id: config.id,
     name: config.name,
     subtitle: config.subtitle,
-    modifierLabel: config.modifierLabel,
+    // Phase 5: regions show their map rule; special maps keep their own label
+    modifierLabel: REGION_TRAITS[config.id] ? REGION_TRAITS[config.id].name + ': ' + REGION_TRAITS[config.id].desc : config.modifierLabel,
     theme: config.theme,
     width: config.rows[0].length,
     height: config.rows.length,
@@ -108,7 +110,6 @@ export const REGIONS: Record<string, RegionMap> = {
     id: 'valderroble',
     name: 'Reino de Valderroble',
     subtitle: 'Encrucijada Esmeralda',
-    modifierLabel: 'Brisa Curativa (+1 Vida al inicio de tu turno)',
     theme: 'verdant',
     spawn: { x: 9, y: 7 },
     rows: [
@@ -201,7 +202,6 @@ export const REGIONS: Record<string, RegionMap> = {
     id: 'solceniza',
     name: 'Reino de Solceniza',
     subtitle: 'Dunas y Forjas Ardientes',
-    modifierLabel: 'Calor Abrasador (+1 daño de fuego)',
     theme: 'desert',
     spawn: { x: 2, y: 7 },
     rows: [
@@ -267,7 +267,6 @@ export const REGIONS: Record<string, RegionMap> = {
     id: 'ventisca',
     name: 'Reino de Ventisca',
     subtitle: 'Cumbres del Invierno Eterno',
-    modifierLabel: 'Frío Cortante (+1 Defensa a todos)',
     theme: 'frost',
     spawn: { x: 10, y: 12 },
     rows: [
@@ -333,7 +332,6 @@ export const REGIONS: Record<string, RegionMap> = {
     id: 'plano-astral',
     name: 'Plano Astral',
     subtitle: 'Santuario entre Estrellas',
-    modifierLabel: 'Energía Arcana (+2 daño mágico)',
     theme: 'astral',
     spawn: { x: 10, y: 7 },
     rows: [
@@ -407,7 +405,6 @@ export const REGIONS: Record<string, RegionMap> = {
     id: 'pantano-bruma',
     name: 'Pantano de la Bruma',
     subtitle: 'Ciénagas de Niebla Eterna',
-    modifierLabel: 'Niebla Tóxica (probabilidad de veneno)',
     theme: 'swamp',
     spawn: { x: 10, y: 2 },
     rows: [
@@ -453,7 +450,6 @@ export const REGIONS: Record<string, RegionMap> = {
     id: 'ruinas-olvido',
     name: 'Ruinas del Olvido',
     subtitle: 'Templos de Piedra Antigua',
-    modifierLabel: 'Ecos Antiguos (+10% EXP extra)',
     theme: 'ruins',
     spawn: { x: 2, y: 7 },
     rows: [
@@ -498,7 +494,6 @@ export const REGIONS: Record<string, RegionMap> = {
     id: 'archipielago-coral',
     name: 'Archipiélago de Coral',
     subtitle: 'Islas de Arrecifes Profundos',
-    modifierLabel: 'Marea Rápida (+2 Iniciativa al grupo)',
     theme: 'ocean',
     spawn: { x: 17, y: 7 },
     rows: [
@@ -544,7 +539,6 @@ export const REGIONS: Record<string, RegionMap> = {
     id: 'abismo-cristal',
     name: 'Abismo de Cristal',
     subtitle: 'Cavernas de Cuarzo Vivo',
-    modifierLabel: 'Cristales Cargados (+1 Ataque al grupo)',
     theme: 'cavern',
     spawn: { x: 10, y: 12 },
     rows: [

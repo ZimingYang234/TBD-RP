@@ -16,6 +16,7 @@ import {
   type PlayerState,
   type StatusKind,
 } from '@tbd/shared';
+import * as regionTraits from './regionTraits.js';
 
 export interface TraitWorld {
   combat: CombatState;
@@ -58,8 +59,8 @@ function chance(p: number): boolean {
   return Math.random() < p;
 }
 
-function addStatus(list: CombatStatus[] | undefined, status: CombatStatus): CombatStatus[] {
-  return [...(list ?? []).filter((s) => s.kind !== status.kind), status];
+function addStatus(combat: CombatState | undefined, list: CombatStatus[] | undefined, status: CombatStatus): CombatStatus[] {
+  return regionTraits.addStatus(combat, list, status);
 }
 
 /** A burn/poison applied by this player (Corazón de Ceniza doubles their burns). */
@@ -70,13 +71,13 @@ export function makeStatus(p: PlayerState | null, kind: StatusKind): CombatStatu
   return status;
 }
 
-function applyToEnemy(enemy: CombatEnemy, status: CombatStatus): void {
-  enemy.statuses = addStatus(enemy.statuses, status);
+function applyToEnemy(world: TraitWorld, enemy: CombatEnemy, status: CombatStatus): void {
+  enemy.statuses = addStatus(world.combat, enemy.statuses, status);
 }
 
 function applyToPlayer(world: TraitWorld, target: PlayerState, status: CombatStatus): void {
   world.combat.playerStatuses = world.combat.playerStatuses ?? {};
-  world.combat.playerStatuses[target.id] = addStatus(world.combat.playerStatuses[target.id], status);
+  world.combat.playerStatuses[target.id] = addStatus(world.combat, world.combat.playerStatuses[target.id], status);
 }
 
 // ---------------------------------------------------------------------------
@@ -268,7 +269,7 @@ export function onAttackLanded(
 
   const inflict = (kind: StatusKind): void => {
     const status = makeStatus(p, kind);
-    if (enemy && enemy.hp > 0) applyToEnemy(enemy, status);
+    if (enemy && enemy.hp > 0) applyToEnemy(world, enemy, status);
     else if (rival && rival.hp > 0 && (kind === 'burn' || kind === 'poison')) applyToPlayer(world, rival, status);
   };
 
@@ -299,7 +300,7 @@ export function onAttackLanded(
     }
   }
   if (action === 'special' && pve && setComplete(p, 'igneo')) {
-    for (const e of world.combat.enemies.filter((en) => en.hp > 0)) applyToEnemy(e, makeStatus(p, 'burn'));
+    for (const e of world.combat.enemies.filter((en) => en.hp > 0)) applyToEnemy(world, e, makeStatus(p, 'burn'));
     notes.push('Set Ígneo: todos quemados');
   }
   return notes;
@@ -377,14 +378,14 @@ export function onHitTaken(
       notes.push(`Espinas ${back}`);
     }
     if (has(victim, 'armor_embers') && chance(TRAIT.embersBurn)) {
-      if (attacker.enemy) applyToEnemy(attacker.enemy, makeStatus(victim, 'burn'));
+      if (attacker.enemy) applyToEnemy(world, attacker.enemy, makeStatus(victim, 'burn'));
       else if (attacker.player) applyToPlayer(world, attacker.player, makeStatus(victim, 'burn'));
       notes.push('Brasas');
     }
     if (has(victim, 'armor_frost_mantle') && attacker.enemy) {
       const p = attacker.enemy.isBoss ? TRAIT.frostFreezeBoss : TRAIT.frostFreeze;
       if (chance(p)) {
-        applyToEnemy(attacker.enemy, { kind: 'frozen', turns: STATUS_TURNS });
+        applyToEnemy(world, attacker.enemy, { kind: 'frozen', turns: STATUS_TURNS });
         notes.push('¡Congelado!');
       }
     }
@@ -433,7 +434,7 @@ export function onKill(world: TraitWorld): void {
     const living = world.combat.enemies.filter((e) => e.hp > 0);
     if (living.length === 0) continue;
     const next = living[Math.floor(Math.random() * living.length)];
-    applyToEnemy(next, makeStatus(owner, 'burn'));
+    applyToEnemy(world, next, makeStatus(owner, 'burn'));
     world.log(`Corazón de Ceniza: la quemadura salta a ${next.name}.`);
   }
 }

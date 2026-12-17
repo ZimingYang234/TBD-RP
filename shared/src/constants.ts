@@ -552,8 +552,6 @@ export const CRIT_MULTIPLIER = 1.75;
 export const DR_CAP = 0.5;
 export const DR_K = 60;
 export const DEFEND_DAMAGE_MULT = 0.8;
-/** Ventisca map modifier: extra DEF for players. */
-export const FROST_DEF_BONUS = 1;
 
 export function damageReduction(def: number): number {
   const d = Math.max(0, def);
@@ -798,3 +796,55 @@ export const BOSS_MECHANIC_BY_REGION: Record<string, BossMechanic> = {
   'abismo-cristal': 'mirror',
   'camara-final': 'shifting',
 };
+
+// ---------------------------------------------------------------------------
+// Phase 5: map rules (one per region, logic in server/src/regionTraits.ts)
+// ---------------------------------------------------------------------------
+
+export const REGION_TRAITS: Record<string, { name: string; desc: string }> = {
+  valderroble: {
+    name: 'Flores del Roble',
+    desc: 'Desde la ronda 2, cada 2 rondas aparece una flor: quien actúe primero se cura un 12% de su vida (jefes 4%).',
+  },
+  solceniza: {
+    name: 'Sol Abrasador',
+    desc: 'Cada ronda todos hacen +5% de daño (máximo +30%).',
+  },
+  ventisca: {
+    name: 'Viento Helado',
+    desc: 'Si repites la misma acción dos veces seguidas, la segunda hace -30% de daño.',
+  },
+  'plano-astral': {
+    name: 'Inversión Astral',
+    desc: 'Cada 3 rondas el orden de turnos se invierte.',
+  },
+  'pantano-bruma': {
+    name: 'Bruma Tóxica',
+    desc: 'El veneno se acumula hasta 3 veces, en jugadores y enemigos.',
+  },
+  'ruinas-olvido': {
+    name: 'Ecos de las Ruinas',
+    desc: 'Cada enemigo normal revive una vez con 25% de vida, salvo si lo mata un ataque Dúo o una habilidad.',
+  },
+  'archipielago-coral': {
+    name: 'Mareas',
+    desc: 'Rondas impares: +15% de daño para todos. Rondas pares: -15% de daño recibido para todos.',
+  },
+  'abismo-cristal': {
+    name: 'Cristales del Abismo',
+    desc: 'Los cristales guardan el 15% de todo el daño; cada 3 rondas explotan y lo reparten entre todos (máx. 10% de la vida de cada uno).',
+  },
+};
+
+export const REGION_FLOWER_HEAL_PCT = 0.12;
+export const REGION_FLOWER_BOSS_HEAL_PCT = 0.04;
+export const REGION_SUN_PER_ROUND = 0.05;
+export const REGION_SUN_MAX = 0.3;
+export const REGION_FROST_REPEAT_PENALTY = 0.3;
+export const REGION_ASTRAL_EVERY = 3;
+export const REGION_POISON_MAX_STACKS = 3;
+export const REGION_RUINS_REVIVE_PCT = 0.25;
+export const REGION_TIDE_PCT = 0.15;
+export const REGION_CRYSTAL_STORE_PCT = 0.15;
+export const REGION_CRYSTAL_EVERY = 3;
+export const REGION_CRYSTAL_MAX_PCT = 0.1;

@@ -377,6 +377,7 @@ export class CombatModal {
           </span>
         </div>
 
+        ${this.renderRegionBanner(combat)}
         <div class="turn-bar">${turnPillsHtml}</div>
 
         <div class="combat-arena-grid">
@@ -1143,6 +1144,25 @@ export class CombatModal {
     renderQte();
   }
 
+  /** Phase 5: small banner with the map rule (highlighted in round 1). */
+  private renderRegionBanner(combat: CombatState): string {
+    const r = combat.region;
+    if (!r) return '';
+    const live: string[] = [];
+    if (r.id === 'solceniza') live.push(`Ahora +${Math.round(Math.min(0.3, 0.05 * combat.round) * 100)}% de daño`);
+    if (r.id === 'archipielago-coral') {
+      live.push(combat.round % 2 === 1 ? 'Ronda impar: +15% de daño' : 'Ronda par: -15% de daño recibido');
+    }
+    if (r.id === 'abismo-cristal') {
+      const left = 3 - (combat.round % 3);
+      live.push(`Cristales: ${Math.round(r.crystal ?? 0)} • explotan en ${left} ronda${left === 1 ? '' : 's'}`);
+    }
+    if (r.id === 'plano-astral' && r.reversed) live.push('Orden invertido');
+    if (r.id === 'valderroble' && r.flower) live.push('🌸 Hay una flor');
+    const liveHtml = live.length > 0 ? ` <span class="region-banner-live">${this.escapeHtml(live.join(' • '))}</span>` : '';
+    return `<div class="region-banner ${combat.round === 1 ? 'region-banner-new' : ''}"><strong>${this.escapeHtml(r.name)}:</strong> ${this.escapeHtml(r.desc)}${liveHtml}</div>`;
+  }
+
   private renderStatusPills(statuses: CombatStatus[]): string {
     const labels: Record<CombatStatus['kind'], { text: string; cls: string }> = {
       burn: { text: 'Quemado', cls: 'tag-burn' },
@@ -1157,7 +1177,8 @@ export class CombatModal {
     return statuses
       .map((s) => {
         const meta = labels[s.kind];
-        return `<span class="status-tag ${meta.cls}">${meta.text} (${s.turns})</span>`;
+        const stacks = (s.stacks ?? 1) > 1 ? ` x${s.stacks}` : '';
+        return `<span class="status-tag ${meta.cls}">${meta.text}${stacks} (${s.turns})</span>`;
       })
       .join('');
   }

@@ -36,7 +36,6 @@ import {
   ENEMY_HIT_MAX,
   ENEMY_HIT_MIN,
   FREE_POTIONS_PER_FIGHT,
-  FROST_DEF_BONUS,
   HEAVY_EVERY,
   HEAVY_MULT,
   BOSS_CHARGE_CANCEL_PCT,
@@ -172,6 +171,7 @@ import {
 import { generateEventForParty, type DmEvent } from './aiDm.js';
 import { rollD20, rollDiceExpression, rollDie } from './dice.js';
 import * as traits from './traits.js';
+import * as regionTraits from './regionTraits.js';
 import { spawnBlueCreatureEnemy, spawnBossForRegion, spawnEnemiesForParty } from './enemies.js';
 import {
   REGIONS,
@@ -1841,6 +1841,8 @@ export class RoomManager {
     const initSummary = turnEntries
       .map((t) => `${t.name} (${t.initiative})`)
       .join(', ');
+    const regionState = regionTraits.initRegion(room.regionId);
+    const regionIntro = regionTraits.introLine(regionState);
 
     room.combat = {
       id: crypto.randomUUID(),
@@ -1857,11 +1859,13 @@ export class RoomManager {
       luckStreakByPlayer: {},
       bossQueue: [],
       lastRoll: null,
+      region: regionState,
       log: [
         isBoss
           ? `¡JEFE DEL REINO! Aparece ${enemies[0].name}. Iniciativa: ${initSummary}.`
           : `¡Combate iniciado! Orden de iniciativa: ${initSummary}.`,
         ...phase4Log,
+        ...(regionIntro ? [regionIntro] : []),
       ],
     };
     for (const e of enemies) {
@@ -1911,6 +1915,8 @@ export class RoomManager {
       .map((t) => `${t.name} (${t.initiative})`)
       .join(', ');
 
+    const pvpRegion = regionTraits.initRegion(room.regionId);
+    const pvpIntro = regionTraits.introLine(pvpRegion);
     room.combat = {
       id: crypto.randomUUID(),
       mode: 'pvp',
@@ -1923,7 +1929,11 @@ export class RoomManager {
       cooldownsByPlayer: {},
       luckStreakByPlayer: {},
       lastRoll: null,
-      log: [`¡Duelo PvP iniciado! Orden de iniciativa: ${initSummary}.`],
+      region: pvpRegion,
+      log: [
+        `¡Duelo PvP iniciado! Orden de iniciativa: ${initSummary}.`,
+        ...(pvpIntro ? [pvpIntro] : []),
+      ],
     };
     room.phase = 'combat';
     this.scheduleSave();
@@ -1951,29 +1961,38 @@ export class RoomManager {
     if (!combat || combat.turnOrder.length === 0) return;
 
     const total = combat.turnOrder.length;
-    for (let step = 1; step <= total; step++) {
-      const nextIdx = (combat.turnIndex + step) % total;
-      if (combat.turnIndex + step === total) {
-        combat.round += 1;
-        const uriel = combat.urielRoundsByPlayer ?? {};
-        for (const id of Object.keys(uriel)) {
-          if (uriel[id] > 0) uriel[id] -= 1;
-        }
-        combat.urielRoundsByPlayer = uriel;
+    const pick = (idx: number): boolean => {
+      const candidate = combat.turnOrder[idx];
+      if (!candidate || !this.isCombatantAlive(room, candidate)) return false;
+      // Phase 4: a frozen player loses this turn
+      if (candidate.kind === 'player' && this.hasPlayerStatus(combat, candidate.id, 'frozen')) {
+        this.removePlayerStatus(combat, candidate.id, 'frozen');
+        combat.defendingIds = combat.defendingIds.filter((id) => id !== candidate.id);
+        this.pushLog(combat, `${candidate.name} está congelado y pierde su turno.`);
+        return false;
       }
-      const candidate = combat.turnOrder[nextIdx];
-      if (this.isCombatantAlive(room, candidate)) {
-        // Phase 4: a frozen player loses this turn
-        if (candidate.kind === 'player' && this.hasPlayerStatus(combat, candidate.id, 'frozen')) {
-          this.removePlayerStatus(combat, candidate.id, 'frozen');
-          combat.defendingIds = combat.defendingIds.filter((id) => id !== candidate.id);
-          this.pushLog(combat, `${candidate.name} está congelado y pierde su turno.`);
-          continue;
-        }
-        combat.turnIndex = nextIdx;
-        if (candidate.kind === 'enemy') this.refreshAllAlerts(room);
-        return;
-      }
+      combat.turnIndex = idx;
+      regionTraits.onTurnBegins(this.regionWorld(room), candidate);
+      if (candidate.kind === 'enemy') this.refreshAllAlerts(room);
+      return true;
+    };
+
+    // Rest of the current round
+    for (let idx = combat.turnIndex + 1; idx < total; idx++) {
+      if (pick(idx)) return;
+    }
+
+    // New round
+    combat.round += 1;
+    const uriel = combat.urielRoundsByPlayer ?? {};
+    for (const id of Object.keys(uriel)) {
+      if (uriel[id] > 0) uriel[id] -= 1;
+    }
+    combat.urielRoundsByPlayer = uriel;
+    // Phase 5: map rule at round start (may reverse the turn order, so search the new order from the top)
+    regionTraits.onRoundStart(this.regionWorld(room));
+    for (let idx = 0; idx < total; idx++) {
+      if (pick(idx)) return;
     }
   }
 
@@ -2104,18 +2123,13 @@ export class RoomManager {
     // Clear previous defending stance when player's new turn begins
     combat.defendingIds = combat.defendingIds.filter((id) => id !== player.id);
 
-    // Kingdom modifier: Valderroble healing breeze
-    if (room.regionId === 'valderroble' && player.hp < player.maxHp && !traits.blocksHealing(player)) {
-      player.hp = Math.min(player.maxHp, player.hp + 1);
-    }
-
     // Tick player status effects (burn/poison) at start of turn
     const myStatuses = combat.playerStatuses[player.id] ?? [];
     if (myStatuses.length > 0) {
       let dotTotal = 0;
       const nextStatuses: CombatStatus[] = [];
       for (const st of myStatuses) {
-        dotTotal += this.statusDot(st.kind, player.maxHp, false, st.mult);
+        dotTotal += this.statusDot(st.kind, player.maxHp, false, (st.mult ?? 1) * (st.stacks ?? 1));
         if (st.turns - 1 > 0) nextStatuses.push({ ...st, turns: st.turns - 1 });
       }
       combat.playerStatuses[player.id] = nextStatuses;
@@ -2127,10 +2141,19 @@ export class RoomManager {
     }
 
     // Phase 4: a weakened player's next hit deals -30%
+    // Phase 5: map rules on this player's damage (Ventisca repeat penalty, Sol, Mareas)
+    const frostPenalty = regionTraits.repeatPenalty(combat, player.id, action);
+    const regionNote = regionTraits.globalDamageNote(combat);
     const hitCtx = {
       weak: coop && this.hasPlayerStatus(combat, player.id, 'weak'),
       weakUsed: false,
       notes: traitNotes,
+      regionMult: regionTraits.globalDamageMult(combat) * (1 - frostPenalty),
+      regionNoted: false,
+      regionNotes: [
+        ...(frostPenalty > 0 ? [`Viento Helado -${Math.round(frostPenalty * 100)}%`] : []),
+        ...(regionNote ? [regionNote] : []),
+      ],
     };
 
     type ResolvedTarget = {
@@ -2168,7 +2191,9 @@ export class RoomManager {
           },
           rival: target,
           applyDamage: (dmg: number) => {
+            dmg = Math.max(1, Math.round(dmg * this.regionHitMult(hitCtx)));
             const hit = traits.onHitTaken(world, target, dmg, { player });
+            regionTraits.storeDamage(combat, hit.damage);
             traitNotes.push(...hit.notes);
             target.hp = Math.max(0, target.hp - hit.damage);
             return hit.damage;
@@ -2708,6 +2733,7 @@ export class RoomManager {
     const nextCooldowns: Record<string, number> = { ...myCooldowns };
     if (cooldownKey) nextCooldowns[cooldownKey] = traits.cooldownFor(player, SKILL_COOLDOWNS[cooldownKey]);
     if (action === 'relay') nextCooldowns.relay = RELAY_COOLDOWN;
+    regionTraits.recordAction(combat, player.id, action);
     combat.cooldownsByPlayer[player.id] = inRelay ? nextCooldowns : this.countDownCooldowns(nextCooldowns);
 
     // Duo bar: every player hit that deals damage fills it (not solo, not PvP)
@@ -2847,7 +2873,7 @@ export class RoomManager {
 
   /** DEF of a player, including map modifiers. */
   private playerDef(room: InternalRoom, player: PlayerState): number {
-    return player.ac + (room.regionId === 'ventisca' ? FROST_DEF_BONUS : 0);
+    return player.ac;
   }
 
   private weaponDice(player: PlayerState): string {
@@ -2901,6 +2927,11 @@ export class RoomManager {
         combat.log = [...combat.log, msg].slice(-20);
       },
     };
+  }
+
+  private regionWorld(room: InternalRoom): regionTraits.RegionWorld {
+    const world = this.traitWorld(room);
+    return { ...world, healPlayer: (p, amount) => traits.onHeal(world, p, amount) };
   }
 
   private checkBossPhase(combat: CombatState): void {
@@ -3225,13 +3256,14 @@ export class RoomManager {
         let dot = 0;
         const next: CombatStatus[] = [];
         for (const st of enemy.statuses) {
-          dot += this.statusDot(st.kind, enemy.maxHp, Boolean(enemy.isBoss), st.mult);
+          dot += this.statusDot(st.kind, enemy.maxHp, Boolean(enemy.isBoss), (st.mult ?? 1) * (st.stacks ?? 1));
           if (st.turns - 1 > 0) next.push({ ...st, turns: st.turns - 1 });
         }
         enemy.statuses = next;
         if (dot > 0) {
           enemy.hp = Math.max(0, enemy.hp - dot);
           combat.log = [...combat.log, `${enemy.name} sufre ${dot} de daño por quemadura/veneno.`].slice(-20);
+          if (enemy.hp <= 0) regionTraits.tryRevive(world, enemy, 'dot');
           this.checkBossPhase(combat);
           this.afterEnemyDamage(room);
           traits.onKill(world);
@@ -3383,20 +3415,8 @@ export class RoomManager {
         this.onEnemyHitPlayer(room, enemy, target, finalDmg, hitNotes);
         let statusNote = '';
         if (Math.random() < 0.25) {
-          const applied: StatusKind =
-            room.regionId === 'pantano-bruma'
-              ? 'poison'
-              : room.regionId === 'solceniza'
-                ? 'burn'
-                : Math.random() < 0.5
-                  ? 'poison'
-                  : 'burn';
-          combat.playerStatuses = combat.playerStatuses ?? {};
-          const cur = combat.playerStatuses[target.id] ?? [];
-          combat.playerStatuses[target.id] = [
-            ...cur.filter((s) => s.kind !== applied),
-            { kind: applied, turns: STATUS_TURNS },
-          ];
+          const applied: StatusKind = Math.random() < 0.5 ? 'poison' : 'burn';
+          this.addPlayerStatus(combat, target.id, { kind: applied, turns: STATUS_TURNS });
           statusNote = applied === 'poison' ? ' (+Veneno)' : ' (+Quemadura)';
         }
         if (hitNotes.length > 0) statusNote += ` (${hitNotes.join(', ')})`;
@@ -3497,7 +3517,7 @@ export class RoomManager {
   private addPlayerStatus(combat: CombatState, playerId: string, status: CombatStatus): void {
     combat.playerStatuses = combat.playerStatuses ?? {};
     const cur = combat.playerStatuses[playerId] ?? [];
-    combat.playerStatuses[playerId] = [...cur.filter((s) => s.kind !== status.kind), status];
+    combat.playerStatuses[playerId] = regionTraits.addStatus(combat, cur, status);
   }
 
   private removePlayerStatus(combat: CombatState, playerId: string, kind: StatusKind): void {
@@ -3582,10 +3602,10 @@ export class RoomManager {
     enemy: CombatEnemy,
     dmg: number,
     actionType: string,
-    ctx: { weak: boolean; weakUsed: boolean; notes: string[] }
+    ctx: { weak: boolean; weakUsed: boolean; notes: string[]; regionMult: number; regionNoted: boolean; regionNotes: string[] }
   ): number {
     const combat = room.combat as CombatState;
-    let d = dmg;
+    let d = dmg * this.regionHitMult(ctx);
     if (ctx.weak) {
       d *= 1 - ENEMY_WEAKEN_PCT;
       if (!ctx.weakUsed) ctx.notes.push('Debilitado -30%');
@@ -3622,6 +3642,8 @@ export class RoomManager {
     const before = enemy.hp;
     enemy.hp = Math.max(0, enemy.hp - dealt);
     const real = before - enemy.hp;
+    regionTraits.storeDamage(combat, real);
+    if (enemy.hp <= 0) regionTraits.tryRevive(this.traitWorld(room), enemy, actionType);
 
     const reflectable = actionType === 'luck' || actionType === 'special' || actionType === 'skill_safe' || actionType === 'skill_pierce';
     if (mech === 'mirror' && reflectable && this.mirrorActive(combat) && real > 0) {
@@ -3640,6 +3662,13 @@ export class RoomManager {
       this.pushLog(combat, `${player.name} golpea a ${enemy.name} a tiempo: ¡la congelación se cancela!`);
     }
     return real;
+  }
+
+  /** Phase 5: map damage multiplier of one player action; notes it once. */
+  private regionHitMult(ctx: { regionMult: number; regionNoted: boolean; regionNotes: string[]; notes: string[] }): number {
+    if (!ctx.regionNoted && ctx.regionNotes.length > 0) ctx.notes.push(...ctx.regionNotes);
+    ctx.regionNoted = true;
+    return ctx.regionMult;
   }
 
   /** An enemy hit a player: Vampírico, Maldito and the Rey Trasgo's gold theft. */
@@ -3870,8 +3899,11 @@ export class RoomManager {
     const dr = opts.ignoreDef ? 0 : damageReduction(this.playerDef(room, player));
     const defending = Boolean(combat?.defendingIds.includes(player.id));
     const defendMult = opts.defendMult ?? DEFEND_DAMAGE_MULT;
-    let damage = raw * (1 - dr) * (defending ? defendMult : 1);
+    const regionMult = regionTraits.globalDamageMult(combat);
+    let damage = raw * (1 - dr) * (defending ? defendMult : 1) * regionMult;
     const notes: string[] = [];
+    const regionNote = regionTraits.globalDamageNote(combat);
+    if (regionNote) notes.push(regionNote);
     if (defending) notes.push(`Defendiendo, -${Math.round((1 - defendMult) * 100)}%`);
     if (dodgeReduction > 0) {
       const perfect = dodgeReduction === DODGE_PERFECT_PCT;
@@ -3904,6 +3936,7 @@ export class RoomManager {
       damage = hit.damage;
       notes.push(...hit.notes);
     }
+    regionTraits.storeDamage(combat, damage);
     return { damage, notes: notes.join('. '), reflected };
   }
 
@@ -3912,6 +3945,7 @@ export class RoomManager {
     const victims = room.combat.enemies.filter((enemy) => enemy.hp > 0).slice(0, 2);
     for (const enemy of victims) {
       enemy.hp = Math.max(0, enemy.hp - amount);
+      if (enemy.hp <= 0) regionTraits.tryRevive(this.traitWorld(room), enemy, 'uriel');
     }
     if (victims.length > 0) {
       room.combat.log = [

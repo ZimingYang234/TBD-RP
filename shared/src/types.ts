@@ -253,6 +253,8 @@ export interface CombatStatus {
   sourceId?: string;
   /** Damage multiplier for burn/poison (Corazón de Ceniza). */
   mult?: number;
+  /** Phase 5: poison stacks (Pantano de Bruma, max 3). */
+  stacks?: number;
 }
 
 export interface CombatEnemy {
@@ -283,6 +285,8 @@ export interface CombatEnemy {
   alert?: string | null;
   /** Explosivo already went off. */
   exploded?: boolean;
+  /** Phase 5: already came back once (Ruinas del Olvido). */
+  revived?: boolean;
 }
 
 export interface CombatTurnEntry {
@@ -380,8 +384,24 @@ export interface CombatState {
   rescuedIds?: string[];
   /** Phase 4: gold stolen by the Rey Trasgo, per player (returned x2 on victory). */
   stolenGold?: Record<string, number>;
+  /** Phase 5: the map rule of this fight (see server/src/regionTraits.ts). */
+  region?: RegionCombatState | null;
   lastRoll: DiceRollBreakdown | null;
   log: string[];
+}
+
+export interface RegionCombatState {
+  id: string;
+  name: string;
+  desc: string;
+  /** Valderroble: a flower waits for the next combatant to act. */
+  flower?: boolean;
+  /** Abismo de Cristal: damage stored in the crystals. */
+  crystal?: number;
+  /** Plano Astral: turn order is currently reversed. */
+  reversed?: boolean;
+  /** Ventisca: last action of each player. */
+  lastAction?: Record<string, string>;
 }
 
 export interface BoardTaskState {
