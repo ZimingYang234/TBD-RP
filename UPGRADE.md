@@ -149,3 +149,25 @@ Replace the rules of `spinSlot` and the UI of `client/src/ui/slotModal.ts`. Remo
 - Combat "i" button: opens the Grimorio on the current map or boss page.
 - Keep secrets: do not list redeem codes, the secret room or how to open it.
 - Replace `GUIA_DE_JUEGO.md` with a one-page quick start that points to the Grimorio.
+
+## PHASE 12: COMBAT EFFECTS (client only, all worlds)
+Combat is only text and numbers. Make hits feel strong. No server or rule changes: use the roll/log data the client already gets.
+**Floating numbers.** Over the hit enemy card or player row: white `-X` normal hit, big yellow `-X ¡CRÍTICO!`, grey `Fallo`, green `+X` heal, orange `-X oro` when gold is stolen (Gruk) and `+X oro` when it is paid back. Float up and fade in ~900 ms (CSS animation). `renderCombat()` rebuilds `overlay.innerHTML` on every update, so put the numbers in a separate fixed layer on `document.body`, positioned with the target's `getBoundingClientRect()` after the render. Do not break the scroll fix (`savedScroll` in `renderCombat`).
+**Emoji portraits.** Every enemy card and player row gets a big emoji portrait (~48 px) in a round frame: frame colour by enemy role (glass/normal/tank), elite and boss get a gold frame. Map in `shared/src/constants.ts`: `ENEMY_EMOJI` by enemy name (fallback 👾) and `PLAYER_EMOJI` by class (race as a small badge). Hit: portrait shakes and flashes red; crit: bigger shake. Dead: grey with 💀.
+**Big moments.** Boss defeated: screen flash + banner "¡<boss> ha caído!" for 1.5 s. Level up after a fight: short gold banner.
+Low quality (`client/src/ui/quality.ts`) or `prefers-reduced-motion`: numbers only, no shake or flash.
+
+## PHASE 13: VALDERROBLE REWORK (template for later worlds)
+Theme: a goblin invasion led by Rey Trasgo Gruk. Players must learn to read the enemy intent. This phase may change Valderroble's map layout and its map rule.
+**4 areas, village as hub** (`server/src/worldMap.ts`, 20x14 each). All share Valderroble's tier 1, levels 1-8, drops, exclusive and legendary (use the existing `parent` mechanism) but each has its own enemy list.
+- `valderroble` = **Aldea** (hub, no fights): keep its current portals to other worlds, shop, spring and slot portal; remove the C tiles. Add portals to Bosque and Mina and a gate to Campamento that opens only with the full key.
+- `valderroble-bosque` **Bosque del Roble**, `valderroble-mina` **Mina Abandonada**: fights, events, secrets, one captain each.
+- `valderroble-campamento` **Campamento Trasgo**: the Gruk fight moves here from wherever it is now. The Aldea minigame tile becomes a normal random minigame.
+**Quest: Llave del Campamento (3 pieces).** Aldea piece: a secret spot. Bosque piece: beat captain **Colmillo Alfa** (elite wolf). Mina piece: beat captain **Capataz Trasgo** (elite tank). Pieces belong to the whole room, saved. HUD shows one quest line with the next step ("Fragmentos 2/3: derrota al Capataz en la Mina"). First full key: 150 gold. Captains drop one guaranteed raro item. Each area also has 2 hidden secret spots (look like grass, glow softly when a player is next to them) with gold or a consumable.
+**Enemies that telegraph** (use the Phase 7 intent system; each move shows one round before it happens, with what to do):
+- Bosque: Trasgo Saqueador "Va a robar una poción" (hit it this round or lose a potion), Lobo Huargo "Aullido: golpe pesado" (Defender), new Trasgo Arquero "Apunta a <jugador>" (that player Defender).
+- Mina: Bandido del Robledal "Se cubre" (-50% damage taken for 1 round: hit someone else), new Trasgo Minero "Explosivo en 2 rondas" (area hit, kill it first).
+- Campamento: a mix of all of them.
+**Map rule: Trampas Trasgas** (replaces Flores del Roble; delete the flower code and constants). Fight areas only. At the start of each round one player action is trapped: random among Atacar, Habilidad, Suerte and Especial, never Defender or potions. Mark that button with 🪤 and log it. Using it still works but costs the user 10% max HP. Numbers in constants.
+**Gruk.** Keeps `gold_thief`, now shown with the orange gold numbers. New: summons a goblin. He blows a horn (intent one round before) every 3 rounds if fewer than `1 + floor(players/2)` adds are alive; add = Trasgo Saqueador with 40% HP, no drops. Lower Gruk's HP 10% to keep fight length.
+Add to the Grimorio: the 4 areas, the quest, Trampas Trasgas, the new enemies and captains. Keep saves working: new fields default when missing.
