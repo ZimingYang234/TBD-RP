@@ -441,6 +441,9 @@ export class CombatModal {
     const feedback = roll ? roll.plain ?? roll.headline ?? roll.summary : '';
     const feedbackCls = roll?.weakBonus ? 'cc-feedback weak' : roll?.actorKind === 'enemy' ? 'cc-feedback enemy' : 'cc-feedback';
 
+    const oldCard = overlay.querySelector<HTMLElement>('.combat-modal-card');
+    const savedScroll = oldCard ? oldCard.scrollTop : 0;
+
     overlay.innerHTML = `
       <div class="modal-card combat-modal-card" role="dialog" aria-modal="true" aria-labelledby="combat-title">
         <div class="modal-header">
@@ -512,6 +515,9 @@ export class CombatModal {
         }
       </div>
     `;
+
+    const newCard = overlay.querySelector<HTMLElement>('.combat-modal-card');
+    if (newCard) newCard.scrollTop = savedScroll;
 
     overlay.querySelectorAll<HTMLButtonElement>('.combat-enemy-card').forEach((btn) => {
       btn.addEventListener('click', () => {
