@@ -212,3 +212,33 @@ Goal: the 4 Valderroble maps get 2x more ground per side, walking speed per squa
 - `prefers-reduced-motion`: glide only, no bounce, dust or camera lerp.
 **Editor** (`server/editor/editor.html`): zoom buttons (− / +, square size 8-32 px, default 12 px for maps wider than 40) and the grid scrolls; brush size 1, 2 or 4 squares (paint a 1x1, 2x2 or 4x4 block; portals and the spawn are always 1 square).
 **Check before finishing:** walk through all 4 Valderroble maps and every portal both ways, boss, captains, secret spots and the quest key work, and the editor opens and saves an 80x60 map.
+
+## PHASE 18: EDITOR CONTENT (events, secrets, chests, enemies, signs, triggers)
+Goal: the user builds map content in the editor (`server/editor/editor.html`), not only tiles. Everything is saved in the same file `server/maps/<id>.json` (new optional sections) and committed to GitHub like today. Server: validate each section on its own; a bad section is ignored with a `[maps]` log and the rest of the map still loads (the code version of that section is used). Keep the editor's current tools; add a tab bar: Casillas | Contenido | Enemigos.
+**Sections in the map file:**
+- `tileEvents`: `{ "x,y": Event }` on ! squares, same shape as an entry of `events.json` (title, narration, 3 choices with label, outcomeNarration and effects that events already support). That square always shows this event instead of a random one. Editor: click a ! square → form with title, text, 3 choices and their effect fields (only effects the event code already supports, picked from a list).
+- `secrets`: replaces `SECRET_SPOTS` for this map: `{ id, x, y, gold?, item?, piece? }`. Editor: place/move/delete 🔸, choose reward; key pieces keep their id (cannot delete a quest key piece, only move it). The client must get secret positions from the map data, not from shared constants.
+- `chests`: `{ x, y, rarity }` on H squares (fixes the "Cofre necesita datos en el código" note). Editor: click an H square to pick rarity.
+- `enemies`: `{ pool: [{ name, weight }], eliteChance?, roaming?: number }`. Names from any existing enemy list (all regions, captains not allowed). Fights on C squares pick from this pool by weight. Editor tab Enemigos: list with weights, elite % (0-50) and roaming monster count (0-12).
+- `triggers`: `{ id, x, y, visible?: 'none' | 'sign' | 'npc', icon?, once: boolean, actions: Action[] }`. `once` = once per room (saved in the room). Actions run in order:
+  - `text`: lines `[{ speaker?, emoji?, text }]` shown as a dialogue box, one line per tap. Signs and NPCs are triggers with `visible` set (sign 🪧 or any emoji) and a `text` action.
+  - `hp`: `{ pct }` damage (negative) or heal (positive) to the player who stepped, never below 1 HP.
+  - `gold` / `item`: give gold (can be negative, not below 0) or an item id.
+  - `switch`: `{ squares: [[x,y]...], to: tile char }` toggles those squares between their map tile and `to` (doors, bridges). State saved per room and sent to all players; walls opened this way are walkable.
+  - `fight`: enemy names (1-3), optional elite; `event`: an event id from `events.json` or an inline Event.
+  Editor: tool "Disparador" places a trigger, side form edits its actions (add/remove/reorder), and "switch" squares are picked by clicking the map. The walk test runs `text`, `switch` and shows the others as a message.
+**Checks in the editor:** every ! has an event or is random (say which), chests have a rarity, secret spots and triggers are on walkable squares, switch targets exist, enemy pool not empty when the map has C squares.
+Update the Grimorio only where map content is listed (secret count, enemies).
+
+## PHASE 19: GAME MASTER PANEL, LIVE AND TIMED EVENTS
+Goal: the user (only with `EDITOR_PASSWORD`) runs his game like a game master.
+**Secret panel.** In the game, Ctrl+Shift+G (and a hidden tap: 5 taps on the room code in the HUD, for touch) opens a password box. The server checks it against `EDITOR_PASSWORD` (timing-safe, max 5 wrong tries per socket per 10 min) and marks that socket as GM until it disconnects. Every GM action is checked on the server; non-GM sockets are refused. The panel only acts on the GM's current room. Tabs:
+- **Pelea:** start a fight now for the group: pick 1-3 enemies from any enemy list, elite on/off, or a boss from any region (with its mechanic).
+- **Anuncio:** text (max 140 chars) shown as a big banner on every screen in the room for 6 s and in the log.
+- **Eventos en vivo** (each with minutes 5-120, a running list with time left and a Stop button; a banner tells players when one starts and ends):
+  - Doble oro / Doble EXP / ambos: fight, boss and chest rewards x2.
+  - Invasión: N (1-10) extra roaming monsters on the current map, chosen elite % (0-50).
+  - Búsqueda del tesoro: N (1-8) chests of a chosen rarity on random walkable squares of the current map; first to step opens it; they vanish when time ends.
+  - Asalto de jefe: a boss (any region) appears on a walkable square as a boss marker; stepping on it starts that boss fight (no monster keys needed); it vanishes when beaten or time ends.
+**Timed events.** Configured in the editor (new tab "Eventos programados"), saved to `server/maps/schedule.json` on GitHub (validated like maps, ignored if bad). Each entry: type (Doble oro, Doble EXP, ambos, Invasión, Búsqueda del tesoro), its settings, and either a date range (start/end date-time) or weekly (days + from/to time). Times are Europe/Madrid. While active they apply to every room automatically (invasion and treasure on the map each room is on, renewed when it changes map), with the same banners. Show active and next timed events in the HUD tooltip.
+Live and timed effects never stack the same multiplier twice (Doble oro twice = still x2). Nothing from this phase is saved in save codes.
