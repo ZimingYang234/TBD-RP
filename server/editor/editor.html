@@ -1,0 +1,596 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Editor de mapas · TBD RPG</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #10151d; color: #e5eef7; }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: #18202c; border-bottom: 1px solid #2b3a4d; }
+  header h1 { font-size: 1rem; margin: 0 8px 0 0; }
+  select, input, button { font: inherit; }
+  select, input { background: #0d131b; color: #e5eef7; border: 1px solid #34465c; border-radius: 6px; padding: 4px 6px; }
+  button { background: #24344a; color: #e5eef7; border: 1px solid #3b5675; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  button:hover { background: #2e4360; }
+  button.on { background: #ffd166; color: #231a05; border-color: #ffd166; font-weight: 800; }
+  button.primary { background: #2f855a; border-color: #48bb78; font-weight: 800; }
+  button.danger { background: #742a2a; border-color: #c53030; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  main { display: grid; grid-template-columns: 190px auto minmax(260px, 1fr); gap: 12px; padding: 12px; align-items: start; }
+  .panel { background: #18202c; border: 1px solid #2b3a4d; border-radius: 10px; padding: 10px; }
+  .panel h2 { font-size: 0.85rem; margin: 0 0 6px; text-transform: uppercase; letter-spacing: 0.04em; color: #9fb3c8; }
+  .panel + .panel { margin-top: 10px; }
+  .palette { display: grid; gap: 4px; }
+  .palette button { display: flex; gap: 6px; align-items: center; text-align: left; padding: 4px 6px; font-size: 0.82rem; }
+  .swatch { width: 18px; height: 18px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex: none; }
+  #grid { display: grid; grid-template-columns: repeat(20, 32px); grid-auto-rows: 32px; gap: 1px; background: #0a0e14; padding: 1px; border-radius: 6px; user-select: none; touch-action: none; }
+  .cell { position: relative; display: flex; align-items: center; justify-content: center; font-size: 17px; cursor: crosshair; }
+  .cell.sel { outline: 3px solid #ffd166; outline-offset: -3px; z-index: 1; }
+  .cell.land { outline: 3px dashed #7dd3fc; outline-offset: -3px; z-index: 1; }
+  .cell .mark { position: absolute; font-size: 11px; line-height: 1; }
+  .cell .mark.tl { top: 1px; left: 1px; }
+  .cell .mark.br { bottom: 1px; right: 1px; }
+  .cell .hero { position: absolute; inset: 3px; border-radius: 50%; background: #ffd166; box-shadow: 0 0 8px #ffd166; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+  .hint { font-size: 0.8rem; color: #9fb3c8; margin: 6px 0 0; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+  .row label { font-size: 0.8rem; color: #9fb3c8; min-width: 70px; }
+  .row input[type=number] { width: 64px; }
+  .row input[type=text], .row select { flex: 1; min-width: 0; }
+  ul.issues { margin: 0; padding-left: 18px; font-size: 0.82rem; }
+  ul.issues li.err { color: #fca5a5; }
+  ul.issues li.warn { color: #fcd34d; }
+  ul.issues li.ok { color: #86efac; list-style: none; margin-left: -18px; }
+  #status { font-size: 0.85rem; margin-top: 6px; min-height: 1.2em; }
+  #walkMsg { font-size: 0.85rem; min-height: 2.4em; margin-top: 6px; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 40px); gap: 4px; justify-content: center; margin-top: 6px; }
+  .dpad button { padding: 6px 0; }
+  .tag { font-size: 0.72rem; padding: 1px 6px; border-radius: 999px; background: #2b3a4d; color: #cbd5e1; }
+  .tag.edited { background: #2f855a; color: #fff; }
+  .tag.off { background: #742a2a; color: #fff; }
+  #modeBanner { display: none; padding: 6px 10px; background: #1e3a5f; border: 1px solid #7dd3fc; border-radius: 8px; margin-bottom: 8px; font-size: 0.85rem; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } #grid { grid-template-columns: repeat(20, minmax(14px, 1fr)); grid-auto-rows: auto; } .cell { aspect-ratio: 1; font-size: 12px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🗺️ Editor de mapas</h1>
+  <select id="regionSel" aria-label="Mapa"></select>
+  <span id="regionTags"></span>
+  <span style="flex:1"></span>
+  <button id="undoBtn" title="Deshacer (Ctrl+Z)">↩ Deshacer</button>
+  <button id="walkBtn">🚶 Probar a caminar</button>
+  <button id="resetDraftBtn" title="Quitar cambios sin guardar de este mapa">Descartar cambios</button>
+</header>
+<main>
+  <div>
+    <div class="panel">
+      <h2>Herramientas</h2>
+      <div class="palette" id="tools"></div>
+    </div>
+    <div class="panel">
+      <h2>Casillas</h2>
+      <div class="palette" id="palette"></div>
+      <p class="hint">Arrastra para pintar. Pintar encima de un portal lo borra.</p>
+    </div>
+  </div>
+  <div>
+    <div id="modeBanner"></div>
+    <div id="grid" aria-label="Mapa"></div>
+    <p class="hint" id="cellInfo">&nbsp;</p>
+  </div>
+  <div>
+    <div class="panel" id="portalPanel">
+      <h2>Portal</h2>
+      <div id="portalBody"><p class="hint">Elige la herramienta Seleccionar y toca un portal 🌀, o pinta uno nuevo con Portal.</p></div>
+    </div>
+    <div class="panel" id="walkPanel" style="display:none">
+      <h2>Prueba</h2>
+      <p class="hint">Flechas o WASD para moverte. Enter para cruzar un portal. Esc para salir.</p>
+      <div class="dpad">
+        <span></span><button data-d="0,-1">▲</button><span></span>
+        <button data-d="-1,0">◀</button><button id="crossBtn" title="Cruzar portal">⏎</button><button data-d="1,0">▶</button>
+        <span></span><button data-d="0,1">▼</button><span></span>
+      </div>
+      <div id="walkMsg"></div>
+    </div>
+    <div class="panel">
+      <h2>Comprobación</h2>
+      <ul class="issues" id="issues"></ul>
+    </div>
+    <div class="panel">
+      <h2>Guardar en el juego</h2>
+      <div class="row">
+        <button class="primary" id="saveBtn">💾 Guardar en GitHub</button>
+        <button id="downloadBtn" title="Copia de seguridad en tu ordenador">⬇ JSON</button>
+      </div>
+      <div class="row">
+        <button class="danger" id="restoreBtn" title="Borra el mapa guardado y vuelve al del código">Volver al mapa original</button>
+      </div>
+      <div id="status"></div>
+      <details style="margin-top:8px">
+        <summary style="cursor:pointer;font-size:0.85rem">Token de GitHub</summary>
+        <p class="hint">Se guarda solo en este navegador. Necesita permiso <b>Contents: Read and write</b> en el repo TBD-RP.</p>
+        <div class="row"><input type="password" id="tokenInput" placeholder="github_pat_..." autocomplete="off" style="flex:1" /></div>
+        <div class="row"><button id="tokenSave">Guardar token</button><button id="tokenClear">Borrar token</button><span id="tokenState" class="hint"></span></div>
+      </details>
+    </div>
+  </div>
+</main>
+<script>
+(() => {
+  'use strict';
+  const REPO = 'ZimingYang234/TBD-RP';
+  const BRANCH = 'main';
+  const TOKEN_KEY = 'tbd_editor_gh_token';
+
+  const TILE = {
+    '#': { name: 'Muro', color: '#3a3f47', icon: '' },
+    '.': { name: 'Hierba', color: '#3f7d3a', icon: '' },
+    ',': { name: 'Camino', color: '#a8844f', icon: '' },
+    '~': { name: 'Agua', color: '#2f6fb3', icon: '' },
+    'P': { name: 'Portal', color: '#5b3a8c', icon: '🌀' },
+    'E': { name: 'Evento', color: '#7a6a1f', icon: '❗' },
+    'C': { name: 'Combate', color: '#7f1d1d', icon: '⚔️' },
+    'A': { name: 'Capitán (solo áreas con capitán)', color: '#6b7280', icon: '🛡️' },
+    'K': { name: 'Jefe (2 llaves de monstruo)', color: '#4c0519', icon: '👑' },
+    'S': { name: 'Tienda', color: '#1e5a6b', icon: '🛒' },
+    'F': { name: 'Fuente', color: '#1d6b6b', icon: '⛲' },
+    'L': { name: 'Tragaperras', color: '#6b4a1d', icon: '🎰' },
+    'Q': { name: 'Pregunta secreta', color: '#3b2f6b', icon: '❓' },
+    'M': { name: 'Minijuego', color: '#4a3b6b', icon: '🎲' },
+    'H': { name: 'Cofre (necesita datos en el código)', color: '#6b5a1d', icon: '📦' },
+    'X': { name: 'Hierba marcada (igual que hierba)', color: '#4a8a44', icon: '·' },
+  };
+  const WALKABLE = (ch) => ch !== '#' && ch !== '~';
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  let data = null;          // snapshot from the server
+  const drafts = {};        // id -> { rows: string[][], spawn, portals, history: [] }
+  const dirty = new Set();
+  let cur = null;           // current region id
+  let tool = 'paint';       // paint | select | spawn
+  let brush = '.';
+  let selPortal = -1;
+  let mode = 'edit';        // edit | pick | walk
+  let pickFor = null;       // portal index whose landing we pick
+  let viewId = null;        // map shown (differs from cur while picking / walking)
+  let hero = null;          // {x,y} while walking
+  let painting = false;
+
+  const region = (id) => data.regions.find((r) => r.id === id);
+  function draft(id) {
+    if (!drafts[id]) {
+      const r = region(id);
+      drafts[id] = {
+        rows: r.rows.map((row) => row.split('')),
+        spawn: { ...r.spawn },
+        portals: r.portals.map((p) => ({ ...p })),
+        history: [],
+      };
+    }
+    return drafts[id];
+  }
+  const W = () => draft(viewId).rows[0].length;
+  const H = () => draft(viewId).rows.length;
+
+  function snapshot(d) { return JSON.stringify({ rows: d.rows, spawn: d.spawn, portals: d.portals }); }
+  function pushHistory() {
+    const d = draft(cur);
+    d.history.push(snapshot(d));
+    if (d.history.length > 100) d.history.shift();
+    dirty.add(cur);
+  }
+  function undo() {
+    const d = draft(cur);
+    const prev = d.history.pop();
+    if (!prev) return;
+    const s = JSON.parse(prev);
+    d.rows = s.rows; d.spawn = s.spawn; d.portals = s.portals;
+    selPortal = -1;
+    render();
+  }
+
+  // ---------- UI setup ----------
+  function buildTools() {
+    const tools = [['paint', '🖌️ Pintar'], ['select', '👆 Seleccionar portal'], ['spawn', '🧍 Punto de salida']];
+    $('tools').innerHTML = tools.map(([k, l]) => `<button data-tool="${k}">${l}</button>`).join('');
+    $('tools').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { tool = b.dataset.tool; refreshButtons(); }));
+    $('palette').innerHTML = data.tiles.map((ch) => {
+      const t = TILE[ch] || { name: ch, color: '#555', icon: ch };
+      const off = ch === 'M' && !data.minigamesEnabled ? ' (desactivado)' : '';
+      return `<button data-ch="${esc(ch)}"><span class="swatch" style="background:${t.color}">${t.icon}</span>${esc(t.name)}${off}</button>`;
+    }).join('');
+    $('palette').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { brush = b.dataset.ch; tool = 'paint'; refreshButtons(); }));
+  }
+  function refreshButtons() {
+    $('tools').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tool === tool));
+    $('palette').querySelectorAll('button').forEach((b) => b.classList.toggle('on', tool === 'paint' && b.dataset.ch === brush));
+  }
+  function fillRegionSelect() {
+    $('regionSel').innerHTML = data.regions.map((r) =>
+      `<option value="${r.id}">${dirty.has(r.id) ? '● ' : ''}${esc(r.name)}${r.disabled ? ' (desactivado)' : ''}${r.edited ? ' ✎' : ''}</option>`).join('');
+    $('regionSel').value = cur;
+  }
+
+  // ---------- Rendering ----------
+  function render() {
+    const d = draft(viewId);
+    const grid = $('grid');
+    const secrets = data.secretSpots.filter((s) => s.region === viewId);
+    const rv = region(viewId);
+    let html = '';
+    for (let y = 0; y < d.rows.length; y++) {
+      for (let x = 0; x < d.rows[y].length; x++) {
+        const ch = d.rows[y][x];
+        const t = TILE[ch] || { color: '#555', icon: ch };
+        const cls = ['cell'];
+        const pi = d.portals.findIndex((p) => p.x === x && p.y === y);
+        if (mode === 'edit' && pi >= 0 && pi === selPortal) cls.push('sel');
+        if (mode === 'pick') {
+          const p = draft(cur).portals[pickFor];
+          if (p && p.targetX === x && p.targetY === y) cls.push('land');
+        }
+        let marks = '';
+        if (d.spawn.x === x && d.spawn.y === y) marks += '<span class="mark tl">🧍</span>';
+        if (secrets.some((s) => s.x === x && s.y === y)) marks += '<span class="mark br" title="Lugar secreto">🔸</span>';
+        if (rv.bossCorner && rv.bossCorner.x === x && rv.bossCorner.y === y && ch !== 'P') marks += '<span class="mark br" title="Aquí el juego pone el jefe automáticamente">👑</span>';
+        const heroHtml = mode === 'walk' && hero && hero.x === x && hero.y === y ? '<span class="hero">🙂</span>' : '';
+        html += `<div class="${cls.join(' ')}" data-x="${x}" data-y="${y}" style="background:${t.color}">${t.icon}${marks}${heroHtml}</div>`;
+      }
+    }
+    grid.innerHTML = html;
+    const banner = $('modeBanner');
+    if (mode === 'pick') {
+      banner.style.display = 'block';
+      banner.innerHTML = `Elige dónde se llega en <b>${esc(rv.name)}</b>. <button id="cancelPick">Cancelar</button>`;
+      $('cancelPick').onclick = () => { mode = 'edit'; viewId = cur; render(); };
+    } else if (mode === 'walk') {
+      banner.style.display = 'block';
+      banner.innerHTML = `Probando: <b>${esc(rv.name)}</b>. <button id="stopWalk">Salir de la prueba</button>`;
+      $('stopWalk').onclick = stopWalk;
+    } else {
+      banner.style.display = 'none';
+    }
+    const r = region(cur);
+    $('regionTags').innerHTML = (r.edited ? '<span class="tag edited">guardado con el editor</span> ' : '') +
+      (r.disabled ? '<span class="tag off">desactivado en el juego</span> ' : '') +
+      (dirty.has(cur) ? '<span class="tag">cambios sin guardar</span>' : '');
+    $('walkPanel').style.display = mode === 'walk' ? '' : 'none';
+    $('undoBtn').disabled = mode !== 'edit' || !draft(cur).history.length;
+    renderPortalPanel();
+    renderIssues();
+  }
+
+  function renderPortalPanel() {
+    const body = $('portalBody');
+    const d = draft(cur);
+    const p = d.portals[selPortal];
+    if (mode !== 'edit' || !p) {
+      body.innerHTML = '<p class="hint">Elige la herramienta Seleccionar y toca un portal 🌀, o pinta uno nuevo con la casilla Portal.</p>';
+      return;
+    }
+    const opts = data.regions.map((r) => `<option value="${r.id}" ${r.id === p.targetRegionId ? 'selected' : ''}>${esc(r.name)}${r.disabled ? ' (desactivado)' : ''}</option>`).join('');
+    const locks = [];
+    if (p.requiresAreaKey) locks.push(`Necesita la llave completa de ${esc(p.requiresAreaKey)}`);
+    if (p.requiredKey) locks.push(`Necesita el objeto ${esc(p.requiredKeyLabel || p.requiredKey)}`);
+    if (p.requiresFinalUnlock) locks.push('Necesita el desbloqueo final');
+    body.innerHTML = `
+      <div class="row"><label>Posición</label><span>${p.x}, ${p.y}</span></div>
+      <div class="row"><label>Texto</label><input type="text" id="pLabel" maxlength="60" value="${esc(p.label)}" /></div>
+      <div class="row"><label>Destino</label><select id="pTarget">${opts}</select></div>
+      <div class="row"><label>Llegada</label>
+        x <input type="number" id="pTx" min="0" max="19" value="${p.targetX}" />
+        y <input type="number" id="pTy" min="0" max="14" value="${p.targetY}" />
+        <button id="pPick">Elegir en el mapa</button></div>
+      <div class="row"><label>Nivel mín.</label><input type="number" id="pMin" min="1" max="99" placeholder="ninguno" value="${p.minLevel ?? ''}" /></div>
+      ${locks.length ? `<p class="hint">🔒 ${locks.join('<br>🔒 ')}<br>(se mantiene)</p>` : ''}
+      <div class="row"><button class="danger" id="pDel">Borrar portal</button></div>`;
+    const upd = (fn) => { pushHistory(); fn(); render(); };
+    $('pLabel').addEventListener('change', (e) => upd(() => { p.label = e.target.value.slice(0, 60); }));
+    $('pTarget').addEventListener('change', (e) => upd(() => {
+      p.targetRegionId = e.target.value;
+      const t = draft(p.targetRegionId);
+      p.targetX = t.spawn.x; p.targetY = t.spawn.y;
+    }));
+    const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
+    $('pTx').addEventListener('change', (e) => upd(() => { p.targetX = num(e.target.value, 0, 19); }));
+    $('pTy').addEventListener('change', (e) => upd(() => { p.targetY = num(e.target.value, 0, 14); }));
+    $('pMin').addEventListener('change', (e) => upd(() => {
+      if (e.target.value === '') delete p.minLevel; else p.minLevel = num(e.target.value, 1, 99);
+    }));
+    $('pPick').addEventListener('click', () => {
+      if (!region(p.targetRegionId)) return;
+      mode = 'pick'; pickFor = selPortal; viewId = p.targetRegionId; render();
+    });
+    $('pDel').addEventListener('click', () => upd(() => {
+      d.rows[p.y][p.x] = '.';
+      d.portals.splice(selPortal, 1);
+      selPortal = -1;
+    }));
+  }
+
+  // ---------- Checks ----------
+  function check(id) {
+    const d = draft(id);
+    const errors = [];
+    const warns = [];
+    const h = d.rows.length, w = d.rows[0].length;
+    const at = (x, y) => d.rows[y]?.[x];
+    if (!WALKABLE(at(d.spawn.x, d.spawn.y))) errors.push('El punto de salida 🧍 está en un muro o en agua.');
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (at(x, y) === 'P' && !d.portals.some((p) => p.x === x && p.y === y)) errors.push(`Portal sin datos en ${x},${y}.`);
+    }
+    d.portals.forEach((p) => {
+      if (at(p.x, p.y) !== 'P') errors.push(`El portal "${p.label}" no está en una casilla Portal.`);
+      const t = region(p.targetRegionId);
+      if (!t) { errors.push(`El portal "${p.label}" lleva a un mapa que no existe.`); return; }
+      if (t.disabled) warns.push(`"${p.label}" lleva a ${t.name}, que está desactivado.`);
+      const td = draft(p.targetRegionId);
+      const land = td.rows[p.targetY]?.[p.targetX];
+      if (!WALKABLE(land)) warns.push(`"${p.label}": la llegada (${p.targetX},${p.targetY}) es muro/agua; el juego buscará la casilla libre más cercana.`);
+      if (land === 'P') warns.push(`"${p.label}": llegas encima de otro portal.`);
+      if (!p.label.trim()) errors.push(`Un portal en ${p.x},${p.y} no tiene texto.`);
+    });
+    // Reachability from the spawn
+    if (WALKABLE(at(d.spawn.x, d.spawn.y))) {
+      const seen = new Set([`${d.spawn.x},${d.spawn.y}`]);
+      const q = [[d.spawn.x, d.spawn.y]];
+      while (q.length) {
+        const [x, y] = q.shift();
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h || seen.has(k) || !WALKABLE(at(nx, ny))) continue;
+          seen.add(k); q.push([nx, ny]);
+        }
+      }
+      const lost = {};
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const ch = at(x, y);
+        if (ch === '#' || ch === '~' || ch === '.' || ch === ',' || ch === 'X') continue;
+        if (!seen.has(`${x},${y}`)) (lost[ch] = lost[ch] || []).push(`${x},${y}`);
+      }
+      for (const [ch, list] of Object.entries(lost)) warns.push(`No se puede llegar a: ${TILE[ch]?.name || ch} (${list.join(' · ')}).`);
+    }
+    data.secretSpots.filter((s) => s.region === id).forEach((s) => {
+      if (!WALKABLE(at(s.x, s.y))) warns.push(`El lugar secreto 🔸 ${s.id} (${s.x},${s.y}) quedó en muro/agua: nadie podrá encontrarlo.`);
+    });
+    const r = region(id);
+    if (r.bossCorner && at(r.bossCorner.x, r.bossCorner.y) !== 'P' && !WALKABLE(at(r.bossCorner.x, r.bossCorner.y))) {
+      // the game turns that tile into the boss tile anyway
+      warns.push(`En ${r.bossCorner.x},${r.bossCorner.y} el juego pone el jefe 👑 automáticamente.`);
+    }
+    return { errors, warns };
+  }
+  function renderIssues() {
+    const { errors, warns } = check(cur);
+    $('issues').innerHTML = errors.length + warns.length
+      ? errors.map((e) => `<li class="err">⛔ ${esc(e)}</li>`).join('') + warns.map((e) => `<li class="warn">⚠️ ${esc(e)}</li>`).join('')
+      : '<li class="ok">✅ Todo bien.</li>';
+    $('saveBtn').disabled = errors.length > 0 || mode !== 'edit';
+  }
+
+  // ---------- Editing ----------
+  function applyAt(x, y) {
+    const d = draft(cur);
+    if (tool === 'spawn') {
+      if (!WALKABLE(d.rows[y][x])) { info('La salida tiene que estar en una casilla por la que se pueda caminar.'); return; }
+      pushHistory(); d.spawn = { x, y }; render(); return;
+    }
+    if (tool === 'select') {
+      selPortal = d.portals.findIndex((p) => p.x === x && p.y === y);
+      if (selPortal < 0) info(`${TILE[d.rows[y][x]]?.name || d.rows[y][x]} en ${x},${y}`);
+      render(); return;
+    }
+    const old = d.rows[y][x];
+    if (old === brush) return;
+    pushHistory();
+    if (old === 'P') d.portals = d.portals.filter((p) => !(p.x === x && p.y === y));
+    d.rows[y][x] = brush;
+    if (brush === 'P') {
+      const target = data.regions.find((r) => r.id !== cur && !r.disabled) || data.regions[0];
+      const td = draft(target.id);
+      d.portals.push({ x, y, label: `→ ${target.name}`, targetRegionId: target.id, targetX: td.spawn.x, targetY: td.spawn.y });
+      selPortal = d.portals.length - 1;
+      painting = false;
+    } else {
+      selPortal = -1;
+    }
+    render();
+  }
+  function info(msg) { $('cellInfo').textContent = msg; }
+
+  function cellFromEvent(e) {
+    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.cell');
+    if (!el || !$('grid').contains(el)) return null;
+    return { x: Number(el.dataset.x), y: Number(el.dataset.y) };
+  }
+  let lastPaint = '';
+  $('grid').addEventListener('pointerdown', (e) => {
+    const c = cellFromEvent(e); if (!c) return;
+    e.preventDefault();
+    if (mode === 'pick') {
+      const p = draft(cur).portals[pickFor];
+      pushHistory(); p.targetX = c.x; p.targetY = c.y;
+      mode = 'edit'; viewId = cur; render(); return;
+    }
+    if (mode !== 'edit') return;
+    painting = tool === 'paint';
+    lastPaint = `${c.x},${c.y}`;
+    applyAt(c.x, c.y);
+  });
+  $('grid').addEventListener('pointermove', (e) => {
+    const c = cellFromEvent(e); if (!c) return;
+    const d = draft(viewId);
+    const ch = d.rows[c.y][c.x];
+    const p = d.portals.find((pp) => pp.x === c.x && pp.y === c.y);
+    if (!painting) { info(`${c.x},${c.y} · ${TILE[ch]?.name || ch}${p ? ` · ${p.label}` : ''}`); return; }
+    const k = `${c.x},${c.y}`;
+    if (k === lastPaint) return;
+    lastPaint = k;
+    if (brush === 'P') return; // portals one at a time
+    applyAt(c.x, c.y);
+  });
+  window.addEventListener('pointerup', () => { painting = false; });
+
+  // ---------- Walk test ----------
+  function startWalk() {
+    mode = 'walk'; viewId = cur; hero = { ...draft(cur).spawn }; selPortal = -1;
+    describeHero(); render();
+  }
+  function stopWalk() { mode = 'edit'; viewId = cur; hero = null; render(); }
+  function describeHero() {
+    const d = draft(viewId);
+    const ch = d.rows[hero.y][hero.x];
+    const p = d.portals.find((pp) => pp.x === hero.x && pp.y === hero.y);
+    let msg = `${hero.x},${hero.y} · ${TILE[ch]?.name || ch}`;
+    if (p) {
+      const t = region(p.targetRegionId);
+      const locks = [p.minLevel ? `nivel ${p.minLevel}+` : '', p.requiresAreaKey ? 'llave del área' : '', p.requiredKey ? (p.requiredKeyLabel || p.requiredKey) : '', p.requiresFinalUnlock ? 'desbloqueo final' : ''].filter(Boolean);
+      msg = `🌀 ${p.label} → ${t ? t.name : '???'}${locks.length ? ` (🔒 ${locks.join(', ')})` : ''}. Pulsa Enter / ⏎ para cruzar.`;
+    } else if (ch === 'C' || ch === 'A' || ch === 'K') msg += ' · aquí empezaría una pelea';
+    else if (ch === 'E') msg += ' · aquí saldría un evento';
+    else if (ch === 'S') msg += ' · se abriría la tienda';
+    $('walkMsg').textContent = msg;
+  }
+  function move(dx, dy) {
+    if (mode !== 'walk') return;
+    const d = draft(viewId);
+    const nx = hero.x + dx, ny = hero.y + dy;
+    if (ny < 0 || nx < 0 || ny >= d.rows.length || nx >= d.rows[0].length || !WALKABLE(d.rows[ny][nx])) {
+      $('walkMsg').textContent = '🚫 No se puede pasar.'; return;
+    }
+    hero = { x: nx, y: ny }; describeHero(); render();
+  }
+  function cross() {
+    if (mode !== 'walk') return;
+    const p = draft(viewId).portals.find((pp) => pp.x === hero.x && pp.y === hero.y);
+    if (!p || !region(p.targetRegionId)) return;
+    viewId = p.targetRegionId;
+    const td = draft(viewId);
+    hero = { x: p.targetX, y: p.targetY };
+    if (!WALKABLE(td.rows[hero.y]?.[hero.x])) hero = { ...td.spawn };
+    describeHero(); render();
+  }
+  document.querySelectorAll('.dpad button[data-d]').forEach((b) => b.addEventListener('click', () => { const [dx, dy] = b.dataset.d.split(',').map(Number); move(dx, dy); }));
+  $('crossBtn').addEventListener('click', cross);
+  window.addEventListener('keydown', (e) => {
+    if (e.target.closest && e.target.closest('input, select, textarea')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (mode === 'edit') undo(); return; }
+    if (mode !== 'walk') return;
+    const k = e.key.toLowerCase();
+    const dir = { arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1], arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0] }[k];
+    if (dir) { e.preventDefault(); move(dir[0], dir[1]); }
+    else if (k === 'enter') { e.preventDefault(); cross(); }
+    else if (k === 'escape') stopWalk();
+  });
+
+  // ---------- Save to GitHub ----------
+  function mapJson(id) {
+    const d = draft(id);
+    const portals = d.portals.map((p) => {
+      const out = { x: p.x, y: p.y, label: p.label, targetRegionId: p.targetRegionId, targetX: p.targetX, targetY: p.targetY };
+      for (const k of ['minLevel', 'requiredKey', 'requiredKeyLabel', 'requiresFinalUnlock', 'requiresAreaKey']) if (p[k] !== undefined) out[k] = p[k];
+      return out;
+    });
+    return JSON.stringify({ rows: d.rows.map((r) => r.join('')), spawn: d.spawn, portals }, null, 2) + '\n';
+  }
+  function b64(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    bytes.forEach((b) => { bin += String.fromCharCode(b); });
+    return btoa(bin);
+  }
+  function status(msg, ok) { $('status').innerHTML = msg; $('status').style.color = ok === false ? '#fca5a5' : ok ? '#86efac' : '#cbd5e1'; }
+  function token() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; } }
+  async function gh(method, id, body) {
+    const t = token();
+    if (!t) throw new Error('Falta el token de GitHub (abre "Token de GitHub" abajo).');
+    const url = `https://api.github.com/repos/${REPO}/contents/server/maps/${id}.json` + (method === 'GET' ? `?ref=${BRANCH}` : '');
+    const res = await fetch(url, {
+      method,
+      headers: { Authorization: `Bearer ${t}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (method === 'GET' && res.status === 404) return null;
+    if (res.status === 401) throw new Error('GitHub no acepta el token (¿caducado o mal copiado?).');
+    if (res.status === 403 || res.status === 404) throw new Error('El token no tiene permiso de escritura en TBD-RP.');
+    if (!res.ok) throw new Error(`GitHub respondió ${res.status}.`);
+    return res.json();
+  }
+  $('saveBtn').addEventListener('click', async () => {
+    const id = cur;
+    if (check(id).errors.length) return;
+    $('saveBtn').disabled = true;
+    status('Guardando…');
+    try {
+      const existing = await gh('GET', id);
+      await gh('PUT', id, { message: `Map editor: update ${id}`, content: b64(mapJson(id)), branch: BRANCH, ...(existing ? { sha: existing.sha } : {}) });
+      dirty.delete(id);
+      region(id).edited = true;
+      region(id).rows = draft(id).rows.map((r) => r.join(''));
+      fillRegionSelect();
+      status('✅ Guardado. Render lo publicará en 3-5 minutos.', true);
+    } catch (err) {
+      status('⛔ ' + esc(err.message), false);
+    }
+    render();
+  });
+  $('restoreBtn').addEventListener('click', async () => {
+    const id = cur;
+    if (!confirm(`¿Borrar el mapa guardado de ${region(id).name} y volver al del código? No se puede deshacer.`)) return;
+    status('Borrando…');
+    try {
+      const existing = await gh('GET', id);
+      if (!existing) { status('Este mapa ya usa el del código.'); return; }
+      await gh('DELETE', id, { message: `Map editor: restore ${id}`, sha: existing.sha, branch: BRANCH });
+      status('✅ Borrado. En 3-5 minutos el juego vuelve al mapa original. Recarga el editor después.', true);
+    } catch (err) {
+      status('⛔ ' + esc(err.message), false);
+    }
+  });
+  $('downloadBtn').addEventListener('click', () => {
+    const blob = new Blob([mapJson(cur)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${cur}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  function refreshTokenState() { $('tokenState').textContent = token() ? 'Token guardado ✓' : 'Sin token'; }
+  $('tokenSave').addEventListener('click', () => {
+    const v = $('tokenInput').value.trim();
+    if (!v) return;
+    try { localStorage.setItem(TOKEN_KEY, v); } catch { status('Este navegador no deja guardar el token.', false); }
+    $('tokenInput').value = '';
+    refreshTokenState();
+  });
+  $('tokenClear').addEventListener('click', () => { try { localStorage.removeItem(TOKEN_KEY); } catch {} refreshTokenState(); });
+
+  // ---------- Misc ----------
+  $('regionSel').addEventListener('change', (e) => { cur = e.target.value; viewId = cur; mode = 'edit'; hero = null; selPortal = -1; render(); });
+  $('undoBtn').addEventListener('click', undo);
+  $('walkBtn').addEventListener('click', () => (mode === 'walk' ? stopWalk() : startWalk()));
+  $('resetDraftBtn').addEventListener('click', () => {
+    if (!dirty.has(cur) || !confirm('¿Quitar los cambios sin guardar de este mapa?')) return;
+    delete drafts[cur]; dirty.delete(cur); selPortal = -1; fillRegionSelect(); render();
+  });
+  window.addEventListener('beforeunload', (e) => { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } });
+
+  fetch('/editor/api/maps', { credentials: 'same-origin' })
+    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then((snap) => {
+      data = snap;
+      cur = viewId = data.regions.some((r) => r.id === 'valderroble') ? 'valderroble' : data.regions[0].id;
+      buildTools(); refreshButtons(); fillRegionSelect(); refreshTokenState(); render();
+      const origPush = pushHistory;
+      // keep the "●" marks in the map list up to date
+      pushHistory = function () { const had = dirty.has(cur); origPush(); if (!had) fillRegionSelect(); };
+    })
+    .catch(() => { document.body.innerHTML = '<p style="padding:20px">No se pudieron cargar los mapas. Recarga la página.</p>'; });
+})();
+</script>
+</body>
+</html>

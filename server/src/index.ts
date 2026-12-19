@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -16,6 +17,7 @@ import {
   type ServerToClientEvents,
 } from '@tbd/shared';
 import { RoomManager } from './roomManager.js';
+import { editorSnapshot } from './worldMap.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,6 +33,38 @@ app.use(express.json());
 
 app.get('/health', (_req, res) => {
   res.json({ ok: true });
+});
+
+// Map editor (password from the EDITOR_PASSWORD environment variable; off when it is missing)
+const EDITOR_FILE = path.resolve(__dirname, '../editor/editor.html');
+const sha = (s: string): Buffer => crypto.createHash('sha256').update(s).digest();
+const editorAuth: express.RequestHandler = (req, res, next) => {
+  const password = process.env.EDITOR_PASSWORD;
+  if (!password) {
+    res.status(404).send('Editor desactivado: añade EDITOR_PASSWORD en las variables de entorno de Render.');
+    return;
+  }
+  res.set('Cache-Control', 'no-store');
+  const header = req.headers.authorization ?? '';
+  if (header.startsWith('Basic ')) {
+    const decoded = Buffer.from(header.slice(6), 'base64').toString('utf8');
+    const given = decoded.slice(decoded.indexOf(':') + 1);
+    if (crypto.timingSafeEqual(sha(given), sha(password))) {
+      next();
+      return;
+    }
+  }
+  // Slow down guessing
+  setTimeout(() => {
+    res.set('WWW-Authenticate', 'Basic realm="Editor de mapas", charset="UTF-8"');
+    res.status(401).send('Contraseña necesaria.');
+  }, 800);
+};
+app.get('/editor', editorAuth, (_req, res) => {
+  res.sendFile(EDITOR_FILE);
+});
+app.get('/editor/api/maps', editorAuth, (_req, res) => {
+  res.json(editorSnapshot());
 });
 
 const clientDistPath = path.resolve(__dirname, '../../client/dist');

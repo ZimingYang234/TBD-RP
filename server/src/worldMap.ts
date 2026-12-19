@@ -1,8 +1,13 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   questBoardSpot,
   BOSS_PORTAL_MIN_LEVEL,
   MINIGAMES_ENABLED,
+  DISABLED_REGIONS,
+  SECRET_SPOTS,
   REGION_TRAITS,
   REGION_INFO,
   WORLD_LEVELS,
@@ -45,7 +50,7 @@ function parseGrid(rows: string[]): TileType[][] {
 
 export { WORLD_LEVELS };
 
-function makeRegion(config: {
+interface RegionConfig {
   id: string;
   name: string;
   subtitle: string;
@@ -55,7 +60,96 @@ function makeRegion(config: {
   spawn: { x: number; y: number };
   portals: PortalDef[];
   chests: ChestDef[];
-}): RegionMap {
+}
+
+// ---------------------------------------------------------------------------
+// Map editor: a file server/maps/<regionId>.json replaces that map's rows, spawn and portals.
+// A bad file is ignored (the map from the code is used) and logged, so the game never breaks.
+// ---------------------------------------------------------------------------
+const MAPS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../maps');
+const CODE_CONFIGS: Record<string, RegionConfig> = {};
+const OVERRIDDEN = new Set<string>();
+const PORTAL_STRING_FIELDS = ['requiredKey', 'requiredKeyLabel', 'requiresAreaKey'] as const;
+
+function isInt(n: unknown, min: number, max: number): n is number {
+  return typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max;
+}
+
+/** Reads and checks server/maps/<id>.json. Throws with a reason when the file is wrong. */
+function readOverride(config: RegionConfig): Pick<RegionConfig, 'rows' | 'spawn' | 'portals'> | null {
+  const file = path.join(MAPS_DIR, `${config.id}.json`);
+  if (!fs.existsSync(file)) return null;
+  const data = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+  const h = config.rows.length;
+  const w = config.rows[0].length;
+  const rows = data.rows;
+  if (!Array.isArray(rows) || rows.length !== h) throw new Error(`rows must have ${h} lines`);
+  for (const row of rows) {
+    if (typeof row !== 'string' || row.length !== w) throw new Error(`each row must have ${w} characters`);
+    for (const ch of row) if (!(ch in CHAR_TO_TILE)) throw new Error(`unknown tile "${ch}"`);
+  }
+  const walk = (x: number, y: number): boolean => rows[y][x] !== '#' && rows[y][x] !== '~';
+  const spawn = data.spawn as { x?: unknown; y?: unknown } | undefined;
+  if (!spawn || !isInt(spawn.x, 0, w - 1) || !isInt(spawn.y, 0, h - 1) || !walk(spawn.x, spawn.y)) {
+    throw new Error('spawn must be a walkable tile');
+  }
+  if (!Array.isArray(data.portals)) throw new Error('portals must be a list');
+  const portals: PortalDef[] = [];
+  for (const raw of data.portals as Record<string, unknown>[]) {
+    if (!raw || !isInt(raw.x, 0, w - 1) || !isInt(raw.y, 0, h - 1) || rows[raw.y][raw.x] !== 'P') {
+      throw new Error('every portal must sit on a P tile');
+    }
+    if (typeof raw.label !== 'string' || raw.label.length > 60) throw new Error('portal label missing or too long');
+    if (typeof raw.targetRegionId !== 'string' || !/^[a-z0-9-]+$/.test(raw.targetRegionId)) {
+      throw new Error('portal target missing');
+    }
+    if (!isInt(raw.targetX, 0, 99) || !isInt(raw.targetY, 0, 99)) throw new Error('portal landing missing');
+    const portal: PortalDef = {
+      x: raw.x,
+      y: raw.y,
+      label: raw.label,
+      targetRegionId: raw.targetRegionId,
+      targetX: raw.targetX,
+      targetY: raw.targetY,
+    };
+    if (raw.minLevel !== undefined) {
+      if (!isInt(raw.minLevel, 1, 99)) throw new Error('portal minLevel must be 1-99');
+      portal.minLevel = raw.minLevel;
+    }
+    for (const key of PORTAL_STRING_FIELDS) {
+      if (raw[key] === undefined) continue;
+      if (typeof raw[key] !== 'string') throw new Error(`portal ${key} must be text`);
+      portal[key] = raw[key] as string;
+    }
+    if (raw.requiresFinalUnlock !== undefined) portal.requiresFinalUnlock = raw.requiresFinalUnlock === true;
+    portals.push(portal);
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (rows[y][x] === 'P' && !portals.some((p) => p.x === x && p.y === y)) {
+        throw new Error(`P tile at ${x},${y} has no portal`);
+      }
+    }
+  }
+  return { rows: rows as string[], spawn: { x: spawn.x, y: spawn.y }, portals };
+}
+
+function makeRegion(config: RegionConfig): RegionMap {
+  CODE_CONFIGS[config.id] = config;
+  try {
+    const override = readOverride(config);
+    if (override) {
+      const region = buildRegion({ ...config, ...override });
+      OVERRIDDEN.add(config.id);
+      return region;
+    }
+  } catch (err) {
+    console.error(`[maps] ${config.id}.json ignored: ${(err as Error).message}`);
+  }
+  return buildRegion(config);
+}
+
+function buildRegion(config: RegionConfig): RegionMap {
   const tiles = parseGrid(config.rows);
   if (BOSS_CORNER_REGIONS.has(config.id)) {
     const y = tiles.length - 3;
@@ -988,6 +1082,37 @@ export const REGIONS: Record<string, RegionMap> = {
     chests: [],
   }),
 };
+
+// Map editor: an edited map whose portal points to a map that does not exist falls back to the code map.
+for (const id of OVERRIDDEN) {
+  const bad = REGIONS[id].portals.find((p) => !REGIONS[p.targetRegionId]);
+  if (bad) {
+    console.error(`[maps] ${id}.json ignored: portal to unknown map "${bad.targetRegionId}"`);
+    OVERRIDDEN.delete(id);
+    REGIONS[id] = buildRegion(CODE_CONFIGS[id]);
+  }
+}
+
+/** Everything the map editor page needs. */
+export function editorSnapshot() {
+  const regions = Object.values(REGIONS).map((r) => ({
+    id: r.id,
+    name: r.name,
+    theme: r.theme,
+    edited: OVERRIDDEN.has(r.id),
+    disabled: DISABLED_REGIONS.has(r.id),
+    rows: (OVERRIDDEN.has(r.id) ? readOverride(CODE_CONFIGS[r.id]) : null)?.rows ?? CODE_CONFIGS[r.id].rows,
+    spawn: r.spawn,
+    portals: r.portals.map(({ targetTier: _t, targetMinLv: _a, targetMaxLv: _b, ...p }) => p),
+    bossCorner: BOSS_CORNER_REGIONS.has(r.id) ? { x: 2, y: r.height - 3 } : null,
+  }));
+  return {
+    regions,
+    tiles: Object.keys(CHAR_TO_TILE),
+    minigamesEnabled: MINIGAMES_ENABLED,
+    secretSpots: SECRET_SPOTS.map((s) => ({ region: s.region, x: s.x, y: s.y, id: s.id })),
+  };
+}
 
 // Phase 6: portals show the destination's level range and skulls
 for (const region of Object.values(REGIONS)) {
