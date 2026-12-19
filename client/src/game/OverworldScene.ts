@@ -1,5 +1,8 @@
 import Phaser from 'phaser';
 import {
+  ART_TILE_SIZE,
+  GAME_VIEW_HEIGHT,
+  GAME_VIEW_WIDTH,
   MOVE_COOLDOWN_MS,
   PLAYER_CLASSES,
   RARITY_LABELS,
@@ -21,6 +24,10 @@ import {
 import { getSavedQuality, type GraphicsQuality } from '../ui/quality';
 
 const CANVAS_FONT_FAMILY = "'Segoe UI', Roboto, system-ui, sans-serif";
+/** Phase 16: fixed-pixel drawings were made for 64 px squares; they scale with the square size. */
+const ART_SCALE = TILE_SIZE / ART_TILE_SIZE;
+/** Phase 16: one step tween (half of the old 105 ms, like the step time). */
+const STEP_TWEEN_MS = 52;
 
 interface PlayerSpriteBundle {
   container: Phaser.GameObjects.Container;
@@ -292,6 +299,10 @@ export class OverworldScene extends Phaser.Scene {
   private boardObjects: Phaser.GameObjects.GameObject[] = [];
   private boardLabels: HTMLDivElement[] = [];
   private domBannerTimer: number | null = null;
+  /** Phase 16: world position of every DOM label, re-placed when the camera scrolls. */
+  private domAnchors = new Map<HTMLElement, { x: number; y: number }>();
+  private lastCamScroll = '';
+  private followedContainer: Phaser.GameObjects.Container | null = null;
 
   private cursors: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
   private wasd: {
@@ -501,13 +512,75 @@ export class OverworldScene extends Phaser.Scene {
     this.domOverlayEl.style.height = `${canvas.clientHeight}px`;
   }
 
+  /** Phase 16: world → screen through the camera; hidden while off-screen. */
   private positionDomLabel(el: HTMLElement, worldX: number, worldY: number): void {
+    this.domAnchors.set(el, { x: worldX, y: worldY });
+    this.placeDomLabel(el, worldX, worldY);
+  }
+
+  private placeDomLabel(el: HTMLElement, worldX: number, worldY: number): void {
+    const cam = this.cameras?.main;
+    if (!cam) return;
+    const sx = (worldX - cam.scrollX) * cam.zoom + cam.x;
+    const sy = (worldY - cam.scrollY) * cam.zoom + cam.y;
+    el.style.left = `${(sx / GAME_VIEW_WIDTH) * 100}%`;
+    el.style.top = `${(sy / GAME_VIEW_HEIGHT) * 100}%`;
+    const off = sx < -8 || sy < -8 || sx > GAME_VIEW_WIDTH + 8 || sy > GAME_VIEW_HEIGHT + 8;
+    el.style.visibility = off ? 'hidden' : '';
+  }
+
+  /** Re-places every DOM label after the camera moved (labels removed from the page are forgotten). */
+  private refreshDomLabels(force = false): void {
+    const cam = this.cameras?.main;
+    if (!cam) return;
+    const key = `${cam.scrollX},${cam.scrollY}`;
+    if (!force && key === this.lastCamScroll) return;
+    this.lastCamScroll = key;
+    for (const [el, pos] of this.domAnchors) {
+      if (!el.isConnected) {
+        this.domAnchors.delete(el);
+        continue;
+      }
+      this.placeDomLabel(el, pos.x, pos.y);
+    }
+  }
+
+  /** Phase 16: camera bounds = the map; a map smaller than the view is centred in it. */
+  private updateCameraBounds(): void {
     const map = this.room?.map;
-    if (!map) return;
+    const cam = this.cameras?.main;
+    if (!map || !cam) return;
     const mapW = map.width * TILE_SIZE;
     const mapH = map.height * TILE_SIZE;
-    el.style.left = `${(worldX / mapW) * 100}%`;
-    el.style.top = `${(worldY / mapH) * 100}%`;
+    const bw = Math.max(mapW, GAME_VIEW_WIDTH);
+    const bh = Math.max(mapH, GAME_VIEW_HEIGHT);
+    cam.setBounds(Math.min(0, (mapW - GAME_VIEW_WIDTH) / 2), Math.min(0, (mapH - GAME_VIEW_HEIGHT) / 2), bw, bh);
+  }
+
+  /** Phase 16: the camera follows my player (snaps on a new map). */
+  private followMyPlayer(snap: boolean): void {
+    const cam = this.cameras?.main;
+    const bundle = this.myPlayerId ? this.playerSprites.get(this.myPlayerId) : undefined;
+    if (!cam || !bundle) return;
+    if (this.followedContainer !== bundle.container) {
+      cam.startFollow(bundle.container, true);
+      this.followedContainer = bundle.container;
+    }
+    if (snap) cam.centerOn(bundle.container.x, bundle.container.y);
+    this.refreshDomLabels(true);
+  }
+
+  /** Phase 16: builds a fixed-pixel marker at (0,0) and puts it in a container scaled to the square size. */
+  private scaledMarker(cx: number, cy: number, build: () => void): void {
+    const start = this.propObjects.length;
+    build();
+    const parts = this.propObjects.splice(start);
+    if (parts.length === 0) return;
+    const depthOf = (o: Phaser.GameObjects.GameObject): number => (o as unknown as { depth?: number }).depth ?? 0;
+    parts.sort((a, b) => depthOf(a) - depthOf(b));
+    const depth = Math.min(...parts.map(depthOf));
+    const container = this.add.container(cx, cy, parts).setScale(ART_SCALE).setDepth(depth);
+    this.propObjects.push(container);
   }
 
   public create(): void {
@@ -530,6 +603,8 @@ export class OverworldScene extends Phaser.Scene {
     this.scale.on('resize', () => {
       this.syncDomOverlayBounds();
     });
+    // Phase 16: DOM labels follow the camera
+    this.events.on(Phaser.Scenes.Events.RENDER, () => this.refreshDomLabels());
 
     if (this.input.keyboard) {
       this.cursors = this.input.keyboard.createCursorKeys();
@@ -729,6 +804,7 @@ export class OverworldScene extends Phaser.Scene {
   private clearPropObjects(): void {
     for (const obj of this.propObjects) {
       this.tweens.killTweensOf(obj);
+      if (obj instanceof Phaser.GameObjects.Container) this.tweens.killTweensOf(obj.list);
       obj.destroy();
     }
     this.propObjects = [];
@@ -825,12 +901,20 @@ export class OverworldScene extends Phaser.Scene {
 
     const g = this.mapLayer;
     const s = this.shadowLayer;
+    // Phase 16: tiles are drawn in 64 px art units and scaled to B when baked
+    const B = ART_TILE_SIZE;
+    g.save();
+    g.scaleCanvas(ART_SCALE, ART_SCALE);
+    s.save();
+    s.scaleCanvas(ART_SCALE, ART_SCALE);
 
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const tile: TileType = map.tiles[y][x];
-        const px = x * TILE_SIZE;
-        const py = y * TILE_SIZE;
+        const px = x * B;
+        const py = y * B;
+        const wx = x * TILE_SIZE + TILE_SIZE / 2;
+        const wy = y * TILE_SIZE + TILE_SIZE / 2;
         const rnd = hash2D(x, y);
 
         if (
@@ -848,7 +932,7 @@ export class OverworldScene extends Phaser.Scene {
         ) {
           const base = (x + y) % 2 === 0 ? palette.grassA : palette.grassB;
           g.fillStyle(base, 1);
-          g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          g.fillRect(px, py, B, B);
 
           // Extra terrain detail is high quality only. It is baked once, but it
           // still makes region changes heavier on Chromebooks.
@@ -896,34 +980,35 @@ export class OverworldScene extends Phaser.Scene {
           }
 
           if (tile === 'event') {
-            this.spawnEventMarker(px + TILE_SIZE / 2, py + TILE_SIZE / 2, palette);
+            this.scaledMarker(wx, wy, () => this.spawnEventMarker(0, 0, palette));
           } else if (tile === 'combat') {
-            this.spawnCombatMarker(px + TILE_SIZE / 2, py + TILE_SIZE / 2);
+            this.scaledMarker(wx, wy, () => this.spawnCombatMarker(0, 0));
           } else if (tile === 'shop') {
-            this.spawnShopMarker(px + TILE_SIZE / 2, py + TILE_SIZE / 2);
+            this.scaledMarker(wx, wy, () => this.spawnShopMarker(0, 0));
           } else if (tile === 'minigame') {
-            this.spawnMinigameMarker(px + TILE_SIZE / 2, py + TILE_SIZE / 2);
+            this.scaledMarker(wx, wy, () => this.spawnMinigameMarker(0, 0));
           } else if (tile === 'spring') {
-            this.spawnSpringMarker(px + TILE_SIZE / 2, py + TILE_SIZE / 2);
+            this.scaledMarker(wx, wy, () => this.spawnSpringMarker(0, 0));
           } else if (tile === 'secret_question') {
-            this.spawnSecretQuestionMarker(px + TILE_SIZE / 2, py + TILE_SIZE / 2);
+            this.scaledMarker(wx, wy, () => this.spawnSecretQuestionMarker(0, 0));
           } else if (tile === 'slot') {
-            this.spawnSlotMarker(px + TILE_SIZE / 2, py + TILE_SIZE / 2);
+            this.scaledMarker(wx, wy, () => this.spawnSlotMarker(0, 0));
+            this.spawnSlotLabel(wx, wy);
           } else if (tile === 'boss') {
-            this.spawnBossMarker(px + TILE_SIZE / 2, py + TILE_SIZE / 2);
+            this.scaledMarker(wx, wy, () => this.spawnBossMarker(0, 0));
           } else if (tile === 'captain') {
-            this.spawnCaptainMarker(px + TILE_SIZE / 2, py + TILE_SIZE / 2, map.id);
+            this.scaledMarker(wx, wy, () => this.spawnCaptainMarker(0, 0, map.id));
           } else if (tile === 'chest') {
             const chest = map.chests?.find((c) => c.x === x && c.y === y);
-            this.spawnChestMarker(px + TILE_SIZE / 2, py + TILE_SIZE / 2, chest?.rarity ?? 'comun');
+            this.scaledMarker(wx, wy, () => this.spawnChestMarker(0, 0, chest?.rarity ?? 'comun'));
           }
         } else if (tile === 'path') {
           g.fillStyle(palette.pathBase, 1);
-          g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          g.fillRect(px, py, B, B);
 
           if (q === 'low') {
             g.fillStyle(palette.pathStoneA, 0.55);
-            g.fillRect(px + 6, py + 6, TILE_SIZE - 12, TILE_SIZE - 12);
+            g.fillRect(px + 6, py + 6, B - 12, B - 12);
           } else {
             // Cobblestone pavers
             g.fillStyle(palette.pathStoneA, 1);
@@ -943,42 +1028,42 @@ export class OverworldScene extends Phaser.Scene {
           }
         } else if (tile === 'wall') {
           g.fillStyle(palette.wallFace, 1);
-          g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          g.fillRect(px, py, B, B);
 
           if (q !== 'high') {
             g.fillStyle(palette.wallTop, 1);
-            g.fillRect(px + 4, py + 4, TILE_SIZE - 8, TILE_SIZE - 14);
+            g.fillRect(px + 4, py + 4, B - 8, B - 14);
           } else {
             g.fillStyle(palette.wallTop, 1);
-            g.fillRoundedRect(px + 3, py + 3, TILE_SIZE - 6, TILE_SIZE - 14, 6);
+            g.fillRoundedRect(px + 3, py + 3, B - 6, B - 14, 6);
 
             if (q === 'high') {
               g.fillStyle(palette.wallHighlight, 0.85);
-              g.fillRoundedRect(px + 5, py + 4, TILE_SIZE - 10, 6, 3);
+              g.fillRoundedRect(px + 5, py + 4, B - 10, 6, 3);
             }
 
             // Stone brick seam
             g.lineStyle(1, 0x000000, 0.28);
-            g.lineBetween(px + 6, py + TILE_SIZE - 14, px + TILE_SIZE - 6, py + TILE_SIZE - 14);
-            g.lineBetween(px + TILE_SIZE / 2, py + 8, px + TILE_SIZE / 2, py + TILE_SIZE - 14);
+            g.lineBetween(px + 6, py + B - 14, px + B - 6, py + B - 14);
+            g.lineBetween(px + B / 2, py + 8, px + B / 2, py + B - 14);
 
             // Soft shadow onto walkable tile below
             const below = map.tiles[y + 1]?.[x];
             if (below && below !== 'wall') {
               s.fillStyle(0x000000, q === 'high' ? 0.28 : 0.18);
-              s.fillRect(px, py + TILE_SIZE, TILE_SIZE, q === 'high' ? 10 : 7);
+              s.fillRect(px, py + B, B, q === 'high' ? 10 : 7);
             }
           }
         } else if (tile === 'water') {
           g.fillStyle(palette.waterDeep, 1);
-          g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          g.fillRect(px, py, B, B);
 
           if (q === 'low') {
             g.fillStyle(palette.waterBase, 1);
-            g.fillRect(px + 4, py + 4, TILE_SIZE - 8, TILE_SIZE - 8);
+            g.fillRect(px + 4, py + 4, B - 8, B - 8);
           } else {
             g.fillStyle(palette.waterBase, 1);
-            g.fillRoundedRect(px + 3, py + 3, TILE_SIZE - 6, TILE_SIZE - 6, 8);
+            g.fillRoundedRect(px + 3, py + 3, B - 6, B - 6, 8);
 
             g.fillStyle(palette.waterHighlight, 0.42);
             g.fillRoundedRect(px + 11, py + 18, 22, 4, 2);
@@ -991,21 +1076,24 @@ export class OverworldScene extends Phaser.Scene {
           }
         } else if (tile === 'portal') {
           g.fillStyle(palette.pathBase, 1);
-          g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          g.fillRect(px, py, B, B);
           g.fillStyle(palette.portalBase, 0.92);
           if (q === 'low') {
-            g.fillRect(px + 5, py + 5, TILE_SIZE - 10, TILE_SIZE - 10);
+            g.fillRect(px + 5, py + 5, B - 10, B - 10);
           } else {
-            g.fillRoundedRect(px + 4, py + 4, TILE_SIZE - 8, TILE_SIZE - 8, 12);
+            g.fillRoundedRect(px + 4, py + 4, B - 8, B - 8, 12);
           }
         }
 
         if (q === 'high') {
           g.lineStyle(1, 0x000000, 0.08);
-          g.strokeRect(px, py, TILE_SIZE, TILE_SIZE);
+          g.strokeRect(px, py, B, B);
         }
       }
     }
+
+    g.restore();
+    s.restore();
 
     this.bakeStaticMap(q);
 
@@ -1058,7 +1146,7 @@ export class OverworldScene extends Phaser.Scene {
       const belowTile = map.tiles[portal.y + 1]?.[portal.x];
       const placeBelow =
         portal.y <= 1 || (aboveTile === 'wall' && belowTile !== undefined && belowTile !== 'wall');
-      const labelY = placeBelow ? cy + 40 : cy - 40;
+      const labelY = placeBelow ? cy + TILE_SIZE * 0.625 : cy - TILE_SIZE * 0.625;
       const labelX = Math.max(76, Math.min(mapPixelWidth - 76, cx));
 
       const overlay = this.ensureDomOverlay();
@@ -1071,6 +1159,9 @@ export class OverworldScene extends Phaser.Scene {
         this.domPortalEls.push(portalEl);
       }
     }
+
+    this.updateCameraBounds();
+    this.refreshDomLabels(true);
   }
 
   private spawnShopMarker(cx: number, cy: number): void {
@@ -1110,9 +1201,10 @@ export class OverworldScene extends Phaser.Scene {
     if (spot) {
       const cx = spot.x * TILE_SIZE + TILE_SIZE / 2;
       const cy = spot.y * TILE_SIZE + TILE_SIZE / 2;
-      const post = this.add.rectangle(cx, cy + 6, 10, 22, 0x6b4f2a, 1).setDepth(4);
+      const k = ART_SCALE;
+      const post = this.add.rectangle(cx, cy + 6 * k, 10 * k, 22 * k, 0x6b4f2a, 1).setDepth(4);
       const sign = this.add
-        .rectangle(cx, cy - 8, 28, 16, 0xf5e6c8, 1)
+        .rectangle(cx, cy - 8 * k, 28 * k, 16 * k, 0xf5e6c8, 1)
         .setStrokeStyle(2, 0x92400e, 1)
         .setDepth(5);
       this.boardObjects.push(post, sign);
@@ -1121,7 +1213,7 @@ export class OverworldScene extends Phaser.Scene {
       label.className = 'map-portal-label';
       label.textContent = 'Tablón';
       overlay.appendChild(label);
-      this.positionDomLabel(label, cx, cy - 34);
+      this.positionDomLabel(label, cx, cy - 34 * ART_SCALE);
       this.boardLabels.push(label);
       }
     }
@@ -1134,14 +1226,17 @@ export class OverworldScene extends Phaser.Scene {
       .setDepth(4);
     const light = this.add.rectangle(cx, cy - 2, 22, 10, 0xfde68a, 0.9).setDepth(5);
     this.propObjects.push(machine, light);
+  }
 
+  /** Phase 16: the slot label is placed in world coordinates (the marker itself is scaled). */
+  private spawnSlotLabel(cx: number, cy: number): void {
     const overlay = this.ensureDomOverlay();
     if (overlay) {
       const label = document.createElement('div');
       label.className = 'map-portal-label';
       label.textContent = 'Slot machine';
       overlay.appendChild(label);
-      this.positionDomLabel(label, cx, cy - 36);
+      this.positionDomLabel(label, cx, cy - 36 * ART_SCALE);
       this.domPortalEls.push(label);
     }
   }
@@ -1225,7 +1320,7 @@ export class OverworldScene extends Phaser.Scene {
         .setStrokeStyle(2, 0xe0f2fe, 0.95);
       const eyeL = this.add.circle(-4, -1, 3, 0xffffff, 1);
       const eyeR = this.add.circle(4, -1, 3, 0xffffff, 1);
-      this.blueCreatureSprite = this.add.container(cx, cy, [body, eyeL, eyeR]).setDepth(16);
+      this.blueCreatureSprite = this.add.container(cx, cy, [body, eyeL, eyeR]).setDepth(16).setScale(ART_SCALE);
     } else {
       this.blueCreatureSprite.setPosition(cx, cy);
     }
@@ -1251,7 +1346,7 @@ export class OverworldScene extends Phaser.Scene {
           .setStrokeStyle(2, 0xfca5a5, 0.95);
         const eyeL = this.add.circle(-4, -2, 2.5, 0xfef08a, 1);
         const eyeR = this.add.circle(4, -2, 2.5, 0xfef08a, 1);
-        container = this.add.container(cx, cy, [body, eyeL, eyeR]).setDepth(14);
+        container = this.add.container(cx, cy, [body, eyeL, eyeR]).setDepth(14).setScale(ART_SCALE);
         this.roamingSprites.set(m.id, container);
       } else {
         container.setPosition(cx, cy);
@@ -1535,6 +1630,8 @@ export class OverworldScene extends Phaser.Scene {
         if (ring) container.add(ring);
         container.add([avatar]);
         container.setDepth(isMe ? 20 : 12);
+        // Phase 16: the avatar fits one small square
+        container.setScale(ART_SCALE);
 
         let labelEl: HTMLDivElement | null = null;
         if (overlay) {
@@ -1575,6 +1672,7 @@ export class OverworldScene extends Phaser.Scene {
         }
       }
     }
+    this.followMyPlayer(snapImmediately);
   }
 
   public movePlayerSprite(playerId: string, tileX: number, tileY: number): void {
@@ -1598,7 +1696,7 @@ export class OverworldScene extends Phaser.Scene {
       targets: bundle.container,
       x: targetX,
       y: targetY,
-      duration: 105,
+      duration: STEP_TWEEN_MS,
       ease: 'Sine.easeOut',
       onUpdate: () => {
         if (bundle.labelEl) {

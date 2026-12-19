@@ -255,6 +255,7 @@ import {
   findPortalAt,
   findWalkableNearby,
   getRegion,
+  BIG_MAP_REGIONS,
   isTileWalkable,
   regionHasFights,
   spawnBlueCreature,
@@ -302,6 +303,8 @@ export interface InternalRoom {
   keyPieces?: string[];
   /** Phase 13: hidden secret spots already found. */
   secretSpotsFound?: string[];
+  /** Phase 16: 2 once positions in the Valderroble maps use the 40x30 grid (missing = old 20x15 save). */
+  mapScale?: number;
 }
 
 /** Phase 10: a spin waiting for Retener (never saved). */
@@ -622,6 +625,7 @@ export class RoomManager {
         room.boardTasks = Array.isArray(room.boardTasks) ? room.boardTasks : [];
         if (room.blueCreature) room.blueCreature.tier = room.blueCreature.tier ?? 1;
         this.migrateAreas(room);
+        this.migrateBigMaps(room);
         for (const p of room.players) {
           if (!p.race) p.race = 'Human';
           if (p.subclass === undefined) p.subclass = null;
@@ -822,6 +826,38 @@ export class RoomManager {
     }
   }
 
+  /**
+   * Phase 16: the 4 Valderroble maps became 40x30 (each old square = 2x2). Old saves get their
+   * positions and portal keys in those maps doubled, then land on a walkable square.
+   */
+  private migrateBigMaps(room: InternalRoom): void {
+    if (room.mapScale === 2) return;
+    const big = new Set(BIG_MAP_REGIONS);
+    const fix = (regionId: string, pos: { x: number; y: number }): void => {
+      const map = getRegion(regionId);
+      pos.x = Math.min(map.width - 1, pos.x * 2);
+      pos.y = Math.min(map.height - 1, pos.y * 2);
+      const tile = map.tiles[pos.y]?.[pos.x];
+      if (tile === 'wall' || tile === 'water' || tile === undefined) {
+        pos.x = map.spawn.x;
+        pos.y = map.spawn.y;
+      }
+    };
+    if (big.has(room.regionId)) {
+      for (const p of room.players) fix(room.regionId, p);
+      for (const m of room.roamingMonsters ?? []) fix(room.regionId, m);
+    }
+    if (room.blueCreature && big.has(room.blueCreature.regionId)) fix(room.blueCreature.regionId, room.blueCreature);
+    const doubleKey = (key: string): string => {
+      const m = /^([a-z0-9-]+):(\d+),(\d+)$/.exec(key);
+      if (!m || !big.has(m[1])) return key;
+      return portalKey(m[1], Number(m[2]) * 2, Number(m[3]) * 2);
+    };
+    room.unlockedPortals = (room.unlockedPortals ?? []).map(doubleKey);
+    for (const task of room.boardTasks ?? []) task.portalKey = doubleKey(task.portalKey);
+    room.mapScale = 2;
+  }
+
   /** Phase 13: pieces of a hub's key the room has. */
   private piecesOf(room: InternalRoom, hub: string): number {
     const key = AREA_KEYS[hub];
@@ -973,6 +1009,7 @@ export class RoomManager {
     const player = this.createPlayer(name, race, STARTING_REGION_ID, 0);
     const room: InternalRoom = {
       v: SAVE_VERSION,
+      mapScale: 2,
       code,
       hostId: player.id,
       phase: 'lobby',
@@ -6683,9 +6720,13 @@ export class RoomManager {
 
       const tier = (room.blueCreature?.tier ?? ((room.celestialDefeated ?? 0) + 1)) as 1 | 2 | 3;
       const jumpEvery = tier === 1 ? 3 : 2;
-      const hideThisTick = this.blueCreatureTicks % (tier + 2) !== 0;
+      // Phase 16: ticks come twice as often; odd ticks are only an extra small step,
+      // so jumps and hiding keep the old pace.
+      const slowTick = Math.floor(this.blueCreatureTicks / 2);
+      const halfTick = this.blueCreatureTicks % 2 === 1;
+      const hideThisTick = slowTick % (tier + 2) !== 0;
 
-      if (!room.blueCreature || this.blueCreatureTicks % jumpEvery === 0) {
+      if (!room.blueCreature || (!halfTick && slowTick % jumpEvery === 0)) {
         room.blueCreature = spawnBlueCreature(room.blueCreature?.regionId, tier);
         updated.push({ code: room.code, creature: room.blueCreature });
         continue;
@@ -6693,7 +6734,7 @@ export class RoomManager {
       if (hideThisTick) continue;
 
       const map = getRegion(room.blueCreature.regionId);
-      if (tier >= 2 && Math.random() < (tier === 3 ? 0.7 : 0.4)) {
+      if (!halfTick && tier >= 2 && Math.random() < (tier === 3 ? 0.7 : 0.4)) {
         room.blueCreature = spawnBlueCreature(room.blueCreature.regionId, tier);
         updated.push({ code: room.code, creature: room.blueCreature });
         continue;
