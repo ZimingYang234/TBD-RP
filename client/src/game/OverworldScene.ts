@@ -26,16 +26,38 @@ import { getSavedQuality, type GraphicsQuality } from '../ui/quality';
 const CANVAS_FONT_FAMILY = "'Segoe UI', Roboto, system-ui, sans-serif";
 /** Phase 16: fixed-pixel drawings were made for 64 px squares; they scale with the square size. */
 const ART_SCALE = TILE_SIZE / ART_TILE_SIZE;
-/** Phase 16: one step tween (half of the old 105 ms, like the step time). */
-const STEP_TWEEN_MS = 52;
+/** Phase 17: roaming monsters and the blue creature step rarely, so their glide is longer. */
+const CREATURE_GLIDE_MS = 360;
+/** Phase 17: walking bounce (art px, before ART_SCALE) and lean (degrees). */
+const WALK_BOB_PX = 4;
+const WALK_LEAN_DEG = 7;
+/** Phase 17: smooth camera follow. */
+const CAMERA_LERP = 0.12;
+/** Phase 17: dust puff fade time. */
+const DUST_FADE_MS = 300;
+/** Phase 17: largest baked map texture side (safe under the WebGL limit on Chromebooks). */
+const BAKE_CHUNK_PX = 1024;
 
 interface PlayerSpriteBundle {
   container: Phaser.GameObjects.Container;
+  /** Phase 17: bobs and leans while walking (the ring stays on the ground). */
+  body: Phaser.GameObjects.Container;
   avatar: Phaser.GameObjects.Container;
   ring: Phaser.GameObjects.Ellipse | null;
   labelEl: HTMLDivElement | null;
   tileX: number;
   tileY: number;
+  /** Phase 17: steps taken (dust every 2nd step). */
+  steps: number;
+}
+
+/** Phase 17: walking bounce state of one gliding sprite. */
+interface WalkAnim {
+  body: Phaser.GameObjects.Container;
+  movingUntil: number;
+  stepMs: number;
+  dir: number;
+  phase: number;
 }
 
 interface ThemePalette {
@@ -276,10 +298,8 @@ export class OverworldScene extends Phaser.Scene {
 
   private mapLayer: Phaser.GameObjects.Graphics | null = null;
   private shadowLayer: Phaser.GameObjects.Graphics | null = null;
-  private bakedMapImage: Phaser.GameObjects.Image | null = null;
-  private bakedShadowImage: Phaser.GameObjects.Image | null = null;
-  private bakedMapKey: string | null = null;
-  private bakedShadowKey: string | null = null;
+  /** Phase 17: the baked map is split in chunks of at most BAKE_CHUNK_PX (WebGL texture limit). */
+  private bakedChunks: Array<{ key: string; image: Phaser.GameObjects.Image }> = [];
   private propObjects: Phaser.GameObjects.GameObject[] = [];
   /** Phase 13: soft glow on hidden secret spots next to my player. */
   private secretGlows = new Map<string, Phaser.GameObjects.Arc>();
@@ -303,6 +323,10 @@ export class OverworldScene extends Phaser.Scene {
   private domAnchors = new Map<HTMLElement, { x: number; y: number }>();
   private lastCamScroll = '';
   private followedContainer: Phaser.GameObjects.Container | null = null;
+  /** Phase 17: sprites gliding between squares (key = the moving container). */
+  private walkAnims = new Map<Phaser.GameObjects.Container, WalkAnim>();
+  private reducedMotionQuery: MediaQueryList | null =
+    typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
   private cursors: Phaser.Types.Input.Keyboard.CursorKeys | null = null;
   private wasd: {
@@ -557,14 +581,115 @@ export class OverworldScene extends Phaser.Scene {
     cam.setBounds(Math.min(0, (mapW - GAME_VIEW_WIDTH) / 2), Math.min(0, (mapH - GAME_VIEW_HEIGHT) / 2), bw, bh);
   }
 
+  /** Phase 17: glide only (no bounce, dust or camera lerp) when the system asks for less motion. */
+  private reducedMotion(): boolean {
+    return this.reducedMotionQuery?.matches ?? false;
+  }
+
+  /**
+   * Phase 17: glides a sprite to a square with a linear tween (one continuous glide while a key is held),
+   * and marks it as walking so its body bobs and leans. Far jumps (portals, respawns) snap.
+   */
+  private glideTo(
+    outer: Phaser.GameObjects.Container,
+    body: Phaser.GameObjects.Container | null,
+    x: number,
+    y: number,
+    duration: number,
+    onUpdate?: () => void
+  ): boolean {
+    this.tweens.killTweensOf(outer);
+    const far = Math.abs(x - outer.x) + Math.abs(y - outer.y) > TILE_SIZE * 2.5;
+    if (far) {
+      outer.setPosition(x, y);
+      onUpdate?.();
+      return false;
+    }
+    const dx = Math.sign(x - outer.x);
+    this.tweens.add({
+      targets: outer,
+      x,
+      y,
+      duration,
+      ease: 'Linear',
+      onUpdate: () => onUpdate?.(),
+      onComplete: () => onUpdate?.(),
+    });
+    if (body && !this.reducedMotion()) {
+      let anim = this.walkAnims.get(outer);
+      if (!anim) {
+        anim = { body, movingUntil: 0, stepMs: duration, dir: 0, phase: 0 };
+        this.walkAnims.set(outer, anim);
+      }
+      anim.body = body;
+      anim.stepMs = duration;
+      // A little grace so held-key steps chain into one bounce without settling in between.
+      anim.movingUntil = this.time.now + duration + 45;
+      anim.dir = dx;
+    }
+    return true;
+  }
+
+  /** Phase 17: bob up/down and lean toward the direction while moving; settle back when stopped. */
+  private tickWalkAnims(time: number, delta: number): void {
+    if (this.walkAnims.size === 0) return;
+    const settle = Math.min(1, delta / 70);
+    for (const [outer, anim] of this.walkAnims) {
+      const body = anim.body;
+      if (!outer.active || !body.active) {
+        this.walkAnims.delete(outer);
+        continue;
+      }
+      const moving = time < anim.movingUntil;
+      let targetY = 0;
+      let targetAngle = 0;
+      if (moving) {
+        anim.phase += (delta / anim.stepMs) * Math.PI;
+        targetY = -Math.abs(Math.sin(anim.phase)) * WALK_BOB_PX;
+        targetAngle = anim.dir * WALK_LEAN_DEG;
+        body.y = targetY;
+      } else {
+        anim.phase = 0;
+        body.y += (targetY - body.y) * settle;
+      }
+      body.angle += (targetAngle - body.angle) * settle;
+      if (!moving && Math.abs(body.y) < 0.05 && Math.abs(body.angle) < 0.05) {
+        body.y = 0;
+        body.angle = 0;
+        this.walkAnims.delete(outer);
+      }
+    }
+  }
+
+  /** Phase 17: small dust puff at the feet (not on low quality or reduced motion). */
+  private spawnDust(x: number, y: number): void {
+    if (this.quality === 'low' || this.reducedMotion()) return;
+    const puff = this.add
+      .ellipse(x, y + TILE_SIZE * 0.32, TILE_SIZE * 0.3, TILE_SIZE * 0.14, 0xd8cba8, 0.55)
+      .setDepth(11);
+    this.tweens.add({
+      targets: puff,
+      alpha: 0,
+      scaleX: 1.7,
+      scaleY: 1.4,
+      y: puff.y - TILE_SIZE * 0.08,
+      duration: DUST_FADE_MS,
+      ease: 'Quad.easeOut',
+      onComplete: () => puff.destroy(),
+    });
+  }
+
   /** Phase 16: the camera follows my player (snaps on a new map). */
   private followMyPlayer(snap: boolean): void {
     const cam = this.cameras?.main;
     const bundle = this.myPlayerId ? this.playerSprites.get(this.myPlayerId) : undefined;
     if (!cam || !bundle) return;
+    const lerp = this.reducedMotion() ? 1 : CAMERA_LERP;
     if (this.followedContainer !== bundle.container) {
-      cam.startFollow(bundle.container, true);
+      cam.startFollow(bundle.container, true, lerp, lerp);
       this.followedContainer = bundle.container;
+    } else {
+      cam.setLerp(lerp, lerp);
     }
     if (snap) cam.centerOn(bundle.container.x, bundle.container.y);
     this.refreshDomLabels(true);
@@ -711,7 +836,8 @@ export class OverworldScene extends Phaser.Scene {
     }
   }
 
-  public update(time: number): void {
+  public update(time: number, delta: number): void {
+    this.tickWalkAnims(time, delta);
     if (this.inputBlocked || !this.room || this.room.phase !== 'playing' || !this.onMoveRequest) {
       return;
     }
@@ -847,38 +973,58 @@ export class OverworldScene extends Phaser.Scene {
     }
   }
 
-  private releaseBake(key: string | null, image: Phaser.GameObjects.Image | null): void {
-    image?.destroy();
-    if (key && this.textures.exists(key)) {
-      this.textures.remove(key);
+  private releaseBakes(): void {
+    for (const { key, image } of this.bakedChunks) {
+      image.destroy();
+      if (this.textures.exists(key)) this.textures.remove(key);
     }
+    this.bakedChunks = [];
   }
 
-  /** Flatten tile drawing into one image so Chromebooks are not replaying hundreds of fills every frame. */
+  /**
+   * Phase 17: draws a layer once into a plain canvas, then cuts it into textures of at most
+   * BAKE_CHUNK_PX per side, so an 80x60 map (3840x2880) never needs one texture over the WebGL limit.
+   */
+  private bakeLayerInChunks(layer: Phaser.GameObjects.Graphics, keyBase: string, width: number, height: number, depth: number): void {
+    const full = document.createElement('canvas');
+    full.width = width;
+    full.height = height;
+    layer.setVisible(true).setActive(true);
+    layer.generateTexture(full, width, height);
+    for (let cy = 0; cy < height; cy += BAKE_CHUNK_PX) {
+      for (let cx = 0; cx < width; cx += BAKE_CHUNK_PX) {
+        const w = Math.min(BAKE_CHUNK_PX, width - cx);
+        const h = Math.min(BAKE_CHUNK_PX, height - cy);
+        const key = `${keyBase}-${cx}-${cy}`;
+        if (this.textures.exists(key)) this.textures.remove(key);
+        const tex = this.textures.createCanvas(key, w, h);
+        if (!tex) continue;
+        tex.context.drawImage(full, cx, cy, w, h, 0, 0, w, h);
+        tex.refresh();
+        const image = this.add.image(cx, cy, key).setOrigin(0, 0).setDepth(depth);
+        this.bakedChunks.push({ key, image });
+      }
+    }
+    // Free the big canvas right away (Chromebooks are short on memory).
+    full.width = 0;
+    full.height = 0;
+  }
+
+  /** Flatten tile drawing into images so Chromebooks are not replaying hundreds of fills every frame. */
   private bakeStaticMap(quality: GraphicsQuality): void {
     if (!this.mapLayer || !this.room) return;
     const { map } = this.room;
     const width = map.width * TILE_SIZE;
     const height = map.height * TILE_SIZE;
 
-    this.releaseBake(this.bakedMapKey, this.bakedMapImage);
-    this.bakedMapImage = null;
-    this.bakedMapKey = `bake-map-${map.id}-${quality}`;
-    this.mapLayer.setVisible(true).setActive(true);
-    this.mapLayer.generateTexture(this.bakedMapKey, width, height);
+    this.releaseBakes();
+    this.bakeLayerInChunks(this.mapLayer, `bake-map-${map.id}-${quality}`, width, height, 1);
     this.mapLayer.clear();
     this.mapLayer.setVisible(false).setActive(false);
-    this.bakedMapImage = this.add.image(0, 0, this.bakedMapKey).setOrigin(0, 0).setDepth(1);
 
-    this.releaseBake(this.bakedShadowKey, this.bakedShadowImage);
-    this.bakedShadowImage = null;
-    this.bakedShadowKey = null;
     if (this.shadowLayer) {
       if (quality === 'high') {
-        this.bakedShadowKey = `bake-shadow-${map.id}-${quality}`;
-        this.shadowLayer.setVisible(true).setActive(true);
-        this.shadowLayer.generateTexture(this.bakedShadowKey, width, height);
-        this.bakedShadowImage = this.add.image(0, 0, this.bakedShadowKey).setOrigin(0, 0).setDepth(2);
+        this.bakeLayerInChunks(this.shadowLayer, `bake-shadow-${map.id}-${quality}`, width, height, 2);
       }
       this.shadowLayer.clear();
       this.shadowLayer.setVisible(false).setActive(false);
@@ -1305,6 +1451,7 @@ export class OverworldScene extends Phaser.Scene {
     if (!this.isSceneReady || !this.room) return;
     if (!creature || creature.regionId !== this.room.regionId) {
       if (this.blueCreatureSprite) {
+        this.tweens.killTweensOf(this.blueCreatureSprite);
         this.blueCreatureSprite.destroy();
         this.blueCreatureSprite = null;
       }
@@ -1320,9 +1467,12 @@ export class OverworldScene extends Phaser.Scene {
         .setStrokeStyle(2, 0xe0f2fe, 0.95);
       const eyeL = this.add.circle(-4, -1, 3, 0xffffff, 1);
       const eyeR = this.add.circle(4, -1, 3, 0xffffff, 1);
-      this.blueCreatureSprite = this.add.container(cx, cy, [body, eyeL, eyeR]).setDepth(16).setScale(ART_SCALE);
-    } else {
-      this.blueCreatureSprite.setPosition(cx, cy);
+      // Phase 17: inner body bobs while gliding
+      const inner = this.add.container(0, 0, [body, eyeL, eyeR]);
+      this.blueCreatureSprite = this.add.container(cx, cy, [inner]).setDepth(16).setScale(ART_SCALE);
+    } else if (this.blueCreatureSprite.x !== cx || this.blueCreatureSprite.y !== cy) {
+      const inner = this.blueCreatureSprite.list[0] as Phaser.GameObjects.Container | undefined;
+      this.glideTo(this.blueCreatureSprite, inner ?? null, cx, cy, CREATURE_GLIDE_MS);
     }
   }
 
@@ -1331,6 +1481,7 @@ export class OverworldScene extends Phaser.Scene {
     const activeIds = new Set(monsters.map((m) => m.id));
     for (const [id, sprite] of this.roamingSprites.entries()) {
       if (!activeIds.has(id)) {
+        this.tweens.killTweensOf(sprite);
         sprite.destroy();
         this.roamingSprites.delete(id);
       }
@@ -1346,10 +1497,13 @@ export class OverworldScene extends Phaser.Scene {
           .setStrokeStyle(2, 0xfca5a5, 0.95);
         const eyeL = this.add.circle(-4, -2, 2.5, 0xfef08a, 1);
         const eyeR = this.add.circle(4, -2, 2.5, 0xfef08a, 1);
-        container = this.add.container(cx, cy, [body, eyeL, eyeR]).setDepth(14).setScale(ART_SCALE);
+        // Phase 17: inner body bobs while gliding
+        const inner = this.add.container(0, 0, [body, eyeL, eyeR]);
+        container = this.add.container(cx, cy, [inner]).setDepth(14).setScale(ART_SCALE);
         this.roamingSprites.set(m.id, container);
-      } else {
-        container.setPosition(cx, cy);
+      } else if (container.x !== cx || container.y !== cy) {
+        const inner = container.list[0] as Phaser.GameObjects.Container | undefined;
+        this.glideTo(container, inner ?? null, cx, cy, CREATURE_GLIDE_MS);
       }
     }
   }
@@ -1627,8 +1781,10 @@ export class OverworldScene extends Phaser.Scene {
 
         const avatar = this.createHeroAvatar(player.playerClass);
 
+        // Phase 17: the body bobs and leans while walking; the ring stays on the ground
+        const body = this.add.container(0, 0, [avatar]);
         if (ring) container.add(ring);
-        container.add([avatar]);
+        container.add([body]);
         container.setDepth(isMe ? 20 : 12);
         // Phase 16: the avatar fits one small square
         container.setScale(ART_SCALE);
@@ -1643,11 +1799,13 @@ export class OverworldScene extends Phaser.Scene {
 
         bundle = {
           container,
+          body,
           avatar,
           ring,
           labelEl,
           tileX: player.x,
           tileY: player.y,
+          steps: 0,
         };
         this.playerSprites.set(player.id, bundle);
       }
@@ -1684,34 +1842,16 @@ export class OverworldScene extends Phaser.Scene {
     const targetX = tileX * TILE_SIZE + TILE_SIZE / 2;
     const targetY = tileY * TILE_SIZE + TILE_SIZE / 2;
 
-    this.tweens.killTweensOf(bundle.container);
-    if (this.quality !== 'high') {
-      bundle.container.setPosition(targetX, targetY);
+    // Phase 17: always glide (every quality), linear and as long as one step, so walking never stutters
+    const placeLabel = (): void => {
       if (bundle.labelEl) {
-        this.positionDomLabel(bundle.labelEl, targetX, targetY - TILE_SIZE * 0.6);
+        this.positionDomLabel(bundle.labelEl, bundle.container.x, bundle.container.y - TILE_SIZE * 0.6);
       }
-      return;
+    };
+    const glided = this.glideTo(bundle.container, bundle.body, targetX, targetY, MOVE_COOLDOWN_MS, placeLabel);
+    if (glided) {
+      bundle.steps += 1;
+      if (bundle.steps % 2 === 0) this.spawnDust(bundle.container.x, bundle.container.y);
     }
-    this.tweens.add({
-      targets: bundle.container,
-      x: targetX,
-      y: targetY,
-      duration: STEP_TWEEN_MS,
-      ease: 'Sine.easeOut',
-      onUpdate: () => {
-        if (bundle.labelEl) {
-          this.positionDomLabel(
-            bundle.labelEl,
-            bundle.container.x,
-            bundle.container.y - TILE_SIZE * 0.6
-          );
-        }
-      },
-      onComplete: () => {
-        if (bundle.labelEl) {
-          this.positionDomLabel(bundle.labelEl, targetX, targetY - TILE_SIZE * 0.6);
-        }
-      },
-    });
   }
 }
