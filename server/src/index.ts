@@ -9,6 +9,8 @@ import express from 'express';
 import { Server } from 'socket.io';
 import {
   DUO_PROMPT_MS,
+  ROAMING_STEP_MS,
+  BLUE_CREATURE_STEP_MS,
   ENEMY_CHAIN_SPEED,
   ELF_DODGE_WINDOW_MULT,
   RACES,
@@ -1064,14 +1066,14 @@ const roamingInterval = setInterval(() => {
   for (const item of updatedRooms) {
     io.to(item.code).emit('roaming_moved', item.monsters);
   }
-}, 5000);
+}, ROAMING_STEP_MS);
 
 const blueCreatureInterval = setInterval(() => {
   const updates = roomManager.tickBlueCreature();
   for (const item of updates) {
     io.to(item.code).emit('blue_creature_moved', item.creature);
   }
-}, 2400);
+}, BLUE_CREATURE_STEP_MS);
 
 process.on('SIGINT', () => {
   clearInterval(roamingInterval);

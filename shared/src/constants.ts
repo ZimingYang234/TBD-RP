@@ -22,8 +22,19 @@ export const GAME_TITLE = 'TBD';
 
 export const MAX_PLAYERS = 4;
 export const ROOM_CODE_LENGTH = 4;
-export const TILE_SIZE = 64;
-export const MOVE_COOLDOWN_MS = 130;
+/** Phase 16: smaller squares (was 64); the camera follows the player on big maps. */
+export const TILE_SIZE = 48;
+/** Size the old drawings were made for: fixed-pixel art scales by TILE_SIZE / ART_TILE_SIZE. */
+export const ART_TILE_SIZE = 64;
+/** Phase 16: fixed Phaser view (what a 20x15 map at 64 px used to fill). */
+export const GAME_VIEW_WIDTH = 1280;
+export const GAME_VIEW_HEIGHT = 960;
+/** Phase 16: one step = one small square, so the step time is half of the old 130 ms. */
+export const MOVE_COOLDOWN_MS = 65;
+/** Phase 16: roaming monsters step twice as often (was 5000 ms). */
+export const ROAMING_STEP_MS = 2500;
+/** Phase 16: the blue creature ticks twice as often (was 2400 ms); jumps and hiding keep their old pace. */
+export const BLUE_CREATURE_STEP_MS = 1200;
 export const PORTAL_COOLDOWN_MS = 700;
 export const EVENT_TILE_COOLDOWN_MS = 12_000;
 export const COMBAT_TILE_COOLDOWN_MS = 12_000;
@@ -1433,15 +1444,15 @@ export interface SecretSpotDef {
   piece?: string;
 }
 export const SECRET_SPOTS: SecretSpotDef[] = [
-  { id: 'aldea-llave', region: 'valderroble', x: 18, y: 12, piece: 'valderroble:aldea' },
-  { id: 'aldea-1', region: 'valderroble', x: 2, y: 4, gold: 30 },
-  { id: 'aldea-2', region: 'valderroble', x: 16, y: 9, item: 'potion' },
-  { id: 'bosque-1', region: 'valderroble-bosque', x: 3, y: 1, gold: 40 },
-  { id: 'bosque-2', region: 'valderroble-bosque', x: 18, y: 13, item: 'potion' },
-  { id: 'mina-1', region: 'valderroble-mina', x: 1, y: 1, gold: 45 },
-  { id: 'mina-2', region: 'valderroble-mina', x: 18, y: 12, item: 'bomb' },
-  { id: 'campamento-1', region: 'valderroble-campamento', x: 18, y: 1, gold: 50 },
-  { id: 'campamento-2', region: 'valderroble-campamento', x: 1, y: 7, item: 'potion' },
+  { id: 'aldea-llave', region: 'valderroble', x: 36, y: 24, piece: 'valderroble:aldea' },
+  { id: 'aldea-1', region: 'valderroble', x: 4, y: 8, gold: 30 },
+  { id: 'aldea-2', region: 'valderroble', x: 32, y: 18, item: 'potion' },
+  { id: 'bosque-1', region: 'valderroble-bosque', x: 6, y: 2, gold: 40 },
+  { id: 'bosque-2', region: 'valderroble-bosque', x: 36, y: 26, item: 'potion' },
+  { id: 'mina-1', region: 'valderroble-mina', x: 2, y: 2, gold: 45 },
+  { id: 'mina-2', region: 'valderroble-mina', x: 36, y: 24, item: 'bomb' },
+  { id: 'campamento-1', region: 'valderroble-campamento', x: 36, y: 2, gold: 50 },
+  { id: 'campamento-2', region: 'valderroble-campamento', x: 2, y: 14, item: 'potion' },
 ];
 
 /** Telegraphs: what each move says on the card (one round before) and what to do. */
