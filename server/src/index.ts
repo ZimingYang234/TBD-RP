@@ -10,6 +10,7 @@ import { Server } from 'socket.io';
 import {
   DUO_PROMPT_MS,
   ENEMY_CHAIN_SPEED,
+  ELF_DODGE_WINDOW_MULT,
   RACES,
   type SubclassId,
   type ClientToServerEvents,
@@ -102,7 +103,7 @@ function scheduleEnemyTurnIfNeeded(roomCode: string, chained = false): void {
   if (telegraph) {
     io.to(roomCode).emit('enemy_telegraph', {
       ...telegraph,
-      windowMs: Math.round(1700 / speed),
+      windowMs: Math.round((1700 * (telegraph.elfDodge ? ELF_DODGE_WINDOW_MULT : 1)) / speed),
       ...(fast ? { speed } : {}),
     });
   }
@@ -126,7 +127,7 @@ function scheduleEnemyTurnIfNeeded(roomCode: string, chained = false): void {
       roll: outcome.roll,
     });
     scheduleEnemyTurnIfNeeded(roomCode, true);
-  }, Math.round(1850 / speed));
+  }, Math.round((1850 + (telegraph?.elfDodge ? 1700 * (ELF_DODGE_WINDOW_MULT - 1) : 0)) / speed));
 
   enemyTurnTimers.set(roomCode, timer);
 }
@@ -631,9 +632,14 @@ io.on('connection', (socket) => {
   });
 
   socket.on('combat_dodge', (payload) => {
+    // Phase 15: an Elfo target sends perfects (0-3); markPlayerDodged validates it
+    if (payload && 'perfects' in payload) {
+      roomManager.markPlayerDodged(socket.id, { perfects: Number(payload.perfects) });
+      return;
+    }
     const quality =
       payload?.quality === 'perfect' || payload?.quality === 'medium' ? payload.quality : 'bad';
-    roomManager.markPlayerDodged(socket.id, quality);
+    roomManager.markPlayerDodged(socket.id, { quality });
   });
 
   socket.on('complete_boss_arena', (payload) => {

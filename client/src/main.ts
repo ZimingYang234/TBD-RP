@@ -237,6 +237,9 @@ const combatModal = new CombatModal({
   onDodge: (quality) => {
     socket.emit('combat_dodge', { quality });
   },
+  onElfDodge: (perfects) => {
+    socket.emit('combat_dodge', { perfects });
+  },
   onSkipTurn: () => {
     socket.emit('skip_combat_turn');
   },
@@ -1120,8 +1123,8 @@ socket.on('combat_updated', ({ room, roll }) => {
   syncInputLock();
 });
 
-socket.on('enemy_telegraph', ({ enemyName, targetPlayerId, targetPlayerName, windowMs, heavy, area, note, speed }) => {
-  combatModal.showDodgePrompt(enemyName, targetPlayerId, targetPlayerName, windowMs, Boolean(heavy), Boolean(area), note ?? '', speed ?? 1);
+socket.on('enemy_telegraph', ({ enemyName, targetPlayerId, targetPlayerName, windowMs, heavy, area, note, speed, elfDodge }) => {
+  combatModal.showDodgePrompt(enemyName, targetPlayerId, targetPlayerName, windowMs, Boolean(heavy), Boolean(area), note ?? '', speed ?? 1, Boolean(elfDodge));
 });
 
 // Phase 8: "X te regaló Y" card with an Equipar button

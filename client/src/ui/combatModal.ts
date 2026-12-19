@@ -26,6 +26,8 @@ import {
   FX_TURN_BANNER_MS,
   TRAP_LABELS,
   trapOfAction,
+  ELF_DODGE_BANDS,
+  ELF_DODGE_PCT,
   type ActionPreview,
   type CombatGroup,
   type CombatGuide,
@@ -101,6 +103,8 @@ export interface CombatModalCallbacks {
   onSupport: (kind: 'animar' | 'cubrir') => void;
   onDuoRespond: (accept: boolean) => void;
   onDodge: (quality: 'perfect' | 'medium' | 'bad') => void;
+  /** Phase 15: Elfo triple dodge result (perfect bars, 0-3). */
+  onElfDodge: (perfects: number) => void;
   onSkipTurn: () => void;
   onOutcomeClosed: () => void;
   /** Phase 11: "i" button opens the Grimorio on this map or boss. */
@@ -1711,7 +1715,11 @@ export class CombatModal {
           <div class="bt-dr-title">Reducción de daño</div>
           <ul>${rows}</ul>
           <div class="bt-dr-total"><span>Total</span><strong>${sign(info.total)}</strong></div>
-          <div class="bt-dr-dodge">Si esquivas, encima: perfecta -${info.dodgePerfect}%, media -${info.dodgeMedium}%.</div>
+          <div class="bt-dr-dodge">${
+            info.elfDodge
+              ? `Si esquivas: 1 perfecta -${info.elfDodge[1]}%, 2 -${info.elfDodge[2]}%, 3 -${info.elfDodge[3]}%.`
+              : `Si esquivas, encima: perfecta -${info.dodgePerfect}%, media -${info.dodgeMedium}%.`
+          }</div>
         </div>`
       : '';
     const cls = info.total < 0 ? ' worse' : '';
@@ -1726,7 +1734,8 @@ export class CombatModal {
     heavy = false,
     area = false,
     note = '',
-    speed = 1
+    speed = 1,
+    elfDodge = false
   ): void {
     const slot = this.overlayEl?.querySelector<HTMLElement>('#combat-action-qte-slot');
     if (!slot) return;
@@ -1751,6 +1760,11 @@ export class CombatModal {
       return;
     }
 
+    if (elfDodge) {
+      this.runElfDodge(slot, enemyName, heavyTag, windowMs);
+      return;
+    }
+
     let dodged = false;
     let pos = 10;
     let dir = 1;
@@ -1763,7 +1777,7 @@ export class CombatModal {
         </div>
         <button type="button" id="combat-dodge-now-btn" class="dodge-track" aria-label="Barra de esquiva">
           <span class="dodge-zone-med"></span>
-          <span class="dodge-zone-perf ${this.viewerRace === 'Elf' ? 'wide' : ''}"></span>
+          <span class="dodge-zone-perf"></span>
           <span class="dodge-cursor" id="dodge-cursor" style="left:10%"></span>
         </button>
       </div>
@@ -1790,7 +1804,7 @@ export class CombatModal {
     const triggerDodge = () => {
       if (dodged) return;
       dodged = true;
-      const perfectBand = this.viewerRace === 'Elf' ? 11 : 7;
+      const perfectBand = 7;
       const quality: 'perfect' | 'medium' | 'bad' =
         pos >= 50 - perfectBand && pos <= 50 + perfectBand
           ? 'perfect'
@@ -1825,6 +1839,95 @@ export class CombatModal {
         slot.innerHTML = '';
       }
     }, windowMs);
+  }
+
+  /**
+   * Phase 15: Elfo triple dodge. The same bar 3 times in a row; each bar is only perfect or miss,
+   * with a narrower perfect zone each time. The number of perfects goes to the server at the end.
+   */
+  private runElfDodge(slot: HTMLElement, enemyName: string, heavyTag: string, windowMs: number): void {
+    const gap = 150;
+    const barMs = Math.max(400, Math.floor((windowMs - gap * (ELF_DODGE_BANDS.length - 1)) / ELF_DODGE_BANDS.length));
+    const results: boolean[] = [];
+    const marks = (): string =>
+      ELF_DODGE_BANDS.map((_, i) =>
+        i < results.length
+          ? `<span class="elf-mark ${results[i] ? 'ok' : 'ko'}">${results[i] ? '✓' : '✗'}</span>`
+          : `<span class="elf-mark">${i + 1}</span>`
+      ).join('');
+
+    const finish = () => {
+      this.clearActionListeners();
+      const perfects = results.filter(Boolean).length;
+      this.callbacks.onElfDodge(perfects);
+      const pct = ELF_DODGE_PCT[perfects] ?? 0;
+      const label = perfects > 0 ? `¡${perfects}/3 perfectas! (-${pct}% daño)` : '¡0/3 perfectas! (0% reducción)';
+      slot.innerHTML = `<div class="qte-banner ${perfects > 0 ? 'qte-success' : 'qte-watch'}"><span class="elf-marks">${marks()}</span> ${label}</div>`;
+    };
+
+    const runBar = (index: number) => {
+      this.clearActionListeners();
+      const band = ELF_DODGE_BANDS[index];
+      let done = false;
+      let pos = 10;
+      let dir = 1;
+      let lastTs = performance.now();
+      slot.innerHTML = `
+        <div class="dodge-bar-wrap elf-dodge">
+          <div class="dodge-bar-title">
+            ¡${this.escapeHtml(enemyName)} ataca!${heavyTag} <strong>Esquiva ${index + 1}/3</strong> <span class="elf-marks">${marks()}</span>
+          </div>
+          <button type="button" id="combat-dodge-now-btn" class="dodge-track" aria-label="Barra de esquiva ${index + 1} de 3">
+            <span class="dodge-zone-perf" style="left:${50 - band}%;width:${band * 2}%"></span>
+            <span class="dodge-cursor" id="dodge-cursor" style="left:10%"></span>
+          </button>
+        </div>
+      `;
+      const cursorEl = slot.querySelector<HTMLElement>('#dodge-cursor');
+      const stepCursor = (now: number) => {
+        if (done) return;
+        const dt = Math.min(50, Math.max(1, now - lastTs)) / 1000;
+        lastTs = now;
+        pos += dir * 215 * dt;
+        if (pos >= 98) {
+          pos = 98;
+          dir = -1;
+        } else if (pos <= 2) {
+          pos = 2;
+          dir = 1;
+        }
+        if (cursorEl) cursorEl.style.left = `${pos}%`;
+        this.dodgeRaf = requestAnimationFrame(stepCursor);
+      };
+      this.dodgeRaf = requestAnimationFrame(stepCursor);
+
+      const endBar = (perfect: boolean) => {
+        if (done) return;
+        done = true;
+        results.push(perfect);
+        this.clearActionListeners();
+        if (results.length >= ELF_DODGE_BANDS.length) {
+          finish();
+          return;
+        }
+        const title = slot.querySelector<HTMLElement>('.dodge-bar-title');
+        if (title) title.innerHTML = `${perfect ? '✓ ¡Perfecta!' : '✗ Fallo'} <span class="elf-marks">${marks()}</span>`;
+        this.dodgeTimer = window.setTimeout(() => runBar(index + 1), gap);
+      };
+      const press = () => endBar(pos >= 50 - band && pos <= 50 + band);
+
+      slot.querySelector('#combat-dodge-now-btn')?.addEventListener('click', press);
+      this.dodgeKeyListener = (e: KeyboardEvent) => {
+        if (e.key === ' ') {
+          e.preventDefault();
+          press();
+        }
+      };
+      window.addEventListener('keydown', this.dodgeKeyListener);
+      this.dodgeTimer = window.setTimeout(() => endBar(false), barMs);
+    };
+
+    runBar(0);
   }
 
   private startSkillQte(action: CombatActionType, targetId?: string): void {
