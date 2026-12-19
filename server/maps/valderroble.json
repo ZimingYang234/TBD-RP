@@ -1,0 +1,78 @@
+{
+  "rows": [
+    "####################",
+    "#........,P........#",
+    "#........,,....##P.#",
+    "#........,,..F.....#",
+    "#........,,........#",
+    "#........E,........#",
+    "#...P....,,..M.....#",
+    "#P,,,,,,S,,,,,,,,,P#",
+    "#........,,..X.....#",
+    "#........,,........#",
+    "#.....E..,,........#",
+    "#........,,........#",
+    "#....~~..,,........#",
+    "#........,,......P.#",
+    "####################"
+  ],
+  "spawn": {
+    "x": 9,
+    "y": 7
+  },
+  "portals": [
+    {
+      "x": 10,
+      "y": 1,
+      "label": "🔒 Campamento Trasgo",
+      "targetRegionId": "valderroble-campamento",
+      "targetX": 10,
+      "targetY": 12,
+      "requiresAreaKey": "valderroble"
+    },
+    {
+      "x": 1,
+      "y": 7,
+      "label": "→ Mina Abandonada",
+      "targetRegionId": "valderroble-mina",
+      "targetX": 2,
+      "targetY": 7
+    },
+    {
+      "x": 18,
+      "y": 7,
+      "label": "→ Bosque del Roble",
+      "targetRegionId": "valderroble-bosque",
+      "targetX": 2,
+      "targetY": 7
+    },
+    {
+      "x": 17,
+      "y": 13,
+      "label": "→ Sala Secreta (?)",
+      "targetRegionId": "sala-secreta",
+      "targetX": 2,
+      "targetY": 1,
+      "requiresFinalUnlock": true
+    },
+    {
+      "x": 4,
+      "y": 6,
+      "label": "→ Slot machine",
+      "targetRegionId": "sala-fortuna",
+      "targetX": 2,
+      "targetY": 1
+    },
+    {
+      "x": 17,
+      "y": 2,
+      "label": "🔒 Claro Secreto",
+      "targetRegionId": "santuario-roble",
+      "targetX": 2,
+      "targetY": 7,
+      "minLevel": 15,
+      "requiredKey": "key_valderroble",
+      "requiredKeyLabel": "Llave de Valderroble"
+    }
+  ]
+}
