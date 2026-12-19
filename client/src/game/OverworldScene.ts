@@ -31,6 +31,11 @@ const CREATURE_GLIDE_MS = 360;
 /** Phase 17: walking bounce (art px, before ART_SCALE) and lean (degrees). */
 const WALK_BOB_PX = 4;
 const WALK_LEAN_DEG = 7;
+/**
+ * Phase 17: players chase their square a little behind (exponential follow, ms time constant),
+ * so late or uneven server steps blend into one steady glide instead of stop-start.
+ */
+const PLAYER_CHASE_MS = 70;
 /** Phase 17: smooth camera follow. */
 const CAMERA_LERP = 0.12;
 /** Phase 17: dust puff fade time. */
@@ -325,6 +330,8 @@ export class OverworldScene extends Phaser.Scene {
   private followedContainer: Phaser.GameObjects.Container | null = null;
   /** Phase 17: sprites gliding between squares (key = the moving container). */
   private walkAnims = new Map<Phaser.GameObjects.Container, WalkAnim>();
+  /** Phase 17: players gliding toward their square with a slight lag. */
+  private chaseTargets = new Map<Phaser.GameObjects.Container, { x: number; y: number; onUpdate?: () => void }>();
   private reducedMotionQuery: MediaQueryList | null =
     typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
@@ -596,17 +603,24 @@ export class OverworldScene extends Phaser.Scene {
     x: number,
     y: number,
     duration: number,
-    onUpdate?: () => void
+    onUpdate?: () => void,
+    chase = false
   ): boolean {
     this.tweens.killTweensOf(outer);
-    const far = Math.abs(x - outer.x) + Math.abs(y - outer.y) > TILE_SIZE * 2.5;
+    const prev = this.chaseTargets.get(outer);
+    const fromX = prev ? prev.x : outer.x;
+    const fromY = prev ? prev.y : outer.y;
+    const far = Math.abs(x - fromX) + Math.abs(y - fromY) > TILE_SIZE * 2.5;
     if (far) {
+      this.chaseTargets.delete(outer);
       outer.setPosition(x, y);
       onUpdate?.();
       return false;
     }
-    const dx = Math.sign(x - outer.x);
-    this.tweens.add({
+    const dx = Math.sign(x - fromX);
+    if (chase) {
+      this.chaseTargets.set(outer, { x, y, onUpdate });
+    } else this.tweens.add({
       targets: outer,
       x,
       y,
@@ -624,7 +638,7 @@ export class OverworldScene extends Phaser.Scene {
       anim.body = body;
       anim.stepMs = duration;
       // A little grace so held-key steps chain into one bounce without settling in between.
-      anim.movingUntil = this.time.now + duration + 45;
+      anim.movingUntil = this.time.now + duration + 45 + (chase ? PLAYER_CHASE_MS * 2 : 0);
       anim.dir = dx;
     }
     return true;
@@ -632,6 +646,25 @@ export class OverworldScene extends Phaser.Scene {
 
   /** Phase 17: bob up/down and lean toward the direction while moving; settle back when stopped. */
   private tickWalkAnims(time: number, delta: number): void {
+    if (this.chaseTargets.size > 0) {
+      const k = 1 - Math.exp(-delta / PLAYER_CHASE_MS);
+      for (const [outer, t] of this.chaseTargets) {
+        if (!outer.active) {
+          this.chaseTargets.delete(outer);
+          continue;
+        }
+        let nx = outer.x + (t.x - outer.x) * k;
+        let ny = outer.y + (t.y - outer.y) * k;
+        const done = Math.abs(t.x - nx) < 0.3 && Math.abs(t.y - ny) < 0.3;
+        if (done) {
+          nx = t.x;
+          ny = t.y;
+          this.chaseTargets.delete(outer);
+        }
+        outer.setPosition(nx, ny);
+        t.onUpdate?.();
+      }
+    }
     if (this.walkAnims.size === 0) return;
     const settle = Math.min(1, delta / 70);
     for (const [outer, anim] of this.walkAnims) {
@@ -1819,6 +1852,7 @@ export class OverworldScene extends Phaser.Scene {
       if (bundle.tileX !== player.x || bundle.tileY !== player.y) {
         if (snapImmediately) {
           this.tweens.killTweensOf(bundle.container);
+          this.chaseTargets.delete(bundle.container);
           bundle.tileX = player.x;
           bundle.tileY = player.y;
           bundle.container.setPosition(targetX, targetY);
@@ -1848,7 +1882,7 @@ export class OverworldScene extends Phaser.Scene {
         this.positionDomLabel(bundle.labelEl, bundle.container.x, bundle.container.y - TILE_SIZE * 0.6);
       }
     };
-    const glided = this.glideTo(bundle.container, bundle.body, targetX, targetY, MOVE_COOLDOWN_MS, placeLabel);
+    const glided = this.glideTo(bundle.container, bundle.body, targetX, targetY, MOVE_COOLDOWN_MS, placeLabel, true);
     if (glided) {
       bundle.steps += 1;
       if (bundle.steps % 2 === 0) this.spawnDust(bundle.container.x, bundle.container.y);
