@@ -58,7 +58,8 @@
   .tag.off { background: #742a2a; color: #fff; }
   #modeBanner { display: none; padding: 6px 10px; background: #1e3a5f; border: 1px solid #7dd3fc; border-radius: 8px; margin-bottom: 8px; font-size: 0.85rem; }
   /* Phase 18: tabs and content forms */
-  .tabs { display: flex; gap: 4px; margin-bottom: 10px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+  .tabs button[data-tab=schedule] { flex-basis: 100%; }
   .tabs button { flex: 1 1 0; min-width: 0; padding: 6px 2px; font-size: 0.74rem; overflow: hidden; text-overflow: ellipsis; }
   .cell .mark.tr { top: 1px; right: 1px; }
   .cell .mark.bl { bottom: 1px; left: 1px; }
@@ -91,7 +92,13 @@
 <main>
   <div>
     <div class="tabs" id="tabs">
-      <button data-tab="tiles">Casillas</button><button data-tab="content">Contenido</button><button data-tab="enemies">Enemigos</button>
+      <button data-tab="tiles">Casillas</button><button data-tab="content">Contenido</button><button data-tab="enemies">Enemigos</button><button data-tab="schedule" title="Eventos programados">Eventos programados</button>
+    </div>
+    <div id="tabSchedule" style="display:none">
+      <div class="panel">
+        <h2>Eventos programados</h2>
+        <p class="hint" style="overflow-wrap:anywhere">Doble oro, Doble EXP, Invasión o Búsqueda del tesoro que se activan solos en todas las salas. Horas de Madrid. Se guarda en <code>server/maps/schedule.json</code>.</p>
+      </div>
     </div>
     <div id="tabContent" style="display:none">
       <div class="panel">
@@ -122,13 +129,33 @@
     </div>
     </div>
   </div>
-  <div>
+  <div id="schedulePane" style="display:none; grid-column: 2 / 4">
+    <div class="panel">
+      <h2>Eventos programados (hora de Madrid)</h2>
+      <div id="schedList"></div>
+      <div class="row"><button id="schedAdd">＋ Añadir evento</button></div>
+    </div>
+    <div class="panel">
+      <h2>Comprobación</h2>
+      <ul class="issues" id="schedIssues"></ul>
+    </div>
+    <div class="panel">
+      <h2>Guardar en el juego</h2>
+      <div class="row">
+        <button class="primary" id="schedSave">💾 Guardar en GitHub</button>
+        <button id="schedDownload" title="Copia de seguridad en tu ordenador">⬇ JSON</button>
+      </div>
+      <div id="schedStatus" class="hint"></div>
+      <p class="hint">Usa el mismo token de GitHub que los mapas (pestaña Casillas, abajo a la derecha).</p>
+    </div>
+  </div>
+  <div id="colMap">
     <div id="modeBanner"></div>
     <div class="zoom"><span>Zoom</span><button id="zoomOut" title="Alejar">−</button><span id="zoomLabel"></span><button id="zoomIn" title="Acercar">+</button></div>
     <div id="gridWrap"><div id="grid" aria-label="Mapa"></div></div>
     <p class="hint" id="cellInfo">&nbsp;</p>
   </div>
-  <div>
+  <div id="colSide">
     <div class="panel" id="contentPanel" style="display:none">
       <h2 id="contentTitle">Contenido</h2>
       <div id="contentBody"></div>
@@ -304,6 +331,12 @@
     $('tabTiles').style.display = tab === 'tiles' ? '' : 'none';
     $('tabContent').style.display = tab === 'content' ? '' : 'none';
     $('tabEnemies').style.display = tab === 'enemies' ? '' : 'none';
+    // Phase 19: the schedule tab replaces the map and the side panels
+    $('tabSchedule').style.display = tab === 'schedule' ? '' : 'none';
+    $('schedulePane').style.display = tab === 'schedule' ? '' : 'none';
+    $('colMap').style.display = tab === 'schedule' ? 'none' : '';
+    $('colSide').style.display = tab === 'schedule' ? 'none' : '';
+    if (tab === 'schedule') renderSchedule();
     const hints = {
       event: 'Toca una casilla ❗ para darle un evento fijo. Sin evento, sale uno al azar como siempre.',
       secret: 'Toca una casilla libre para poner un lugar secreto 🔸, o toca uno para editarlo.',
@@ -1157,6 +1190,158 @@
   });
   $('tokenClear').addEventListener('click', () => { try { localStorage.removeItem(TOKEN_KEY); } catch {} refreshTokenState(); });
 
+
+  // ---------- Phase 19: Eventos programados (server/maps/schedule.json) ----------
+  const SCHED_TYPES = { oro: 'Doble oro', exp: 'Doble EXP', ambos: 'Doble oro y EXP', invasion: 'Invasión', tesoro: 'Búsqueda del tesoro' };
+  const DAY_NAMES = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+  let sched = null;          // working copy of the events list
+  let schedDirty = false;
+  function schedInit() {
+    if (sched) return;
+    sched = clone((data && data.schedule) || []);
+  }
+  function newSchedEntry() {
+    let n = sched.length + 1;
+    while (sched.some((e) => e.id === `e${n}`)) n++;
+    return { id: `e${n}`, type: 'oro', when: { kind: 'weekly', days: [6, 7], from: '18:00', to: '22:00' } };
+  }
+  function schedIssues() {
+    const out = [];
+    const L = (data && data.scheduleLimits) || { invasionMax: 10, elitePctMax: 50, treasureMax: 8 };
+    const isInt = (n, a, b) => Number.isInteger(n) && n >= a && n <= b;
+    const ids = new Set();
+    sched.forEach((e, i) => {
+      const tag = `Evento ${i + 1} (${SCHED_TYPES[e.type] || e.type})`;
+      if (!e.id || ids.has(e.id)) out.push(`${tag}: nombre repetido o vacío.`);
+      ids.add(e.id);
+      if (e.type === 'invasion') {
+        if (!isInt(e.count, 1, L.invasionMax)) out.push(`${tag}: monstruos de 1 a ${L.invasionMax}.`);
+        if (!isInt(e.elitePct, 0, L.elitePctMax)) out.push(`${tag}: élite de 0 a ${L.elitePctMax}%.`);
+      }
+      if (e.type === 'tesoro') {
+        if (!isInt(e.count, 1, L.treasureMax)) out.push(`${tag}: cofres de 1 a ${L.treasureMax}.`);
+        if (!['comun', 'raro', 'epico', 'legendario'].includes(e.rarity)) out.push(`${tag}: elige la rareza.`);
+      }
+      const w = e.when;
+      if (w.kind === 'range') {
+        const ok = (v) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v || '');
+        if (!ok(w.start) || !ok(w.end)) out.push(`${tag}: pon fecha y hora de inicio y fin.`);
+        else if (w.end <= w.start) out.push(`${tag}: el fin debe ser después del inicio.`);
+      } else {
+        if (!w.days.length) out.push(`${tag}: elige al menos un día.`);
+        if (!/^\d{2}:\d{2}$/.test(w.from || '') || !/^\d{2}:\d{2}$/.test(w.to || '')) out.push(`${tag}: pon la hora de inicio y fin.`);
+        else if (w.from === w.to) out.push(`${tag}: inicio y fin no pueden ser la misma hora.`);
+      }
+    });
+    return out;
+  }
+  function schedJson() {
+    const events = sched.map((e) => {
+      const o = { id: e.id, type: e.type };
+      if (e.type === 'invasion') { o.count = e.count; o.elitePct = e.elitePct; }
+      if (e.type === 'tesoro') { o.count = e.count; o.rarity = e.rarity; }
+      o.when = e.when.kind === 'range'
+        ? { kind: 'range', start: e.when.start, end: e.when.end }
+        : { kind: 'weekly', days: [...e.when.days].sort(), from: e.when.from, to: e.when.to };
+      return o;
+    });
+    return JSON.stringify({ events }, null, 2) + '\n';
+  }
+  function renderSchedIssues() {
+    const issues = schedIssues();
+    $('schedIssues').innerHTML = issues.length
+      ? issues.map((m) => `<li class="err">${esc(m)}</li>`).join('')
+      : `<li class="ok">✅ Todo correcto${schedDirty ? ' (cambios sin guardar)' : ''}.</li>`;
+    $('schedSave').disabled = issues.length > 0;
+  }
+  function renderSchedule() {
+    schedInit();
+    const L = (data && data.scheduleLimits) || { invasionMax: 10, elitePctMax: 50, treasureMax: 8 };
+    const rarities = (data && data.chestRarities) || ['comun', 'raro', 'epico', 'legendario'];
+    $('schedList').innerHTML = sched.length ? sched.map((e, i) => {
+      const w = e.when;
+      const typeOpts = Object.entries(SCHED_TYPES).map(([k, l]) => `<option value="${k}" ${k === e.type ? 'selected' : ''}>${l}</option>`).join('');
+      const extra = e.type === 'invasion'
+        ? `<label>Monstruos</label><input type="number" data-f="count" min="1" max="${L.invasionMax}" value="${e.count ?? ''}" />
+           <label>Élite %</label><input type="number" data-f="elitePct" min="0" max="${L.elitePctMax}" value="${e.elitePct ?? ''}" />`
+        : e.type === 'tesoro'
+          ? `<label>Cofres</label><input type="number" data-f="count" min="1" max="${L.treasureMax}" value="${e.count ?? ''}" />
+             <label>Rareza</label><select data-f="rarity"><option value="">—</option>${rarities.map((r) => `<option value="${r}" ${r === e.rarity ? 'selected' : ''}>${RARITY_NAMES[r] || r}</option>`).join('')}</select>`
+          : '';
+      const when = w.kind === 'range'
+        ? `<div class="row"><label>Desde</label><input type="datetime-local" data-w="start" value="${esc(w.start || '')}" /></div>
+           <div class="row"><label>Hasta</label><input type="datetime-local" data-w="end" value="${esc(w.end || '')}" /></div>`
+        : `<div class="row"><label>Días</label>${DAY_NAMES.map((d, k) => `<label style="min-width:0"><input type="checkbox" data-day="${k + 1}" ${w.days.includes(k + 1) ? 'checked' : ''} />${d}</label>`).join(' ')}</div>
+           <div class="row"><label>De</label><input type="time" data-w="from" value="${esc(w.from || '')}" /><label style="min-width:0">a</label><input type="time" data-w="to" value="${esc(w.to || '')}" /><span class="hint">(si "a" es antes, acaba al día siguiente)</span></div>`;
+      return `<div class="panel" data-i="${i}" style="background:#121925">
+        <div class="row"><label>Nombre</label><input type="text" data-f="id" maxlength="40" value="${esc(e.id)}" />
+          <button class="danger" data-del="${i}" title="Borrar este evento">🗑</button></div>
+        <div class="row"><label>Tipo</label><select data-f="type">${typeOpts}</select></div>
+        <div class="row">${extra}</div>
+        <div class="row"><label>Cuándo</label>
+          <select data-f="whenKind"><option value="weekly" ${w.kind === 'weekly' ? 'selected' : ''}>Cada semana</option><option value="range" ${w.kind === 'range' ? 'selected' : ''}>Entre dos fechas</option></select></div>
+        ${when}
+      </div>`;
+    }).join('') : '<p class="hint">No hay eventos programados.</p>';
+    $('schedList').querySelectorAll('[data-i]').forEach((card) => {
+      const e = sched[Number(card.dataset.i)];
+      const changed = (rerender) => { schedDirty = true; if (rerender) renderSchedule(); else renderSchedIssues(); };
+      card.querySelectorAll('[data-f]').forEach((inp) => inp.addEventListener('change', () => {
+        const f = inp.dataset.f;
+        if (f === 'id') { e.id = inp.value.trim(); changed(false); }
+        else if (f === 'type') {
+          e.type = inp.value;
+          delete e.count; delete e.elitePct; delete e.rarity;
+          if (e.type === 'invasion') { e.count = 4; e.elitePct = 20; }
+          if (e.type === 'tesoro') { e.count = 3; e.rarity = 'raro'; }
+          changed(true);
+        } else if (f === 'whenKind') {
+          e.when = inp.value === 'range' ? { kind: 'range', start: '', end: '' } : { kind: 'weekly', days: [6, 7], from: '18:00', to: '22:00' };
+          changed(true);
+        } else if (f === 'rarity') { e.rarity = inp.value; changed(false); }
+        else { e[f] = inp.value === '' ? undefined : Number(inp.value); changed(false); }
+      }));
+      card.querySelectorAll('[data-w]').forEach((inp) => inp.addEventListener('change', () => { e.when[inp.dataset.w] = inp.value; changed(false); }));
+      card.querySelectorAll('[data-day]').forEach((inp) => inp.addEventListener('change', () => {
+        const d = Number(inp.dataset.day);
+        e.when.days = inp.checked ? [...new Set([...e.when.days, d])] : e.when.days.filter((x) => x !== d);
+        changed(false);
+      }));
+      card.querySelector('[data-del]').addEventListener('click', () => {
+        if (!confirm('¿Borrar este evento programado?')) return;
+        sched.splice(Number(card.dataset.i), 1);
+        changed(true);
+      });
+    });
+    renderSchedIssues();
+  }
+  $('schedAdd').addEventListener('click', () => { schedInit(); sched.push(newSchedEntry()); schedDirty = true; renderSchedule(); });
+  $('schedDownload').addEventListener('click', () => {
+    schedInit();
+    const blob = new Blob([schedJson()], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'schedule.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $('schedSave').addEventListener('click', async () => {
+    schedInit();
+    if (schedIssues().length) return;
+    const st = $('schedStatus');
+    $('schedSave').disabled = true;
+    st.textContent = 'Guardando…'; st.style.color = '#cbd5e1';
+    try {
+      const existing = await gh('GET', 'schedule');
+      await gh('PUT', 'schedule', { message: 'Editor: update timed events', content: b64(schedJson()), branch: BRANCH, ...(existing ? { sha: existing.sha } : {}) });
+      schedDirty = false;
+      st.textContent = '✅ Guardado. Render lo publicará en 3-5 minutos.'; st.style.color = '#86efac';
+    } catch (err) {
+      st.textContent = '⛔ ' + err.message; st.style.color = '#fca5a5';
+    }
+    renderSchedIssues();
+  });
+
   // ---------- Misc ----------
   $('regionSel').addEventListener('change', (e) => { cur = e.target.value; viewId = cur; mode = 'edit'; hero = null; walkState = null; selPortal = -1; sel = null; moving = false; pickSwitch = -1; render(); });
   $('undoBtn').addEventListener('click', undo);
@@ -1165,7 +1350,7 @@
     if (!dirty.has(cur) || !confirm('¿Quitar los cambios sin guardar de este mapa?')) return;
     delete drafts[cur]; dirty.delete(cur); selPortal = -1; fillRegionSelect(); render();
   });
-  window.addEventListener('beforeunload', (e) => { if (dirty.size) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => { if (dirty.size || schedDirty) { e.preventDefault(); e.returnValue = ''; } });
 
   fetch('/editor/api/maps', { credentials: 'same-origin' })
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })

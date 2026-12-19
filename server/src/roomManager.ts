@@ -268,6 +268,56 @@ import {
   MAP_ENEMY_NAMES,
 } from './worldMap.js';
 import { ENEMY_TEMPLATES, findEventById, pickWeighted, type MapTrigger } from './mapContent.js';
+import { activeWindow, entryLabel, loadSchedule, nextStart, type TimedEntry } from './gmSchedule.js';
+import {
+  BOSS_MECHANIC_BY_REGION,
+  GM_ELITE_PCT_MAX,
+  GM_EVENT_MAX_MINUTES,
+  GM_EVENT_MIN_MINUTES,
+  GM_EVENT_NAMES,
+  GM_INVASION_MAX,
+  GM_REWARD_MULT,
+  GM_TREASURE_MAX,
+  REGION_BOSSES as GM_REGION_BOSSES,
+  REGION_ENEMIES as GM_REGION_ENEMIES,
+  REGION_INFO as GM_REGION_INFO,
+  type GmBossMarker,
+  type GmCatalog,
+  type GmChest,
+  type GmEventKind,
+  type GmEventPublic,
+  type GmStartEventPayload,
+} from '@tbd/shared';
+
+/** Phase 19: one live or timed event running in a room (memory only, never saved). */
+interface GmRun {
+  id: string;
+  kind: GmEventKind;
+  source: 'live' | 'timed';
+  label: string;
+  endsAt: number;
+  /** Invasión / tesoro: how many are left (beaten or opened ones do not come back). */
+  remaining: number;
+  elitePct?: number;
+  rarity?: ItemRarity;
+  bossRegion?: string;
+  /** Map where its monsters, chests or boss are now. */
+  spawnedOn?: string;
+  ended?: boolean;
+}
+
+interface RoomGm {
+  runs: GmRun[];
+  invaders: Array<RoamingMonster & { runId: string; regionId: string }>;
+  chests: Array<GmChest & { runId: string; regionId: string }>;
+  boss: (GmBossMarker & { runId: string; regionId: string }) | null;
+}
+const CHEST_RARITIES_GM: ItemRarity[] = ['comun', 'raro', 'epico', 'legendario'];
+
+export interface GmTickResult {
+  code: string;
+  banners: Array<{ text: string; kind: 'start' | 'end' }>;
+}
 
 /** Phase 18: tiles a trigger "switch" can turn a square into. */
 const SWITCH_CHAR_TILE: Record<string, TileType> = { '#': 'wall', '.': 'grass', ',': 'path', '~': 'water', X: 'grass' };
@@ -390,6 +440,8 @@ export type MoveOutcome =
       triggerFight?: { enemies: string[]; elite?: boolean };
       triggerEvent?: DmEvent;
       stateChanged?: boolean;
+      /** Phase 19: an invasion monster or the boss assault marker under the player. */
+      gmFight?: { eliteChance?: number; bossRegion?: string; bossEventId?: string };
     }
   | {
       type: 'teleported';
@@ -494,6 +546,9 @@ export class RoomManager {
   /** Phase 10: called when a pending spin is paid after 20 s without an answer. */
   public onSlotAutoPaid: ((roomCode: string, playerId: string, payload: SlotSpinPayload) => void) | null = null;
   private saveTimer: NodeJS.Timeout | null = null;
+  /** Phase 19: GM events per room (never saved) and the timed events of schedule.json. */
+  private gm = new Map<string, RoomGm>();
+  private schedule: TimedEntry[] = loadSchedule();
   private readonly storePath: string;
   private readonly secretQuestionPath: string;
   private secretQuestion: SecretQuestionState = {
@@ -820,7 +875,7 @@ export class RoomManager {
       quest: room.quest ?? null,
       bossKeys: [...(room.bossKeys ?? [])],
       monsterKeys: { ...(room.monsterKeys ?? {}) },
-      roamingMonsters: room.roamingMonsters ?? [],
+      roamingMonsters: this.roamingWithInvaders(room),
       blueCreature: room.blueCreature ?? null,
       secretRoomUnlocked: Boolean(room.secretRoomUnlocked),
       sanctumKey: Boolean(room.sanctumKey),
@@ -834,6 +889,7 @@ export class RoomManager {
       secretSpotsFound: [...(room.secretSpotsFound ?? [])],
       secretCounts: SECRET_COUNTS,
       mapEnemies: MAP_ENEMY_NAMES,
+      ...this.gmPublic(room),
     };
   }
 
@@ -1616,6 +1672,31 @@ export class RoomManager {
       if (fresh[0]) room.roamingMonsters!.push(fresh[0]);
     }
 
+    // Phase 19: invasion monsters, treasure chests and the boss assault marker
+    let gmFight: Extract<MoveOutcome, { type: 'moved' }>['gmFight'];
+    let gmTouched = false;
+    const g = this.gm.get(room.code);
+    if (g && !hitRoamingMonster) {
+      const here = (o: { x: number; y: number; regionId: string }) => o.x === nextX && o.y === nextY && o.regionId === room.regionId;
+      const invIdx = g.invaders.findIndex(here);
+      const chestIdx = g.chests.findIndex(here);
+      gmTouched = invIdx !== -1 || chestIdx !== -1;
+      if (invIdx !== -1) {
+        const inv = g.invaders.splice(invIdx, 1)[0];
+        const run = g.runs.find((r) => r.id === inv.runId);
+        if (run) run.remaining = Math.max(0, run.remaining - 1);
+        gmFight = { eliteChance: (run?.elitePct ?? 0) / 100 };
+      } else if (chestIdx !== -1 && !openedChest) {
+        const chest = g.chests.splice(chestIdx, 1)[0];
+        const run = g.runs.find((r) => r.id === chest.runId);
+        if (run) run.remaining = Math.max(0, run.remaining - 1);
+        openedChest = this.grantChestReward(player, chest.rarity, this.gmMults(room));
+      } else if (g.boss && here(g.boss)) {
+        const run = g.runs.find((r) => r.id === g.boss!.runId);
+        if (run?.bossRegion) gmFight = { bossRegion: run.bossRegion, bossEventId: run.id };
+      }
+    }
+
     let mapNotice: string | undefined;
     // Phase 13: hidden secret spots (look like grass)
     const secretNotice = this.trySecretSpot(room, player, currentMap.id, nextX, nextY);
@@ -1692,7 +1773,8 @@ export class RoomManager {
       ...(trig?.dialogue ? { dialogue: trig.dialogue } : {}),
       ...(trig?.fight ? { triggerFight: trig.fight } : {}),
       ...(trig?.event ? { triggerEvent: trig.event } : {}),
-      ...(trig?.changed ? { stateChanged: true } : {}),
+      ...(trig?.changed || gmTouched ? { stateChanged: true } : {}),
+      ...(gmFight && !trigTakesOver ? { gmFight } : {}),
       steppedOnEventTile: landedTile === 'event' && !trigTakesOver,
       steppedOnCombatTile:
         !trigTakesOver &&
@@ -1979,7 +2061,7 @@ export class RoomManager {
     return true;
   }
 
-  private grantChestReward(player: PlayerState, rarity: ItemRarity) {
+  private grantChestReward(player: PlayerState, rarity: ItemRarity, mult: { gold: number; xp: number } = { gold: 1, xp: 1 }) {
     const goldByRarity: Record<ItemRarity, number> = {
       comun: 15,
       raro: 30,
@@ -1990,9 +2072,9 @@ export class RoomManager {
     };
     // Same item pool as drops; a "legendario" result gives an épico item + gold. Exclusivos never come from chests.
     const poolRarity: ItemRarity = rarity === 'legendario' || rarity === 'exclusivo' ? 'epico' : rarity;
-    const gold = Math.round(goldByRarity[rarity] * traits.goldMult(player));
+    const gold = Math.round(goldByRarity[rarity] * traits.goldMult(player) * mult.gold);
     player.gold = (player.gold ?? 0) + gold;
-    const xp = this.grantXp(player, this.xpShare(player, XP_SHARE_BY_RARITY[rarity])).gained;
+    const xp = this.grantXp(player, this.xpShare(player, XP_SHARE_BY_RARITY[rarity]) * mult.xp).gained;
 
     const pool = gearPool(poolRarity);
     const pickedId = pool[Math.floor(Math.random() * pool.length)];
@@ -2125,7 +2207,7 @@ export class RoomManager {
     if (now < readyAt) return null;
     this.chestTileCooldowns.set(chestKey, now + CHEST_RESPAWN_MS);
 
-    return this.grantChestReward(player, rarity);
+    return this.grantChestReward(player, rarity, this.gmMults(room));
   }
 
   public completeMinigame(
@@ -2570,8 +2652,11 @@ export class RoomManager {
     isBoss = false,
     isBlueCreature = false,
     /** Phase 18: a trigger fight with fixed enemies. */
-    forced?: { enemies: string[]; elite?: boolean }
+    forced?: { enemies: string[]; elite?: boolean },
+    /** Phase 19: game master fights (any boss, invasion elite chance). */
+    gm?: { bossRegion?: string; bossEventId?: string; eliteChance?: number }
   ): InternalRoom | null {
+    if (gm?.bossRegion) isBoss = true;
     const room = this.rooms.get(roomCode);
     if (!room || room.phase !== 'playing' || room.combat || room.activeInternalEvent) {
       return null;
@@ -2599,7 +2684,20 @@ export class RoomManager {
     const enemies = isBlueCreature
       ? [spawnBlueCreatureEnemy((room.celestialDefeated ?? 0) + 1, partySize, avgLevel)]
       : isBoss
-        ? [spawnBossForRegion(enemyRegion, partySize, world)]
+        ? [spawnBossForRegion(gm?.bossRegion ?? enemyRegion, partySize, world)]
+        : gm?.eliteChance !== undefined
+          ? spawnFromTemplates(
+              () =>
+                mapPool && mapPool.pool.length > 0
+                  ? ENEMY_TEMPLATES.get(pickWeighted(mapPool.pool))!
+                  : (() => {
+                      const pool = GM_REGION_ENEMIES[poolRegion] ?? GM_REGION_ENEMIES.valderroble;
+                      return pool[Math.floor(Math.random() * pool.length)];
+                    })(),
+              partySize,
+              world,
+              { eliteChance: gm.eliteChance }
+            )
         : forced
           ? spawnFromTemplates((i) => ENEMY_TEMPLATES.get(forced.enemies[i])!, partySize, world, {
               count: forced.enemies.length,
@@ -2706,6 +2804,8 @@ export class RoomManager {
       mode: 'pve',
       isBoss,
       isBlueCreature,
+      ...(gm ? { gmFight: true } : {}),
+      ...(gm?.bossEventId ? { gmBossEventId: gm.bossEventId } : {}),
       round: 1,
       enemies,
       turnOrder: turnEntries,
@@ -5464,15 +5564,18 @@ export class RoomManager {
     const cut = celestial ? 1 : this.overlevelFactor(room, fightRegion);
     // Phase 8: lowest first, so the catch-up multiplier uses the levels from before this fight
     const byLevel = [...room.players].sort((a, b) => (a.level ?? 1) - (b.level ?? 1));
+    // Phase 19: Doble oro / Doble EXP (x2, never stacks)
+    const gmMult = this.gmMults(room);
     for (const p of byLevel) {
       // Phase 8: faster start below level 5; an Aprendiz ignores the old-world EXP cut
       const xpCut = party.isAprendiz(p, room.players) ? 1 : cut;
       const share = bossFight ? XP_SHARE.boss : normalFightXpShare(p.level ?? 1);
-      const xp = Math.max(1, Math.round(this.xpShare(p, share) * xpCut));
+      const xp = Math.max(1, Math.round(this.xpShare(p, share) * xpCut * gmMult.xp));
       const gold = Math.round(
         (bossFight ? normalFightGold(p.level ?? 1) * BOSS_GOLD_MULT : normalFightGold(worldLevel)) *
           traits.goldMult(p) *
-          cut
+          cut *
+          gmMult.gold
       );
       xpByPlayer[p.id] = this.grantXp(p, xp, room).gained;
       goldByPlayer[p.id] = gold;
@@ -5569,7 +5672,10 @@ export class RoomManager {
         // Phase 10: every boss win gives a Ficha Dorada to each player
         for (const p of room.players) p.goldenTokens = (p.goldenTokens ?? 0) + 1;
         stolenPart += ' +1 Ficha Dorada para cada jugador.';
-        if (room.regionId === 'camara-final') {
+        if (combat.gmFight) {
+          // Phase 19: a game master boss gives no boss key; the boss assault ends
+          if (combat.gmBossEventId) this.gmEndBossRun(room, combat.gmBossEventId);
+        } else if (room.regionId === 'camara-final') {
           room.bossKeys = room.bossKeys ?? [];
           if (!room.bossKeys.includes('key_final_boss')) {
             room.bossKeys.push('key_final_boss');
@@ -6340,6 +6446,286 @@ export class RoomManager {
     };
   }
 
+  // ---------------------------------------------------------------------------
+  // Phase 19: game master panel, live and timed events (memory only, never saved)
+  // ---------------------------------------------------------------------------
+  private gmOf(room: InternalRoom): RoomGm {
+    let g = this.gm.get(room.code);
+    if (!g) {
+      g = { runs: [], invaders: [], chests: [], boss: null };
+      this.gm.set(room.code, g);
+    }
+    return g;
+  }
+
+  /** Doble oro / Doble EXP of the room (live or timed): x2 at most, never stacks. */
+  private gmMults(room: InternalRoom): { gold: number; xp: number } {
+    const runs = this.gm.get(room.code)?.runs ?? [];
+    const now = Date.now();
+    const on = (kinds: GmEventKind[]) => runs.some((r) => !r.ended && r.endsAt > now && kinds.includes(r.kind));
+    return {
+      gold: on(['oro', 'ambos']) ? GM_REWARD_MULT : 1,
+      xp: on(['exp', 'ambos']) ? GM_REWARD_MULT : 1,
+    };
+  }
+
+  private roamingWithInvaders(room: InternalRoom): RoamingMonster[] {
+    const invaders = (this.gm.get(room.code)?.invaders ?? [])
+      .filter((m) => m.regionId === room.regionId)
+      .map(({ id, name, x, y }) => ({ id, name, x, y, invader: true }));
+    return [...(room.roamingMonsters ?? []), ...invaders];
+  }
+
+  private gmPublic(room: InternalRoom): Pick<PublicRoomState, 'gmEvents' | 'gmUpcoming' | 'gmChests' | 'gmBoss'> {
+    const g = this.gm.get(room.code);
+    const now = Date.now();
+    const events: GmEventPublic[] = (g?.runs ?? [])
+      .filter((r) => !r.ended && r.endsAt > now)
+      .map((r) => ({ id: r.id, kind: r.kind, source: r.source, label: r.label, endsAt: r.endsAt }));
+    const upcoming = this.schedule
+      .map((e) => ({ label: entryLabel(e), startsAt: nextStart(e, now) ?? 0 }))
+      .filter((u) => u.startsAt > now)
+      .sort((a, b) => a.startsAt - b.startsAt)
+      .slice(0, 3);
+    const boss = g?.boss && g.boss.regionId === room.regionId ? g.boss : null;
+    return {
+      gmEvents: events,
+      gmUpcoming: upcoming,
+      gmChests: (g?.chests ?? [])
+        .filter((c) => c.regionId === room.regionId)
+        .map(({ id, x, y, rarity }) => ({ id, x, y, rarity })),
+      gmBoss: boss ? { id: boss.id, x: boss.x, y: boss.y, name: boss.name } : null,
+    };
+  }
+
+  public gmCatalog(): GmCatalog {
+    return {
+      enemyLists: Object.entries(GM_REGION_ENEMIES)
+        .map(([id, list]) => ({
+          id,
+          name: GM_REGION_INFO[id]?.name ?? id,
+          enemies: [...new Set(list.map((e) => e.name))].filter((n) => ENEMY_TEMPLATES.has(n)),
+        }))
+        .filter((l) => l.enemies.length > 0),
+      bosses: Object.entries(GM_REGION_BOSSES).map(([regionId, b]) => {
+        const mech = BOSS_MECHANIC_BY_REGION[regionId];
+        return { regionId, name: b.name, mechanic: mech ? BOSS_MECHANICS[mech]?.name ?? null : null };
+      }),
+      rarities: [...CHEST_RARITIES_GM],
+    };
+  }
+
+  /** GM "Pelea": 1-3 chosen enemies (elite on/off) or a boss from any region, for the GM's room. */
+  public gmStartFight(
+    roomCode: string,
+    payload: { enemies?: string[]; elite?: boolean; bossRegion?: string }
+  ): { room: InternalRoom } | { error: string } {
+    const room = this.rooms.get(roomCode);
+    if (!room) return { error: 'Sala no encontrada.' };
+    if (room.phase !== 'playing' || room.combat || room.activeInternalEvent) {
+      return { error: 'El grupo está ocupado (combate o evento). Espera a que termine.' };
+    }
+    let started: InternalRoom | null = null;
+    if (payload.bossRegion !== undefined) {
+      if (typeof payload.bossRegion !== 'string' || !GM_REGION_BOSSES[payload.bossRegion]) return { error: 'Jefe desconocido.' };
+      started = this.startCombatForRoom(room.code, undefined, undefined, true, false, undefined, { bossRegion: payload.bossRegion });
+    } else {
+      const names = Array.isArray(payload.enemies) ? payload.enemies : [];
+      if (names.length < 1 || names.length > 3) return { error: 'Elige de 1 a 3 enemigos.' };
+      if (!names.every((n) => typeof n === 'string' && ENEMY_TEMPLATES.has(n))) return { error: 'Enemigo desconocido.' };
+      started = this.startCombatForRoom(
+        room.code,
+        undefined,
+        undefined,
+        false,
+        false,
+        { enemies: names, elite: Boolean(payload.elite) },
+        {}
+      );
+    }
+    if (!started) return { error: 'No se pudo iniciar la pelea.' };
+    return { room: started };
+  }
+
+  /** GM "Eventos en vivo": starts one in the GM's room. Returns the banner text. */
+  public gmStartLive(roomCode: string, p: GmStartEventPayload): { banner: string } | { error: string } {
+    const room = this.rooms.get(roomCode);
+    if (!room || room.phase === 'lobby') return { error: 'La partida no ha empezado.' };
+    const kinds: GmEventKind[] = ['oro', 'exp', 'ambos', 'invasion', 'tesoro', 'jefe'];
+    if (!p || !kinds.includes(p.kind)) return { error: 'Evento desconocido.' };
+    const isInt = (n: unknown, min: number, max: number): n is number =>
+      typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max;
+    if (!isInt(p.minutes, GM_EVENT_MIN_MINUTES, GM_EVENT_MAX_MINUTES)) {
+      return { error: `Duración: de ${GM_EVENT_MIN_MINUTES} a ${GM_EVENT_MAX_MINUTES} minutos.` };
+    }
+    const g = this.gmOf(room);
+    const run: GmRun = {
+      id: `live:${crypto.randomUUID().slice(0, 8)}`,
+      kind: p.kind,
+      source: 'live',
+      label: GM_EVENT_NAMES[p.kind],
+      endsAt: Date.now() + p.minutes * 60_000,
+      remaining: 0,
+    };
+    if (p.kind === 'invasion') {
+      if (!isInt(p.count, 1, GM_INVASION_MAX)) return { error: `Monstruos: de 1 a ${GM_INVASION_MAX}.` };
+      if (!isInt(p.elitePct, 0, GM_ELITE_PCT_MAX)) return { error: `Élite: de 0 a ${GM_ELITE_PCT_MAX}%.` };
+      run.remaining = p.count;
+      run.elitePct = p.elitePct;
+      run.label = entryLabel({ type: 'invasion', count: p.count, elitePct: p.elitePct });
+    } else if (p.kind === 'tesoro') {
+      if (!isInt(p.count, 1, GM_TREASURE_MAX)) return { error: `Cofres: de 1 a ${GM_TREASURE_MAX}.` };
+      if (!CHEST_RARITIES_GM.includes(p.rarity as ItemRarity)) return { error: 'Rareza desconocida.' };
+      run.remaining = p.count;
+      run.rarity = p.rarity;
+      run.label = entryLabel({ type: 'tesoro', count: p.count, rarity: p.rarity });
+    } else if (p.kind === 'jefe') {
+      if (typeof p.bossRegion !== 'string' || !GM_REGION_BOSSES[p.bossRegion]) return { error: 'Jefe desconocido.' };
+      if (g.runs.some((r) => r.kind === 'jefe' && !r.ended)) return { error: 'Ya hay un asalto de jefe en marcha.' };
+      run.remaining = 1;
+      run.bossRegion = p.bossRegion;
+      run.label = `${GM_EVENT_NAMES.jefe}: ${GM_REGION_BOSSES[p.bossRegion].name}`;
+    }
+    g.runs.push(run);
+    this.gmPlace(room, g, run);
+    return { banner: `¡${run.label}! Durante ${p.minutes} min.` };
+  }
+
+  /** GM Stop button (live events only). Returns the banner text. */
+  public gmStopLive(roomCode: string, id: string): { banner: string } | { error: string } {
+    const room = this.rooms.get(roomCode);
+    const g = room ? this.gm.get(room.code) : undefined;
+    const run = g?.runs.find((r) => r.id === id && r.source === 'live' && !r.ended);
+    if (!room || !g || !run) return { error: 'Ese evento ya no está activo.' };
+    this.gmFinishRun(g, run);
+    return { banner: `Terminó el evento: ${run.label}.` };
+  }
+
+  /** Boss assault beaten: the marker goes and the event ends at the next tick. */
+  private gmEndBossRun(room: InternalRoom, runId: string): void {
+    const g = this.gm.get(room.code);
+    const run = g?.runs.find((r) => r.id === runId);
+    if (!g || !run) return;
+    run.remaining = 0;
+    run.endsAt = Math.min(run.endsAt, Date.now());
+    if (g.boss?.runId === runId) g.boss = null;
+  }
+
+  private gmFinishRun(g: RoomGm, run: GmRun): void {
+    run.ended = true;
+    g.runs = g.runs.filter((r) => r !== run);
+    this.gmClearObjects(g, run.id);
+  }
+
+  private gmClearObjects(g: RoomGm, runId: string): void {
+    g.invaders = g.invaders.filter((m) => m.runId !== runId);
+    g.chests = g.chests.filter((c) => c.runId !== runId);
+    if (g.boss?.runId === runId) g.boss = null;
+  }
+
+  /** Free walkable grass/path squares of the room's map, away from the players. */
+  private gmFreeSquares(room: InternalRoom, g: RoomGm, n: number): Array<{ x: number; y: number }> {
+    const map = getRegion(room.regionId);
+    const taken = new Set<string>([
+      ...room.players.map((p) => `${p.x},${p.y}`),
+      ...(room.roamingMonsters ?? []).map((m) => `${m.x},${m.y}`),
+      ...g.invaders.filter((m) => m.regionId === map.id).map((m) => `${m.x},${m.y}`),
+      ...g.chests.filter((c) => c.regionId === map.id).map((c) => `${c.x},${c.y}`),
+      ...(g.boss && g.boss.regionId === map.id ? [`${g.boss.x},${g.boss.y}`] : []),
+    ]);
+    const near: Array<{ x: number; y: number }> = [];
+    const far: Array<{ x: number; y: number }> = [];
+    for (let y = 1; y < map.height - 1; y++) {
+      for (let x = 1; x < map.width - 1; x++) {
+        const t = this.roomTileAt(room, map, x, y);
+        if ((t !== 'grass' && t !== 'path') || taken.has(`${x},${y}`) || findPortalAt(map, x, y)) continue;
+        const d = Math.min(...room.players.map((p) => Math.abs(p.x - x) + Math.abs(p.y - y)), 99);
+        (d >= 4 ? far : near).push({ x, y });
+      }
+    }
+    const pool = far.length >= n ? far : [...far, ...near];
+    const out: Array<{ x: number; y: number }> = [];
+    while (out.length < n && pool.length > 0) out.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    return out;
+  }
+
+  /** Puts an event's monsters, chests or boss on the room's current map. */
+  private gmPlace(room: InternalRoom, g: RoomGm, run: GmRun): void {
+    if (run.kind !== 'invasion' && run.kind !== 'tesoro' && run.kind !== 'jefe') return;
+    this.gmClearObjects(g, run.id);
+    run.spawnedOn = room.regionId;
+    const spots = this.gmFreeSquares(room, g, run.remaining);
+    for (const pos of spots) {
+      if (run.kind === 'invasion') {
+        g.invaders.push({ id: crypto.randomUUID(), name: 'Invasor', ...pos, regionId: room.regionId, runId: run.id });
+      } else if (run.kind === 'tesoro') {
+        g.chests.push({ id: crypto.randomUUID(), ...pos, rarity: run.rarity ?? 'comun', regionId: room.regionId, runId: run.id });
+      } else if (run.bossRegion) {
+        g.boss = { id: run.id, ...pos, name: GM_REGION_BOSSES[run.bossRegion]?.name ?? 'Jefe', regionId: room.regionId, runId: run.id };
+      }
+    }
+  }
+
+  private gmTimeLabel(t: number): string {
+    return new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' }).format(new Date(t));
+  }
+
+  /** Every second: starts and ends timed events, ends live ones, follows the group to a new map. */
+  public tickGm(now = Date.now()): Array<GmTickResult & { changed: boolean }> {
+    const out: Array<GmTickResult & { changed: boolean }> = [];
+    for (const room of this.rooms.values()) {
+      if (room.phase === 'lobby') continue;
+      const connected = room.players.some((p) => p.connected);
+      let g = this.gm.get(room.code);
+      if (!g && (!connected || this.schedule.length === 0)) continue;
+      const banners: GmTickResult['banners'] = [];
+      let changed = false;
+      if (connected) {
+        for (const e of this.schedule) {
+          const win = activeWindow(e, now);
+          if (!win) continue;
+          const id = `timed:${e.id}:${win.start}`;
+          g = g ?? this.gmOf(room);
+          if (g.runs.some((r) => r.id === id)) continue;
+          const run: GmRun = {
+            id,
+            kind: e.type,
+            source: 'timed',
+            label: entryLabel(e),
+            endsAt: win.end,
+            remaining: e.count ?? 0,
+            ...(e.elitePct !== undefined ? { elitePct: e.elitePct } : {}),
+            ...(e.rarity ? { rarity: e.rarity } : {}),
+          };
+          g.runs.push(run);
+          banners.push({ text: `¡Evento programado: ${run.label}! Hasta las ${this.gmTimeLabel(win.end)}.`, kind: 'start' });
+          changed = true;
+        }
+      }
+      if (!g) continue;
+      for (const run of [...g.runs]) {
+        if (now >= run.endsAt) {
+          this.gmFinishRun(g, run);
+          banners.push({
+            text: run.kind === 'jefe' && run.remaining === 0 ? `¡Asalto de jefe superado! ${run.label.split(': ')[1] ?? ''} ha caído.` : `Terminó el evento: ${run.label}.`,
+            kind: 'end',
+          });
+          changed = true;
+        } else if (
+          (run.kind === 'invasion' || run.kind === 'tesoro' || run.kind === 'jefe') &&
+          run.spawnedOn !== room.regionId &&
+          run.remaining > 0
+        ) {
+          this.gmPlace(room, g, run);
+          changed = true;
+        }
+      }
+      if (g.runs.length === 0) this.gm.delete(room.code);
+      if (banners.length || changed) out.push({ code: room.code, banners, changed });
+    }
+    return out;
+  }
+
   public tickRoamingMonsters(): Array<{ code: string; monsters: RoamingMonster[] }> {
     const updated: Array<{ code: string; monsters: RoamingMonster[] }> = [];
     const dirs = [
@@ -6355,16 +6741,18 @@ export class RoomManager {
       if (connectedCount === 0) continue;
 
       const map = getRegion(room.regionId);
+      // Phase 19: invasion monsters walk the same way
+      const invaders = (this.gm.get(room.code)?.invaders ?? []).filter((m) => m.regionId === room.regionId);
       if (!room.roamingMonsters || room.roamingMonsters.length === 0) {
         room.roamingMonsters = spawnRoamingMonstersForRegion(map);
-        if (room.roamingMonsters.length > 0) {
-          updated.push({ code: room.code, monsters: room.roamingMonsters });
+        if (room.roamingMonsters.length > 0 || invaders.length > 0) {
+          updated.push({ code: room.code, monsters: this.roamingWithInvaders(room) });
         }
         continue;
       }
 
       let moved = false;
-      for (const m of room.roamingMonsters) {
+      for (const m of [...room.roamingMonsters, ...invaders]) {
         const d = dirs[Math.floor(Math.random() * dirs.length)];
         const nx = m.x + d.dx;
         const ny = m.y + d.dy;
@@ -6378,7 +6766,7 @@ export class RoomManager {
           moved = true;
         }
       }
-      if (moved) updated.push({ code: room.code, monsters: room.roamingMonsters });
+      if (moved) updated.push({ code: room.code, monsters: this.roamingWithInvaders(room) });
     }
     return updated;
   }
