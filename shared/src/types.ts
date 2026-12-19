@@ -161,6 +161,63 @@ export interface RoamingMonster {
   name: string;
   x: number;
   y: number;
+  /** Phase 19: a monster of an Invasión event (drawn in purple). */
+  invader?: boolean;
+}
+
+/** Phase 19: kinds of game master events (live from the GM panel or timed from the editor). */
+export type GmEventKind = 'oro' | 'exp' | 'ambos' | 'invasion' | 'tesoro' | 'jefe';
+
+/** Phase 19: an event running in a room (never saved). */
+export interface GmEventPublic {
+  id: string;
+  kind: GmEventKind;
+  source: 'live' | 'timed';
+  /** Short Spanish label ("Doble oro", "Invasión (3)..."). */
+  label: string;
+  endsAt: number;
+}
+
+/** Phase 19: a timed event that starts later (HUD tooltip). */
+export interface GmUpcomingEvent {
+  label: string;
+  startsAt: number;
+}
+
+/** Phase 19: a Búsqueda del tesoro chest on the map. */
+export interface GmChest {
+  id: string;
+  x: number;
+  y: number;
+  rarity: ItemRarity;
+}
+
+/** Phase 19: an Asalto de jefe marker on the map. */
+export interface GmBossMarker {
+  id: string;
+  x: number;
+  y: number;
+  name: string;
+}
+
+/** Phase 19: what the GM panel can pick from. */
+export interface GmCatalog {
+  enemyLists: Array<{ id: string; name: string; enemies: string[] }>;
+  bosses: Array<{ regionId: string; name: string; mechanic: string | null }>;
+  rarities: ItemRarity[];
+}
+
+export interface GmStartEventPayload {
+  kind: GmEventKind;
+  minutes: number;
+  /** Invasión: 1-10 monsters; Búsqueda del tesoro: 1-8 chests. */
+  count?: number;
+  /** Invasión: 0-50. */
+  elitePct?: number;
+  /** Búsqueda del tesoro. */
+  rarity?: ItemRarity;
+  /** Asalto de jefe: region whose boss appears. */
+  bossRegion?: string;
 }
 
 export interface RegionMap {
@@ -592,6 +649,10 @@ export interface CombatState {
   raceFeed?: string[];
   /** Damage reduction of each player right now (only in public state). */
   reductions?: Record<string, DamageReductionInfo>;
+  /** Phase 19: fight started by the game master (a boss gives no boss key). */
+  gmFight?: boolean;
+  /** Phase 19: Asalto de jefe event this boss belongs to (ends it when beaten). */
+  gmBossEventId?: string;
 }
 
 /** What cuts the damage a player takes right now. pct > 0 = less damage, pct < 0 = more damage. */
@@ -766,6 +827,14 @@ export interface PublicRoomState {
   secretCounts?: Record<string, number>;
   /** Phase 18: enemy names of maps whose enemy list was set in the editor, for the Grimorio. */
   mapEnemies?: Record<string, string[]>;
+  /** Phase 19: live and timed events running in this room. */
+  gmEvents?: GmEventPublic[];
+  /** Phase 19: next timed events (HUD tooltip). */
+  gmUpcoming?: GmUpcomingEvent[];
+  /** Phase 19: Búsqueda del tesoro chests on the current map. */
+  gmChests?: GmChest[];
+  /** Phase 19: Asalto de jefe marker on the current map. */
+  gmBoss?: GmBossMarker | null;
 }
 
 export interface GiftReceivedPayload {
@@ -871,6 +940,12 @@ export interface ServerToClientEvents {
   system_notice: (payload: { message: string }) => void;
   /** Phase 18: a sign, NPC or trigger talks to the player who stepped on it. */
   map_dialogue: (payload: { x: number; y: number; lines: DialogueLine[] }) => void;
+  /** Phase 19: big banner on every screen of the room (announcements, events starting and ending). */
+  gm_banner: (payload: { text: string; kind: 'announce' | 'start' | 'end' }) => void;
+  /** Phase 19: answer to the GM password. */
+  gm_auth: (payload: { ok: boolean; error?: string; catalog?: GmCatalog }) => void;
+  /** Phase 19: result of a GM action (only to the GM). */
+  gm_result: (payload: { ok: boolean; message: string }) => void;
 }
 
 export interface ClientToServerEvents {
@@ -946,4 +1021,10 @@ export interface ClientToServerEvents {
     difficulty: 'normal' | 'dificil';
     score: number;
   }) => void;
+  /** Phase 19: game master panel (every action is checked on the server). */
+  gm_login: (payload: { password: string }) => void;
+  gm_fight: (payload: { enemies?: string[]; elite?: boolean; bossRegion?: string }) => void;
+  gm_announce: (payload: { text: string }) => void;
+  gm_start_event: (payload: GmStartEventPayload) => void;
+  gm_stop_event: (payload: { id: string }) => void;
 }

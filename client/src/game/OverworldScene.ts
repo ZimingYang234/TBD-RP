@@ -12,6 +12,8 @@ import {
   questBoardSpot,
   worldLevelLabel,
   type Direction,
+  type GmBossMarker,
+  type GmChest,
   type PortalDef,
   type ItemRarity,
   type PlayerClass,
@@ -311,6 +313,8 @@ export class OverworldScene extends Phaser.Scene {
   private secretGlows = new Map<string, Phaser.GameObjects.Arc>();
   private roamingSprites = new Map<string, Phaser.GameObjects.Container>();
   private blueCreatureSprite: Phaser.GameObjects.Container | null = null;
+  /** Phase 19: treasure chests and the boss assault marker. */
+  private gmSprites = new Map<string, Phaser.GameObjects.Container>();
   private playerSprites = new Map<string, PlayerSpriteBundle>();
   private lastHoverTileKey = '';
   private bannerContainer: Phaser.GameObjects.Container | null = null;
@@ -420,6 +424,7 @@ export class OverworldScene extends Phaser.Scene {
       this.syncPlayers(room.players, regionChanged);
       this.syncRoamingMonsters(room.roamingMonsters ?? []);
       this.syncBlueCreature(room.blueCreature ?? null);
+      this.syncGmObjects(room.gmChests ?? [], room.gmBoss ?? null);
       this.spawnQuestBoards(room.map);
       this.syncSecretGlows();
     }
@@ -841,6 +846,7 @@ export class OverworldScene extends Phaser.Scene {
       this.syncPlayers(this.room.players, true);
       this.syncRoamingMonsters(this.room.roamingMonsters ?? []);
       this.syncBlueCreature(this.room.blueCreature ?? null);
+      this.syncGmObjects(this.room.gmChests ?? [], this.room.gmBoss ?? null);
       this.showRegionBanner(this.room.map.name, this.room.map.subtitle);
     }
   }
@@ -1503,7 +1509,71 @@ export class OverworldScene extends Phaser.Scene {
     }
   }
 
-  public syncRoamingMonsters(monsters: Array<{ id: string; name: string; x: number; y: number }>): void {
+  /** Phase 19: Búsqueda del tesoro chests (sparkle) and the Asalto de jefe marker (pulsing crown). */
+  public syncGmObjects(chests: GmChest[], boss: GmBossMarker | null): void {
+    if (!this.isSceneReady) return;
+    const wanted = new Map<string, { x: number; y: number; draw: () => Phaser.GameObjects.GameObject[] }>();
+    for (const c of chests) {
+      wanted.set(`c:${c.id}:${c.x},${c.y}`, { x: c.x, y: c.y, draw: () => this.gmChestParts(c.rarity) });
+    }
+    if (boss) {
+      wanted.set(`b:${boss.id}:${boss.x},${boss.y}`, { x: boss.x, y: boss.y, draw: () => this.gmBossParts(boss.name) });
+    }
+    for (const [key, sprite] of this.gmSprites.entries()) {
+      if (!wanted.has(key)) {
+        this.tweens.killTweensOf(sprite);
+        sprite.destroy();
+        this.gmSprites.delete(key);
+      }
+    }
+    for (const [key, w] of wanted.entries()) {
+      if (this.gmSprites.has(key)) continue;
+      const cx = w.x * TILE_SIZE + TILE_SIZE / 2;
+      const cy = w.y * TILE_SIZE + TILE_SIZE / 2;
+      const container = this.add.container(cx, cy, w.draw()).setDepth(13).setScale(ART_SCALE);
+      this.gmSprites.set(key, container);
+      if (this.quality !== 'low') {
+        this.tweens.add({
+          targets: container,
+          scale: { from: ART_SCALE, to: ART_SCALE * 1.1 },
+          duration: 700,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    }
+  }
+
+  private gmChestParts(rarity: ItemRarity): Phaser.GameObjects.GameObject[] {
+    const colors: Record<ItemRarity, { body: number; trim: number }> = {
+      comun: { body: 0x7c5836, trim: 0x9ca3af },
+      raro: { body: 0x1e40af, trim: 0x60a5fa },
+      epico: { body: 0x581c87, trim: 0xc084fc },
+      maldita: { body: 0x450a0a, trim: 0xb91c1c },
+      legendario: { body: 0x92400e, trim: 0xfbbf24 },
+      exclusivo: { body: 0x3b0764, trim: 0xd4a017 },
+    };
+    const c = colors[rarity];
+    return [
+      this.add.circle(0, 0, 24, 0xfde68a, 0.22).setStrokeStyle(2, 0xfde68a, 0.7),
+      this.add.rectangle(0, 3, 24, 16, c.body, 1).setStrokeStyle(2, c.trim, 1),
+      this.add.rectangle(0, -5, 26, 7, c.trim, 1),
+      this.add.rectangle(0, 1, 5, 6, 0xfef3c7, 1),
+      this.add.text(12, -22, '✨', { fontSize: '14px', fontFamily: CANVAS_FONT_FAMILY }).setOrigin(0.5),
+    ];
+  }
+
+  private gmBossParts(name: string): Phaser.GameObjects.GameObject[] {
+    return [
+      this.add.circle(0, 0, 30, 0xb91c1c, 0.3),
+      this.add.circle(0, 0, 22, 0x2a0a12, 0.95).setStrokeStyle(3, 0xf43f5e, 1),
+      this.add.text(0, 0, enemyEmoji(name), { fontSize: '24px', fontFamily: CANVAS_FONT_FAMILY }).setOrigin(0.5),
+      this.add.text(0, -28, '👑', { fontSize: '16px', fontFamily: CANVAS_FONT_FAMILY }).setOrigin(0.5),
+    ];
+  }
+
+  public syncRoamingMonsters(monsters: Array<{ id: string; name: string; x: number; y: number; invader?: boolean }>): void {
     if (!this.isSceneReady) return;
     const activeIds = new Set(monsters.map((m) => m.id));
     for (const [id, sprite] of this.roamingSprites.entries()) {
@@ -1519,9 +1589,10 @@ export class OverworldScene extends Phaser.Scene {
       const cy = m.y * TILE_SIZE + TILE_SIZE / 2;
       let container = this.roamingSprites.get(m.id);
       if (!container) {
+        // Phase 19: invasion monsters are purple
         const body = this.add
-          .circle(0, 0, 14, 0x991b1b, 0.95)
-          .setStrokeStyle(2, 0xfca5a5, 0.95);
+          .circle(0, 0, 14, m.invader ? 0x6d28d9 : 0x991b1b, 0.95)
+          .setStrokeStyle(2, m.invader ? 0xf0abfc : 0xfca5a5, 0.95);
         const eyeL = this.add.circle(-4, -2, 2.5, 0xfef08a, 1);
         const eyeR = this.add.circle(4, -2, 2.5, 0xfef08a, 1);
         // Phase 17: inner body bobs while gliding

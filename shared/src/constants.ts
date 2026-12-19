@@ -16,6 +16,7 @@ import type {
   FormationRole,
   EnemyTellKind,
   TrapKind,
+  GmEventKind,
 } from './types.js';
 
 export const GAME_TITLE = 'TBD';
@@ -1508,3 +1509,26 @@ export function collectionStepsReached(found: number): number {
 }
 /** Phase 9: level at which the subclass is chosen. */
 export const SUBCLASS_MIN_LEVEL = 5;
+
+/** Phase 19: game master panel and live/timed events. */
+export const GM_MAX_TRIES = 5;
+export const GM_TRY_WINDOW_MS = 10 * 60_000;
+export const GM_ANNOUNCE_MAX = 140;
+export const GM_BANNER_MS = 6000;
+export const GM_EVENT_MIN_MINUTES = 5;
+export const GM_EVENT_MAX_MINUTES = 120;
+export const GM_INVASION_MAX = 10;
+export const GM_ELITE_PCT_MAX = 50;
+export const GM_TREASURE_MAX = 8;
+/** Doble oro / Doble EXP: rewards x2 (never stacks). */
+export const GM_REWARD_MULT = 2;
+export const GM_EVENT_NAMES: Record<GmEventKind, string> = {
+  oro: 'Doble oro',
+  exp: 'Doble EXP',
+  ambos: 'Doble oro y EXP',
+  invasion: 'Invasión',
+  tesoro: 'Búsqueda del tesoro',
+  jefe: 'Asalto de jefe',
+};
+/** Phase 19: timed events use this time zone. */
+export const GM_TIME_ZONE = 'Europe/Madrid';

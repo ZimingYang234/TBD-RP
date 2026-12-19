@@ -14,6 +14,12 @@ import {
   ENEMY_CHAIN_SPEED,
   ELF_DODGE_WINDOW_MULT,
   RACES,
+  GM_ANNOUNCE_MAX,
+  GM_ELITE_PCT_MAX,
+  GM_INVASION_MAX,
+  GM_TREASURE_MAX,
+  GM_MAX_TRIES,
+  GM_TRY_WINDOW_MS,
   type SubclassId,
   type ClientToServerEvents,
   type EventOutcomePayload,
@@ -21,6 +27,7 @@ import {
 } from '@tbd/shared';
 import { RoomManager } from './roomManager.js';
 import { editorSnapshot } from './worldMap.js';
+import { loadSchedule } from './gmSchedule.js';
 import type { DmEvent } from './aiDm.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -68,7 +75,12 @@ app.get('/editor', editorAuth, (_req, res) => {
   res.sendFile(EDITOR_FILE);
 });
 app.get('/editor/api/maps', editorAuth, (_req, res) => {
-  res.json(editorSnapshot());
+  // Phase 19: the timed events the server is using now, for the "Eventos programados" tab
+  res.json({
+    ...editorSnapshot(),
+    schedule: loadSchedule(),
+    scheduleLimits: { invasionMax: GM_INVASION_MAX, elitePctMax: GM_ELITE_PCT_MAX, treasureMax: GM_TREASURE_MAX },
+  });
 });
 
 const clientDistPath = path.resolve(__dirname, '../../client/dist');
@@ -93,6 +105,9 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(server, {
 });
 
 const roomManager = new RoomManager(DATA_DIR);
+/** Phase 19: sockets that typed the GM password (until they disconnect) and their wrong tries. */
+const gmSockets = new Set<string>();
+const gmTries = new Map<string, number[]>();
 const enemyTurnTimers = new Map<string, NodeJS.Timeout>();
 
 function scheduleEnemyTurnIfNeeded(roomCode: string, chained = false): void {
@@ -406,6 +421,27 @@ io.on('connection', (socket) => {
         tileY: outcome.tileY,
         fixedEvent: outcome.triggerEvent,
       });
+    } else if (outcome.gmFight) {
+      // Phase 19: an invasion monster or the boss assault marker
+      const combatRoom = roomManager.startCombatForRoom(
+        outcome.room.code,
+        undefined,
+        undefined,
+        false,
+        false,
+        undefined,
+        outcome.gmFight
+      );
+      if (combatRoom) {
+        const publicRoom = roomManager.toPublicRoom(combatRoom);
+        io.to(publicRoom.code).emit('combat_started', { room: publicRoom });
+        io.to(publicRoom.code).emit('system_notice', {
+          message: outcome.gmFight.bossRegion
+            ? `¡ASALTO DE JEFE! ${outcome.player.name} desafía a ${publicRoom.combat?.enemies[0]?.name ?? 'el Jefe'}.`
+            : `¡${outcome.player.name} se topó con la invasión! Comienza el combate.`,
+        });
+        scheduleEnemyTurnIfNeeded(publicRoom.code);
+      }
     } else if (outcome.triggerFight) {
       const combatRoom = roomManager.startCombatForRoom(
         outcome.room.code,
@@ -1080,7 +1116,120 @@ io.on('connection', (socket) => {
     }
   });
 
+  // ---------------------------------------------------------------------------
+  // Phase 19: game master panel. The password is EDITOR_PASSWORD; every action checks the socket.
+  // ---------------------------------------------------------------------------
+  const gmRoom = (): string | null => {
+    if (!gmSockets.has(socket.id)) {
+      socket.emit('gm_result', { ok: false, message: 'No tienes permiso de máster.' });
+      return null;
+    }
+    const code = roomManager.getBinding(socket.id)?.roomCode;
+    if (!code || !roomManager.getRoom(code)) {
+      socket.emit('gm_result', { ok: false, message: 'No estás en ninguna sala.' });
+      return null;
+    }
+    return code;
+  };
+
+  socket.on('gm_login', (payload) => {
+    const password = process.env.EDITOR_PASSWORD;
+    if (!password) {
+      socket.emit('gm_auth', { ok: false, error: 'Panel desactivado: falta EDITOR_PASSWORD en Render.' });
+      return;
+    }
+    if (gmSockets.has(socket.id)) {
+      socket.emit('gm_auth', { ok: true, catalog: roomManager.gmCatalog() });
+      return;
+    }
+    const now = Date.now();
+    const tries = (gmTries.get(socket.id) ?? []).filter((t) => now - t < GM_TRY_WINDOW_MS);
+    if (tries.length >= GM_MAX_TRIES) {
+      gmTries.set(socket.id, tries);
+      socket.emit('gm_auth', { ok: false, error: 'Demasiados intentos. Espera 10 minutos.' });
+      return;
+    }
+    const given = typeof payload?.password === 'string' ? payload.password.slice(0, 200) : '';
+    if (crypto.timingSafeEqual(sha(given), sha(password))) {
+      gmTries.delete(socket.id);
+      gmSockets.add(socket.id);
+      socket.emit('gm_auth', { ok: true, catalog: roomManager.gmCatalog() });
+      return;
+    }
+    tries.push(now);
+    gmTries.set(socket.id, tries);
+    const left = GM_MAX_TRIES - tries.length;
+    socket.emit('gm_auth', { ok: false, error: left > 0 ? `Contraseña incorrecta (${left} intentos más).` : 'Demasiados intentos. Espera 10 minutos.' });
+  });
+
+  socket.on('gm_fight', (payload) => {
+    const code = gmRoom();
+    if (!code) return;
+    const result = roomManager.gmStartFight(code, payload ?? {});
+    if ('error' in result) {
+      socket.emit('gm_result', { ok: false, message: result.error });
+      return;
+    }
+    const publicRoom = roomManager.toPublicRoom(result.room);
+    io.to(code).emit('combat_started', { room: publicRoom });
+    io.to(code).emit('system_notice', {
+      message: publicRoom.combat?.isBoss
+        ? `¡El máster invoca a ${publicRoom.combat.enemies[0]?.name ?? 'un jefe'}!`
+        : '¡El máster lanza una pelea! Tirando iniciativa...',
+    });
+    scheduleEnemyTurnIfNeeded(code);
+    socket.emit('gm_result', { ok: true, message: 'Pelea iniciada.' });
+  });
+
+  socket.on('gm_announce', (payload) => {
+    const code = gmRoom();
+    if (!code) return;
+    const text = (typeof payload?.text === 'string' ? payload.text : '')
+      .replace(/[\u0000-\u001f\u007f]/g, ' ')
+      .trim()
+      .slice(0, GM_ANNOUNCE_MAX);
+    if (!text) {
+      socket.emit('gm_result', { ok: false, message: 'Escribe un anuncio.' });
+      return;
+    }
+    io.to(code).emit('gm_banner', { text, kind: 'announce' });
+    io.to(code).emit('system_notice', { message: `📢 ${text}` });
+    socket.emit('gm_result', { ok: true, message: 'Anuncio enviado.' });
+  });
+
+  socket.on('gm_start_event', (payload) => {
+    const code = gmRoom();
+    if (!code) return;
+    const result = roomManager.gmStartLive(code, payload);
+    if ('error' in result) {
+      socket.emit('gm_result', { ok: false, message: result.error });
+      return;
+    }
+    const room = roomManager.getRoom(code);
+    if (room) io.to(code).emit('room_state', roomManager.toPublicRoom(room));
+    io.to(code).emit('gm_banner', { text: result.banner, kind: 'start' });
+    io.to(code).emit('system_notice', { message: `✨ ${result.banner}` });
+    socket.emit('gm_result', { ok: true, message: 'Evento iniciado.' });
+  });
+
+  socket.on('gm_stop_event', (payload) => {
+    const code = gmRoom();
+    if (!code) return;
+    const result = roomManager.gmStopLive(code, typeof payload?.id === 'string' ? payload.id : '');
+    if ('error' in result) {
+      socket.emit('gm_result', { ok: false, message: result.error });
+      return;
+    }
+    const room = roomManager.getRoom(code);
+    if (room) io.to(code).emit('room_state', roomManager.toPublicRoom(room));
+    io.to(code).emit('gm_banner', { text: result.banner, kind: 'end' });
+    io.to(code).emit('system_notice', { message: result.banner });
+    socket.emit('gm_result', { ok: true, message: 'Evento parado.' });
+  });
+
   socket.on('disconnect', () => {
+    gmSockets.delete(socket.id);
+    gmTries.delete(socket.id);
     flushSlot(socket.id);
     const result = roomManager.disconnectSocket(socket.id);
     if (!result) return;
@@ -1094,6 +1243,18 @@ io.on('connection', (socket) => {
     }
   });
 });
+
+// Phase 19: live and timed events (start, end, follow the group to a new map)
+const gmInterval = setInterval(() => {
+  for (const item of roomManager.tickGm()) {
+    const room = roomManager.getRoom(item.code);
+    if (item.changed && room) io.to(item.code).emit('room_state', roomManager.toPublicRoom(room));
+    for (const b of item.banners) {
+      io.to(item.code).emit('gm_banner', b);
+      io.to(item.code).emit('system_notice', { message: b.kind === 'start' ? `✨ ${b.text}` : b.text });
+    }
+  }
+}, 1000);
 
 const roamingInterval = setInterval(() => {
   const updatedRooms = roomManager.tickRoamingMonsters();
@@ -1111,6 +1272,7 @@ const blueCreatureInterval = setInterval(() => {
 
 process.on('SIGINT', () => {
   clearInterval(roamingInterval);
+  clearInterval(gmInterval);
   clearInterval(blueCreatureInterval);
   roomManager.saveNow();
   process.exit(0);

@@ -17,6 +17,7 @@ import {
   SUPPORT_MIN_PLAYERS,
   combatGroupUnlocked,
   GAME_TITLE,
+  GM_BANNER_MS,
   LOCAL_BOSS_KEY_IDS,
   MAX_INVENTORY_SLOTS,
   PLAYER_CLASSES,
@@ -59,6 +60,7 @@ import { SlotModal } from './ui/slotModal';
 import { SubclassModal } from './ui/subclassModal';
 import { QuestBoardModal } from './ui/questBoardModal';
 import { DialogueBox } from './ui/dialogueBox';
+import { GmPanel, timeLeft } from './ui/gmPanel';
 import { ICON_BOSS_KEY, ICON_COIN, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './ui/icons';
 import { getSavedQuality, renderQualityControl } from './ui/quality';
 import type { OverworldScene } from './game/OverworldScene';
@@ -218,6 +220,103 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault();
   guideModal.toggle(currentRoom, myPlayerId);
 });
+
+// Phase 19: secret game master panel (Ctrl+Shift+G, or 5 quick taps on the room code)
+const gmPanel = new GmPanel({
+  login: (password) => socket.emit('gm_login', { password }),
+  fight: (payload) => socket.emit('gm_fight', payload),
+  announce: (text) => socket.emit('gm_announce', { text }),
+  startEvent: (payload) => socket.emit('gm_start_event', payload),
+  stopEvent: (id) => socket.emit('gm_stop_event', { id }),
+  onClose: () => syncInputLock(),
+});
+
+function openGmPanel(): void {
+  if (!currentRoom || currentRoom.phase === 'lobby') return;
+  gmPanel.toggle(currentRoom);
+  syncInputLock();
+}
+
+window.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.code !== 'KeyG') return;
+  e.preventDefault();
+  openGmPanel();
+});
+
+let gmTapCount = 0;
+let gmTapAt = 0;
+function noteRoomCodeTap(): void {
+  const now = Date.now();
+  gmTapCount = now - gmTapAt < 700 ? gmTapCount + 1 : 1;
+  gmTapAt = now;
+  if (gmTapCount >= 5) {
+    gmTapCount = 0;
+    openGmPanel();
+  }
+}
+
+/** Phase 19: big banner on every screen (announcements, events starting and ending). */
+function showGmBanner(text: string, kind: 'announce' | 'start' | 'end'): void {
+  let stack = document.getElementById('gm-banners');
+  if (!stack) {
+    stack = document.createElement('div');
+    stack.id = 'gm-banners';
+    document.body.appendChild(stack);
+  }
+  const el = document.createElement('div');
+  el.className = `gm-banner gm-banner-${kind}`;
+  el.setAttribute('role', 'status');
+  el.textContent = `${kind === 'announce' ? '📢 ' : kind === 'start' ? '✨ ' : ''}${text}`;
+  stack.appendChild(el);
+  window.setTimeout(() => el.classList.add('gm-banner-out'), GM_BANNER_MS - 400);
+  window.setTimeout(() => el.remove(), GM_BANNER_MS);
+}
+
+function madridTime(t: number): string {
+  return new Intl.DateTimeFormat('es-ES', {
+    timeZone: 'Europe/Madrid',
+    weekday: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(t));
+}
+
+/** Phase 19: HUD badge with active and next events (tooltip; a tap writes it in the log). */
+function gmEventsText(room: PublicRoomState): string {
+  const now = Date.now();
+  const active = (room.gmEvents ?? []).filter((e) => e.endsAt > now);
+  const next = room.gmUpcoming ?? [];
+  const lines: string[] = [];
+  if (active.length) {
+    lines.push('Eventos activos:');
+    for (const e of active) lines.push(`• ${e.label} (quedan ${timeLeft(e.endsAt, now)})`);
+  }
+  if (next.length) {
+    lines.push('Próximos eventos (hora de Madrid):');
+    for (const u of next) lines.push(`• ${u.label}: ${madridTime(u.startsAt)}`);
+  }
+  return lines.join('\n');
+}
+
+function updateGmBadge(room: PublicRoomState): void {
+  const badge = document.querySelector<HTMLElement>('#hud-gm-events');
+  if (!badge) return;
+  const active = (room.gmEvents ?? []).filter((e) => e.endsAt > Date.now()).length;
+  const next = (room.gmUpcoming ?? []).length;
+  badge.hidden = active === 0 && next === 0;
+  badge.textContent = active > 0 ? `✨ ${active} evento${active > 1 ? 's' : ''}` : '🗓️ Eventos';
+  badge.classList.toggle('gm-events-on', active > 0);
+  badge.title = gmEventsText(room);
+}
+
+window.setInterval(() => {
+  if (currentRoom && currentRoom.phase !== 'lobby') updateGmBadge(currentRoom);
+}, 15_000);
+
+socket.on('gm_auth', (payload) => gmPanel.onAuth(payload));
+socket.on('gm_result', (payload) => gmPanel.onResult(payload));
+socket.on('gm_banner', ({ text, kind }) => showGmBanner(text, kind));
 
 const eventModal = new EventModal({
   onVote: (choiceId) => {
@@ -457,6 +556,7 @@ function syncInputLock(): void {
     slotModal.isOpen() ||
     questBoardModal.isOpen() ||
     dialogueBox.isOpen() ||
+    gmPanel.isOpen() ||
     currentRoom?.phase !== 'playing';
   overworldScene?.setInputBlocked(blocked);
 }
@@ -481,6 +581,7 @@ function requestMove(dir: Direction): boolean {
     slotModal.isOpen() ||
     questBoardModal.isOpen() ||
     dialogueBox.isOpen() ||
+    gmPanel.isOpen() ||
     currentRoom?.phase !== 'playing'
   ) {
     return false;
@@ -513,6 +614,7 @@ function renderGameShell(room: PublicRoomState): void {
               Sala: <strong id="hud-room-code"></strong>
             </button>
             <span class="badge" id="hud-region-name"></span>
+            <button type="button" class="badge gm-events-badge" id="hud-gm-events" hidden></button>
           </div>
           <div class="topbar-right">
             <button type="button" id="hud-progress-btn" class="btn btn-secondary">Guardar / Reiniciar</button>
@@ -572,8 +674,13 @@ function renderGameShell(room: PublicRoomState): void {
       </div>
     `;
 
+    document.querySelector('#hud-gm-events')?.addEventListener('click', () => {
+      if (currentRoom) addLog(gmEventsText(currentRoom).replace(/\n/g, ' ') || 'No hay eventos.');
+    });
+
     document.querySelector('#hud-copy-code-btn')?.addEventListener('click', async () => {
       if (!currentRoom) return;
+      noteRoomCodeTap();
       try {
         await navigator.clipboard.writeText(currentRoom.code);
         const codeEl = document.querySelector('#hud-room-code');
@@ -758,6 +865,8 @@ function updateGameHud(room: PublicRoomState): void {
   ].join('|');
 
   if (netEl) netEl.textContent = getTransportLabel();
+  updateGmBadge(room);
+  gmPanel.updateRoom(room);
   if (hudSignature === lastHudSignature && partyEl) return;
   lastHudSignature = hudSignature;
 
