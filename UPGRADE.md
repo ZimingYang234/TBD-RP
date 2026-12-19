@@ -198,3 +198,17 @@ Goal: 4x more squares to edit (each old square = 2x2 new ones) and 1.5x more spa
 **Movement.** One step = one small square. Halve the step time so walking across the ground feels as fast as before. Roaming monsters and the blue creature move the same way.
 **Editor** (`server/editor/editor.html`): use each map's own width/height everywhere (grid columns, landing x/y limits, checks). Square size 20 px when the map is wider than 20, 32 px otherwise; the grid scrolls if it does not fit.
 **Check before finishing:** walk through all 4 Valderroble maps and every portal both ways, the boss, captains, secret spots and the quest key still work, and the 20x15 maps (slot room, Claro Secreto) still open.
+
+## PHASE 17: 2X MAP AREA AND SMOOTH WALKING
+Goal: the 4 Valderroble maps get 2x more ground per side, walking speed per square stays the same, and walking looks smooth. This phase may change the 4 Valderroble map layouts (converted, not redesigned).
+**80x60.** Convert `valderroble`, `valderroble-bosque`, `valderroble-mina`, `valderroble-campamento` from 40x30 to 80x60 with a one-time script (delete it after), same rules as Phase 16: each square becomes a 2x2 block; walls, water, path, grass, X fill all 4; special squares (P E C A K S F L Q M H) only on the top-left square, the other 3 become path if the old square had a path neighbour, else grass. Multiply by 2: spawn, portal x/y in these maps, every `targetX/targetY` pointing into them (from any map), `SECRET_SPOTS` of these maps, the Campamento boss corner and any other hard-coded coordinate for them (grep the region ids). Convert `server/maps/valderroble.json` the same way so the user's edit is kept. `TILE_SIZE` stays 48; other maps stay 20x15.
+**Big maps on Chromebooks.** An 80x60 map is 3840x2880 px: bake the static map (`bakeStaticMap`, shadows) in chunks of at most 1024x1024 so no texture goes over the WebGL limit, and only draw markers/labels near the camera if it helps performance.
+**Speed.** Same squares per second as now (`MOVE_COOLDOWN_MS` unchanged). Crossing a map takes longer; that is intended.
+**Smooth walking** (`client/src/game/OverworldScene.ts`):
+- Always glide between squares on every quality (no jumping). Tween duration = `MOVE_COOLDOWN_MS` with linear ease, so holding a key is one continuous glide with no stop-start.
+- Walking bounce: while moving, the avatar bobs up and down a few px and leans slightly toward the direction (left/right); it settles back when it stops. Other players and roaming monsters glide and bob too.
+- Dust: a small dust puff at the feet every 2nd step, fades in ~300 ms. Off on low quality.
+- Smooth camera: follow with lerp ~0.12 (no snapping); snap instantly only when entering a map through a portal.
+- `prefers-reduced-motion`: glide only, no bounce, dust or camera lerp.
+**Editor** (`server/editor/editor.html`): zoom buttons (− / +, square size 8-32 px, default 12 px for maps wider than 40) and the grid scrolls; brush size 1, 2 or 4 squares (paint a 1x1, 2x2 or 4x4 block; portals and the spawn are always 1 square).
+**Check before finishing:** walk through all 4 Valderroble maps and every portal both ways, boss, captains, secret spots and the quest key work, and the editor opens and saves an 80x60 map.
