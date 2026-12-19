@@ -218,7 +218,7 @@ const GEAR_LIST: ItemDef[] = [
   gear('weapon_crossbow', 'Ballesta Pesada', 'weapon', 'raro', '+25% de daño, pero recibes +10% de daño.'),
   gear('armor_steel', 'Malla de Acero', 'armor', 'raro', '+5 Defensa y +8 Vida máx.', { defenseBonus: 5, hpBonus: 8 }),
   gear('armor_thorns', 'Cota de Espinas', 'armor', 'raro', 'Devuelve el 15% del daño recibido.'),
-  gear('armor_light', 'Túnica Ligera', 'armor', 'raro', 'La esquiva perfecta reduce un 50%, pero -3 Defensa.', { defenseBonus: -3 }),
+  gear('armor_light', 'Túnica Ligera', 'armor', 'raro', 'La esquiva perfecta reduce un 50%, pero -3 Defensa. No cambia la triple esquiva del Elfo.', { defenseBonus: -3 }),
   gear('amulet_dice', 'Dado Cargado', 'amulet', 'raro', 'Suerte hace +20% de daño.'),
   gear('amulet_flask', 'Frasco Eterno', 'amulet', 'raro', 'Las pociones curan un 30% más.'),
   gear('amulet_whistle', 'Silbato', 'amulet', 'raro', 'Una vez por combate, el aliado que baje del 30% de vida recibe -50% del siguiente golpe.'),
@@ -470,7 +470,7 @@ export const RACES: Record<
   },
   Elf: {
     name: 'Elfo',
-    perk: '22 Vida, 13 Defensa, 6 Ataque. +3 Suerte y la zona de esquiva perfecta es más ancha.',
+    perk: '22 Vida, 13 Defensa, 6 Ataque. +3 Suerte. Triple esquiva: 1/2/3 perfectas = -10/-40/-75% de daño; los fallos no reducen nada.',
     colorHex: '#6ee7b7',
     role: 'Precisión',
     passive: 'Ojo Certero: +10% de crítico y el punto débil da +50% en vez de +25%.',
@@ -777,6 +777,12 @@ export function luckStreakMultiplier(streak: number): number {
 /** Dodge reductions (percent). */
 export const DODGE_PERFECT_PCT = 30;
 export const DODGE_MEDIUM_PCT = 15;
+/** Phase 15: Elfo triple dodge, reduction by number of perfect bars (index = perfects, 0-3). */
+export const ELF_DODGE_PCT = [0, 10, 40, 75];
+/** Phase 15: perfect zone half-width per Elfo bar (cursor %, centre 50). */
+export const ELF_DODGE_BANDS = [11, 8, 5];
+/** Phase 15: the enemy telegraph window is this many times longer for an Elfo target. */
+export const ELF_DODGE_WINDOW_MULT = 3;
 
 /** Status damage per turn as a share of the victim's max HP. */
 export const STATUS_TURNS = 2;

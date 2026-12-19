@@ -33,7 +33,7 @@ import {
   DMG_MAXHP_PCT,
   DMG_PER_ATK,
   DODGE_MEDIUM_PCT,
-  DODGE_PERFECT_PCT,
+  ELF_DODGE_PCT,
   ELF_LUCK_BONUS,
   ENEMY_HIT_MAX,
   ENEMY_HIT_MIN,
@@ -423,6 +423,12 @@ interface EnemyAttackPlan {
   enemyId: string;
   targetId: string;
   dodgeReduction: number;
+  /** Phase 15: only a full perfect dodge (3/3 for an Elfo) feeds perfect-dodge effects. */
+  perfectDodge?: boolean;
+  /** Phase 15: Elfo triple dodge result (perfects 0-3), for the damage note. */
+  elfPerfects?: number;
+  /** Phase 15: the target already sent its dodge for this attack. */
+  dodgeSent?: boolean;
   heavy: boolean;
   area: boolean;
   /** First attack of this enemy's turn (statuses tick, Raphael heals). */
@@ -940,6 +946,7 @@ export class RoomManager {
       parts,
       dodgePerfect: traits.perfectDodgePct(player),
       dodgeMedium: DODGE_MEDIUM_PCT,
+      ...(player.race === 'Elf' ? { elfDodge: [...ELF_DODGE_PCT] } : {}),
     };
   }
 
@@ -3992,6 +3999,7 @@ export class RoomManager {
     heavy: boolean;
     area: boolean;
     note?: string;
+    elfDodge?: boolean;
   } | null {
     const room = this.rooms.get(roomCode);
     if (!room || room.phase !== 'combat' || !room.combat) return null;
@@ -4007,6 +4015,7 @@ export class RoomManager {
       heavy: plan.heavy && enemy?.special !== 'shield',
       area: plan.area,
       ...(note ? { note } : {}),
+      ...(!plan.area && target?.race === 'Elf' ? { elfDodge: true } : {}),
     };
   }
 
@@ -4096,20 +4105,45 @@ export class RoomManager {
     return plan;
   }
 
-  public markPlayerDodged(socketId: string, quality: 'perfect' | 'medium' | 'bad'): boolean {
+  /**
+   * Phase 15: an Elfo target sends perfects (0-3) from the triple dodge, everyone else a quality.
+   * Only a perfect dodge (3/3 for an Elfo) counts for Duo, Bailarín, Alas de Gárgola and Uriel.
+   */
+  public markPlayerDodged(
+    socketId: string,
+    dodge: { quality: 'perfect' | 'medium' | 'bad' } | { perfects: number }
+  ): boolean {
     const binding = this.socketToBinding.get(socketId);
     if (!binding) return false;
     const pending = this.pendingEnemyTarget.get(binding.roomCode);
-    if (!pending || pending.area || pending.targetId !== binding.playerId) return false;
-    pending.dodgeReduction =
-      quality === 'perfect' ? DODGE_PERFECT_PCT : quality === 'medium' ? DODGE_MEDIUM_PCT : 0;
-    if (quality === 'perfect') {
-      const room = this.rooms.get(binding.roomCode);
-      const combat = room?.combat;
-      const dodger = room?.players.find((p) => p.id === binding.playerId);
-      if (room && dodger) this.addDuo(room, DUO_GAIN_PERFECT_DODGE * traits.duoBarRate(dodger));
+    if (!pending || pending.area || pending.targetId !== binding.playerId || pending.dodgeSent) return false;
+    const room = this.rooms.get(binding.roomCode);
+    const dodger = room?.players.find((p) => p.id === binding.playerId);
+    if (!room || !dodger) return false;
+    const isElf = dodger.race === 'Elf';
+    let perfect: boolean;
+    if ('perfects' in dodge) {
+      if (!isElf) return false;
+      const n = dodge.perfects;
+      if (!Number.isInteger(n) || n < 0 || n > 3) return false;
+      pending.dodgeReduction = ELF_DODGE_PCT[n] ?? 0;
+      pending.elfPerfects = n;
+      perfect = n === 3;
+    } else {
+      // An Elfo must use the triple dodge
+      if (isElf) return false;
+      const quality = dodge.quality;
+      pending.dodgeReduction =
+        quality === 'perfect' ? traits.perfectDodgePct(dodger) : quality === 'medium' ? DODGE_MEDIUM_PCT : 0;
+      perfect = quality === 'perfect';
+    }
+    pending.dodgeSent = true;
+    pending.perfectDodge = perfect;
+    if (perfect) {
+      const combat = room.combat;
+      this.addDuo(room, DUO_GAIN_PERFECT_DODGE * traits.duoBarRate(dodger));
       // Phase 9: Bailarín
-      if (room && combat && dodger) {
+      if (combat) {
         const gain = traits.onPerfectDodge(this.traitWorld(room), dodger);
         if (gain > 0) this.addDuo(room, gain, false);
       }
@@ -4509,12 +4543,17 @@ export class RoomManager {
       const target =
         livingPlayers.find((p) => p.id === plan.targetId) ??
         livingPlayers[Math.floor(Math.random() * livingPlayers.length)];
-      const dodgeReduction = plan.targetId === target.id ? plan.dodgeReduction : 0;
+      const ownDodge = plan.targetId === target.id;
+      const dodge = {
+        pct: ownDodge ? plan.dodgeReduction : 0,
+        perfect: ownDodge && Boolean(plan.perfectDodge),
+        ...(ownDodge && plan.elfPerfects !== undefined ? { elfPerfects: plan.elfPerfects } : {}),
+      };
       const targetDef = this.playerDef(room, target);
 
       if (!miss) {
         const raw = enemy.dmg * spread() * heavyMult * phaseMult * tellMult;
-        const resolved = this.resolveIncomingDamage(room, target, raw, dodgeReduction, enemy);
+        const resolved = this.resolveIncomingDamage(room, target, raw, dodge, enemy);
         blockedByDefend = resolved.blocked;
         const finalDmg = resolved.damage;
         target.hp = Math.max(0, target.hp - finalDmg);
@@ -5064,7 +5103,7 @@ export class RoomManager {
     room: InternalRoom,
     player: PlayerState,
     raw: number,
-    dodgeReduction: number,
+    dodgeIn: number | { pct: number; perfect: boolean; elfPerfects?: number },
     attacker?: CombatEnemy,
     opts: { ignoreDef?: boolean; defendMult?: number } = {}
   ): { damage: number; notes: string; reflected: number; blocked: number } {
@@ -5080,11 +5119,17 @@ export class RoomManager {
     const regionNote = regionTraits.globalDamageNote(combat);
     if (regionNote) notes.push(regionNote);
     if (defending) notes.push(`Defendiendo, -${Math.round((1 - defendMult) * 100)}%`);
-    if (dodgeReduction > 0) {
-      const perfect = dodgeReduction === DODGE_PERFECT_PCT;
-      const pct = perfect ? traits.perfectDodgePct(player) : dodgeReduction;
-      damage *= 1 - pct / 100;
-      notes.push(perfect ? `Esquiva perfecta, -${pct}%` : 'Esquiva media, -15%');
+    const dodge = typeof dodgeIn === 'number' ? { pct: dodgeIn, perfect: false } : dodgeIn;
+    const perfectDodge = dodge.perfect;
+    if (dodge.pct > 0) {
+      damage *= 1 - dodge.pct / 100;
+      notes.push(
+        dodge.elfPerfects !== undefined
+          ? `Triple esquiva ${dodge.elfPerfects}/3, -${dodge.pct}%`
+          : perfectDodge
+            ? `Esquiva perfecta, -${dodge.pct}%`
+            : `Esquiva media, -${dodge.pct}%`
+      );
     }
     damage = Math.max(1, Math.round(damage));
 
@@ -5099,7 +5144,7 @@ export class RoomManager {
 
     let reflected = 0;
     if ((combat?.urielRoundsByPlayer?.[player.id] ?? 0) > 0) {
-      if (dodgeReduction === DODGE_PERFECT_PCT && (combat?.perfectDodgesByPlayer?.[player.id] ?? 0) >= 3) {
+      if (perfectDodge && (combat?.perfectDodgesByPlayer?.[player.id] ?? 0) >= 3) {
         reflected = Math.max(1, Math.round(raw));
         notes.push('Uriel devuelve el golpe');
       }
@@ -5112,7 +5157,7 @@ export class RoomManager {
         player,
         damage,
         { enemy: attacker },
-        dodgeReduction === DODGE_PERFECT_PCT
+        perfectDodge
       );
       damage = hit.damage;
       notes.push(...hit.notes);

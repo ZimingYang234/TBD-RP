@@ -1928,9 +1928,35 @@ body {
   background: rgba(251, 191, 36, 0.55);
 }
 
-.dodge-zone-perf.wide {
-  left: 39%;
-  width: 22%;
+.elf-marks {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.elf-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  background: #141824;
+  border: 1px solid var(--border);
+  color: var(--muted, #9aa3b2);
+}
+
+.elf-mark.ok {
+  background: var(--success);
+  border-color: var(--success);
+  color: #0e1410;
+}
+
+.elf-mark.ko {
+  background: #7f1d1d;
+  border-color: #ef4444;
+  color: #fff;
 }
 
 .dodge-cursor {

@@ -569,6 +569,8 @@ export interface DamageReductionInfo {
   /** Extra cut from a perfect / medium dodge, applied on top of total. */
   dodgePerfect: number;
   dodgeMedium: number;
+  /** Phase 15: Elfo triple dodge ladder (index = perfects), set only for an Elfo. */
+  elfDodge?: number[];
 }
 
 export interface RegionCombatState {
@@ -794,6 +796,8 @@ export interface ServerToClientEvents {
     note?: string;
     /** Phase 8: animation speed (1.5 when 2+ enemies act in a row). */
     speed?: number;
+    /** Phase 15: the target is an Elfo and gets the triple dodge. */
+    elfDodge?: boolean;
   }) => void;
   /** Phase 8: a friend gave you something. */
   gift_received: (payload: GiftReceivedPayload) => void;
@@ -864,7 +868,8 @@ export interface ClientToServerEvents {
   duo_request: (payload: { allyId: string; targetId?: string; trio?: boolean; allyIds?: string[] }) => void;
   combat_support: (payload: { kind: 'animar' | 'cubrir' }) => void;
   duo_respond: (payload: { accept: boolean }) => void;
-  combat_dodge: (payload: { quality: 'perfect' | 'medium' | 'bad' }) => void;
+  /** quality for everyone; perfects (0-3) for an Elfo target (Phase 15). */
+  combat_dodge: (payload: { quality?: 'perfect' | 'medium' | 'bad'; perfects?: number }) => void;
   complete_boss_arena: (payload: { victory: boolean; regionId: string }) => void;
   skip_combat_turn: () => void;
   play_tavern_dice: (payload: { bet: number }) => void;
