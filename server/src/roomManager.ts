@@ -140,6 +140,18 @@ import {
   potionHeal,
   type SkillCooldownKey,
   BOSS_KEY_BY_REGION,
+  AREA_KEYS,
+  AREA_CAPTAINS,
+  BOSS_AREA_BY_HUB,
+  REGION_ENEMIES,
+  SECRET_SPOTS,
+  TELL_AIM_MULT,
+  TELL_BOMB_MULT,
+  TRAP_HP_PCT,
+  TRAP_LABELS,
+  areaHub,
+  grukAddCap,
+  trapOfAction,
   CHEST_RESPAWN_MS,
   COMBAT_TILE_COOLDOWN_MS,
   EVENT_TILE_COOLDOWN_MS,
@@ -222,7 +234,15 @@ import * as traits from './traits.js';
 import * as regionTraits from './regionTraits.js';
 import * as guide from './combatGuide.js';
 import * as party from './party.js';
-import { spawnBlueCreatureEnemy, spawnBossForRegion, spawnEnemiesForParty, type WorldSpawn } from './enemies.js';
+import * as tells from './goblinTells.js';
+import {
+  spawnBlueCreatureEnemy,
+  spawnBossForRegion,
+  spawnCaptainFight,
+  spawnEnemiesForParty,
+  spawnGoblinAdd,
+  type WorldSpawn,
+} from './enemies.js';
 import {
   REGIONS,
   enemyRegionFor,
@@ -233,6 +253,7 @@ import {
   findWalkableNearby,
   getRegion,
   isTileWalkable,
+  regionHasFights,
   spawnBlueCreature,
   spawnRoamingMonstersForRegion,
 } from './worldMap.js';
@@ -274,6 +295,10 @@ export interface InternalRoom {
   recentEventIds?: string[];
   /** Phase 10: shared slot machine jackpot (starts at 200). */
   slotBote?: number;
+  /** Phase 13: area key pieces of the room ("valderroble:bosque"). */
+  keyPieces?: string[];
+  /** Phase 13: hidden secret spots already found. */
+  secretSpotsFound?: string[];
 }
 
 /** Phase 10: a spin waiting for Retener (never saved). */
@@ -587,6 +612,7 @@ export class RoomManager {
         room.riskPasses = Array.isArray(room.riskPasses) ? room.riskPasses : [];
         room.boardTasks = Array.isArray(room.boardTasks) ? room.boardTasks : [];
         if (room.blueCreature) room.blueCreature.tier = room.blueCreature.tier ?? 1;
+        this.migrateAreas(room);
         for (const p of room.players) {
           if (!p.race) p.race = 'Human';
           if (p.subclass === undefined) p.subclass = null;
@@ -763,7 +789,75 @@ export class RoomManager {
       riskPasses: room.riskPasses ?? [],
       boardTasks: room.boardTasks ?? [],
       slotBote: room.slotBote ?? SLOT_BOTE_START,
+      keyPieces: [...(room.keyPieces ?? [])],
+      secretSpotsFound: [...(room.secretSpotsFound ?? [])],
     };
+  }
+
+  /**
+   * Phase 13: saves from before the Valderroble rework. New fields default; a group that already beat
+   * Gruk gets the full Llave del Campamento; nothing roams or waits in the Aldea (no fights there).
+   */
+  private migrateAreas(room: InternalRoom): void {
+    room.keyPieces = Array.isArray(room.keyPieces) ? room.keyPieces : [];
+    room.secretSpotsFound = Array.isArray(room.secretSpotsFound) ? room.secretSpotsFound : [];
+    for (const [hub, key] of Object.entries(AREA_KEYS)) {
+      const bossKey = BOSS_KEY_BY_REGION[hub]?.id;
+      if (bossKey && (room.bossKeys ?? []).includes(bossKey)) {
+        for (const piece of key.pieces) if (!room.keyPieces.includes(piece.id)) room.keyPieces.push(piece.id);
+      }
+    }
+    if (!regionHasFights(room.regionId)) room.roamingMonsters = [];
+    if (room.blueCreature && !regionHasFights(room.blueCreature.regionId)) {
+      room.blueCreature = spawnBlueCreature(room.blueCreature.regionId, room.blueCreature.tier ?? 1);
+    }
+  }
+
+  /** Phase 13: pieces of a hub's key the room has. */
+  private piecesOf(room: InternalRoom, hub: string): number {
+    const key = AREA_KEYS[hub];
+    if (!key) return 0;
+    return key.pieces.filter((p) => (room.keyPieces ?? []).includes(p.id)).length;
+  }
+
+  /** Phase 13: gives a key piece to the room. Returns the notice, or null if it already had it. */
+  private grantKeyPiece(room: InternalRoom, pieceId: string): string | null {
+    const hub = Object.keys(AREA_KEYS).find((h) => AREA_KEYS[h].pieces.some((p) => p.id === pieceId));
+    if (!hub) return null;
+    room.keyPieces = room.keyPieces ?? [];
+    if (room.keyPieces.includes(pieceId)) return null;
+    room.keyPieces.push(pieceId);
+    const key = AREA_KEYS[hub];
+    const have = this.piecesOf(room, hub);
+    const total = key.pieces.length;
+    if (have < total) return `🗝️ ¡Fragmento de la ${key.name}! (${have}/${total})`;
+    for (const p of room.players) p.gold = (p.gold ?? 0) + key.reward;
+    return `🗝️ ¡${key.name} completa (${total}/${total})! +${key.reward} oro para cada uno. La puerta del ${REGIONS[key.gateArea]?.name ?? 'Campamento'} se abre.`;
+  }
+
+  /** Phase 13: a hidden secret spot under the player. Returns the notice, or null. */
+  private trySecretSpot(room: InternalRoom, player: PlayerState, regionId: string, x: number, y: number): string | null {
+    const spot = SECRET_SPOTS.find((s) => s.region === regionId && s.x === x && s.y === y);
+    if (!spot) return null;
+    room.secretSpotsFound = room.secretSpotsFound ?? [];
+    if (room.secretSpotsFound.includes(spot.id)) return null;
+    room.secretSpotsFound.push(spot.id);
+    if (spot.piece) {
+      return `✨ ¡Lugar secreto! ${player.name} encuentra algo entre las raíces. ${this.grantKeyPiece(room, spot.piece) ?? ''}`.trim();
+    }
+    if (spot.gold) {
+      player.gold = (player.gold ?? 0) + spot.gold;
+      return `✨ ¡Lugar secreto! ${player.name} encuentra ${spot.gold} monedas escondidas.`;
+    }
+    if (spot.item) {
+      const label = spot.item === 'potion' ? 'una Poción' : 'una Bomba';
+      if (!this.addItemToInventory(player, spot.item)) {
+        player.gold = (player.gold ?? 0) + 25;
+        return `✨ ¡Lugar secreto! ${player.name} encuentra ${label}, pero la mochila está llena: la vende por 25 monedas.`;
+      }
+      return `✨ ¡Lugar secreto! ${player.name} encuentra ${label}.`;
+    }
+    return null;
   }
 
   /** Phase 11: every item any member holds counts as found for the whole group. */
@@ -813,6 +907,7 @@ export class RoomManager {
     if (!combat) return null;
     const turn = combat.turnOrder[combat.turnIndex];
     guide.refreshIntents(combat, room.players, turn?.kind === 'enemy' ? turn.id : null);
+    tells.refreshTellTexts(combat, room.players);
     return { ...combat, guide: guide.buildGuide(combat, room.players) };
   }
 
@@ -1085,6 +1180,22 @@ export class RoomManager {
         tileX: portal.x,
         tileY: portal.y,
       };
+    }
+
+    // Phase 13: a gate that opens with the full area key (all its pieces)
+    if (portal.requiresAreaKey) {
+      const key = AREA_KEYS[portal.requiresAreaKey];
+      const have = this.piecesOf(room, portal.requiresAreaKey);
+      if (key && have < key.pieces.length) {
+        return {
+          type: 'portal_blocked',
+          room,
+          message: `La puerta está cerrada: necesitas la ${key.name} (${have}/${key.pieces.length} fragmentos).`,
+          bubble: `Hace falta la ${key.name} (${have}/${key.pieces.length}).`,
+          tileX: portal.x,
+          tileY: portal.y,
+        };
+      }
     }
 
     // Phase 6: the level check can be replaced by a Pase de Riesgo; earlier worlds are always free
@@ -1393,7 +1504,11 @@ export class RoomManager {
     }
 
     let mapNotice: string | undefined;
-    if (landedTile === 'spring') {
+    // Phase 13: hidden secret spots (look like grass)
+    const secretNotice = this.trySecretSpot(room, player, currentMap.id, nextX, nextY);
+    if (secretNotice) {
+      mapNotice = secretNotice;
+    } else if (landedTile === 'spring') {
       const springKey = `${room.code}:${room.regionId}:${nextX},${nextY}`;
       const readyAt = this.springCooldowns.get(springKey) ?? 0;
       if (now >= readyAt) {
@@ -1457,7 +1572,8 @@ export class RoomManager {
       room,
       player,
       steppedOnEventTile: landedTile === 'event',
-      steppedOnCombatTile: landedTile === 'combat' || hitRoamingMonster || hitBlueCreature || openBossTile,
+      steppedOnCombatTile:
+        landedTile === 'combat' || landedTile === 'captain' || hitRoamingMonster || hitBlueCreature || openBossTile,
       isBossCombatTile: openBossTile || (currentMap.id === 'camara-final' && landedTile === 'combat'),
       steppedOnShopTile: landedTile === 'shop',
       steppedOnMinigameTile: landedTile === 'minigame',
@@ -1727,7 +1843,7 @@ export class RoomManager {
     const loot: Record<string, LootDrop[]> = {};
     // Phase 6: drops by world, not player level
     const tier = this.tierOf(room, room.regionId);
-    const exclusiveId = !bossRegionId && !celestial ? EXCLUSIVE_BY_REGION[room.regionId] : undefined;
+    const exclusiveId = !bossRegionId && !celestial ? EXCLUSIVE_BY_REGION[areaHub(room.regionId)] : undefined;
     for (const p of room.players) {
       const drops: LootDrop[] = [];
       const legendaryId = bossRegionId ? LEGENDARY_BY_REGION[bossRegionId] : undefined;
@@ -2173,6 +2289,7 @@ export class RoomManager {
       return { error: 'No se puede iniciar un combate ahora mismo.' };
     }
 
+    if (!regionHasFights(room.regionId)) return { error: 'En la Aldea no hay combates: ve al Bosque o a la Mina.' };
     const started = this.startCombatForRoom(room.code);
     if (!started) return { error: 'No se pudo iniciar el combate.' };
     return { room: started };
@@ -2189,9 +2306,19 @@ export class RoomManager {
       return { error: 'No se puede desafiar al jefe ahora mismo.' };
     }
 
+    const bossErr = this.bossAreaError(room.regionId);
+    if (bossErr) return { error: bossErr };
     const started = this.startCombatForRoom(room.code, undefined, undefined, true);
     if (!started) return { error: 'No se pudo iniciar el combate contra el jefe.' };
     return { room: started };
+  }
+
+  /** Phase 13: the hub's boss only fights in its area (Gruk in the Campamento Trasgo). */
+  private bossAreaError(regionId: string): string | null {
+    const hub = areaHub(regionId);
+    const area = BOSS_AREA_BY_HUB[hub];
+    if (area && regionId !== area) return `El jefe de este reino espera en el ${REGIONS[area]?.name ?? area}.`;
+    return null;
   }
 
   public startCombatForRoom(
@@ -2219,11 +2346,18 @@ export class RoomManager {
     // Phase 6: enemies use the world's level L and tier (the Criatura Celeste keeps the party level)
     const world = this.worldSpawn(room, room.regionId);
     const enemyRegion = enemyRegionFor(room.regionId);
+    // Phase 13: areas have their own enemy list; a captain tile starts the captain fight
+    const poolRegion = REGION_ENEMIES[room.regionId] ? room.regionId : enemyRegion;
+    const map = getRegion(room.regionId);
+    const captainTile =
+      !isBoss && !isBlueCreature && tileX !== undefined && tileY !== undefined && map.tiles[tileY]?.[tileX] === 'captain';
     const enemies = isBlueCreature
       ? [spawnBlueCreatureEnemy((room.celestialDefeated ?? 0) + 1, partySize, avgLevel)]
       : isBoss
         ? [spawnBossForRegion(enemyRegion, partySize, world)]
-        : spawnEnemiesForParty(enemyRegion, partySize, world);
+        : captainTile
+          ? spawnCaptainFight(room.regionId, partySize, world)
+          : spawnEnemiesForParty(poolRegion, partySize, world);
     const turnEntries: CombatTurnEntry[] = [];
 
     for (const p of room.players) {
@@ -2265,6 +2399,8 @@ export class RoomManager {
       e.hp = e.maxHp;
       e.intentTargetId = guide.pickIntentTarget(room.players);
     }
+    const captain = enemies.find((e) => e.captainOf);
+    if (captain) phase4Log.push(`¡Capitán! ${captain.name} guarda un fragmento de la llave. Si lo vencéis: fragmento y un objeto raro para cada uno.`);
     // Phase 8: Formación, one of 3 enemies gets a role (not with an elite)
     if (!isBoss && !isBlueCreature && enemies.length === 3 && !enemies.some((e) => e.elite)) {
       const roles: FormationRole[] = ['guardian', 'tirador', 'sanador'];
@@ -2337,6 +2473,9 @@ export class RoomManager {
     for (const e of enemies) {
       if (e.mechanic === 'shifting') this.switchEmperor(room.combat, e);
     }
+    // Phase 13: telegraphs (first ones are announced now, for round 1)
+    tells.initTells(room.combat);
+    this.announceTells(room);
     this.refreshAllAlerts(room);
     room.phase = 'combat';
     this.scheduleSave();
@@ -2438,7 +2577,6 @@ export class RoomManager {
         return false;
       }
       combat.turnIndex = idx;
-      regionTraits.onTurnBegins(this.regionWorld(room), candidate);
       if (candidate.kind === 'enemy') this.refreshAllAlerts(room);
       return true;
     };
@@ -2470,6 +2608,7 @@ export class RoomManager {
     combat.urielRoundsByPlayer = uriel;
     // Phase 5: map rule at round start (may reverse the turn order, so search the new order from the top)
     regionTraits.onRoundStart(this.regionWorld(room));
+    this.announceTells(room);
     for (let idx = 0; idx < total; idx++) {
       if (pick(idx)) return;
     }
@@ -2631,6 +2770,17 @@ export class RoomManager {
         combat.log = [...combat.log, `${player.name} sufre ${dotTotal} de daño por estado.`].slice(-20);
       }
     }
+    }
+
+    // Phase 13: Trampas Trasgas, the trapped action still works but costs 10% max HP (never kills)
+    const trap = trapOfAction(action);
+    if (regionTraits.trappedAction(combat, trap) && trap) {
+      const lost = Math.min(Math.max(1, Math.round(player.maxHp * TRAP_HP_PCT)), player.hp - 1);
+      if (lost > 0) {
+        player.hp -= lost;
+        this.pushLog(combat, `🪤 ${player.name} cae en la Trampa Trasga (${TRAP_LABELS[trap]}): -${lost} PV.`);
+        traitNotes.push(`🪤 Trampa -${lost} PV`);
+      }
     }
 
     // Phase 4: a weakened player's next hit deals -30%
@@ -3954,6 +4104,8 @@ export class RoomManager {
     }
 
     const arenaRegion = regionId || room.regionId;
+    const arenaErr = this.bossAreaError(room.regionId);
+    if (arenaErr) return { error: arenaErr };
     const boss = spawnBossForRegion(enemyRegionFor(arenaRegion), room.players.length, this.worldSpawn(room, arenaRegion));
 
     if (!victory) {
@@ -3976,7 +4128,7 @@ export class RoomManager {
       };
     }
 
-    const rewards = this.grantFightRewards(room, true, room.regionId);
+    const rewards = this.grantFightRewards(room, true, areaHub(room.regionId));
 
     const BOSS_KEY_BY_REGION: Record<string, { id: string; label: string }> = {
       valderroble: { id: 'key_valderroble', label: 'Llave del Roble' },
@@ -3985,7 +4137,7 @@ export class RoomManager {
       'plano-astral': { id: 'key_astral', label: 'Llave Astral' },
       'camara-final': { id: 'key_final_boss', label: 'Llave del Emperador' },
     };
-    const keyDef = BOSS_KEY_BY_REGION[room.regionId];
+    const keyDef = BOSS_KEY_BY_REGION[areaHub(room.regionId)];
     let keyNotice = '';
     if (keyDef && !(room.bossKeys ?? []).includes(keyDef.id)) {
       room.bossKeys = [...(room.bossKeys ?? []), keyDef.id];
@@ -4117,6 +4269,116 @@ export class RoomManager {
       return { type: 'ended', outcome: this.finishCombat(room, false) };
     }
 
+    // Phase 13: a telegraphed move happens now
+    let tellMult = 1;
+    let tellNoMiss = false;
+    let tellNote = '';
+    const due = combat.mode === 'pve' && plan.turnStart ? tells.dueTell(combat, enemy) : null;
+    if (due) {
+      tells.finishTell(combat, enemy);
+      const endCustom = (custom: DiceRollBreakdown): CombatStepOutcome => {
+        custom.plain = custom.plain ?? custom.summary;
+        enemy.intentTargetId = guide.pickIntentTarget(room.players, combat);
+        combat.lastRoll = custom;
+        combat.log = [...combat.log, custom.summary].slice(-20);
+        this.afterEnemyDamage(room);
+        this.refreshAllAlerts(room);
+        if (!room.players.some((p) => p.hp > 0)) {
+          return { type: 'ended', outcome: this.finishCombat(room, false) };
+        }
+        endEnemyTurn();
+        this.scheduleSave();
+        return { type: 'updated', room, roll: custom };
+      };
+      if (due.kind === 'horn') {
+        this.blowHorn(room, enemy);
+      } else if (due.kind === 'howl') {
+        plan.heavy = true;
+        plan.area = false;
+        tellNoMiss = true;
+        tellNote = '🐺 Aullido: ';
+        if (due.targetId && livingPlayers.some((p) => p.id === due.targetId)) plan.targetId = due.targetId;
+      } else if (due.kind === 'aim') {
+        const target = livingPlayers.find((p) => p.id === due.targetId);
+        if (target && combat.defendingIds.includes(target.id)) {
+          return endCustom({
+            actorId: enemy.id,
+            actorName: enemy.name,
+            actorKind: 'enemy',
+            targetId: target.id,
+            targetName: target.name,
+            actionType: 'skip',
+            headline: '¡Flecha bloqueada!',
+            summary: `🏹 ${enemy.name} dispara a ${target.name}, pero se defiende y para la flecha por completo.`,
+          });
+        }
+        if (target) {
+          plan.targetId = target.id;
+          plan.area = false;
+          tellMult = TELL_AIM_MULT;
+          tellNoMiss = true;
+          tellNote = '🏹 Flecha certera: ';
+        }
+      } else if (due.kind === 'steal') {
+        if (due.hit) {
+          return endCustom({
+            actorId: enemy.id,
+            actorName: enemy.name,
+            actorKind: 'enemy',
+            actionType: 'skip',
+            headline: '¡Robo frustrado!',
+            summary: `👝 ${enemy.name} iba a robar una poción, pero le golpeasteis a tiempo y huye con las manos vacías.`,
+          });
+        }
+        const pots = (p: PlayerState): number => (combat.potionsLeftByPlayer[p.id] ?? 0) + (p.inventory?.potion ?? 0);
+        const victim =
+          livingPlayers.find((p) => p.id === due.targetId && pots(p) > 0) ?? livingPlayers.find((p) => pots(p) > 0) ?? null;
+        if (victim) {
+          if ((combat.potionsLeftByPlayer[victim.id] ?? 0) > 0) combat.potionsLeftByPlayer[victim.id] -= 1;
+          else if (victim.inventory) victim.inventory = { ...victim.inventory, potion: Math.max(0, (victim.inventory.potion ?? 0) - 1) };
+        }
+        return endCustom({
+          actorId: enemy.id,
+          actorName: enemy.name,
+          actorKind: 'enemy',
+          ...(victim ? { targetId: victim.id, targetName: victim.name } : {}),
+          actionType: 'skip',
+          headline: victim ? '¡Poción robada!' : '¡Bolsillos vacíos!',
+          summary: victim
+            ? `👝 ${enemy.name} roba una poción a ${victim.name}. (Golpéalo cuando avise para impedirlo.)`
+            : `👝 ${enemy.name} intenta robar una poción, pero nadie tiene ninguna.`,
+        });
+      } else if (due.kind === 'bomb') {
+        let total = 0;
+        let blocked = 0;
+        const notes: string[] = [];
+        for (const lp of livingPlayers) {
+          const raw = enemy.dmg * TELL_BOMB_MULT * (ENEMY_HIT_MIN + Math.random() * (ENEMY_HIT_MAX - ENEMY_HIT_MIN));
+          const hit = this.resolveIncomingDamage(room, lp, raw, 0, enemy);
+          blocked += hit.blocked;
+          lp.hp = Math.max(0, lp.hp - hit.damage);
+          total += hit.damage;
+          this.reflectUriel(room, hit.reflected);
+          this.onEnemyHitPlayer(room, enemy, lp, hit.damage, notes);
+        }
+        traits.onKill(world);
+        return endCustom({
+          actorId: enemy.id,
+          actorName: enemy.name,
+          actorKind: 'enemy',
+          targetName: 'todo el grupo',
+          actionType: 'attack',
+          headline: `¡Explosivo! ${total} en total`,
+          hit: true,
+          critical: true,
+          damageTotal: total,
+          summary: `🧨 ¡BUM! El explosivo de ${enemy.name} alcanza a todo el grupo (${total} de daño en total).`,
+          plain: `${blocked > 0 ? `Defender paró ${blocked} de daño · ` : ''}🧨 ${enemy.name} explota contra todos: ${total} daño`,
+        });
+      }
+      this.refreshAllAlerts(room);
+    }
+
     if (plan.special === 'charging') {
       const need = Math.ceil(enemy.maxHp * BOSS_CHARGE_CANCEL_PCT);
       const chargeRoll: DiceRollBreakdown = {
@@ -4146,7 +4408,7 @@ export class RoomManager {
     const dice: [number, number] = [rollDie(6), rollDie(6)];
     const diceTotal = dice[0] + dice[1];
     // Breath and wave are signature moves: they never miss
-    const miss = !plan.special && diceTotal <= ATTACK_MISS_MAX;
+    const miss = !plan.special && !tellNoMiss && diceTotal <= ATTACK_MISS_MAX;
     const spread = (): number => ENEMY_HIT_MIN + Math.random() * (ENEMY_HIT_MAX - ENEMY_HIT_MIN);
     const hitNotes: string[] = [];
     let blockedByDefend = 0;
@@ -4218,7 +4480,7 @@ export class RoomManager {
       const targetDef = this.playerDef(room, target);
 
       if (!miss) {
-        const raw = enemy.dmg * spread() * heavyMult * phaseMult;
+        const raw = enemy.dmg * spread() * heavyMult * phaseMult * tellMult;
         const resolved = this.resolveIncomingDamage(room, target, raw, dodgeReduction, enemy);
         blockedByDefend = resolved.blocked;
         const finalDmg = resolved.damage;
@@ -4242,9 +4504,9 @@ export class RoomManager {
         }
         if (hitNotes.length > 0) statusNote += ` (${hitNotes.join(', ')})`;
         const dodgeNote = resolved.notes ? ` (${resolved.notes})` : '';
-        const headline = plan.heavy && !shieldMove
+        const headline = `${tellNote}${plan.heavy && !shieldMove
           ? `¡Golpe pesado! ${finalDmg} de daño${dodgeNote}${statusNote}`
-          : `¡Impacto enemigo! ${finalDmg} de daño${dodgeNote}${statusNote}`;
+          : `¡Impacto enemigo! ${finalDmg} de daño${dodgeNote}${statusNote}`}`;
         roll = {
           actorId: enemy.id,
           actorName: enemy.name,
@@ -4417,6 +4679,32 @@ export class RoomManager {
     enemy.alert = alert ? `${prefix}${alert}` : null;
   }
 
+  /** Phase 13: telegraphs announced at the start of a round (one round before they happen). */
+  private announceTells(room: InternalRoom): void {
+    const combat = room.combat;
+    if (!combat) return;
+    const lines = tells.onRoundStart(combat, room.players, () => guide.pickIntentTarget(room.players, combat));
+    for (const line of lines) this.pushLog(combat, line);
+  }
+
+  /** Phase 13: Gruk's horn calls a Trasgo Saqueador (40% HP, no drops) while there is room for one. */
+  private blowHorn(room: InternalRoom, enemy: CombatEnemy): void {
+    const combat = room.combat as CombatState;
+    if (tells.addsAlive(combat) >= grukAddCap(room.players.length)) {
+      this.pushLog(combat, `📯 ${enemy.name} toca el cuerno, pero no acude nadie más.`);
+      return;
+    }
+    const index = combat.enemies.filter((e) => e.summoned).length;
+    const add = spawnGoblinAdd(room.players.length, this.worldSpawn(room, room.regionId), index);
+    add.weakness = guide.rollWeakness(room.players);
+    add.intentTargetId = guide.pickIntentTarget(room.players, combat);
+    add.nextTellRound = combat.round + 1;
+    combat.enemies.push(add);
+    // Acts at the end of the round
+    combat.turnOrder.push({ id: add.id, kind: 'enemy', name: add.name, initiative: 0, initiativeRoll: 0 });
+    this.pushLog(combat, `📯 ¡${enemy.name} toca el cuerno! Llega ${add.name} (${add.hp} PV).`);
+  }
+
   private refreshAllAlerts(room: InternalRoom): void {
     const combat = room.combat;
     if (!combat || combat.mode !== 'pve') return;
@@ -4462,6 +4750,13 @@ export class RoomManager {
       enemy.statuses = (enemy.statuses ?? []).filter((s) => s.kind !== 'shielded');
       ctx.notes.push(`${enemy.name} se escudó, -40%`);
     }
+    // Phase 13: a covered Bandido takes -50%; a Saqueador that is hit drops its theft
+    const cover = tells.damageTakenMult(combat, enemy);
+    if (cover !== 1) {
+      d *= cover;
+      ctx.notes.push(`${enemy.name} se cubre, -${Math.round((1 - cover) * 100)}%`);
+    }
+    tells.onEnemyHit(enemy);
     const protector = combat.enemies.some((e) => e.id !== enemy.id && e.hp > 0 && hasElite(e, 'protector'));
     if (protector) {
       d *= 1 - ELITE_PROTECT_PCT;
@@ -4913,15 +5208,29 @@ export class RoomManager {
     const bossFight = Boolean(combat?.isBoss || combat?.isBlueCreature);
 
     let stolenPart = '';
+    let captainPart = '';
     if (victory && combat) {
-      const eliteFight = combat.enemies.some((e) => Boolean(e.elite));
+      const captain = combat.enemies.find((e) => e.captainOf);
+      // Phase 13: a captain gives a guaranteed raro item instead of the elite roll
+      const eliteFight = !captain && combat.enemies.some((e) => Boolean(e.elite));
       const rewards = this.grantFightRewards(
         room,
         bossFight,
-        combat.isBoss ? room.regionId : null,
+        combat.isBoss ? areaHub(room.regionId) : null,
         eliteFight,
         Boolean(combat.isBlueCreature)
       );
+      if (captain?.captainOf) {
+        const raros = gearPool('raro');
+        for (const p of room.players) {
+          const id = raros[Math.floor(Math.random() * raros.length)];
+          const d = id ? this.giveDrop(p, id) : null;
+          if (d) rewards.lootByPlayer[p.id] = [...(rewards.lootByPlayer[p.id] ?? []), d];
+        }
+        const piece = AREA_CAPTAINS[captain.captainOf]?.piece;
+        const pieceNotice = piece ? this.grantKeyPiece(room, piece) : null;
+        captainPart = ` ¡${captain.name} derrotado! Objeto raro para cada uno.${pieceNotice ? ` ${pieceNotice}` : ''}`;
+      }
       // Phase 4: the Rey Trasgo returns stolen gold twice over
       for (const [pid, amount] of Object.entries(combat.stolenGold ?? {})) {
         const p = room.players.find((pl) => pl.id === pid);
@@ -4935,7 +5244,7 @@ export class RoomManager {
       if (eliteFight) stolenPart += ' Élite derrotado: botín mejorado para todos.';
       // Phase 11: beaten bosses and elite traits appear in the Grimorio
       const beaten: string[] = [];
-      if (combat.isBoss) beaten.push(`${DISCOVER_BOSS_PREFIX}${room.regionId}`);
+      if (combat.isBoss) beaten.push(`${DISCOVER_BOSS_PREFIX}${areaHub(room.regionId)}`);
       for (const e of combat.enemies) {
         if (e.elite) beaten.push(`${DISCOVER_ELITE_PREFIX}${e.elite}`);
         if (e.elite2) beaten.push(`${DISCOVER_ELITE_PREFIX}${e.elite2}`);
@@ -4947,7 +5256,7 @@ export class RoomManager {
       xpGained = rewards.xpGained;
       goldGained = rewards.goldGained;
       if (!combat.isBoss && !combat.isBlueCreature) {
-        const slain = combat.enemies.filter((enemy) => !enemy.isBoss).length;
+        const slain = combat.enemies.filter((enemy) => !enemy.isBoss && !enemy.summoned).length;
         if (slain > 0) {
           room.monsterKeys = room.monsterKeys ?? {};
           room.monsterKeys[room.regionId] = (room.monsterKeys[room.regionId] ?? 0) + slain;
@@ -4974,7 +5283,7 @@ export class RoomManager {
             earnedBossKeyLabel = 'Llave del Emperador';
           }
         } else {
-          const keyDef = BOSS_KEY_BY_REGION[room.regionId];
+          const keyDef = BOSS_KEY_BY_REGION[areaHub(room.regionId)];
           if (keyDef) {
             room.bossKeys = room.bossKeys ?? [];
             if (!room.bossKeys.includes(keyDef.id)) {
@@ -5012,7 +5321,7 @@ export class RoomManager {
       lootByPlayer,
       lastRoll: finalRoll,
       summary: victory
-        ? `¡Victoria! El grupo derrotó a los enemigos (EXP ${bossFight ? '120%' : '40% (50% por debajo de nivel 5)'} de tu nivel y oro para cada uno; quien va por detrás gana x2-x4).${keyPart}${healPart}${stolenPart}`
+        ? `¡Victoria! El grupo derrotó a los enemigos (EXP ${bossFight ? '120%' : '40% (50% por debajo de nivel 5)'} de tu nivel y oro para cada uno; quien va por detrás gana x2-x4).${keyPart}${healPart}${stolenPart}${captainPart}`
         : 'El grupo cayó en combate y despertó a salvo en la entrada del reino con 50% de PV.',
       room: this.toPublicRoom(room),
     };

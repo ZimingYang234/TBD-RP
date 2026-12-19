@@ -2,6 +2,9 @@ import type Phaser from 'phaser';
 import {
   BOSS_ARENA_DEFAULT_HP,
   BOSS_KEY_BY_REGION,
+  AREA_KEYS,
+  BOSS_AREA_BY_HUB,
+  areaHub,
   COMBAT_GROUP_UNLOCK,
   DUO_BAR_MAX,
   RACE_SKILL,
@@ -87,6 +90,22 @@ function renderLogs(): void {
   logEl.scrollTop = logEl.scrollHeight;
 }
 
+/** Phase 13: one quest line with the next step of the area key ("Fragmentos 2/3: derrota al Capataz en la Mina"). */
+function areaQuestLine(room: PublicRoomState): string {
+  const hub = areaHub(room.regionId);
+  const key = AREA_KEYS[hub];
+  if (!key) return '';
+  const have = new Set(room.keyPieces ?? []);
+  const got = key.pieces.filter((p) => have.has(p.id)).length;
+  const next = key.pieces.find((p) => !have.has(p.id));
+  const bossKey = BOSS_KEY_BY_REGION[hub]?.id;
+  if (!next && bossKey && (room.bossKeys ?? []).includes(bossKey)) return '';
+  const text = next
+    ? `🗝️ Fragmentos ${got}/${key.pieces.length}: ${next.step}`
+    : `🗝️ ${key.name} completa: entra al ${REGION_INFO[key.gateArea]?.name ?? 'Campamento'} y vence al jefe`;
+  return `<div class="quest-title area-quest-line">${escapeHtml(text)}</div>`;
+}
+
 function showKeysModal(room: PublicRoomState): void {
   document.getElementById('keys-overlay')?.remove();
   const overlay = document.createElement('div');
@@ -115,6 +134,13 @@ function showKeysModal(room: PublicRoomState): void {
       </div>
       <div class="board-copy"><strong>Monstruo local</strong><ul>${monsterLines}</ul></div>
       <div class="board-copy"><strong>Jefes locales</strong><ul>${bossLines}</ul></div>
+      ${Object.entries(AREA_KEYS)
+        .map(([, key]) => {
+          const have = new Set(room.keyPieces ?? []);
+          const got = key.pieces.filter((p) => have.has(p.id)).length;
+          return `<div class="board-copy"><strong>${escapeHtml(key.name)}</strong><ul><li>Fragmentos: <strong>${got}/${key.pieces.length}</strong></li></ul></div>`;
+        })
+        .join('')}
       <div class="board-copy"><strong>Llave maestra</strong><ul><li>${room.sanctumKey ? 'Sí' : 'No'}</li></ul></div>
     </div>
   `;
@@ -560,7 +586,14 @@ function renderGameShell(room: PublicRoomState): void {
 
     document.querySelector('#hud-boss-btn')?.addEventListener('click', () => {
       if (!currentRoom || currentRoom.phase !== 'playing') return;
-      const boss = REGION_BOSSES[currentRoom.regionId];
+      // Phase 13: area maps use their hub's boss, which only fights in its own area
+      const hub = areaHub(currentRoom.regionId);
+      const bossArea = BOSS_AREA_BY_HUB[hub];
+      if (bossArea && currentRoom.regionId !== bossArea) {
+        addLog(`El jefe de este reino espera en el ${REGION_INFO[bossArea]?.name ?? bossArea}.`);
+        return;
+      }
+      const boss = REGION_BOSSES[hub];
       const meta = { name: boss?.name ?? 'Jefe del Reino', hp: boss?.arenaHp ?? BOSS_ARENA_DEFAULT_HP };
       arenaModal.showBossBattle(meta.name, meta.hp, currentRoom.regionId);
       syncInputLock();
@@ -733,7 +766,10 @@ function updateGameHud(room: PublicRoomState): void {
 
   const bossBtn = document.querySelector<HTMLButtonElement>('#hud-boss-btn');
   if (bossBtn) {
-    bossBtn.disabled = room.phase !== 'playing';
+    const bossArea = BOSS_AREA_BY_HUB[areaHub(room.regionId)];
+    const away = Boolean(bossArea && room.regionId !== bossArea);
+    bossBtn.disabled = room.phase !== 'playing' || away;
+    bossBtn.title = away ? `El jefe está en el ${REGION_INFO[bossArea]?.name ?? ''}` : '';
   }
 
   const tavernBtn = document.querySelector<HTMLButtonElement>('#hud-tavern-btn');
@@ -775,6 +811,7 @@ function updateGameHud(room: PublicRoomState): void {
       `
       : '';
     questEl.innerHTML = `
+      ${areaQuestLine(room)}
       ${questHtml}
       <div class="quest-keys-row stat-row-inline">${ICON_BOSS_KEY} Llaves de jefe: <strong>${keysCount}/4</strong></div>
       ${(room.boardTasks ?? [])

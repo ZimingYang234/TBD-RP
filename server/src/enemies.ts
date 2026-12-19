@@ -5,6 +5,10 @@ import {
   ENEMY_COUNT_BY_PARTY,
   NORMAL_HP_PARTY_FACTOR,
   BOSS_MECHANIC_BY_REGION,
+  BOSS_HP_MULT_BY_REGION,
+  BOSS_TELL_BY_REGION,
+  AREA_CAPTAINS,
+  GRUK_ADD_HP_PCT,
   DUAL_EFFECT_TIER,
   ELITE_CHANCE_BY_TIER,
   ELITE_DOUBLE_TRAIT_TIER,
@@ -95,12 +99,89 @@ export function spawnEnemiesForParty(regionId: string, partySize: number, world:
       attacksMade: 0,
       special,
       heavyEvery,
+      ...(tpl.tell ? { tellMove: tpl.tell } : {}),
       ...(world.tier >= DUAL_EFFECT_TIER ? { specials: dualSpecials(special) } : {}),
       ...(i === eliteIndex ? pickElites(world.tier) : {}),
     });
   }
 
   return enemies;
+}
+
+/**
+ * Phase 13: an area captain fight. The captain (always elite, more HP) replaces the first enemy;
+ * the rest are normal enemies of the area.
+ */
+export function spawnCaptainFight(areaId: string, partySize: number, world: WorldSpawn): CombatEnemy[] {
+  const cap = AREA_CAPTAINS[areaId];
+  const enemies = spawnEnemiesForParty(areaId, partySize, world);
+  if (!cap) return enemies;
+  const players = Math.max(1, partySize);
+  const x = partyX(world.level);
+  const level = Math.max(1, Math.round(world.level));
+  const role = ENEMY_ROLES[cap.role];
+  const mults = worldTierMults(world.tier);
+  const maxHp = Math.max(
+    1,
+    Math.round(normalEnemyHp(x) * role.hp * mults.hp * partyFactor(NORMAL_HP_PARTY_FACTOR, players) * cap.hpMult)
+  );
+  const captain: CombatEnemy = {
+    id: crypto.randomUUID(),
+    name: cap.name,
+    hp: maxHp,
+    maxHp,
+    ac: enemyDefense(level),
+    level,
+    dmg: normalEnemyDmg(x) * partyFactor(NORMAL_DMG_PARTY_FACTOR, players) * role.dmg * mults.dmg,
+    initiativeMod: cap.initiativeMod,
+    role: cap.role,
+    attacksMade: 0,
+    special: cap.special,
+    heavyEvery: HEAVY_EVERY_BY_TIER[tierIdx(world.tier)],
+    tellMove: cap.tell,
+    captainOf: areaId,
+    ...pickElites(world.tier),
+  };
+  // Nobody else is elite in a captain fight
+  const rest = enemies.slice(1).map((e) => {
+    const { elite: _e, elite2: _e2, ...plain } = e;
+    return plain as CombatEnemy;
+  });
+  const numerals = ['I', 'II', 'III', 'IV'];
+  rest.forEach((e, i) => {
+    e.name = e.name.replace(/ (I|II|III|IV)$/, rest.length > 1 ? ` ${numerals[i]}` : '');
+  });
+  return [captain, ...rest];
+}
+
+/** Phase 13: a goblin called by Gruk's horn (Trasgo Saqueador, 40% HP, no drops or keys). */
+export function spawnGoblinAdd(partySize: number, world: WorldSpawn, index: number): CombatEnemy {
+  const players = Math.max(1, partySize);
+  const x = partyX(world.level);
+  const level = Math.max(1, Math.round(world.level));
+  const role = ENEMY_ROLES.glass;
+  const mults = worldTierMults(world.tier);
+  const maxHp = Math.max(
+    1,
+    Math.round(normalEnemyHp(x) * role.hp * mults.hp * partyFactor(NORMAL_HP_PARTY_FACTOR, players) * GRUK_ADD_HP_PCT)
+  );
+  const numerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
+  return {
+    id: crypto.randomUUID(),
+    name: `Trasgo Saqueador ${numerals[index] ?? String(index + 1)}`,
+    hp: maxHp,
+    maxHp,
+    ac: enemyDefense(level),
+    level,
+    dmg: normalEnemyDmg(x) * partyFactor(NORMAL_DMG_PARTY_FACTOR, players) * role.dmg * mults.dmg,
+    initiativeMod: 2,
+    role: 'glass',
+    attacksMade: 0,
+    special: 'plain',
+    heavyEvery: HEAVY_EVERY_BY_TIER[tierIdx(world.tier)],
+    tellMove: 'steal',
+    summoned: true,
+  };
 }
 
 function makeBoss(
@@ -140,16 +221,19 @@ export function spawnBossForRegion(regionId: string, partySize: number, world: W
   const tpl = REGION_BOSSES[regionId] ?? REGION_BOSSES.valderroble;
   const key = REGION_BOSSES[regionId] ? regionId : 'valderroble';
   const mults = worldTierMults(world.tier);
-  return makeBoss(
+  const boss = makeBoss(
     tpl.name,
     tpl.initiativeMod,
     partySize,
     world.level,
-    mults.bossHp,
+    mults.bossHp * (BOSS_HP_MULT_BY_REGION[key] ?? 1),
     BOSS_MECHANIC_BY_REGION[key],
     mults.bossDmg,
     HEAVY_EVERY_BY_TIER[tierIdx(world.tier)]
   );
+  // Phase 13: Gruk blows his horn
+  if (BOSS_TELL_BY_REGION[key]) boss.tellMove = BOSS_TELL_BY_REGION[key];
+  return boss;
 }
 
 export function spawnBlueCreatureEnemy(tier = 1, partySize = 1, avgLevel = 1): CombatEnemy {

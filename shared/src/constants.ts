@@ -14,6 +14,8 @@ import type {
   CombatGroup,
   WeaknessKind,
   FormationRole,
+  EnemyTellKind,
+  TrapKind,
 } from './types.js';
 
 export const GAME_TITLE = 'TBD';
@@ -1035,9 +1037,17 @@ export const BOSS_MECHANIC_BY_REGION: Record<string, BossMechanic> = {
 // ---------------------------------------------------------------------------
 
 export const REGION_TRAITS: Record<string, { name: string; desc: string }> = {
-  valderroble: {
-    name: 'Flores del Roble',
-    desc: 'Desde la ronda 2, cada 2 rondas aparece una flor: quien actúe primero se cura un 12% de su vida (jefes 4%).',
+  'valderroble-bosque': {
+    name: 'Trampas Trasgas',
+    desc: 'Cada ronda los trasgos esconden una trampa 🪤 en una acción (Atacar, Habilidad, Suerte o Especial). Usarla funciona, pero cuesta un 10% de tu vida máxima.',
+  },
+  'valderroble-mina': {
+    name: 'Trampas Trasgas',
+    desc: 'Cada ronda los trasgos esconden una trampa 🪤 en una acción (Atacar, Habilidad, Suerte o Especial). Usarla funciona, pero cuesta un 10% de tu vida máxima.',
+  },
+  'valderroble-campamento': {
+    name: 'Trampas Trasgas',
+    desc: 'Cada ronda los trasgos esconden una trampa 🪤 en una acción (Atacar, Habilidad, Suerte o Especial). Usarla funciona, pero cuesta un 10% de tu vida máxima.',
   },
   solceniza: {
     name: 'Sol Abrasador',
@@ -1069,8 +1079,23 @@ export const REGION_TRAITS: Record<string, { name: string; desc: string }> = {
   },
 };
 
-export const REGION_FLOWER_HEAL_PCT = 0.12;
-export const REGION_FLOWER_BOSS_HEAL_PCT = 0.04;
+/** Phase 13 Trampas Trasgas: using the trapped action costs this much max HP (never kills). */
+export const TRAP_HP_PCT = 0.1;
+export const TRAP_KINDS: TrapKind[] = ['attack', 'skill', 'luck', 'special'];
+export const TRAP_LABELS: Record<TrapKind, string> = {
+  attack: 'Atacar',
+  skill: 'Habilidad',
+  luck: 'Suerte',
+  special: 'Especial',
+};
+/** Which trap an action falls into (null = never trapped: Defender, potions, team moves). */
+export function trapOfAction(action: string): TrapKind | null {
+  if (action === 'attack') return 'attack';
+  if (action === 'luck') return 'luck';
+  if (action === 'special') return 'special';
+  if (action === 'skill_safe' || action === 'skill_pierce' || action === 'skill_shield' || action === 'skill_race') return 'skill';
+  return null;
+}
 export const REGION_SUN_PER_ROUND = 0.05;
 export const REGION_SUN_MAX = 0.3;
 export const REGION_FROST_REPEAT_PENALTY = 0.3;
@@ -1132,6 +1157,10 @@ export const ENEMY_EMOJI: Record<string, string> = {
   'Trasgo Saqueador': '👺',
   'Lobo Huargo': '🐺',
   'Bandido del Robledal': '🥷',
+  'Trasgo Arquero': '🏹',
+  'Trasgo Minero': '🧨',
+  'Colmillo Alfa': '🐺',
+  'Capataz Trasgo': '⛏️',
   'Escorpión de Ceniza': '🦂',
   'Salamandra Ígnea': '🦎',
   'Espectro de Escarcha': '👻',
@@ -1194,6 +1223,8 @@ export interface EnemyTemplateDef {
   initiativeMod: number;
   role: EnemyRole;
   special?: EnemySpecial;
+  /** Phase 13: move it telegraphs one round ahead. */
+  tell?: EnemyTellKind;
 }
 
 export const REGION_ENEMIES: Record<string, EnemyTemplateDef[]> = {
@@ -1201,6 +1232,23 @@ export const REGION_ENEMIES: Record<string, EnemyTemplateDef[]> = {
     { name: 'Trasgo Saqueador', initiativeMod: 2, role: 'glass', special: 'plain' },
     { name: 'Lobo Huargo', initiativeMod: 3, role: 'normal', special: 'poison' },
     { name: 'Bandido del Robledal', initiativeMod: 2, role: 'tank', special: 'plain' },
+  ],
+  // Phase 13: Valderroble areas, each with its own goblins that telegraph
+  'valderroble-bosque': [
+    { name: 'Trasgo Saqueador', initiativeMod: 2, role: 'glass', special: 'plain', tell: 'steal' },
+    { name: 'Lobo Huargo', initiativeMod: 3, role: 'normal', special: 'poison', tell: 'howl' },
+    { name: 'Trasgo Arquero', initiativeMod: 3, role: 'glass', special: 'plain', tell: 'aim' },
+  ],
+  'valderroble-mina': [
+    { name: 'Bandido del Robledal', initiativeMod: 2, role: 'tank', special: 'plain', tell: 'cover' },
+    { name: 'Trasgo Minero', initiativeMod: 1, role: 'normal', special: 'plain', tell: 'bomb' },
+  ],
+  'valderroble-campamento': [
+    { name: 'Trasgo Saqueador', initiativeMod: 2, role: 'glass', special: 'plain', tell: 'steal' },
+    { name: 'Lobo Huargo', initiativeMod: 3, role: 'normal', special: 'poison', tell: 'howl' },
+    { name: 'Trasgo Arquero', initiativeMod: 3, role: 'glass', special: 'plain', tell: 'aim' },
+    { name: 'Bandido del Robledal', initiativeMod: 2, role: 'tank', special: 'plain', tell: 'cover' },
+    { name: 'Trasgo Minero', initiativeMod: 1, role: 'normal', special: 'plain', tell: 'bomb' },
   ],
   solceniza: [
     { name: 'Escorpión de Ceniza', initiativeMod: 2, role: 'glass', special: 'poison' },
@@ -1245,6 +1293,10 @@ export const REGION_BOSSES: Record<string, EnemyTemplateDef & { arenaHp: number 
   'camara-final': { name: 'Emperador del Abismo', initiativeMod: 4, role: 'normal', arenaHp: 460 },
 };
 export const BOSS_ARENA_DEFAULT_HP = 280;
+/** Phase 13: boss HP multiplier by region (Gruk -10% to keep fight length with his summons). */
+export const BOSS_HP_MULT_BY_REGION: Record<string, number> = { valderroble: 0.9 };
+/** Phase 13: hubs whose boss lives in one area (the boss tile and the Jefe button only work there). */
+export const BOSS_AREA_BY_HUB: Record<string, string> = { valderroble: 'valderroble-campamento' };
 
 /**
  * Phase 6: world tier and enemy level range. Enemy level = average party level clamped to [minLv, maxLv].
@@ -1258,6 +1310,10 @@ export const WORLD_LEVELS: Record<string, { tier: number; minLv: number; maxLv: 
   'plano-astral': { tier: 3, minLv: 15, maxLv: 26 },
   'ruinas-olvido': { tier: 3, minLv: 15, maxLv: 26 },
   'archipielago-coral': { tier: 3, minLv: 15, maxLv: 26 },
+  // Phase 13: Valderroble areas share the hub's tier, levels, drops, exclusive and legendary
+  'valderroble-bosque': { tier: 1, minLv: 1, maxLv: 8, parent: 'valderroble' },
+  'valderroble-mina': { tier: 1, minLv: 1, maxLv: 8, parent: 'valderroble' },
+  'valderroble-campamento': { tier: 1, minLv: 1, maxLv: 8, parent: 'valderroble' },
   'santuario-roble': { tier: 3, minLv: 15, maxLv: 26, parent: 'valderroble' },
   'forja-oculta': { tier: 3, minLv: 15, maxLv: 26, parent: 'solceniza' },
   'gruta-hielo': { tier: 3, minLv: 15, maxLv: 26, parent: 'ventisca' },
@@ -1271,7 +1327,10 @@ export const WORLD_LEVELS: Record<string, { tier: number; minLv: number; maxLv: 
  * hidden: shown as "???" until the group has visited it. The secret room is not listed here on purpose.
  */
 export const REGION_INFO: Record<string, { name: string; short: string; subtitle: string; hidden?: boolean }> = {
-  valderroble: { name: 'Reino de Valderroble', short: 'Valderroble', subtitle: 'Encrucijada Esmeralda' },
+  valderroble: { name: 'Aldea de Valderroble', short: 'Valderroble', subtitle: 'Refugio entre robles (sin combates)' },
+  'valderroble-bosque': { name: 'Bosque del Roble', short: 'Bosque del Roble', subtitle: 'Valderroble · Senda de los huargos' },
+  'valderroble-mina': { name: 'Mina Abandonada', short: 'Mina Abandonada', subtitle: 'Valderroble · Túneles del Capataz' },
+  'valderroble-campamento': { name: 'Campamento Trasgo', short: 'Campamento Trasgo', subtitle: 'Valderroble · Guarida del Rey Gruk' },
   solceniza: { name: 'Reino de Solceniza', short: 'Solceniza', subtitle: 'Dunas y Forjas Ardientes' },
   ventisca: { name: 'Reino de Ventisca', short: 'Ventisca', subtitle: 'Cumbres del Invierno Eterno' },
   'pantano-bruma': { name: 'Pantano de la Bruma', short: 'Pantano Bruma', subtitle: 'Ciénagas de Niebla Eterna' },
@@ -1286,6 +1345,106 @@ export const REGION_INFO: Record<string, { name: string; short: string; subtitle
   'camara-final': { name: 'Cámara del Rey Final', short: 'Cámara Final', subtitle: 'Santuario del Emperador (Nv. 10+)' },
   'sala-fortuna': { name: 'Slot machine', short: 'Slot machine', subtitle: 'Tres rodillos, un Bote para todos. Retén y vuelve a girar.' },
 };
+/**
+ * Phase 13: hub of an area. An area is a map whose parent has the same tier (Valderroble's Bosque,
+ * Mina and Campamento); it shares the hub's drops, exclusive, legendary, boss key and boss.
+ * Mini worlds of a higher tier keep their own id.
+ */
+export function areaHub(regionId: string): string {
+  const lv = WORLD_LEVELS[regionId];
+  const parent = lv?.parent;
+  if (!parent || WORLD_LEVELS[parent]?.tier !== lv.tier) return regionId;
+  return parent;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 13: Valderroble rework (key quest, captains, secret spots, telegraphs)
+// ---------------------------------------------------------------------------
+
+/** Key quest of a hub: pieces in order, each with where it is and the HUD step text. */
+export interface AreaKeyPieceDef {
+  id: string;
+  area: string;
+  step: string;
+}
+export const AREA_KEYS: Record<string, { name: string; gateArea: string; reward: number; pieces: AreaKeyPieceDef[] }> = {
+  valderroble: {
+    name: 'Llave del Campamento',
+    gateArea: 'valderroble-campamento',
+    reward: 150,
+    pieces: [
+      { id: 'valderroble:aldea', area: 'valderroble', step: 'busca un lugar secreto en la Aldea' },
+      { id: 'valderroble:bosque', area: 'valderroble-bosque', step: 'derrota a Colmillo Alfa en el Bosque' },
+      { id: 'valderroble:mina', area: 'valderroble-mina', step: 'derrota al Capataz en la Mina' },
+    ],
+  },
+};
+
+/** Area captains: a fixed tile, an elite that gives a key piece and a guaranteed raro item. */
+export interface CaptainDef {
+  name: string;
+  role: EnemyRole;
+  initiativeMod: number;
+  special: EnemySpecial;
+  tell: EnemyTellKind;
+  piece: string;
+  /** HP multiplier over a normal enemy of its role. */
+  hpMult: number;
+}
+export const AREA_CAPTAINS: Record<string, CaptainDef> = {
+  'valderroble-bosque': { name: 'Colmillo Alfa', role: 'normal', initiativeMod: 4, special: 'poison', tell: 'howl', piece: 'valderroble:bosque', hpMult: 1.6 },
+  'valderroble-mina': { name: 'Capataz Trasgo', role: 'tank', initiativeMod: 1, special: 'plain', tell: 'cover', piece: 'valderroble:mina', hpMult: 1.7 },
+};
+
+/** Hidden secret spots: look like grass, glow softly when a player is next to them. Found once per room. */
+export interface SecretSpotDef {
+  id: string;
+  region: string;
+  x: number;
+  y: number;
+  gold?: number;
+  item?: 'potion' | 'bomb';
+  piece?: string;
+}
+export const SECRET_SPOTS: SecretSpotDef[] = [
+  { id: 'aldea-llave', region: 'valderroble', x: 18, y: 12, piece: 'valderroble:aldea' },
+  { id: 'aldea-1', region: 'valderroble', x: 2, y: 4, gold: 30 },
+  { id: 'aldea-2', region: 'valderroble', x: 16, y: 9, item: 'potion' },
+  { id: 'bosque-1', region: 'valderroble-bosque', x: 3, y: 1, gold: 40 },
+  { id: 'bosque-2', region: 'valderroble-bosque', x: 18, y: 13, item: 'potion' },
+  { id: 'mina-1', region: 'valderroble-mina', x: 1, y: 1, gold: 45 },
+  { id: 'mina-2', region: 'valderroble-mina', x: 18, y: 12, item: 'bomb' },
+  { id: 'campamento-1', region: 'valderroble-campamento', x: 18, y: 1, gold: 50 },
+  { id: 'campamento-2', region: 'valderroble-campamento', x: 1, y: 7, item: 'potion' },
+];
+
+/** Telegraphs: what each move says on the card (one round before) and what to do. */
+export const TELL_INFO: Record<EnemyTellKind, { icon: string; name: string; warn: string; counter: string }> = {
+  steal: { icon: '👝', name: 'Robo', warn: 'Va a robar una poción', counter: 'golpéalo antes de su turno' },
+  howl: { icon: '🐺', name: 'Aullido', warn: 'Aullido: golpe pesado', counter: 'Defender' },
+  aim: { icon: '🏹', name: 'Apunta', warn: 'Apunta a', counter: 'que se defienda con Defender' },
+  cover: { icon: '🛡️', name: 'Se cubre', warn: 'Se cubre la próxima ronda (-50% de daño)', counter: 'golpea a otro' },
+  bomb: { icon: '🧨', name: 'Explosivo', warn: 'Explosivo', counter: 'mátalo primero' },
+  horn: { icon: '📯', name: 'Cuerno', warn: 'Va a tocar el cuerno: llega un Trasgo Saqueador', counter: 'acaba con los refuerzos' },
+};
+/** First telegraph of enemy i comes at round 1 + i; after one, the next comes this many rounds later. */
+export const TELL_COOLDOWN_ROUNDS = 3;
+/** Aimed arrow: x this damage, fully blocked by Defender. */
+export const TELL_AIM_MULT = 1.8;
+/** Covered bandit takes this much less damage. */
+export const TELL_COVER_CUT = 0.5;
+/** Minero bomb: area hit x this, in this many rounds. */
+export const TELL_BOMB_MULT = 1.3;
+export const TELL_BOMB_ROUNDS = 2;
+/** Gruk horn: every N rounds, while fewer than 1 + floor(players / 2) adds are alive. Adds have this much HP. */
+export const GRUK_HORN_EVERY = 3;
+export const GRUK_ADD_HP_PCT = 0.4;
+export function grukAddCap(players: number): number {
+  return 1 + Math.floor(Math.max(1, players) / 2);
+}
+/** Boss telegraphs by region. */
+export const BOSS_TELL_BY_REGION: Record<string, EnemyTellKind> = { valderroble: 'horn' };
+
 /** Grimorio map order. */
 export const GUIDE_REGION_ORDER = Object.keys(REGION_INFO);
 

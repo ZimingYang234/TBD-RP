@@ -30,6 +30,7 @@ const CHAR_TO_TILE: Record<string, TileType> = {
   K: 'boss',
   Q: 'secret_question',
   L: 'slot',
+  A: 'captain',
 };
 
 function parseGrid(rows: string[]): TileType[][] {
@@ -104,7 +105,8 @@ function makeRegion(config: {
 }
 
 const BOSS_CORNER_REGIONS = new Set([
-  'valderroble',
+  // Phase 13: Gruk moved from the Aldea to the Campamento Trasgo
+  'valderroble-campamento',
   'solceniza',
   'ventisca',
   'plano-astral',
@@ -124,11 +126,12 @@ export const REGIONS: Record<string, RegionMap> = {
     subtitle: REGION_INFO['valderroble'].subtitle,
     theme: 'verdant',
     spawn: { x: 9, y: 7 },
+    // Phase 13: the Aldea is the hub (no fights): portals to the Bosque, the Mina and the Campamento gate
     rows: [
       '####################',
       '#........,P........#',
       '#........,,....##P.#',
-      '#.....C..,,..F.....#',
+      '#.....P..,,..F.....#',
       '#........,,..~~....#',
       '#....~~..E,..~~....#',
       '#...P....,,..M.....#',
@@ -136,12 +139,37 @@ export const REGIONS: Record<string, RegionMap> = {
       '#........,,..X.....#',
       '#..#.....,,........#',
       '#..#..E..,,........#',
-      '#........,,....C...#',
-      '#....~~..,,..#~~~#.#',
+      '#........,,....P...#',
+      '#.P..~~..,,..#~~~#.#',
       '#........,P......P.#',
       '####################',
     ],
     portals: [
+      {
+        x: 6,
+        y: 3,
+        label: '→ Bosque del Roble',
+        targetRegionId: 'valderroble-bosque',
+        targetX: 2,
+        targetY: 7,
+      },
+      {
+        x: 15,
+        y: 11,
+        label: '→ Mina Abandonada',
+        targetRegionId: 'valderroble-mina',
+        targetX: 2,
+        targetY: 7,
+      },
+      {
+        x: 2,
+        y: 12,
+        label: '🔒 Campamento Trasgo',
+        targetRegionId: 'valderroble-campamento',
+        targetX: 10,
+        targetY: 12,
+        requiresAreaKey: 'valderroble',
+      },
       {
         x: 17,
         y: 13,
@@ -205,6 +233,115 @@ export const REGIONS: Record<string, RegionMap> = {
         requiredKey: 'key_valderroble',
         requiredKeyLabel: 'Llave de Valderroble',
         minLevel: 15,
+      },
+    ],
+    chests: [],
+  }),
+
+  // Phase 13: Valderroble areas (share the Aldea's tier, levels, drops and boss)
+  'valderroble-bosque': makeRegion({
+    id: 'valderroble-bosque',
+    name: REGION_INFO['valderroble-bosque'].name,
+    subtitle: REGION_INFO['valderroble-bosque'].subtitle,
+    theme: 'verdant',
+    spawn: { x: 2, y: 7 },
+    rows: [
+      '####################',
+      '#...~~.....##....E.#',
+      '#.#.~~..C..##......#',
+      '#.#......,,,,,,,...#',
+      '#....E..,,.....,.C.#',
+      '#.......,..###.,...#',
+      '#..##...,..###.,...#',
+      '#P,,,,,,,......,..A#',
+      '#.......,..~~..,...#',
+      '#..C....,..~~..,,,.#',
+      '#.......,......M...#',
+      '#.##....,,,,,,.....#',
+      '#.##..E......##..C.#',
+      '#.........F..##....#',
+      '####################',
+    ],
+    portals: [
+      {
+        x: 1,
+        y: 7,
+        label: '→ Aldea',
+        targetRegionId: 'valderroble',
+        targetX: 6,
+        targetY: 4,
+      },
+    ],
+    chests: [],
+  }),
+
+  'valderroble-mina': makeRegion({
+    id: 'valderroble-mina',
+    name: REGION_INFO['valderroble-mina'].name,
+    subtitle: REGION_INFO['valderroble-mina'].subtitle,
+    theme: 'cavern',
+    spawn: { x: 2, y: 7 },
+    rows: [
+      '####################',
+      '#..#####....###....#',
+      '#..#...C.......#.E.#',
+      '#..#.,,,,,,,,..#...#',
+      '#....,..##..,.....C#',
+      '###..,..##..,..###.#',
+      '#....,..E...,..#...#',
+      '#P,,,,......,,,,,.A#',
+      '#....,..~~..,..#...#',
+      '###..,..~~..,..###.#',
+      '#.C..,,,,,,,,......#',
+      '#....##....##..E...#',
+      '#.F..##..M.##..C...#',
+      '#..................#',
+      '####################',
+    ],
+    portals: [
+      {
+        x: 1,
+        y: 7,
+        label: '→ Aldea',
+        targetRegionId: 'valderroble',
+        targetX: 15,
+        targetY: 10,
+      },
+    ],
+    chests: [],
+  }),
+
+  'valderroble-campamento': makeRegion({
+    id: 'valderroble-campamento',
+    name: REGION_INFO['valderroble-campamento'].name,
+    subtitle: REGION_INFO['valderroble-campamento'].subtitle,
+    theme: 'verdant',
+    spawn: { x: 10, y: 12 },
+    rows: [
+      '####################',
+      '#....##......##....#',
+      '#.C..##..E...##..C.#',
+      '#........,,........#',
+      '#..~~....,,....~~..#',
+      '#..~~..C.,,.C..~~..#',
+      '#........,,........#',
+      '#........,,....E...#',
+      '#.##.....,,.....##.#',
+      '#.##..E..,,..C..##.#',
+      '#........,,........#',
+      '#....M...,,....F...#',
+      '#........,,........#',
+      '#.........P........#',
+      '####################',
+    ],
+    portals: [
+      {
+        x: 10,
+        y: 13,
+        label: '→ Aldea',
+        targetRegionId: 'valderroble',
+        targetX: 3,
+        targetY: 12,
       },
     ],
     chests: [],
@@ -953,7 +1090,14 @@ export function findWalkableNearby(map: RegionMap, originX: number, originY: num
   return { x: originX, y: originY };
 }
 
+/** Phase 13: hubs without fights (the Aldea de Valderroble). */
+const NO_FIGHT_REGIONS = new Set(['valderroble']);
+export function regionHasFights(regionId: string): boolean {
+  return !NO_FIGHT_REGIONS.has(regionId);
+}
+
 export function spawnRoamingMonstersForRegion(map: RegionMap): RoamingMonster[] {
+  if (!regionHasFights(map.id)) return [];
   const isMiniWorld =
     map.id === 'santuario-roble' ||
     map.id === 'forja-oculta' ||
@@ -994,7 +1138,7 @@ export function spawnRoamingMonstersForRegion(map: RegionMap): RoamingMonster[] 
 }
 
 const BLUE_CREATURE_KINGDOMS = [
-  'valderroble',
+  'valderroble-bosque',
   'solceniza',
   'ventisca',
   'plano-astral',
@@ -1009,7 +1153,7 @@ const BLUE_CREATURE_LATE_REGIONS = ['abismo-cristal', 'observatorio-astral', 'ca
 export function spawnBlueCreature(excludeRegionId?: string, tier: 1 | 2 | 3 = 1): BlueCreatureState {
   const source = tier >= 3 ? BLUE_CREATURE_LATE_REGIONS : BLUE_CREATURE_KINGDOMS;
   const pool = source.filter((id) => id !== excludeRegionId);
-  const regionId = pool[Math.floor(Math.random() * pool.length)] ?? 'valderroble';
+  const regionId = pool[Math.floor(Math.random() * pool.length)] ?? 'valderroble-bosque';
   const map = getRegion(regionId);
 
   const candidates: Array<{ x: number; y: number }> = [];
