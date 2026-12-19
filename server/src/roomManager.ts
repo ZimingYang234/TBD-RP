@@ -256,6 +256,7 @@ import {
   findWalkableNearby,
   getRegion,
   BIG_MAP_REGIONS,
+  BIG_MAP_SCALE,
   isTileWalkable,
   regionHasFights,
   spawnBlueCreature,
@@ -303,7 +304,7 @@ export interface InternalRoom {
   keyPieces?: string[];
   /** Phase 13: hidden secret spots already found. */
   secretSpotsFound?: string[];
-  /** Phase 16: 2 once positions in the Valderroble maps use the 40x30 grid (missing = old 20x15 save). */
+  /** Phase 16/17: 2 = Valderroble maps saved on the 40x30 grid, 4 = 80x60 (missing = old 20x15 save). */
   mapScale?: number;
 }
 
@@ -827,16 +828,19 @@ export class RoomManager {
   }
 
   /**
-   * Phase 16: the 4 Valderroble maps became 40x30 (each old square = 2x2). Old saves get their
-   * positions and portal keys in those maps doubled, then land on a walkable square.
+   * Phase 16/17: the 4 Valderroble maps grew from 20x15 to 40x30 (mapScale 2) and then 80x60
+   * (mapScale 4); each step turned one square into 2x2. Old saves get their positions and portal
+   * keys in those maps multiplied, then land on a walkable square.
    */
   private migrateBigMaps(room: InternalRoom): void {
-    if (room.mapScale === 2) return;
+    const from = room.mapScale ?? 1;
+    if (from >= BIG_MAP_SCALE) return;
+    const mult = BIG_MAP_SCALE / from;
     const big = new Set(BIG_MAP_REGIONS);
     const fix = (regionId: string, pos: { x: number; y: number }): void => {
       const map = getRegion(regionId);
-      pos.x = Math.min(map.width - 1, pos.x * 2);
-      pos.y = Math.min(map.height - 1, pos.y * 2);
+      pos.x = Math.min(map.width - 1, pos.x * mult);
+      pos.y = Math.min(map.height - 1, pos.y * mult);
       const tile = map.tiles[pos.y]?.[pos.x];
       if (tile === 'wall' || tile === 'water' || tile === undefined) {
         pos.x = map.spawn.x;
@@ -848,14 +852,14 @@ export class RoomManager {
       for (const m of room.roamingMonsters ?? []) fix(room.regionId, m);
     }
     if (room.blueCreature && big.has(room.blueCreature.regionId)) fix(room.blueCreature.regionId, room.blueCreature);
-    const doubleKey = (key: string): string => {
+    const scaleKey = (key: string): string => {
       const m = /^([a-z0-9-]+):(\d+),(\d+)$/.exec(key);
       if (!m || !big.has(m[1])) return key;
-      return portalKey(m[1], Number(m[2]) * 2, Number(m[3]) * 2);
+      return portalKey(m[1], Number(m[2]) * mult, Number(m[3]) * mult);
     };
-    room.unlockedPortals = (room.unlockedPortals ?? []).map(doubleKey);
-    for (const task of room.boardTasks ?? []) task.portalKey = doubleKey(task.portalKey);
-    room.mapScale = 2;
+    room.unlockedPortals = (room.unlockedPortals ?? []).map(scaleKey);
+    for (const task of room.boardTasks ?? []) task.portalKey = scaleKey(task.portalKey);
+    room.mapScale = BIG_MAP_SCALE;
   }
 
   /** Phase 13: pieces of a hub's key the room has. */
@@ -1009,7 +1013,7 @@ export class RoomManager {
     const player = this.createPlayer(name, race, STARTING_REGION_ID, 0);
     const room: InternalRoom = {
       v: SAVE_VERSION,
-      mapScale: 2,
+      mapScale: BIG_MAP_SCALE,
       code,
       hostId: player.id,
       phase: 'lobby',

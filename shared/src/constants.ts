@@ -1444,15 +1444,15 @@ export interface SecretSpotDef {
   piece?: string;
 }
 export const SECRET_SPOTS: SecretSpotDef[] = [
-  { id: 'aldea-llave', region: 'valderroble', x: 36, y: 24, piece: 'valderroble:aldea' },
-  { id: 'aldea-1', region: 'valderroble', x: 4, y: 8, gold: 30 },
-  { id: 'aldea-2', region: 'valderroble', x: 32, y: 18, item: 'potion' },
-  { id: 'bosque-1', region: 'valderroble-bosque', x: 6, y: 2, gold: 40 },
-  { id: 'bosque-2', region: 'valderroble-bosque', x: 36, y: 26, item: 'potion' },
-  { id: 'mina-1', region: 'valderroble-mina', x: 2, y: 2, gold: 45 },
-  { id: 'mina-2', region: 'valderroble-mina', x: 36, y: 24, item: 'bomb' },
-  { id: 'campamento-1', region: 'valderroble-campamento', x: 36, y: 2, gold: 50 },
-  { id: 'campamento-2', region: 'valderroble-campamento', x: 2, y: 14, item: 'potion' },
+  { id: 'aldea-llave', region: 'valderroble', x: 72, y: 48, piece: 'valderroble:aldea' },
+  { id: 'aldea-1', region: 'valderroble', x: 8, y: 16, gold: 30 },
+  { id: 'aldea-2', region: 'valderroble', x: 64, y: 36, item: 'potion' },
+  { id: 'bosque-1', region: 'valderroble-bosque', x: 12, y: 4, gold: 40 },
+  { id: 'bosque-2', region: 'valderroble-bosque', x: 72, y: 52, item: 'potion' },
+  { id: 'mina-1', region: 'valderroble-mina', x: 4, y: 4, gold: 45 },
+  { id: 'mina-2', region: 'valderroble-mina', x: 72, y: 48, item: 'bomb' },
+  { id: 'campamento-1', region: 'valderroble-campamento', x: 72, y: 4, gold: 50 },
+  { id: 'campamento-2', region: 'valderroble-campamento', x: 4, y: 28, item: 'potion' },
 ];
 
 /** Telegraphs: what each move says on the card (one round before) and what to do. */
