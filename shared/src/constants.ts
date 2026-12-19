@@ -1212,6 +1212,10 @@ export function enemyEmoji(name: string): string {
 export const FX_FLOAT_MS = 900;
 export const FX_BOSS_BANNER_MS = 1500;
 export const FX_LEVEL_BANNER_MS = 1400;
+/** Phase 14: battle screen. "¡Tu turno!" banner, attacker lunge, one effect per action. */
+export const FX_TURN_BANNER_MS = 1000;
+export const FX_LUNGE_MS = 300;
+export const FX_EFFECT_MS = 650;
 
 // ---------------------------------------------------------------------------
 // Phase 11: one source of truth for enemies, bosses and maps (used by the server and the Grimorio)

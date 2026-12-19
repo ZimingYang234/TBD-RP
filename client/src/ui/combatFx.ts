@@ -1,4 +1,4 @@
-import { FX_FLOAT_MS } from '@tbd/shared';
+import { FX_EFFECT_MS, FX_FLOAT_MS, FX_LUNGE_MS } from '@tbd/shared';
 import { getSavedQuality } from './quality';
 
 /** Phase 12: combat effects. Numbers live in a fixed layer on document.body so renderCombat() can rebuild freely. */
@@ -53,7 +53,7 @@ export function shakePortrait(portrait: Element | null, crit: boolean): void {
 }
 
 /** Big banner in the middle of the screen. `flash` adds a white screen flash (not on low quality). */
-export function showBanner(text: string, kind: 'boss' | 'level', ms: number, flash = false): void {
+export function showBanner(text: string, kind: 'boss' | 'level' | 'turn', ms: number, flash = false): void {
   const reduced = fxReduced();
   const root = layer();
   if (flash && !reduced) {
@@ -68,4 +68,58 @@ export function showBanner(text: string, kind: 'boss' | 'level', ms: number, fla
   b.style.animationDuration = `${ms}ms`;
   root.appendChild(b);
   window.setTimeout(() => b.remove(), ms);
+}
+
+/** Phase 14: effect kinds, one per action. */
+export type ActionFx = 'slash' | 'shield' | 'sparkle' | 'coin' | 'flash';
+
+function centerOf(el: Element): { x: number; y: number } | null {
+  const r = el.getBoundingClientRect();
+  if (r.width === 0 && r.height === 0) return null;
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+}
+
+/** Attacker steps toward the target and back (~300 ms). No movement on low quality / reduced motion. */
+export function lunge(el: HTMLElement | null, toward: Element | null): void {
+  if (!el || !toward || fxReduced()) return;
+  const a = centerOf(el);
+  const b = centerOf(toward);
+  if (!a || !b) return;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  const step = Math.min(70, dist * 0.35);
+  el.style.setProperty('--lunge-x', `${Math.round((dx / dist) * step)}px`);
+  el.style.setProperty('--lunge-y', `${Math.round((dy / dist) * step)}px`);
+  el.style.animationDuration = `${FX_LUNGE_MS}ms`;
+  el.classList.remove('fx-lunge');
+  void el.offsetWidth;
+  el.classList.add('fx-lunge');
+  window.setTimeout(() => el.classList.remove('fx-lunge'), FX_LUNGE_MS + 50);
+}
+
+const FX_GLYPH: Record<ActionFx, string> = { slash: '', shield: '🛡️', sparkle: '✨', coin: '🪙', flash: '' };
+
+/** One effect over a portrait. Low quality / reduced motion: a short colour flash only. */
+export function actionEffect(target: Element | null, kind: ActionFx): void {
+  if (!target) return;
+  const c = centerOf(target);
+  if (!c) return;
+  const r = target.getBoundingClientRect();
+  const size = Math.max(56, Math.min(140, Math.max(r.width, r.height) * 1.5));
+  const el = document.createElement('div');
+  el.className = `fx-act fx-act-${kind}${fxReduced() ? ' fx-act-reduced' : ''}`;
+  el.style.left = `${c.x}px`;
+  el.style.top = `${c.y}px`;
+  el.style.width = `${size}px`;
+  el.style.height = `${size}px`;
+  el.style.animationDuration = `${fxReduced() ? 300 : FX_EFFECT_MS}ms`;
+  if (!fxReduced() && FX_GLYPH[kind]) {
+    const g = document.createElement('span');
+    g.className = 'fx-act-glyph';
+    g.textContent = FX_GLYPH[kind];
+    el.appendChild(g);
+  }
+  layer().appendChild(el);
+  window.setTimeout(() => el.remove(), FX_EFFECT_MS + 100);
 }
