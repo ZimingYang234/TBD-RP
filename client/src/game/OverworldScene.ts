@@ -3,7 +3,10 @@ import {
   MOVE_COOLDOWN_MS,
   PLAYER_CLASSES,
   RARITY_LABELS,
+  SECRET_SPOTS,
+  AREA_CAPTAINS,
   TILE_SIZE,
+  enemyEmoji,
   questBoardSpot,
   worldLevelLabel,
   type Direction,
@@ -271,6 +274,8 @@ export class OverworldScene extends Phaser.Scene {
   private bakedMapKey: string | null = null;
   private bakedShadowKey: string | null = null;
   private propObjects: Phaser.GameObjects.GameObject[] = [];
+  /** Phase 13: soft glow on hidden secret spots next to my player. */
+  private secretGlows = new Map<string, Phaser.GameObjects.Arc>();
   private roamingSprites = new Map<string, Phaser.GameObjects.Container>();
   private blueCreatureSprite: Phaser.GameObjects.Container | null = null;
   private playerSprites = new Map<string, PlayerSpriteBundle>();
@@ -373,6 +378,50 @@ export class OverworldScene extends Phaser.Scene {
       this.syncRoamingMonsters(room.roamingMonsters ?? []);
       this.syncBlueCreature(room.blueCreature ?? null);
       this.spawnQuestBoards(room.map);
+      this.syncSecretGlows();
+    }
+  }
+
+  /** Phase 13: hidden secret spots look like grass and glow softly while my player is next to them. */
+  private syncSecretGlows(): void {
+    const room = this.room;
+    const me = room?.players.find((p) => p.id === this.myPlayerId);
+    const wanted = new Set<string>();
+    if (room && me) {
+      const found = new Set(room.secretSpotsFound ?? []);
+      for (const spot of SECRET_SPOTS) {
+        if (spot.region !== room.regionId || found.has(spot.id)) continue;
+        const near = Math.abs(spot.x - me.x) <= 1 && Math.abs(spot.y - me.y) <= 1 && !(spot.x === me.x && spot.y === me.y);
+        if (near) wanted.add(spot.id);
+      }
+    }
+    for (const [id, glow] of this.secretGlows) {
+      if (wanted.has(id)) continue;
+      this.tweens.killTweensOf(glow);
+      glow.destroy();
+      this.secretGlows.delete(id);
+    }
+    for (const id of wanted) {
+      if (this.secretGlows.has(id)) continue;
+      const spot = SECRET_SPOTS.find((sp) => sp.id === id);
+      if (!spot) continue;
+      const glow = this.add
+        .circle(spot.x * TILE_SIZE + TILE_SIZE / 2, spot.y * TILE_SIZE + TILE_SIZE / 2, TILE_SIZE * 0.36, 0xfef3c7, 0.22)
+        .setStrokeStyle(2, 0xfde68a, 0.5)
+        .setDepth(2);
+      const calm = this.quality === 'low' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (!calm) {
+        this.tweens.add({
+          targets: glow,
+          alpha: { from: 0.35, to: 0.9 },
+          scale: { from: 0.9, to: 1.08 },
+          duration: 900,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+      this.secretGlows.set(id, glow);
     }
   }
 
@@ -549,6 +598,9 @@ export class OverworldScene extends Phaser.Scene {
         tip = 'Enigma Secreto (?)';
       } else if (tile === 'boss') {
         tip = 'Jefe por turnos (2 llaves de monstruo)';
+      } else if (tile === 'captain') {
+        const cap = AREA_CAPTAINS[this.room.map.id];
+        tip = cap ? `Capitán: ${cap.name} (fragmento de llave + objeto raro)` : 'Capitán';
       } else if (tile === 'slot') {
         tip = 'Slot machine (10 + 2 x nivel monedas)';
       } else if (tile === 'chest') {
@@ -791,7 +843,8 @@ export class OverworldScene extends Phaser.Scene {
           tile === 'spring' ||
           tile === 'secret_question' ||
           tile === 'slot' ||
-          tile === 'boss'
+          tile === 'boss' ||
+          tile === 'captain'
         ) {
           const base = (x + y) % 2 === 0 ? palette.grassA : palette.grassB;
           g.fillStyle(base, 1);
@@ -858,6 +911,8 @@ export class OverworldScene extends Phaser.Scene {
             this.spawnSlotMarker(px + TILE_SIZE / 2, py + TILE_SIZE / 2);
           } else if (tile === 'boss') {
             this.spawnBossMarker(px + TILE_SIZE / 2, py + TILE_SIZE / 2);
+          } else if (tile === 'captain') {
+            this.spawnCaptainMarker(px + TILE_SIZE / 2, py + TILE_SIZE / 2, map.id);
           } else if (tile === 'chest') {
             const chest = map.chests?.find((c) => c.x === x && c.y === y);
             this.spawnChestMarker(px + TILE_SIZE / 2, py + TILE_SIZE / 2, chest?.rarity ?? 'comun');
@@ -1245,6 +1300,32 @@ export class OverworldScene extends Phaser.Scene {
     skull.fillRect(cx - 3, cy + 1, 6, 2);
     const aura = this.add.circle(cx, cy, 28, 0x7f1d1d, 0.28).setDepth(2);
     this.propObjects.push(base, skull, aura);
+  }
+
+  /** Phase 13: area captain (silver ring with its portrait). */
+  private spawnCaptainMarker(cx: number, cy: number, regionId: string): void {
+    const base = this.add
+      .circle(cx, cy, 22, 0x1e293b, 0.95)
+      .setStrokeStyle(3, 0xcbd5e1, 1)
+      .setDepth(3);
+    const aura = this.add.circle(cx, cy, 28, 0x94a3b8, 0.25).setDepth(2);
+    const cap = AREA_CAPTAINS[regionId];
+    const face = this.add
+      .text(cx, cy, cap ? enemyEmoji(cap.name) : '⚔️', { fontSize: '24px', fontFamily: CANVAS_FONT_FAMILY })
+      .setOrigin(0.5)
+      .setDepth(5);
+    this.propObjects.push(base, aura, face);
+    if (this.quality !== 'low') {
+      this.tweens.add({
+        targets: aura,
+        scale: { from: 0.95, to: 1.12 },
+        alpha: { from: 0.18, to: 0.38 },
+        duration: 1100,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    }
   }
 
   private spawnCombatMarker(cx: number, cy: number): void {

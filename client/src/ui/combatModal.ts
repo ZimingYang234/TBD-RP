@@ -23,6 +23,8 @@ import {
   RACE_EMOJI,
   FX_BOSS_BANNER_MS,
   FX_LEVEL_BANNER_MS,
+  TRAP_LABELS,
+  trapOfAction,
   type ActionPreview,
   type CombatGroup,
   type CombatGuide,
@@ -370,6 +372,11 @@ export class CombatModal {
           const alertLine =
             enemy.alert && !isDead ? `<div class="enemy-alert">⚠ ${this.escapeHtml(enemy.alert)}</div>` : '';
           const intentLine = isDead ? '' : this.renderIntent(enemy, myPlayerId);
+          // Phase 13: telegraphed move, one round ahead, with what to do
+          const tellLine =
+            enemy.tellText && !isDead ? `<div class="enemy-tell">${this.escapeHtml(enemy.tellText)}</div>` : '';
+          const captainBadge = enemy.captainOf ? '<span class="status-tag tag-elite">Capitán</span>' : '';
+          const addBadge = enemy.summoned ? '<span class="status-tag tag-formation">Refuerzo</span>' : '';
           const weakLine =
             enemy.weakness && !isDead
               ? `<span class="enemy-weak" title="Punto débil: ${WEAKNESS_LABELS[enemy.weakness]} hace +25% de daño">${WEAKNESS_ICONS[enemy.weakness]} Débil a ${WEAKNESS_LABELS[enemy.weakness]}</span>`
@@ -385,12 +392,13 @@ export class CombatModal {
               ${this.enemyPortraitHtml(enemy)}
               <div class="cc-card-body">
               ${intentLine}
+              ${tellLine}
               <div class="combat-card-head">
                 <strong class="${elite ? 'elite-name' : ''}">${this.escapeHtml(enemy.name)} ${phaseBadge}</strong>
                 ${weakLine}
               </div>
               <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${enemy.hp}/${enemy.maxHp} • Nv. ${enemy.level} • <span title="${this.escapeHtml(this.defenseLabel(enemy.ac))}">${ICON_SHIELD} ${enemy.ac}</span></div>
-              ${eliteBadge || mechBadge || statusPills ? `<div class="status-tags-row">${eliteBadge}${mechBadge}${statusPills}</div>` : ''}
+              ${eliteBadge || mechBadge || statusPills || captainBadge || addBadge ? `<div class="status-tags-row">${captainBadge}${addBadge}${eliteBadge}${mechBadge}${statusPills}</div>` : ''}
               ${enemy.intent ? '' : alertLine}
               <div class="hp-bar"><div class="hp-fill enemy-hp" style="width:${hpPct}%"></div></div>
               ${isSelected ? '<div class="target-tag">Objetivo seleccionado</div>' : ''}
@@ -701,10 +709,15 @@ export class CombatModal {
         (this.pending && groupOf(this.pending.action) === g) || this.openGroup === g ? ' cc-selected' : '';
       const adv = advice && advice.group === g ? ' cc-advice' : '';
       const fresh = this.newGroups.has(g) ? ' cc-new' : '';
-      return `<button type="button" class="cc-big cc-${g}${sel}${adv}${fresh}" data-group="${g}" title="${this.escapeHtml(tip)}" data-tip="${this.escapeHtml(tip)}" ${disabled ? 'disabled' : ''}>
+      // Phase 13: Trampas Trasgas mark the trapped button
+      const trap = combat.region?.trap ?? null;
+      const trapped =
+        trap && ((g === 'attack' && trap === 'attack') || (g === 'luck' && trap === 'luck') || (g === 'skills' && (trap === 'skill' || trap === 'special')));
+      if (trapped && trap) tip = `🪤 Trampa en ${TRAP_LABELS[trap]}: usarla cuesta un 10% de tu vida máxima. ${tip}`;
+      return `<button type="button" class="cc-big cc-${g}${sel}${adv}${fresh}${trapped ? ' cc-trapped' : ''}" data-group="${g}" title="${this.escapeHtml(tip)}" data-tip="${this.escapeHtml(tip)}" ${disabled ? 'disabled' : ''}>
         <span class="cc-key">${key}</span>${badge}
         ${fresh ? '<span class="cc-new-tag">¡Nuevo!</span>' : ''}
-        <span class="cc-big-title">${info.icon} ${info.label}</span>
+        <span class="cc-big-title">${trapped ? '🪤 ' : ''}${info.icon} ${info.label}</span>
         ${sub ? `<span class="cc-big-sub">${this.escapeHtml(sub)}</span>` : ''}
         ${adv && advice ? `<span class="cc-advice-reason">💡 ${this.escapeHtml(advice.reason)}</span>` : ''}
       </button>`;
@@ -749,10 +762,11 @@ export class CombatModal {
           const sel = this.pending && this.pending.action === it.action && this.pending.key === it.key ? ' cc-selected' : '';
           const adv =
             advice && advice.action === it.action && (!advice.targetId || it.targeted || advice.targetId === it.key) ? ' cc-advice' : '';
-          const tip = p?.detail ?? it.label;
-          return `<button type="button" class="cc-sub-btn${sel}${adv}" data-act="${it.action}" data-key="${it.targeted ? target : it.key}" data-targeted="${it.targeted ? 1 : 0}" title="${this.escapeHtml(tip)}" data-tip="${this.escapeHtml(tip)}">
+          const subTrap = combat.region?.trap && trapOfAction(it.action) === combat.region.trap;
+          const tip = `${subTrap ? '🪤 Trampa: cuesta un 10% de tu vida máxima. ' : ''}${p?.detail ?? it.label}`;
+          return `<button type="button" class="cc-sub-btn${sel}${adv}${subTrap ? ' cc-trapped' : ''}" data-act="${it.action}" data-key="${it.targeted ? target : it.key}" data-targeted="${it.targeted ? 1 : 0}" title="${this.escapeHtml(tip)}" data-tip="${this.escapeHtml(tip)}">
             <span class="cc-key">${i + 1}</span>
-            <span class="cc-sub-title">${it.icon} ${this.escapeHtml(it.label)}</span>
+            <span class="cc-sub-title">${subTrap ? '🪤 ' : ''}${it.icon} ${this.escapeHtml(it.label)}</span>
             ${p ? `<span class="cc-big-sub">${this.escapeHtml(p.short)}</span>` : ''}
           </button>`;
         })
@@ -1781,7 +1795,7 @@ export class CombatModal {
       live.push(`Cristales: ${Math.round(r.crystal ?? 0)} • explotan en ${left} ronda${left === 1 ? '' : 's'}`);
     }
     if (r.id === 'plano-astral' && r.reversed) live.push('Orden invertido');
-    if (r.id === 'valderroble' && r.flower) live.push('🌸 Hay una flor');
+    if (r.trap) live.push(`🪤 Trampa en ${TRAP_LABELS[r.trap]}`);
     const liveHtml = live.length > 0 ? ` <span class="region-banner-live">${this.escapeHtml(live.join(' • '))}</span>` : '';
     return `<div class="region-banner ${combat.round === 1 ? 'region-banner-new' : ''}"><strong>${this.escapeHtml(r.name)}:</strong> ${this.escapeHtml(r.desc)}${liveHtml}</div>`;
   }

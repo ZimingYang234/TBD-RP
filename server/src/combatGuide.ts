@@ -61,6 +61,7 @@ import {
 import * as traits from './traits.js';
 import * as regionTraits from './regionTraits.js';
 import * as party from './party.js';
+import * as tells from './goblinTells.js';
 
 // ---------------------------------------------------------------------------
 // Weakness
@@ -160,6 +161,11 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
     }
     const target = alive.find((p) => p.id === targetId) ?? null;
     const h = nextHeavy(e);
+    // Phase 13: a howl means the next hit is heavy
+    if (tells.forcesHeavy(e) && !h.heavy) {
+      h.heavy = true;
+      h.shield = false;
+    }
     const phaseMult = e.isBoss && e.bossPhase === 2 ? BOSS_PHASE2_DMG_MULT : 1;
     const raw = e.dmg * (h.heavy ? HEAVY_MULT : 1) * phaseMult * (area ? BOSS_AREA_MULT : 1);
     const intent: EnemyIntent = {

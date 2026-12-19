@@ -30,7 +30,8 @@ export type TileType =
   | 'trap'
   | 'secret_question'
   | 'slot'
-  | 'boss';
+  | 'boss'
+  | 'captain';
 
 export type RegionTheme =
   | 'verdant'
@@ -106,6 +107,8 @@ export interface PortalDef {
   requiredKey?: string;
   requiredKeyLabel?: string;
   requiresFinalUnlock?: boolean;
+  /** Phase 13: opens only with the full area key of this hub (all its pieces). */
+  requiresAreaKey?: string;
   /** Phase 6: destination world info (filled by worldMap.ts). */
   targetTier?: number;
   targetMinLv?: number;
@@ -348,7 +351,35 @@ export interface CombatEnemy {
   intent?: EnemyIntent | null;
   /** Phase 8: Formación role (3-enemy fights without an elite). */
   formation?: FormationRole;
+  /** Phase 13: move this enemy telegraphs one round ahead (Valderroble goblins). */
+  tellMove?: EnemyTellKind;
+  /** Phase 13: telegraphed move in progress. */
+  tell?: EnemyTell | null;
+  /** Phase 13: round of its next telegraph. */
+  nextTellRound?: number;
+  /** Phase 13: card line for the telegraph ("Va a robar una poción: golpéalo esta ronda"). Recomputed each update. */
+  tellText?: string | null;
+  /** Phase 13: summoned by a boss (no monster keys). */
+  summoned?: boolean;
+  /** Phase 13: area captain (area id) that gives a key piece. */
+  captainOf?: string;
 }
+
+/** Phase 13: telegraphed enemy moves. */
+export type EnemyTellKind = 'steal' | 'howl' | 'aim' | 'cover' | 'bomb' | 'horn';
+
+export interface EnemyTell {
+  kind: EnemyTellKind;
+  announcedRound: number;
+  /** Round in which it happens (on the enemy's turn; cover lasts that whole round). */
+  dueRound: number;
+  targetId?: string | null;
+  /** Steal: a player hit it after the warning. */
+  hit?: boolean;
+}
+
+/** Phase 13: action groups a Trampa Trasga can catch. */
+export type TrapKind = 'attack' | 'skill' | 'luck' | 'special';
 
 /** Phase 7: the 4 big + 2 small combat buttons. */
 export type CombatGroup = 'attack' | 'skills' | 'luck' | 'defend' | 'items' | 'team';
@@ -532,8 +563,8 @@ export interface RegionCombatState {
   id: string;
   name: string;
   desc: string;
-  /** Valderroble: a flower waits for the next combatant to act. */
-  flower?: boolean;
+  /** Phase 13 Trampas Trasgas: action trapped this round. */
+  trap?: TrapKind | null;
   /** Abismo de Cristal: damage stored in the crystals. */
   crystal?: number;
   /** Plano Astral: turn order is currently reversed. */
@@ -680,6 +711,10 @@ export interface PublicRoomState {
   riskPasses?: string[];
   /** Phase 10: shared slot machine jackpot. */
   slotBote?: number;
+  /** Phase 13: key pieces found by the room (e.g. "valderroble:aldea"). */
+  keyPieces?: string[];
+  /** Phase 13: hidden secret spots already found (ids). */
+  secretSpotsFound?: string[];
 }
 
 export interface GiftReceivedPayload {

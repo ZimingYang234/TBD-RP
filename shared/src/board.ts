@@ -1,6 +1,15 @@
 import type { RegionMap } from './types.js';
 
-const FREE_REGIONS = new Set(['sala-fortuna', 'sala-secreta', 'nave-rota']);
+// Phase 13: Valderroble areas open without road tasks (the Campamento has its own key)
+const FREE_REGIONS = new Set([
+  'sala-fortuna',
+  'sala-secreta',
+  'nave-rota',
+  'valderroble',
+  'valderroble-bosque',
+  'valderroble-mina',
+  'valderroble-campamento',
+]);
 
 export function portalKey(regionId: string, x: number, y: number): string {
   return `${regionId}:${x},${y}`;

@@ -7,8 +7,6 @@ import {
   REGION_CRYSTAL_EVERY,
   REGION_CRYSTAL_MAX_PCT,
   REGION_CRYSTAL_STORE_PCT,
-  REGION_FLOWER_BOSS_HEAL_PCT,
-  REGION_FLOWER_HEAL_PCT,
   REGION_FROST_REPEAT_PENALTY,
   REGION_POISON_MAX_STACKS,
   REGION_RUINS_REVIVE_PCT,
@@ -16,10 +14,11 @@ import {
   REGION_SUN_PER_ROUND,
   REGION_TIDE_PCT,
   REGION_TRAITS,
+  TRAP_KINDS,
+  TRAP_LABELS,
   type CombatEnemy,
   type CombatState,
   type CombatStatus,
-  type CombatTurnEntry,
   type PlayerState,
   type RegionCombatState,
 } from '@tbd/shared';
@@ -35,15 +34,34 @@ export interface RegionWorld {
 /** Actions that can never be revived from in Ruinas del Olvido. */
 const FINAL_BLOW_ACTIONS = new Set(['duo', 'special', 'skill_safe', 'skill_pierce']);
 
+/** Phase 13: maps with the Trampas Trasgas rule. */
+export function hasTraps(id: string | null | undefined): boolean {
+  return Boolean(id && REGION_TRAITS[id]?.name === 'Trampas Trasgas');
+}
+
+function setTrap(state: RegionCombatState, log?: (msg: string) => void): void {
+  state.trap = TRAP_KINDS[Math.floor(Math.random() * TRAP_KINDS.length)];
+  log?.(`🪤 Trampa Trasga en ${TRAP_LABELS[state.trap]} esta ronda: usarla cuesta un 10% de tu vida máxima.`);
+}
+
 export function initRegion(regionId: string): RegionCombatState | null {
   const info = REGION_TRAITS[regionId];
   if (!info) return null;
-  return { id: regionId, name: info.name, desc: info.desc };
+  const state: RegionCombatState = { id: regionId, name: info.name, desc: info.desc };
+  if (hasTraps(regionId)) setTrap(state);
+  return state;
 }
 
 /** Log line shown when a fight starts. */
 export function introLine(state: RegionCombatState | null): string | null {
-  return state ? `Regla del mapa: ${state.name}. ${state.desc}` : null;
+  if (!state) return null;
+  const trap = state.trap ? ` 🪤 Esta ronda la trampa está en ${TRAP_LABELS[state.trap]}.` : '';
+  return `Regla del mapa: ${state.name}. ${state.desc}${trap}`;
+}
+
+/** Phase 13: the action falls in this round's trap. */
+export function trappedAction(combat: CombatState | null | undefined, trap: string | null): boolean {
+  return Boolean(trap && combat?.region?.trap && combat.region.trap === trap);
 }
 
 function regionId(combat: CombatState | null | undefined): string | null {
@@ -57,10 +75,7 @@ export function onRoundStart(world: RegionWorld): void {
   if (!state) return;
   const round = combat.round;
 
-  if (state.id === 'valderroble' && round >= 2 && round % 2 === 0) {
-    state.flower = true;
-    world.log('🌸 Aparece una flor: quien actúe ahora se curará.');
-  }
+  if (hasTraps(state.id)) setTrap(state, world.log);
 
   if (state.id === 'plano-astral' && round > 1 && (round - 1) % REGION_ASTRAL_EVERY === 0) {
     combat.turnOrder.reverse();
@@ -86,26 +101,6 @@ export function onRoundStart(world: RegionWorld): void {
       total += dmg;
     }
     world.log(`💎 ¡Los cristales explotan! ${total} de daño repartido entre todos.`);
-  }
-}
-
-/** A combatant is about to take its turn (Valderroble flower). */
-export function onTurnBegins(world: RegionWorld, entry: CombatTurnEntry): void {
-  const state = world.combat.region;
-  if (!state?.flower) return;
-  state.flower = false;
-  if (entry.kind === 'player') {
-    const p = world.players.find((pl) => pl.id === entry.id);
-    if (!p) return;
-    const gained = world.healPlayer(p, Math.max(1, Math.round(p.maxHp * REGION_FLOWER_HEAL_PCT)));
-    world.log(`🌸 ${p.name} recoge la flor y recupera ${gained} PV.`);
-  } else {
-    const e = world.combat.enemies.find((en) => en.id === entry.id);
-    if (!e) return;
-    const pct = e.isBoss ? REGION_FLOWER_BOSS_HEAL_PCT : REGION_FLOWER_HEAL_PCT;
-    const before = e.hp;
-    e.hp = Math.min(e.maxHp, e.hp + Math.max(1, Math.round(e.maxHp * pct)));
-    world.log(`🌸 ${e.name} recoge la flor y recupera ${e.hp - before} PV.`);
   }
 }
 

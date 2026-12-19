@@ -92,6 +92,18 @@ import {
   WEAKNESS_DMG_BONUS,
   WEAKNESS_LABELS,
   WORLD_LEVELS,
+  AREA_CAPTAINS,
+  AREA_KEYS,
+  BOSS_AREA_BY_HUB,
+  BOSS_TELL_BY_REGION,
+  GRUK_ADD_HP_PCT,
+  GRUK_HORN_EVERY,
+  SECRET_SPOTS,
+  TELL_INFO,
+  TRAP_HP_PCT,
+  TRAP_LABELS,
+  TRAP_KINDS,
+  areaHub,
   curseLiftCost,
   forgeCost,
   sellPrice,
@@ -290,6 +302,8 @@ export class GuideModal {
       ['Minijuego', 'Prueba rápida con premio.'],
       ['Tablón', 'Encargo que abre un portal nuevo.'],
       ['Jefe', 'Pelea dura en equipo, gran premio.'],
+      ['Capitán', 'Élite fijo de un área: fragmento de llave y un objeto raro para cada uno.'],
+      ['Lugar secreto', 'Parece hierba y brilla un poco si estás al lado. Oro, un consumible o un fragmento.'],
     ]));
     add('basico', 'guardar', 'Guardar', lines([
       'Botón Guardar / Reiniciar: crea un código que empieza por TBD2-.',
@@ -434,18 +448,41 @@ export class GuideModal {
       const known = found.has(`${DISCOVER_BOSS_PREFIX}${rid}`);
       const mech = BOSS_MECHANICS[BOSS_MECHANIC_BY_REGION[rid]];
       const legendary = LEGENDARY_BY_REGION[rid];
+      const bossMap = BOSS_AREA_BY_HUB[rid] ?? rid;
+      const bossTell = BOSS_TELL_BY_REGION[rid];
       add('enemigos', `boss:${rid}`, `Jefe: ${known ? boss.name : UNKNOWN}`, lines([
-        `<strong>Mapa:</strong> ${esc(REGION_INFO[rid]?.name ?? rid)}`,
+        `<strong>Mapa:</strong> ${esc(REGION_INFO[bossMap]?.name ?? bossMap)}`,
         `<strong>Mecánica:</strong> ${mech ? `${esc(mech.name)}: ${esc(mech.desc)}` : '—'}`,
+        ...(bossTell === 'horn'
+          ? [
+              `<strong>Cuerno:</strong> cada ${GRUK_HORN_EVERY} rondas avisa y llama a un Trasgo Saqueador (${pct(GRUK_ADD_HP_PCT)} de vida, sin botín), con un máximo de 1 + la mitad del grupo a la vez.`,
+            ]
+          : []),
         `<strong>Legendario:</strong> ${esc(legendary ? this.itemName(legendary, found) : '—')}`,
         known ? '✓ Derrotado' : 'Derrótalo para ver su nombre.',
       ]));
     }
+    // Phase 13: telegraphs and captains
+    add('enemigos', 'avisos', 'Avisos de los trasgos', lines([
+      'Algunos enemigos avisan su jugada una ronda antes, en su carta. Haz lo que dice el aviso:',
+    ]) + table(['Aviso', 'Qué pasa', 'Qué hacer'], (Object.keys(TELL_INFO) as Array<keyof typeof TELL_INFO>).map((k) => [
+      `${TELL_INFO[k].icon} ${esc(TELL_INFO[k].name)}`,
+      esc(TELL_INFO[k].warn),
+      esc(TELL_INFO[k].counter),
+    ])));
+    for (const [areaId, cap] of Object.entries(AREA_CAPTAINS)) {
+      add('enemigos', `captain:${areaId}`, `Capitán: ${cap.name}`, lines([
+        `<strong>Mapa:</strong> ${esc(REGION_INFO[areaId]?.name ?? areaId)}`,
+        `Élite fijo (${cap.role === 'tank' ? 'tanque' : 'normal'}). Aviso: ${esc(TELL_INFO[cap.tell].warn)} (${esc(TELL_INFO[cap.tell].counter)}).`,
+        'Premio: un fragmento de la llave (una vez) y un objeto raro para cada uno.',
+      ]));
+    }
     for (const rid of Object.keys(REGION_ENEMIES)) {
-      add('enemigos', `enemies:${rid}`, `Enemigos de ${REGION_INFO[rid]?.short ?? rid}`, table(['Enemigo', 'Tipo', 'Golpe pesado'], REGION_ENEMIES[rid].map((e) => [
+      add('enemigos', `enemies:${rid}`, `Enemigos de ${REGION_INFO[rid]?.short ?? rid}`, table(['Enemigo', 'Tipo', 'Golpe pesado', 'Aviso'], REGION_ENEMIES[rid].map((e) => [
         esc(e.name),
         e.role === 'tank' ? 'Tanque' : e.role === 'glass' ? 'Frágil' : 'Normal',
         esc(ENEMY_SPECIAL_LABELS[e.special ?? 'plain']),
+        e.tell ? `${TELL_INFO[e.tell].icon} ${esc(TELL_INFO[e.tell].warn)}: ${esc(TELL_INFO[e.tell].counter)}` : '—',
       ])));
     }
 
@@ -454,22 +491,47 @@ export class GuideModal {
       'Los portales se abren con el tablón de cada mapa.',
       `Pase de Riesgo: entra a un mundo hasta ${RISK_PASS_MAX_GAP} niveles por encima pagando ${RISK_PASS_GOLD_PER_LEVEL} oro por nivel.`,
     ]));
+    // Phase 13: Valderroble key quest, map rule and areas
+    for (const [hub, key] of Object.entries(AREA_KEYS)) {
+      const have = new Set(this.room?.keyPieces ?? []);
+      const spots = SECRET_SPOTS.filter((sp) => areaHub(sp.region) === hub && !sp.piece).length;
+      add('mapas', `quest:${hub}`, `Misión: ${key.name}`, lines([
+        `${key.pieces.length} fragmentos, para todo el grupo. Abren la puerta del ${esc(REGION_INFO[key.gateArea]?.name ?? key.gateArea)}, donde espera el jefe.`,
+        `Primera llave completa: +${key.reward} oro para cada uno.`,
+        `Además hay ${spots} lugares secretos con oro o consumibles (parecen hierba y brillan si estás al lado).`,
+      ]) + table(['Fragmento', 'Dónde', 'Estado'], key.pieces.map((p) => [
+        esc(p.step.charAt(0).toUpperCase() + p.step.slice(1)),
+        esc(REGION_INFO[p.area]?.short ?? p.area),
+        have.has(p.id) ? '✓' : '—',
+      ])));
+    }
+    add('mapas', 'trampas', 'Regla: Trampas Trasgas', lines([
+      `Solo en las áreas con combates de Valderroble. Al empezar cada ronda, una acción tiene trampa: ${TRAP_KINDS.map((k) => TRAP_LABELS[k]).join(', ')} (nunca Defender ni pociones).`,
+      `Su botón lleva 🪤. Funciona igual, pero cuesta un ${pct(TRAP_HP_PCT)} de tu vida máxima (nunca te deja a 0).`,
+    ]));
     for (const rid of GUIDE_REGION_ORDER) {
       const info = REGION_INFO[rid];
       const hidden = Boolean(info.hidden) && !visited.has(rid);
       const lv = WORLD_LEVELS[rid];
       const src = lv?.parent ?? rid;
+      const hub = areaHub(rid);
       const trait = REGION_TRAITS[rid];
-      const boss = REGION_BOSSES[src];
+      // Phase 13: a hub's boss is listed only on the map where it fights
+      const bossMap = BOSS_AREA_BY_HUB[hub];
+      const boss = bossMap && bossMap !== rid ? undefined : REGION_BOSSES[src];
       const bossKnown = found.has(`${DISCOVER_BOSS_PREFIX}${src}`);
-      const excl = EXCLUSIVE_BY_REGION[rid];
+      const excl = EXCLUSIVE_BY_REGION[hub];
+      const enemyList = REGION_ENEMIES[rid] ?? (hub === rid && BOSS_AREA_BY_HUB[rid] ? undefined : REGION_ENEMIES[src]);
+      const captain = AREA_CAPTAINS[rid];
       const rows: string[] = hidden
         ? ['Mapa oculto. Encuéntralo para verlo.']
         : [
             `<em>${esc(info.subtitle)}</em>`,
             ...(lv ? [`<strong>Nivel:</strong> ${esc(worldLevelLabel(lv.minLv, lv.maxLv, lv.tier))}`] : []),
             ...(trait ? [`<strong>Regla:</strong> ${esc(trait.name)}: ${esc(trait.desc)}`] : []),
-            ...(REGION_ENEMIES[src] ? [`<strong>Enemigos:</strong> ${REGION_ENEMIES[src].map((e) => esc(e.name)).join(', ')}`] : []),
+            ...(hub === rid && BOSS_AREA_BY_HUB[rid] ? ['Aldea: sin combates. Portales al Bosque, la Mina y la puerta del Campamento.'] : []),
+            ...(enemyList ? [`<strong>Enemigos:</strong> ${enemyList.map((e) => esc(e.name)).join(', ')}`] : []),
+            ...(captain ? [`<strong>Capitán:</strong> ${esc(captain.name)}`] : []),
             ...(boss ? [`<strong>Jefe:</strong> ${esc(bossKnown ? boss.name : UNKNOWN)}`] : []),
             ...(excl ? [`<strong>Exclusivo:</strong> ${esc(this.itemName(excl, found))}`] : []),
           ];

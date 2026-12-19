@@ -396,19 +396,19 @@ io.on('connection', (socket) => {
     } else if (outcome.steppedOnSlotTile) {
       socket.emit('open_slot');
     } else if (outcome.steppedOnMinigameTile) {
-      if (outcome.room.regionId === 'valderroble') {
-        socket.emit('open_minigame', { game: 'arena' });
-      } else {
-        const games: Array<'memory' | 'reflex' | 'chest_guess' | 'riddle' | 'arena'> = [
-          'memory',
-          'reflex',
-          'chest_guess',
-          'riddle',
-          'arena',
-        ];
-        const idx = Math.abs(outcome.tileX + outcome.tileY) % games.length;
-        socket.emit('open_minigame', { game: games[idx] });
-      }
+      // Phase 13: the Aldea minigame is a normal random one now
+      const games: Array<'memory' | 'reflex' | 'chest_guess' | 'riddle' | 'arena'> = [
+        'memory',
+        'reflex',
+        'chest_guess',
+        'riddle',
+        'arena',
+      ];
+      const idx =
+        outcome.room.regionId === 'valderroble'
+          ? Math.floor(Math.random() * games.length)
+          : Math.abs(outcome.tileX + outcome.tileY) % games.length;
+      socket.emit('open_minigame', { game: games[idx] });
     }
   });
 
