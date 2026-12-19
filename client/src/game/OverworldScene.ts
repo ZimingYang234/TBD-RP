@@ -31,11 +31,11 @@ const CREATURE_GLIDE_MS = 360;
 /** Phase 17: walking bounce (art px, before ART_SCALE) and lean (degrees). */
 const WALK_BOB_PX = 4;
 const WALK_LEAN_DEG = 7;
-/**
- * Phase 17: players chase their square a little behind (exponential follow, ms time constant),
- * so late or uneven server steps blend into one steady glide instead of stop-start.
- */
-const PLAYER_CHASE_MS = 70;
+/** Phase 17: players hop square by square (no slide): hop height (art px) and time. */
+const HOP_PX = 7;
+const HOP_MS = 110;
+/** Phase 17: a predicted step with no answer from the server after this long is undone. */
+const PREDICT_TIMEOUT_MS = 900;
 /** Phase 17: smooth camera follow. */
 const CAMERA_LERP = 0.12;
 /** Phase 17: dust puff fade time. */
@@ -299,7 +299,7 @@ export class OverworldScene extends Phaser.Scene {
   private room: PublicRoomState | null = null;
   private renderedRegionId: string | null = null;
   private myPlayerId: string | null = null;
-  private onMoveRequest: ((dir: Direction) => void) | null = null;
+  private onMoveRequest: ((dir: Direction) => boolean) | null = null;
 
   private mapLayer: Phaser.GameObjects.Graphics | null = null;
   private shadowLayer: Phaser.GameObjects.Graphics | null = null;
@@ -330,8 +330,8 @@ export class OverworldScene extends Phaser.Scene {
   private followedContainer: Phaser.GameObjects.Container | null = null;
   /** Phase 17: sprites gliding between squares (key = the moving container). */
   private walkAnims = new Map<Phaser.GameObjects.Container, WalkAnim>();
-  /** Phase 17: players gliding toward their square with a slight lag. */
-  private chaseTargets = new Map<Phaser.GameObjects.Container, { x: number; y: number; onUpdate?: () => void }>();
+  /** Phase 17: my steps shown before the server confirmed them (oldest first). */
+  private predictedSteps: Array<{ x: number; y: number; at: number }> = [];
   private reducedMotionQuery: MediaQueryList | null =
     typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
@@ -405,7 +405,7 @@ export class OverworldScene extends Phaser.Scene {
   public configure(
     room: PublicRoomState,
     myPlayerId: string,
-    onMoveRequest: (dir: Direction) => void
+    onMoveRequest: (dir: Direction) => boolean
   ): void {
     const regionChanged = this.renderedRegionId !== null && this.renderedRegionId !== room.regionId;
     this.room = room;
@@ -603,24 +603,17 @@ export class OverworldScene extends Phaser.Scene {
     x: number,
     y: number,
     duration: number,
-    onUpdate?: () => void,
-    chase = false
+    onUpdate?: () => void
   ): boolean {
     this.tweens.killTweensOf(outer);
-    const prev = this.chaseTargets.get(outer);
-    const fromX = prev ? prev.x : outer.x;
-    const fromY = prev ? prev.y : outer.y;
-    const far = Math.abs(x - fromX) + Math.abs(y - fromY) > TILE_SIZE * 2.5;
+    const far = Math.abs(x - outer.x) + Math.abs(y - outer.y) > TILE_SIZE * 2.5;
     if (far) {
-      this.chaseTargets.delete(outer);
       outer.setPosition(x, y);
       onUpdate?.();
       return false;
     }
-    const dx = Math.sign(x - fromX);
-    if (chase) {
-      this.chaseTargets.set(outer, { x, y, onUpdate });
-    } else this.tweens.add({
+    const dx = Math.sign(x - outer.x);
+    this.tweens.add({
       targets: outer,
       x,
       y,
@@ -638,7 +631,7 @@ export class OverworldScene extends Phaser.Scene {
       anim.body = body;
       anim.stepMs = duration;
       // A little grace so held-key steps chain into one bounce without settling in between.
-      anim.movingUntil = this.time.now + duration + 45 + (chase ? PLAYER_CHASE_MS * 2 : 0);
+      anim.movingUntil = this.time.now + duration + 45;
       anim.dir = dx;
     }
     return true;
@@ -646,25 +639,6 @@ export class OverworldScene extends Phaser.Scene {
 
   /** Phase 17: bob up/down and lean toward the direction while moving; settle back when stopped. */
   private tickWalkAnims(time: number, delta: number): void {
-    if (this.chaseTargets.size > 0) {
-      const k = 1 - Math.exp(-delta / PLAYER_CHASE_MS);
-      for (const [outer, t] of this.chaseTargets) {
-        if (!outer.active) {
-          this.chaseTargets.delete(outer);
-          continue;
-        }
-        let nx = outer.x + (t.x - outer.x) * k;
-        let ny = outer.y + (t.y - outer.y) * k;
-        const done = Math.abs(t.x - nx) < 0.3 && Math.abs(t.y - ny) < 0.3;
-        if (done) {
-          nx = t.x;
-          ny = t.y;
-          this.chaseTargets.delete(outer);
-        }
-        outer.setPosition(nx, ny);
-        t.onUpdate?.();
-      }
-    }
     if (this.walkAnims.size === 0) return;
     const settle = Math.min(1, delta / 70);
     for (const [outer, anim] of this.walkAnims) {
@@ -871,6 +845,7 @@ export class OverworldScene extends Phaser.Scene {
 
   public update(time: number, delta: number): void {
     this.tickWalkAnims(time, delta);
+    this.checkPredictionTimeout(time);
     if (this.inputBlocked || !this.room || this.room.phase !== 'playing' || !this.onMoveRequest) {
       return;
     }
@@ -884,14 +859,14 @@ export class OverworldScene extends Phaser.Scene {
     if (keyDir) {
       this.clearClickTarget();
       this.lastMoveSentAt = time;
-      this.onMoveRequest(keyDir);
+      if (this.onMoveRequest(keyDir)) this.predictMyStep(keyDir, time);
       return;
     }
 
     const clickDir = this.readClickStepDirection();
     if (clickDir) {
       this.lastMoveSentAt = time;
-      this.onMoveRequest(clickDir);
+      if (this.onMoveRequest(clickDir)) this.predictMyStep(clickDir, time);
     }
   }
 
@@ -910,11 +885,14 @@ export class OverworldScene extends Phaser.Scene {
 
   private readClickStepDirection(): Direction | null {
     if (!this.clickTarget || !this.room || !this.myPlayerId) return null;
-    const me = this.room.players.find((p) => p.id === this.myPlayerId);
+    // Phase 17: from the square shown on screen (my steps appear before the server answers)
+    const me = this.playerSprites.get(this.myPlayerId);
     if (!me) return null;
+    const meX = me.tileX;
+    const meY = me.tileY;
 
-    const dx = this.clickTarget.x - me.x;
-    const dy = this.clickTarget.y - me.y;
+    const dx = this.clickTarget.x - meX;
+    const dy = this.clickTarget.y - meY;
     if (dx === 0 && dy === 0) {
       this.clearClickTarget();
       return null;
@@ -943,7 +921,7 @@ export class OverworldScene extends Phaser.Scene {
 
     for (const dir of candidates) {
       const d = deltas[dir];
-      if (this.isWalkableTile(me.x + d.dx, me.y + d.dy)) {
+      if (this.isWalkableTile(meX + d.dx, meY + d.dy)) {
         return dir;
       }
     }
@@ -1852,7 +1830,7 @@ export class OverworldScene extends Phaser.Scene {
       if (bundle.tileX !== player.x || bundle.tileY !== player.y) {
         if (snapImmediately) {
           this.tweens.killTweensOf(bundle.container);
-          this.chaseTargets.delete(bundle.container);
+          if (player.id === this.myPlayerId) this.predictedSteps = [];
           bundle.tileX = player.x;
           bundle.tileY = player.y;
           bundle.container.setPosition(targetX, targetY);
@@ -1867,25 +1845,72 @@ export class OverworldScene extends Phaser.Scene {
     this.followMyPlayer(snapImmediately);
   }
 
+  /** Phase 17: my player hops to the next square as soon as the key is pressed (the server confirms later). */
+  private predictMyStep(dir: Direction, time: number): void {
+    const bundle = this.myPlayerId ? this.playerSprites.get(this.myPlayerId) : undefined;
+    if (!bundle) return;
+    const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
+    const nx = bundle.tileX + d[0];
+    const ny = bundle.tileY + d[1];
+    if (!this.isWalkableTile(nx, ny)) return;
+    this.predictedSteps.push({ x: nx, y: ny, at: time });
+    this.hopPlayer(bundle, nx, ny);
+  }
+
+  /**
+   * Phase 17: forget steps the server never answered (e.g. a locked portal keeps me on it without a
+   * move message). If the server disagrees, its next move message puts my player right.
+   */
+  private checkPredictionTimeout(time: number): void {
+    const oldest = this.predictedSteps[0];
+    if (!oldest || time - oldest.at < PREDICT_TIMEOUT_MS) return;
+    this.predictedSteps = [];
+  }
+
   public movePlayerSprite(playerId: string, tileX: number, tileY: number): void {
     const bundle = this.playerSprites.get(playerId);
     if (!bundle) return;
 
+    if (playerId === this.myPlayerId && this.predictedSteps.length > 0) {
+      // Phase 17: the server confirmed a step I already show: nothing to draw
+      const idx = this.predictedSteps.findIndex((p) => p.x === tileX && p.y === tileY);
+      if (idx >= 0) {
+        this.predictedSteps.splice(0, idx + 1);
+        return;
+      }
+      this.predictedSteps = [];
+    }
+    if (bundle.tileX === tileX && bundle.tileY === tileY) return;
+    this.hopPlayer(bundle, tileX, tileY);
+  }
+
+  /** Phase 17: one square at a time: the player jumps to the square with a small hop (no slide). */
+  private hopPlayer(bundle: PlayerSpriteBundle, tileX: number, tileY: number): void {
+    const dir = Math.sign(tileX - bundle.tileX);
+    const far = Math.abs(tileX - bundle.tileX) + Math.abs(tileY - bundle.tileY) > 2;
     bundle.tileX = tileX;
     bundle.tileY = tileY;
     const targetX = tileX * TILE_SIZE + TILE_SIZE / 2;
     const targetY = tileY * TILE_SIZE + TILE_SIZE / 2;
+    this.tweens.killTweensOf(bundle.container);
+    bundle.container.setPosition(targetX, targetY);
+    if (bundle.labelEl) this.positionDomLabel(bundle.labelEl, targetX, targetY - TILE_SIZE * 0.6);
+    if (far) return;
 
-    // Phase 17: always glide (every quality), linear and as long as one step, so walking never stutters
-    const placeLabel = (): void => {
-      if (bundle.labelEl) {
-        this.positionDomLabel(bundle.labelEl, bundle.container.x, bundle.container.y - TILE_SIZE * 0.6);
-      }
-    };
-    const glided = this.glideTo(bundle.container, bundle.body, targetX, targetY, MOVE_COOLDOWN_MS, placeLabel, true);
-    if (glided) {
-      bundle.steps += 1;
-      if (bundle.steps % 2 === 0) this.spawnDust(bundle.container.x, bundle.container.y);
+    if (!this.reducedMotion()) {
+      this.tweens.killTweensOf(bundle.body);
+      bundle.body.setPosition(0, 0).setAngle(dir * WALK_LEAN_DEG);
+      this.tweens.add({
+        targets: bundle.body,
+        y: -HOP_PX,
+        duration: HOP_MS / 2,
+        yoyo: true,
+        ease: 'Quad.easeOut',
+      });
+      this.tweens.add({ targets: bundle.body, angle: 0, duration: HOP_MS, ease: 'Quad.easeOut' });
     }
+    bundle.steps += 1;
+    if (bundle.steps % 2 === 0) this.spawnDust(targetX, targetY);
   }
+
 }
