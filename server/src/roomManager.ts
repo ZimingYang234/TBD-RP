@@ -146,7 +146,6 @@ import {
   AREA_CAPTAINS,
   BOSS_AREA_BY_HUB,
   REGION_ENEMIES,
-  SECRET_SPOTS,
   TELL_AIM_MULT,
   TELL_BOMB_MULT,
   TRAP_HP_PCT,
@@ -196,7 +195,9 @@ import {
   type BoardTaskState,
   type QuestBoardPayload,
   type PortalDef,
+  type DialogueLine,
   type RegionMap,
+  type TileType,
   type BlueCreatureState,
   type CombatEndedPayload,
   type BossMechanic,
@@ -243,6 +244,7 @@ import {
   spawnBossForRegion,
   spawnCaptainFight,
   spawnEnemiesForParty,
+  spawnFromTemplates,
   spawnGoblinAdd,
   type WorldSpawn,
 } from './enemies.js';
@@ -261,7 +263,23 @@ import {
   regionHasFights,
   spawnBlueCreature,
   spawnRoamingMonstersForRegion,
+  getMapContent,
+  SECRET_COUNTS,
+  MAP_ENEMY_NAMES,
 } from './worldMap.js';
+import { ENEMY_TEMPLATES, findEventById, pickWeighted, type MapTrigger } from './mapContent.js';
+
+/** Phase 18: tiles a trigger "switch" can turn a square into. */
+const SWITCH_CHAR_TILE: Record<string, TileType> = { '#': 'wall', '.': 'grass', ',': 'path', '~': 'water', X: 'grass' };
+
+/** Phase 18: what a trigger did when a player stepped on it. */
+interface TriggerResult {
+  dialogue?: DialogueLine[];
+  notices: string[];
+  fight?: { enemies: string[]; elite?: boolean };
+  event?: DmEvent;
+  changed: boolean;
+}
 
 export interface InternalActiveEvent {
   event: DmEvent;
@@ -306,6 +324,10 @@ export interface InternalRoom {
   secretSpotsFound?: string[];
   /** Phase 16/17: 2 = Valderroble maps saved on the 40x30 grid, 4 = 80x60 (missing = old 20x15 save). */
   mapScale?: number;
+  /** Phase 18: "once" triggers already used ("regionId:triggerId"). */
+  triggersFired?: string[];
+  /** Phase 18: squares changed by "switch" triggers: regionId -> "x,y" -> tile char. */
+  switchedTiles?: Record<string, Record<string, string>>;
 }
 
 /** Phase 10: a spin waiting for Retener (never saved). */
@@ -363,6 +385,11 @@ export type MoveOutcome =
       } | null;
       tileX: number;
       tileY: number;
+      /** Phase 18: a trigger under the player. */
+      dialogue?: DialogueLine[];
+      triggerFight?: { enemies: string[]; elite?: boolean };
+      triggerEvent?: DmEvent;
+      stateChanged?: boolean;
     }
   | {
       type: 'teleported';
@@ -787,7 +814,7 @@ export class RoomManager {
       phase: room.phase,
       regionId: room.regionId,
       players: publicPlayers,
-      map: getRegion(room.regionId),
+      map: this.publicMap(room),
       activeEvent: this.toPublicActiveEvent(room.activeInternalEvent),
       combat: this.publicCombat(room),
       quest: room.quest ?? null,
@@ -805,6 +832,8 @@ export class RoomManager {
       slotBote: room.slotBote ?? SLOT_BOTE_START,
       keyPieces: [...(room.keyPieces ?? [])],
       secretSpotsFound: [...(room.secretSpotsFound ?? [])],
+      secretCounts: SECRET_COUNTS,
+      mapEnemies: MAP_ENEMY_NAMES,
     };
   }
 
@@ -886,7 +915,8 @@ export class RoomManager {
 
   /** Phase 13: a hidden secret spot under the player. Returns the notice, or null. */
   private trySecretSpot(room: InternalRoom, player: PlayerState, regionId: string, x: number, y: number): string | null {
-    const spot = SECRET_SPOTS.find((s) => s.region === regionId && s.x === x && s.y === y);
+    // Phase 18: secret spots come from the map (editor or code)
+    const spot = getMapContent(regionId).secrets.find((s) => s.x === x && s.y === y);
     if (!spot) return null;
     room.secretSpotsFound = room.secretSpotsFound ?? [];
     if (room.secretSpotsFound.includes(spot.id)) return null;
@@ -899,7 +929,7 @@ export class RoomManager {
       return `✨ ¡Lugar secreto! ${player.name} encuentra ${spot.gold} monedas escondidas.`;
     }
     if (spot.item) {
-      const label = spot.item === 'potion' ? 'una Poción' : 'una Bomba';
+      const label = spot.item === 'potion' ? 'una Poción' : spot.item === 'bomb' ? 'una Bomba' : (ITEMS_BY_ID[spot.item]?.name ?? spot.item);
       if (!this.addItemToInventory(player, spot.item)) {
         player.gold = (player.gold ?? 0) + 25;
         return `✨ ¡Lugar secreto! ${player.name} encuentra ${label}, pero la mochila está llena: la vende por 25 monedas.`;
@@ -1534,7 +1564,8 @@ export class RoomManager {
     const nextX = player.x + d.dx;
     const nextY = player.y + d.dy;
 
-    if (!isTileWalkable(currentMap, nextX, nextY)) {
+    // Phase 18: doors and bridges opened or closed by triggers count
+    if (!this.roomWalkable(room, currentMap, nextX, nextY)) {
       return null;
     }
 
@@ -1564,7 +1595,7 @@ export class RoomManager {
       }
     }
 
-    const landedTile = currentMap.tiles[nextY]?.[nextX];
+    const landedTile = this.roomTileAt(room, currentMap, nextX, nextY);
     let openedChest: Extract<MoveOutcome, { type: 'moved' }>['openedChest'] = null;
     if (landedTile === 'chest') {
       const chest = findChestAt(currentMap, nextX, nextY);
@@ -1581,7 +1612,7 @@ export class RoomManager {
     if (roamingIdx !== -1) {
       hitRoamingMonster = true;
       room.roamingMonsters!.splice(roamingIdx, 1);
-      const fresh = spawnRoamingMonstersForRegion(currentMap);
+      const fresh = spawnRoamingMonstersForRegion(currentMap, 1);
       if (fresh[0]) room.roamingMonsters!.push(fresh[0]);
     }
 
@@ -1648,14 +1679,24 @@ export class RoomManager {
       }
     }
 
+    // Phase 18: a trigger (sign, NPC, trap, door switch...) under the player
+    const trig = this.runTrigger(room, player, currentMap.id, nextX, nextY);
+    if (trig?.notices.length) mapNotice = [mapNotice, ...trig.notices].filter(Boolean).join(' ');
+    const trigTakesOver = Boolean(trig?.fight || trig?.event);
+
     this.scheduleSave();
     return {
       type: 'moved',
       room,
       player,
-      steppedOnEventTile: landedTile === 'event',
+      ...(trig?.dialogue ? { dialogue: trig.dialogue } : {}),
+      ...(trig?.fight ? { triggerFight: trig.fight } : {}),
+      ...(trig?.event ? { triggerEvent: trig.event } : {}),
+      ...(trig?.changed ? { stateChanged: true } : {}),
+      steppedOnEventTile: landedTile === 'event' && !trigTakesOver,
       steppedOnCombatTile:
-        landedTile === 'combat' || landedTile === 'captain' || hitRoamingMonster || hitBlueCreature || openBossTile,
+        !trigTakesOver &&
+        (landedTile === 'combat' || landedTile === 'captain' || hitRoamingMonster || hitBlueCreature || openBossTile),
       isBossCombatTile: openBossTile || (currentMap.id === 'camara-final' && landedTile === 'combat'),
       steppedOnShopTile: landedTile === 'shop',
       steppedOnMinigameTile: landedTile === 'minigame',
@@ -1669,6 +1710,116 @@ export class RoomManager {
       tileX: nextX,
       tileY: nextY,
     };
+  }
+
+  /** Phase 18: the tile of a square for this room (trigger switches applied). */
+  private roomTileAt(room: InternalRoom, map: RegionMap, x: number, y: number): TileType | undefined {
+    const ch = room.switchedTiles?.[map.id]?.[`${x},${y}`];
+    if (ch && SWITCH_CHAR_TILE[ch]) return SWITCH_CHAR_TILE[ch];
+    return map.tiles[y]?.[x];
+  }
+
+  private roomWalkable(room: InternalRoom, map: RegionMap, x: number, y: number): boolean {
+    if (x < 0 || y < 0 || x >= map.width || y >= map.height) return false;
+    const tile = this.roomTileAt(room, map, x, y);
+    return tile !== undefined && tile !== 'wall' && tile !== 'water';
+  }
+
+  /** Phase 18: the map the players see (a copy with switched squares when a trigger changed some). */
+  private publicMap(room: InternalRoom): RegionMap {
+    const map = getRegion(room.regionId);
+    const switched = room.switchedTiles?.[map.id];
+    const keys = switched ? Object.keys(switched) : [];
+    if (!keys.length) return map;
+    const tiles = map.tiles.map((row) => row.slice());
+    for (const key of keys) {
+      const [x, y] = key.split(',').map(Number);
+      const tile = SWITCH_CHAR_TILE[switched![key]];
+      if (tile && tiles[y]?.[x] !== undefined) tiles[y][x] = tile;
+    }
+    return { ...map, tiles, switchKey: keys.sort().map((k) => `${k}=${switched![k]}`).join(';') };
+  }
+
+  /** Phase 18: runs the actions of the trigger under the player, in order. */
+  private runTrigger(room: InternalRoom, player: PlayerState, regionId: string, x: number, y: number): TriggerResult | null {
+    const trigger: MapTrigger | undefined = getMapContent(regionId).triggers.find((t) => t.x === x && t.y === y);
+    if (!trigger) return null;
+    const firedKey = `${regionId}:${trigger.id}`;
+    if (trigger.once) {
+      room.triggersFired = room.triggersFired ?? [];
+      if (room.triggersFired.includes(firedKey)) return null;
+      room.triggersFired.push(firedKey);
+    }
+    const result: TriggerResult = { notices: [], changed: trigger.once };
+    for (const action of trigger.actions) {
+      switch (action.type) {
+        case 'text':
+          result.dialogue = [...(result.dialogue ?? []), ...action.lines];
+          break;
+        case 'hp': {
+          const before = player.hp;
+          const delta = Math.round((player.maxHp * action.pct) / 100) || Math.sign(action.pct);
+          player.hp = Math.max(1, Math.min(player.maxHp, player.hp + delta));
+          const diff = player.hp - before;
+          if (diff < 0) result.notices.push(`💥 ${player.name} pierde ${-diff} de Vida.`);
+          else if (diff > 0) result.notices.push(`💚 ${player.name} recupera ${diff} de Vida.`);
+          result.changed = true;
+          break;
+        }
+        case 'gold': {
+          const before = player.gold ?? 0;
+          player.gold = Math.max(0, before + action.amount);
+          const diff = player.gold - before;
+          if (diff > 0) result.notices.push(`💰 ${player.name} recibe ${diff} monedas.`);
+          else if (diff < 0) result.notices.push(`💸 ${player.name} pierde ${-diff} monedas.`);
+          result.changed = true;
+          break;
+        }
+        case 'item': {
+          const name = ITEMS_BY_ID[action.itemId]?.name ?? action.itemId;
+          result.notices.push(
+            this.addItemToInventory(player, action.itemId)
+              ? `🎁 ${player.name} recibe ${name}.`
+              : `🎒 ${player.name} no puede llevar ${name}: la mochila está llena.`
+          );
+          result.changed = true;
+          break;
+        }
+        case 'switch': {
+          room.switchedTiles = room.switchedTiles ?? {};
+          const mine = (room.switchedTiles[regionId] = room.switchedTiles[regionId] ?? {});
+          for (const [sx, sy] of action.squares) {
+            const key = `${sx},${sy}`;
+            if (mine[key] !== undefined) delete mine[key];
+            else mine[key] = action.to;
+          }
+          if (!Object.keys(mine).length) delete room.switchedTiles[regionId];
+          // nobody stays stuck inside a square that became a wall or water
+          const map = getRegion(regionId);
+          for (const p of room.players) {
+            if (p.regionId === regionId && !this.roomWalkable(room, map, p.x, p.y)) {
+              const spot = findWalkableNearby(map, p.x, p.y, 0);
+              if (this.roomWalkable(room, map, spot.x, spot.y)) {
+                p.x = spot.x;
+                p.y = spot.y;
+              }
+            }
+          }
+          result.changed = true;
+          break;
+        }
+        case 'fight':
+          if (!result.fight && !result.event) result.fight = { enemies: action.enemies, elite: action.elite };
+          break;
+        case 'event': {
+          if (result.fight || result.event) break;
+          const ev = action.event ?? (action.eventId ? findEventById(action.eventId) : undefined);
+          if (ev) result.event = ev;
+          break;
+        }
+      }
+    }
+    return result;
   }
 
   /** Phase 8: "¡X ha alcanzado al grupo!" when an Aprendiz levels out of it. */
@@ -2055,6 +2206,8 @@ export class RoomManager {
     tileX?: number;
     tileY?: number;
     triggerContext?: string;
+    /** Phase 18: a fixed event (from a trigger) instead of a random one. */
+    fixedEvent?: DmEvent;
   }): Promise<{ room: InternalRoom } | null> {
     const initialRoom = this.rooms.get(params.roomCode);
     if (!initialRoom || initialRoom.phase !== 'playing' || initialRoom.activeInternalEvent) {
@@ -2084,7 +2237,13 @@ export class RoomManager {
 
     try {
       const region = getRegion(expectedRegionId);
-      const result = await generateEventForParty({
+      // Phase 18: a ! square with an event from the editor always shows that event
+      const tileEvent =
+        params.tileX !== undefined && params.tileY !== undefined
+          ? getMapContent(region.id).tileEvents[`${params.tileX},${params.tileY}`]
+          : undefined;
+      const fixed = params.fixedEvent ?? (params.triggerType === 'event' ? tileEvent : undefined);
+      const result = fixed ? { event: fixed, source: 'fallback' as const } : await generateEventForParty({
         regionId: region.id,
         regionName: region.name,
         regionSubtitle: region.subtitle,
@@ -2409,7 +2568,9 @@ export class RoomManager {
     tileX?: number,
     tileY?: number,
     isBoss = false,
-    isBlueCreature = false
+    isBlueCreature = false,
+    /** Phase 18: a trigger fight with fixed enemies. */
+    forced?: { enemies: string[]; elite?: boolean }
   ): InternalRoom | null {
     const room = this.rooms.get(roomCode);
     if (!room || room.phase !== 'playing' || room.combat || room.activeInternalEvent) {
@@ -2432,15 +2593,26 @@ export class RoomManager {
     // Phase 13: areas have their own enemy list; a captain tile starts the captain fight
     const poolRegion = REGION_ENEMIES[room.regionId] ? room.regionId : enemyRegion;
     const map = getRegion(room.regionId);
+    const mapPool = getMapContent(room.regionId).enemies;
     const captainTile =
-      !isBoss && !isBlueCreature && tileX !== undefined && tileY !== undefined && map.tiles[tileY]?.[tileX] === 'captain';
+      !forced && !isBoss && !isBlueCreature && tileX !== undefined && tileY !== undefined && map.tiles[tileY]?.[tileX] === 'captain';
     const enemies = isBlueCreature
       ? [spawnBlueCreatureEnemy((room.celestialDefeated ?? 0) + 1, partySize, avgLevel)]
       : isBoss
         ? [spawnBossForRegion(enemyRegion, partySize, world)]
-        : captainTile
-          ? spawnCaptainFight(room.regionId, partySize, world)
-          : spawnEnemiesForParty(poolRegion, partySize, world);
+        : forced
+          ? spawnFromTemplates((i) => ENEMY_TEMPLATES.get(forced.enemies[i])!, partySize, world, {
+              count: forced.enemies.length,
+              eliteChance: forced.elite ? 1 : 0,
+            })
+          : captainTile
+            ? spawnCaptainFight(room.regionId, partySize, world)
+            : mapPool && mapPool.pool.length > 0
+              ? // Phase 18: the map's enemy list from the editor, picked by weight
+                spawnFromTemplates(() => ENEMY_TEMPLATES.get(pickWeighted(mapPool.pool))!, partySize, world, {
+                  ...(mapPool.eliteChance !== undefined ? { eliteChance: mapPool.eliteChance / 100 } : {}),
+                })
+              : spawnEnemiesForParty(poolRegion, partySize, world);
     const turnEntries: CombatTurnEntry[] = [];
 
     for (const p of room.players) {

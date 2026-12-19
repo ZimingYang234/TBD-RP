@@ -1,0 +1,331 @@
+/**
+ * Phase 18: map content made in the editor (server/maps/<id>.json, optional sections).
+ * Each section is checked on its own: a bad one is ignored with a [maps] log and the
+ * code version of that section is used, so the rest of the map still loads.
+ */
+import {
+  AREA_KEYS,
+  ITEMS_BY_ID,
+  REGION_ENEMIES,
+  SECRET_SPOTS,
+  type ChestDef,
+  type DialogueLine,
+  type EnemyTemplateDef,
+  type ItemRarity,
+  type MapSecretDef,
+} from '@tbd/shared';
+import { loadFallbackEvents, validateDmEventPayload, type DmEvent } from './aiDm.js';
+
+export type TriggerAction =
+  | { type: 'text'; lines: DialogueLine[] }
+  | { type: 'hp'; pct: number }
+  | { type: 'gold'; amount: number }
+  | { type: 'item'; itemId: string }
+  | { type: 'switch'; squares: Array<[number, number]>; to: string }
+  | { type: 'fight'; enemies: string[]; elite?: boolean }
+  | { type: 'event'; eventId?: string; event?: DmEvent };
+
+export interface MapTrigger {
+  id: string;
+  x: number;
+  y: number;
+  visible?: 'none' | 'sign' | 'npc';
+  icon?: string;
+  once: boolean;
+  actions: TriggerAction[];
+}
+
+export interface MapEnemies {
+  pool: Array<{ name: string; weight: number }>;
+  /** Percent, 0-50. */
+  eliteChance?: number;
+  /** Roaming monsters on the map, 0-12. */
+  roaming?: number;
+}
+
+export interface MapContent {
+  tileEvents: Record<string, DmEvent>;
+  secrets: MapSecretDef[];
+  chests: ChestDef[];
+  /** Undefined: the code enemy list of the region is used. */
+  enemies?: MapEnemies;
+  triggers: MapTrigger[];
+  /** Which sections came from the map file (for the editor). */
+  fromFile: string[];
+}
+
+export const CHEST_RARITIES: ItemRarity[] = ['comun', 'raro', 'epico', 'legendario'];
+/** Tiles a "switch" action can turn a square into (terrain only). */
+export const SWITCH_TILES = ['#', '.', ',', '~', 'X'];
+export const MAX_ROAMING = 12;
+export const MAX_ELITE_PCT = 50;
+
+/** Every normal enemy by name (all regions; captains and bosses are not in these lists). */
+export const ENEMY_TEMPLATES: Map<string, EnemyTemplateDef> = (() => {
+  const out = new Map<string, EnemyTemplateDef>();
+  for (const list of Object.values(REGION_ENEMIES)) {
+    for (const tpl of list) {
+      const had = out.get(tpl.name);
+      // keep the version that telegraphs a move (the area goblins) when there are two
+      if (!had || (!had.tell && tpl.tell)) out.set(tpl.name, tpl);
+    }
+  }
+  return out;
+})();
+
+export function findEventById(id: string): DmEvent | undefined {
+  try {
+    return loadFallbackEvents().find((e) => e.id === id);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The secret spots the code defines for a map (used when the file has no "secrets" section). */
+export function codeSecrets(regionId: string): MapSecretDef[] {
+  return SECRET_SPOTS.filter((s) => s.region === regionId).map(({ region: _r, ...rest }) => ({ ...rest }));
+}
+
+const ALL_PIECES = new Set(Object.values(AREA_KEYS).flatMap((k) => k.pieces.map((p) => p.id)));
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+function isInt(n: unknown, min: number, max: number): n is number {
+  return typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max;
+}
+function str(v: unknown, max: number, what: string, optional = false): string | undefined {
+  if (v === undefined && optional) return undefined;
+  if (typeof v !== 'string' || (!optional && !v.trim()) || v.length > max) throw new Error(`${what} must be text (max ${max})`);
+  return v;
+}
+
+interface Grid {
+  rows: string[];
+  w: number;
+  h: number;
+}
+const walkable = (g: Grid, x: number, y: number): boolean =>
+  x >= 0 && y >= 0 && x < g.w && y < g.h && g.rows[y][x] !== '#' && g.rows[y][x] !== '~';
+
+function parseTileEvents(raw: unknown, g: Grid, regionId: string): Record<string, DmEvent> {
+  if (!isObj(raw)) throw new Error('must be an object { "x,y": event }');
+  const out: Record<string, DmEvent> = {};
+  for (const [key, ev] of Object.entries(raw)) {
+    const m = /^(\d+),(\d+)$/.exec(key);
+    if (!m) throw new Error(`bad square "${key}"`);
+    const x = Number(m[1]);
+    const y = Number(m[2]);
+    if (g.rows[y]?.[x] !== 'E') throw new Error(`${key} is not an event (!) square`);
+    const res = validateDmEventPayload(ev, { regionId });
+    if (!res.ok) throw new Error(`${key}: ${res.error}`);
+    out[`${x},${y}`] = { ...res.value, id: `tile-${regionId}-${x}-${y}`, regionId };
+  }
+  return out;
+}
+
+function parseSecrets(raw: unknown, g: Grid, regionId: string, usedIds: Set<string>): MapSecretDef[] {
+  if (!Array.isArray(raw)) throw new Error('must be a list');
+  const out: MapSecretDef[] = [];
+  const ids = new Set<string>();
+  for (const s of raw) {
+    if (!isObj(s)) throw new Error('each secret must be an object');
+    const id = str(s.id, 40, 'secret id')!;
+    if (!/^[a-z0-9:_-]+$/i.test(id)) throw new Error(`secret id "${id}" has bad characters`);
+    if (ids.has(id) || usedIds.has(id)) throw new Error(`secret id "${id}" is repeated`);
+    ids.add(id);
+    if (!isInt(s.x, 0, g.w - 1) || !isInt(s.y, 0, g.h - 1) || !walkable(g, s.x, s.y)) {
+      throw new Error(`secret "${id}" must be on a walkable square`);
+    }
+    const spot: MapSecretDef = { id, x: s.x, y: s.y };
+    if (s.gold !== undefined) {
+      if (!isInt(s.gold, 1, 1000)) throw new Error(`secret "${id}": gold must be 1-1000`);
+      spot.gold = s.gold;
+    }
+    if (s.item !== undefined) {
+      if (typeof s.item !== 'string' || !ITEMS_BY_ID[s.item]) throw new Error(`secret "${id}": unknown item`);
+      spot.item = s.item;
+    }
+    if (s.piece !== undefined) {
+      if (typeof s.piece !== 'string' || !ALL_PIECES.has(s.piece)) throw new Error(`secret "${id}": unknown key piece`);
+      spot.piece = s.piece;
+    }
+    if (!spot.gold && !spot.item && !spot.piece) throw new Error(`secret "${id}" has no reward`);
+    out.push(spot);
+  }
+  // A quest key piece can be moved, never deleted
+  for (const code of codeSecrets(regionId)) {
+    if (code.piece && !out.some((s) => s.piece === code.piece)) throw new Error(`key piece ${code.piece} is missing`);
+  }
+  return out;
+}
+
+function parseChests(raw: unknown, g: Grid): ChestDef[] {
+  if (!Array.isArray(raw)) throw new Error('must be a list');
+  const out: ChestDef[] = [];
+  for (const c of raw) {
+    if (!isObj(c) || !isInt(c.x, 0, g.w - 1) || !isInt(c.y, 0, g.h - 1)) throw new Error('chest needs x and y');
+    if (g.rows[c.y][c.x] !== 'H') throw new Error(`chest at ${c.x},${c.y} is not on a chest (H) square`);
+    if (!CHEST_RARITIES.includes(c.rarity as ItemRarity)) throw new Error(`chest at ${c.x},${c.y}: bad rarity`);
+    if (out.some((o) => o.x === c.x && o.y === c.y)) throw new Error(`two chests at ${c.x},${c.y}`);
+    out.push({ x: c.x, y: c.y, rarity: c.rarity as ItemRarity });
+  }
+  return out;
+}
+
+function enemyName(v: unknown): string {
+  if (typeof v !== 'string' || !ENEMY_TEMPLATES.has(v)) throw new Error(`unknown enemy "${String(v)}"`);
+  return v;
+}
+
+function parseEnemies(raw: unknown): MapEnemies {
+  if (!isObj(raw) || !Array.isArray(raw.pool)) throw new Error('needs a pool list');
+  const pool = raw.pool.map((e) => {
+    if (!isObj(e)) throw new Error('bad pool entry');
+    if (!isInt(e.weight, 1, 100)) throw new Error('weight must be 1-100');
+    return { name: enemyName(e.name), weight: e.weight };
+  });
+  const out: MapEnemies = { pool };
+  if (raw.eliteChance !== undefined) {
+    if (typeof raw.eliteChance !== 'number' || raw.eliteChance < 0 || raw.eliteChance > MAX_ELITE_PCT) {
+      throw new Error(`eliteChance must be 0-${MAX_ELITE_PCT}`);
+    }
+    out.eliteChance = raw.eliteChance;
+  }
+  if (raw.roaming !== undefined) {
+    if (!isInt(raw.roaming, 0, MAX_ROAMING)) throw new Error(`roaming must be 0-${MAX_ROAMING}`);
+    out.roaming = raw.roaming;
+  }
+  return out;
+}
+
+function parseAction(a: unknown, g: Grid, regionId: string, where: string): TriggerAction {
+  if (!isObj(a)) throw new Error(`${where}: bad action`);
+  switch (a.type) {
+    case 'text': {
+      if (!Array.isArray(a.lines) || a.lines.length < 1 || a.lines.length > 30) throw new Error(`${where}: text needs 1-30 lines`);
+      const lines = a.lines.map((l) => {
+        if (!isObj(l)) throw new Error(`${where}: bad line`);
+        const line: DialogueLine = { text: str(l.text, 300, 'line text')! };
+        const speaker = str(l.speaker, 40, 'speaker', true);
+        const emoji = str(l.emoji, 8, 'emoji', true);
+        if (speaker) line.speaker = speaker;
+        if (emoji) line.emoji = emoji;
+        return line;
+      });
+      return { type: 'text', lines };
+    }
+    case 'hp':
+      if (!isInt(a.pct, -100, 100) || a.pct === 0) throw new Error(`${where}: hp pct must be -100..100, not 0`);
+      return { type: 'hp', pct: a.pct };
+    case 'gold':
+      if (!isInt(a.amount, -1000, 1000) || a.amount === 0) throw new Error(`${where}: gold must be -1000..1000, not 0`);
+      return { type: 'gold', amount: a.amount };
+    case 'item':
+      if (typeof a.itemId !== 'string' || !ITEMS_BY_ID[a.itemId]) throw new Error(`${where}: unknown item`);
+      return { type: 'item', itemId: a.itemId };
+    case 'switch': {
+      if (!Array.isArray(a.squares) || a.squares.length < 1 || a.squares.length > 64) throw new Error(`${where}: switch needs 1-64 squares`);
+      const squares = a.squares.map((sq) => {
+        if (!Array.isArray(sq) || !isInt(sq[0], 0, g.w - 1) || !isInt(sq[1], 0, g.h - 1)) throw new Error(`${where}: switch square outside the map`);
+        if (g.rows[sq[1]][sq[0]] === 'P') throw new Error(`${where}: a switch cannot change a portal`);
+        return [sq[0], sq[1]] as [number, number];
+      });
+      if (typeof a.to !== 'string' || !SWITCH_TILES.includes(a.to)) throw new Error(`${where}: switch "to" must be one of ${SWITCH_TILES.join(' ')}`);
+      return { type: 'switch', squares, to: a.to };
+    }
+    case 'fight': {
+      if (!Array.isArray(a.enemies) || a.enemies.length < 1 || a.enemies.length > 3) throw new Error(`${where}: fight needs 1-3 enemies`);
+      return { type: 'fight', enemies: a.enemies.map(enemyName), ...(a.elite === true ? { elite: true } : {}) };
+    }
+    case 'event': {
+      if (typeof a.eventId === 'string') {
+        if (!findEventById(a.eventId)) throw new Error(`${where}: unknown event id "${a.eventId}"`);
+        return { type: 'event', eventId: a.eventId };
+      }
+      const res = validateDmEventPayload(a.event, { regionId });
+      if (!res.ok) throw new Error(`${where}: ${res.error}`);
+      return { type: 'event', event: res.value };
+    }
+    default:
+      throw new Error(`${where}: unknown action "${String(a.type)}"`);
+  }
+}
+
+function parseTriggers(raw: unknown, g: Grid, regionId: string): MapTrigger[] {
+  if (!Array.isArray(raw)) throw new Error('must be a list');
+  const out: MapTrigger[] = [];
+  for (const t of raw) {
+    if (!isObj(t)) throw new Error('each trigger must be an object');
+    const id = str(t.id, 40, 'trigger id')!;
+    if (out.some((o) => o.id === id)) throw new Error(`trigger id "${id}" is repeated`);
+    if (!isInt(t.x, 0, g.w - 1) || !isInt(t.y, 0, g.h - 1) || !walkable(g, t.x, t.y)) {
+      throw new Error(`trigger "${id}" must be on a walkable square`);
+    }
+    if (g.rows[t.y][t.x] === 'P') throw new Error(`trigger "${id}" cannot be on a portal`);
+    if (out.some((o) => o.x === t.x && o.y === t.y)) throw new Error(`two triggers at ${t.x},${t.y}`);
+    const visible = t.visible ?? 'none';
+    if (visible !== 'none' && visible !== 'sign' && visible !== 'npc') throw new Error(`trigger "${id}": bad visible`);
+    if (!Array.isArray(t.actions) || t.actions.length < 1 || t.actions.length > 20) throw new Error(`trigger "${id}" needs 1-20 actions`);
+    const trigger: MapTrigger = {
+      id,
+      x: t.x,
+      y: t.y,
+      visible,
+      once: t.once === true,
+      actions: t.actions.map((a, i) => parseAction(a, g, regionId, `trigger "${id}" action ${i + 1}`)),
+    };
+    const icon = str(t.icon, 8, 'icon', true);
+    if (icon) trigger.icon = icon;
+    out.push(trigger);
+  }
+  return out;
+}
+
+/**
+ * Reads the content sections of a map file. `rows` are the tiles the game uses for the map.
+ * `usedSecretIds` are secret ids of other maps (ids must be unique in the whole world).
+ */
+export function readMapContent(
+  regionId: string,
+  file: Record<string, unknown> | null,
+  rows: string[],
+  codeChests: ChestDef[],
+  usedSecretIds: Set<string>
+): MapContent {
+  const g: Grid = { rows, w: rows[0]?.length ?? 0, h: rows.length };
+  const content: MapContent = {
+    tileEvents: {},
+    secrets: codeSecrets(regionId),
+    chests: codeChests,
+    triggers: [],
+    fromFile: [],
+  };
+  const section = <T>(key: string, parse: (raw: unknown) => T, apply: (v: T) => void): void => {
+    if (!file || file[key] === undefined) return;
+    try {
+      apply(parse(file[key]));
+      content.fromFile.push(key);
+    } catch (err) {
+      console.error(`[maps] ${regionId}.json: section "${key}" ignored: ${(err as Error).message}`);
+    }
+  };
+  section('tileEvents', (r) => parseTileEvents(r, g, regionId), (v) => (content.tileEvents = v));
+  section('secrets', (r) => parseSecrets(r, g, regionId, usedSecretIds), (v) => (content.secrets = v));
+  section('chests', (r) => parseChests(r, g), (v) => (content.chests = v));
+  section('enemies', parseEnemies, (v) => (content.enemies = v));
+  section('triggers', (r) => parseTriggers(r, g, regionId), (v) => (content.triggers = v));
+  for (const s of content.secrets) usedSecretIds.add(s.id);
+  return content;
+}
+
+/** Picks an enemy name from a weighted pool. */
+export function pickWeighted(pool: Array<{ name: string; weight: number }>): string {
+  const total = pool.reduce((sum, e) => sum + e.weight, 0);
+  let roll = Math.random() * total;
+  for (const e of pool) {
+    roll -= e.weight;
+    if (roll < 0) return e.name;
+  }
+  return pool[pool.length - 1].name;
+}

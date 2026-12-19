@@ -6,7 +6,6 @@ import {
   MOVE_COOLDOWN_MS,
   PLAYER_CLASSES,
   RARITY_LABELS,
-  SECRET_SPOTS,
   AREA_CAPTAINS,
   TILE_SIZE,
   enemyEmoji,
@@ -298,6 +297,8 @@ export class OverworldScene extends Phaser.Scene {
   private quality: GraphicsQuality;
   private room: PublicRoomState | null = null;
   private renderedRegionId: string | null = null;
+  /** Phase 18: squares changed by trigger switches that are drawn now. */
+  private renderedSwitchKey = '';
   private myPlayerId: string | null = null;
   private onMoveRequest: ((dir: Direction) => boolean) | null = null;
 
@@ -413,7 +414,7 @@ export class OverworldScene extends Phaser.Scene {
     this.onMoveRequest = onMoveRequest;
 
     if (this.isSceneReady) {
-      if (this.renderedRegionId !== room.regionId) {
+      if (this.renderedRegionId !== room.regionId || this.renderedSwitchKey !== (room.map.switchKey ?? '')) {
         this.redrawMap();
       }
       this.syncPlayers(room.players, regionChanged);
@@ -431,8 +432,9 @@ export class OverworldScene extends Phaser.Scene {
     const wanted = new Set<string>();
     if (room && me) {
       const found = new Set(room.secretSpotsFound ?? []);
-      for (const spot of SECRET_SPOTS) {
-        if (spot.region !== room.regionId || found.has(spot.id)) continue;
+      // Phase 18: secret spots come with the map (placed in the editor)
+      for (const spot of room.map.secrets ?? []) {
+        if (found.has(spot.id)) continue;
         const near = Math.abs(spot.x - me.x) <= 1 && Math.abs(spot.y - me.y) <= 1 && !(spot.x === me.x && spot.y === me.y);
         if (near) wanted.add(spot.id);
       }
@@ -445,7 +447,7 @@ export class OverworldScene extends Phaser.Scene {
     }
     for (const id of wanted) {
       if (this.secretGlows.has(id)) continue;
-      const spot = SECRET_SPOTS.find((sp) => sp.id === id);
+      const spot = (room?.map.secrets ?? []).find((sp) => sp.id === id);
       if (!spot) continue;
       const glow = this.add
         .circle(spot.x * TILE_SIZE + TILE_SIZE / 2, spot.y * TILE_SIZE + TILE_SIZE / 2, TILE_SIZE * 0.36, 0xfef3c7, 0.22)
@@ -1050,6 +1052,7 @@ export class OverworldScene extends Phaser.Scene {
     const textRes = this.getTextResolution();
 
     this.renderedRegionId = map.id;
+    this.renderedSwitchKey = map.switchKey ?? '';
     this.clearClickTarget();
     this.mapLayer.clear();
     this.shadowLayer.clear();
@@ -1315,6 +1318,19 @@ export class OverworldScene extends Phaser.Scene {
         overlay.appendChild(portalEl);
         this.domPortalEls.push(portalEl);
       }
+    }
+
+    // Phase 18: signs and NPCs (triggers placed in the editor)
+    for (const sign of map.signs ?? []) {
+      const cx = sign.x * TILE_SIZE + TILE_SIZE / 2;
+      const cy = sign.y * TILE_SIZE + TILE_SIZE / 2;
+      const shadow = this.add.ellipse(cx, cy + TILE_SIZE * 0.3, TILE_SIZE * 0.5, TILE_SIZE * 0.16, 0x000000, 0.25).setDepth(3);
+      const icon = this.add
+        .text(cx, cy, sign.icon, { fontSize: `${Math.round(TILE_SIZE * 0.62)}px` })
+        .setOrigin(0.5, 0.55)
+        .setResolution(textRes)
+        .setDepth(6);
+      this.propObjects.push(shadow, icon);
     }
 
     this.updateCameraBounds();

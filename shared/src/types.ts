@@ -96,6 +96,33 @@ export interface ChestDef {
   rarity: ItemRarity;
 }
 
+/** Phase 18: a hidden secret spot (placed in the map editor). Found once per room. */
+export interface MapSecretDef {
+  id: string;
+  x: number;
+  y: number;
+  gold?: number;
+  /** Item id (ITEMS_BY_ID). */
+  item?: string;
+  /** Quest key piece id (e.g. "valderroble:aldea"). */
+  piece?: string;
+}
+
+/** Phase 18: a trigger shown on the map (sign 🪧 or an NPC emoji). */
+export interface MapSignDef {
+  id: string;
+  x: number;
+  y: number;
+  icon: string;
+}
+
+/** Phase 18: one line of a trigger dialogue box. */
+export interface DialogueLine {
+  speaker?: string;
+  emoji?: string;
+  text: string;
+}
+
 export interface PortalDef {
   x: number;
   y: number;
@@ -148,6 +175,12 @@ export interface RegionMap {
   spawn: { x: number; y: number };
   portals: PortalDef[];
   chests: ChestDef[];
+  /** Phase 18: hidden secret spots of this map (from the map file or the code). */
+  secrets?: MapSecretDef[];
+  /** Phase 18: visible triggers (signs and NPCs) drawn on the map. */
+  signs?: MapSignDef[];
+  /** Phase 18: changes when trigger switches change squares of this map (the client redraws). */
+  switchKey?: string;
   /** Phase 6: world tier (1-5) and enemy level range. */
   tier?: number;
   minLv?: number;
@@ -729,6 +762,10 @@ export interface PublicRoomState {
   keyPieces?: string[];
   /** Phase 13: hidden secret spots already found (ids). */
   secretSpotsFound?: string[];
+  /** Phase 18: how many secret spots (without key pieces) each map has, for the Grimorio. */
+  secretCounts?: Record<string, number>;
+  /** Phase 18: enemy names of maps whose enemy list was set in the editor, for the Grimorio. */
+  mapEnemies?: Record<string, string[]>;
 }
 
 export interface GiftReceivedPayload {
@@ -832,6 +869,8 @@ export interface ServerToClientEvents {
   save_code_generated: (payload: { saveCode: string }) => void;
   room_error: (payload: { message: string; code?: string }) => void;
   system_notice: (payload: { message: string }) => void;
+  /** Phase 18: a sign, NPC or trigger talks to the player who stepped on it. */
+  map_dialogue: (payload: { x: number; y: number; lines: DialogueLine[] }) => void;
 }
 
 export interface ClientToServerEvents {

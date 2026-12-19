@@ -4393,3 +4393,30 @@ body {
 .bt-dr-pop li, .bt-dr-total { display: flex; justify-content: space-between; gap: 12px; }
 .bt-dr-total { margin-top: 4px; padding-top: 4px; border-top: 1px solid #2b4257; }
 .bt-dr-dodge { margin-top: 4px; color: #9fb3c8; font-size: 0.72rem; }
+
+/* Phase 18: dialogue box for signs, NPCs and map triggers */
+.dialogue-box {
+  position: fixed;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(640px, calc(100vw - 24px));
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  background: rgba(15, 20, 30, 0.96);
+  border: 2px solid #fcd34d;
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  color: #f8fafc;
+  z-index: 1100;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+}
+.dialogue-face { font-size: 2.4rem; line-height: 1; flex: none; }
+.dialogue-body { flex: 1; min-width: 0; }
+.dialogue-speaker { font-weight: 900; color: #fcd34d; margin-bottom: 4px; }
+.dialogue-text { font-size: 1.02rem; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; }
+.dialogue-more { margin-top: 8px; font-size: 0.75rem; color: #9fb3c8; text-align: right; }
