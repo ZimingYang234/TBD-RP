@@ -58,6 +58,7 @@ import { RiskPassModal } from './ui/riskPassModal';
 import { SlotModal } from './ui/slotModal';
 import { SubclassModal } from './ui/subclassModal';
 import { QuestBoardModal } from './ui/questBoardModal';
+import { DialogueBox } from './ui/dialogueBox';
 import { ICON_BOSS_KEY, ICON_COIN, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './ui/icons';
 import { getSavedQuality, renderQualityControl } from './ui/quality';
 import type { OverworldScene } from './game/OverworldScene';
@@ -387,6 +388,10 @@ const secretQuestionModal = new SecretQuestionModal({
 const secretPortalModal = new SecretPortalModal(() => {
   syncInputLock();
 });
+// Phase 18: signs, NPCs and map triggers
+const dialogueBox = new DialogueBox(() => {
+  syncInputLock();
+});
 
 const riskPassModal = new RiskPassModal({
   onConfirm: (portalX, portalY) => {
@@ -451,6 +456,7 @@ function syncInputLock(): void {
     riskPassModal.isOpen() ||
     slotModal.isOpen() ||
     questBoardModal.isOpen() ||
+    dialogueBox.isOpen() ||
     currentRoom?.phase !== 'playing';
   overworldScene?.setInputBlocked(blocked);
 }
@@ -474,6 +480,7 @@ function requestMove(dir: Direction): boolean {
     riskPassModal.isOpen() ||
     slotModal.isOpen() ||
     questBoardModal.isOpen() ||
+    dialogueBox.isOpen() ||
     currentRoom?.phase !== 'playing'
   ) {
     return false;
@@ -1187,6 +1194,12 @@ socket.on('open_secret_question', (payload) => {
 
 socket.on('secret_question_result', (payload) => {
   secretQuestionModal.setResult(payload);
+});
+
+socket.on('map_dialogue', ({ lines }) => {
+  if (!currentRoom || currentRoom.phase !== 'playing') return;
+  dialogueBox.show(lines);
+  syncInputLock();
 });
 
 socket.on('portal_hint', ({ x, y, message }) => {

@@ -7,7 +7,10 @@ import {
   BOSS_PORTAL_MIN_LEVEL,
   MINIGAMES_ENABLED,
   DISABLED_REGIONS,
-  SECRET_SPOTS,
+  AREA_KEYS,
+  ELITE_CHANCE_BY_TIER,
+  ITEMS_BY_ID,
+  REGION_ENEMIES,
   REGION_TRAITS,
   REGION_INFO,
   WORLD_LEVELS,
@@ -19,6 +22,17 @@ import {
   type RoamingMonster,
   type TileType,
 } from '@tbd/shared';
+import { loadFallbackEvents } from './aiDm.js';
+import {
+  CHEST_RARITIES,
+  ENEMY_TEMPLATES,
+  MAX_ELITE_PCT,
+  MAX_ROAMING,
+  SWITCH_TILES,
+  codeSecrets,
+  readMapContent,
+  type MapContent,
+} from './mapContent.js';
 
 const CHAR_TO_TILE: Record<string, TileType> = {
   '#': 'wall',
@@ -77,11 +91,25 @@ function isInt(n: unknown, min: number, max: number): n is number {
   return typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max;
 }
 
-/** Reads and checks server/maps/<id>.json. Throws with a reason when the file is wrong. */
-function readOverride(config: RegionConfig): Pick<RegionConfig, 'rows' | 'spawn' | 'portals'> | null {
-  const file = path.join(MAPS_DIR, `${config.id}.json`);
+/** Phase 18: the parsed map files (null when a map has none or its JSON is broken). */
+const MAP_FILES: Record<string, Record<string, unknown> | null> = {};
+
+function readMapFile(id: string): Record<string, unknown> | null {
+  const file = path.join(MAPS_DIR, `${id}.json`);
   if (!fs.existsSync(file)) return null;
-  const data = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+  try {
+    const data = JSON.parse(fs.readFileSync(file, 'utf8')) as unknown;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('not an object');
+    return data as Record<string, unknown>;
+  } catch (err) {
+    console.error(`[maps] ${id}.json ignored: ${(err as Error).message}`);
+    return null;
+  }
+}
+
+/** Checks the tiles section (rows, spawn, portals) of a map file. Throws with a reason when it is wrong. */
+function readOverride(config: RegionConfig, data: Record<string, unknown> | null): Pick<RegionConfig, 'rows' | 'spawn' | 'portals'> | null {
+  if (!data || data.rows === undefined) return null;
   const h = config.rows.length;
   const w = config.rows[0].length;
   const rows = data.rows;
@@ -138,20 +166,26 @@ function readOverride(config: RegionConfig): Pick<RegionConfig, 'rows' | 'spawn'
 
 function makeRegion(config: RegionConfig): RegionMap {
   CODE_CONFIGS[config.id] = config;
+  const data = readMapFile(config.id);
+  MAP_FILES[config.id] = data;
   try {
-    const override = readOverride(config);
+    const override = readOverride(config, data);
     if (override) {
       const region = buildRegion({ ...config, ...override });
       OVERRIDDEN.add(config.id);
       return region;
     }
   } catch (err) {
-    console.error(`[maps] ${config.id}.json ignored: ${(err as Error).message}`);
+    console.error(`[maps] ${config.id}.json: tiles ignored: ${(err as Error).message}`);
   }
   return buildRegion(config);
 }
 
+/** Phase 18: the rows each map is built from (code or map file). */
+const USED_ROWS: Record<string, string[]> = {};
+
 function buildRegion(config: RegionConfig): RegionMap {
+  USED_ROWS[config.id] = config.rows;
   const tiles = parseGrid(config.rows);
   const corner = bossCorner(config.id, tiles.length);
   if (corner) {
@@ -1291,24 +1325,95 @@ for (const id of OVERRIDDEN) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Phase 18: map content (events, secrets, chests, enemies, triggers) from the map files
+// ---------------------------------------------------------------------------
+const MAP_CONTENT: Record<string, MapContent> = {};
+{
+  const usedSecretIds = new Set<string>();
+  for (const id of Object.keys(REGIONS)) {
+    const content = readMapContent(id, MAP_FILES[id] ?? null, USED_ROWS[id], CODE_CONFIGS[id].chests, usedSecretIds);
+    MAP_CONTENT[id] = content;
+    const region = REGIONS[id];
+    region.chests = content.chests;
+    region.secrets = content.secrets;
+    const signs = content.triggers
+      .filter((t) => t.visible === 'sign' || t.visible === 'npc')
+      .map((t) => ({ id: t.id, x: t.x, y: t.y, icon: t.icon || (t.visible === 'sign' ? '🪧' : '🧙') }));
+    if (signs.length) region.signs = signs;
+    else delete region.signs;
+  }
+}
+
+/** Phase 18: the content of a map (always defined for known maps). */
+export function getMapContent(regionId: string): MapContent {
+  return MAP_CONTENT[regionId] ?? MAP_CONTENT[STARTING_REGION_ID];
+}
+
+/** Phase 18: for the Grimorio, secret spots per map (key pieces not counted) and editor enemy lists. */
+export const SECRET_COUNTS: Record<string, number> = Object.fromEntries(
+  Object.entries(MAP_CONTENT).map(([id, c]) => [id, c.secrets.filter((s) => !s.piece).length])
+);
+export const MAP_ENEMY_NAMES: Record<string, string[]> = Object.fromEntries(
+  Object.entries(MAP_CONTENT)
+    .filter(([, c]) => c.enemies && c.enemies.pool.length > 0)
+    .map(([id, c]) => [id, [...new Set(c.enemies!.pool.map((e) => e.name))]])
+);
+
 /** Everything the map editor page needs. */
 export function editorSnapshot() {
-  const regions = Object.values(REGIONS).map((r) => ({
-    id: r.id,
-    name: r.name,
-    theme: r.theme,
-    edited: OVERRIDDEN.has(r.id),
-    disabled: DISABLED_REGIONS.has(r.id),
-    rows: (OVERRIDDEN.has(r.id) ? readOverride(CODE_CONFIGS[r.id]) : null)?.rows ?? CODE_CONFIGS[r.id].rows,
-    spawn: r.spawn,
-    portals: r.portals.map(({ targetTier: _t, targetMinLv: _a, targetMaxLv: _b, ...p }) => p),
-    bossCorner: bossCorner(r.id, r.height),
-  }));
+  const regions = Object.values(REGIONS).map((r) => {
+    const c = MAP_CONTENT[r.id];
+    const code = CODE_CONFIGS[r.id];
+    return {
+      id: r.id,
+      name: r.name,
+      theme: r.theme,
+      edited: OVERRIDDEN.has(r.id) || c.fromFile.length > 0,
+      disabled: DISABLED_REGIONS.has(r.id),
+      rows: USED_ROWS[r.id] ?? code.rows,
+      spawn: r.spawn,
+      portals: r.portals.map(({ targetTier: _t, targetMinLv: _a, targetMaxLv: _b, ...p }) => p),
+      bossCorner: bossCorner(r.id, r.height),
+      hasFights: regionHasFights(r.id),
+      content: {
+        tileEvents: c.tileEvents,
+        secrets: c.secrets,
+        chests: c.chests,
+        enemies: c.enemies ?? null,
+        triggers: c.triggers,
+        fromFile: c.fromFile,
+      },
+      codeSecrets: codeSecrets(r.id),
+      codeEnemies: (REGION_ENEMIES[r.id] ?? REGION_ENEMIES[enemyRegionFor(r.id)] ?? []).map((e) => e.name),
+      codeEliteChance: Math.round((ELITE_CHANCE_BY_TIER[Math.max(0, Math.min(4, (WORLD_LEVELS[r.id]?.tier ?? 1) - 1))] ?? 0) * 100),
+      codeRoaming: DEFAULT_ROAMING,
+    };
+  });
   return {
     regions,
     tiles: Object.keys(CHAR_TO_TILE),
     minigamesEnabled: MINIGAMES_ENABLED,
-    secretSpots: SECRET_SPOTS.map((s) => ({ region: s.region, x: s.x, y: s.y, id: s.id })),
+    enemyNames: [...ENEMY_TEMPLATES.keys()].sort((a, b) => a.localeCompare(b, 'es')),
+    items: Object.values(ITEMS_BY_ID)
+      .filter((i) => i.rarity !== 'exclusivo')
+      .map((i) => ({ id: i.id, name: i.name, rarity: i.rarity })),
+    events: (() => {
+      try {
+        return loadFallbackEvents().map((e) => ({ id: e.id, title: e.title }));
+      } catch {
+        return [];
+      }
+    })(),
+    keyPieces: Object.values(AREA_KEYS).flatMap((k) => k.pieces.map((p) => ({ id: p.id, area: p.area }))),
+    chestRarities: CHEST_RARITIES,
+    switchTiles: SWITCH_TILES,
+    limits: { maxRoaming: MAX_ROAMING, maxElitePct: MAX_ELITE_PCT },
+    effects: {
+      hpDelta: { min: -10, max: 10 },
+      xpDelta: { min: 0, max: 100 },
+      goldDelta: { min: -50, max: 100 },
+    },
   };
 }
 
@@ -1385,7 +1490,10 @@ export function regionHasFights(regionId: string): boolean {
   return !NO_FIGHT_REGIONS.has(regionId);
 }
 
-export function spawnRoamingMonstersForRegion(map: RegionMap): RoamingMonster[] {
+/** Roaming monsters per map when the editor does not set a number. */
+export const DEFAULT_ROAMING = 2;
+
+export function spawnRoamingMonstersForRegion(map: RegionMap, count?: number): RoamingMonster[] {
   if (!regionHasFights(map.id)) return [];
   const isMiniWorld =
     map.id === 'santuario-roble' ||
@@ -1413,12 +1521,14 @@ export function spawnRoamingMonstersForRegion(map: RegionMap): RoamingMonster[] 
   }
   const names = ['Patrulla Hostil', 'Acechador'];
   const result: RoamingMonster[] = [];
-  for (let i = 0; i < 2 && candidates.length > 0; i++) {
+  // Phase 18: the editor can set how many roam (0-12); `count` asks for fewer (a refill)
+  const total = Math.min(count ?? Infinity, MAP_CONTENT[map.id]?.enemies?.roaming ?? DEFAULT_ROAMING);
+  for (let i = 0; i < total && candidates.length > 0; i++) {
     const idx = Math.floor(Math.random() * candidates.length);
     const pos = candidates.splice(idx, 1)[0];
     result.push({
       id: crypto.randomUUID(),
-      name: names[i],
+      name: names[i % names.length],
       x: pos.x,
       y: pos.y,
     });

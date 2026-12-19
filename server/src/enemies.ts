@@ -30,6 +30,7 @@ import {
   type CombatEnemy,
   type EliteTrait,
   type EnemySpecial,
+  type EnemyTemplateDef,
 } from '@tbd/shared';
 
 function partyX(avgLevel: number): number {
@@ -66,9 +67,22 @@ function pickElites(tier: number): { elite: EliteTrait; elite2?: EliteTrait } {
 
 export function spawnEnemiesForParty(regionId: string, partySize: number, world: WorldSpawn): CombatEnemy[] {
   const pool = REGION_ENEMIES[regionId] ?? REGION_ENEMIES.valderroble;
+  return spawnFromTemplates(() => pool[Math.floor(Math.random() * pool.length)], partySize, world);
+}
+
+/**
+ * Phase 18: enemies picked by `pick` (the editor's weighted pool or a trigger's fixed list).
+ * `eliteChance` (0-1) replaces the tier chance; `count` replaces the party-size count.
+ */
+export function spawnFromTemplates(
+  pick: (i: number) => EnemyTemplateDef,
+  partySize: number,
+  world: WorldSpawn,
+  opts: { eliteChance?: number; count?: number } = {}
+): CombatEnemy[] {
   const players = Math.max(1, partySize);
   // Phase 8: 3 enemies max; 3-4 players get more HP and damage per enemy
-  const count = partyFactor(ENEMY_COUNT_BY_PARTY, players);
+  const count = opts.count ?? partyFactor(ENEMY_COUNT_BY_PARTY, players);
   const x = partyX(world.level);
   const level = Math.max(1, Math.round(world.level));
   const factor = partyFactor(NORMAL_DMG_PARTY_FACTOR, players);
@@ -77,11 +91,12 @@ export function spawnEnemiesForParty(regionId: string, partySize: number, world:
   const numerals = ['I', 'II', 'III', 'IV'];
   const enemies: CombatEnemy[] = [];
   // Phase 6: elite chance by world tier (one elite per fight)
-  const eliteIndex = Math.random() < ELITE_CHANCE_BY_TIER[tierIdx(world.tier)] ? Math.floor(Math.random() * count) : -1;
+  const eliteChance = opts.eliteChance ?? ELITE_CHANCE_BY_TIER[tierIdx(world.tier)];
+  const eliteIndex = Math.random() < eliteChance ? Math.floor(Math.random() * count) : -1;
   const heavyEvery = HEAVY_EVERY_BY_TIER[tierIdx(world.tier)];
 
   for (let i = 0; i < count; i++) {
-    const tpl = pool[Math.floor(Math.random() * pool.length)];
+    const tpl = pick(i);
     const role = ENEMY_ROLES[tpl.role];
     const suffix = count > 1 ? ` ${numerals[i] ?? String(i + 1)}` : '';
     const maxHp = Math.max(1, Math.round(normalEnemyHp(x) * role.hp * mults.hp * hpFactor));

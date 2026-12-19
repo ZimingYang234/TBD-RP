@@ -57,6 +57,24 @@
   .tag.edited { background: #2f855a; color: #fff; }
   .tag.off { background: #742a2a; color: #fff; }
   #modeBanner { display: none; padding: 6px 10px; background: #1e3a5f; border: 1px solid #7dd3fc; border-radius: 8px; margin-bottom: 8px; font-size: 0.85rem; }
+  /* Phase 18: tabs and content forms */
+  .tabs { display: flex; gap: 4px; margin-bottom: 10px; }
+  .tabs button { flex: 1 1 0; min-width: 0; padding: 6px 2px; font-size: 0.74rem; overflow: hidden; text-overflow: ellipsis; }
+  .cell .mark.tr { top: 1px; right: 1px; }
+  .cell .mark.bl { bottom: 1px; left: 1px; }
+  .cell.swt { box-shadow: inset 0 0 0 3px #f472b6; }
+  .cell.csel { outline: 3px solid #a78bfa; outline-offset: -3px; z-index: 1; }
+  textarea { font: inherit; background: #0d131b; color: #e5eef7; border: 1px solid #34465c; border-radius: 6px; padding: 4px 6px; width: 100%; min-height: 54px; resize: vertical; }
+  fieldset { border: 1px solid #2b3a4d; border-radius: 8px; padding: 6px 8px; margin: 8px 0; }
+  legend { font-size: 0.8rem; color: #9fb3c8; padding: 0 4px; }
+  .act { border: 1px solid #34465c; border-radius: 8px; padding: 6px; margin: 6px 0; background: #121a25; }
+  .act-head { display: flex; gap: 4px; align-items: center; font-size: 0.82rem; font-weight: 700; }
+  .act-head span { flex: 1; }
+  .act-head button { padding: 1px 7px; font-size: 0.8rem; }
+  .mini { padding: 1px 7px !important; font-size: 0.8rem; }
+  ul.issues li.info { color: #93c5fd; }
+  #contentBody .row label { min-width: 62px; }
+  #contentBody input[type=text] { flex: 1; min-width: 0; }
   @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -72,6 +90,23 @@
 </header>
 <main>
   <div>
+    <div class="tabs" id="tabs">
+      <button data-tab="tiles">Casillas</button><button data-tab="content">Contenido</button><button data-tab="enemies">Enemigos</button>
+    </div>
+    <div id="tabContent" style="display:none">
+      <div class="panel">
+        <h2>Contenido</h2>
+        <div class="palette" id="ctools"></div>
+        <p class="hint" id="ctoolHint"></p>
+      </div>
+    </div>
+    <div id="tabEnemies" style="display:none">
+      <div class="panel">
+        <h2>Enemigos</h2>
+        <p class="hint">Quién sale en las peleas de las casillas ⚔️ y cuántos monstruos pasean por el mapa. Se edita en el panel de la derecha.</p>
+      </div>
+    </div>
+    <div id="tabTiles">
     <div class="panel">
       <h2>Herramientas</h2>
       <div class="palette" id="tools"></div>
@@ -85,6 +120,7 @@
       </div>
       <p class="hint">Arrastra para pintar. Los bloques de 2x2 y 4x4 se alinean a la cuadrícula. Portales y punto de salida: siempre 1 casilla. Pintar encima de un portal lo borra.</p>
     </div>
+    </div>
   </div>
   <div>
     <div id="modeBanner"></div>
@@ -93,6 +129,10 @@
     <p class="hint" id="cellInfo">&nbsp;</p>
   </div>
   <div>
+    <div class="panel" id="contentPanel" style="display:none">
+      <h2 id="contentTitle">Contenido</h2>
+      <div id="contentBody"></div>
+    </div>
     <div class="panel" id="portalPanel">
       <h2>Portal</h2>
       <div id="portalBody"><p class="hint">Elige la herramienta Seleccionar y toca un portal 🌀, o pinta uno nuevo con Portal.</p></div>
@@ -152,7 +192,7 @@
     'L': { name: 'Tragaperras', color: '#6b4a1d', icon: '🎰' },
     'Q': { name: 'Pregunta secreta', color: '#3b2f6b', icon: '❓' },
     'M': { name: 'Minijuego', color: '#4a3b6b', icon: '🎲' },
-    'H': { name: 'Cofre (necesita datos en el código)', color: '#6b5a1d', icon: '📦' },
+    'H': { name: 'Cofre (rareza en la pestaña Contenido)', color: '#6b5a1d', icon: '📦' },
     'X': { name: 'Hierba marcada (igual que hierba)', color: '#4a8a44', icon: '·' },
   };
   const WALKABLE = (ch) => ch !== '#' && ch !== '~';
@@ -175,6 +215,18 @@
   let brushSize = 1;        // Phase 17: paint 1x1, 2x2 or 4x4 blocks
   const zooms = {};         // Phase 17: square size (px) chosen per map
   const ZOOM_STEPS = [8, 10, 12, 14, 16, 20, 24, 28, 32];
+  // Phase 18: map content (events, secrets, chests, enemies, triggers)
+  let tab = 'tiles';        // tiles | content | enemies
+  let ctool = 'event';      // event | secret | chest | trigger
+  let sel = null;           // { kind: 'event'|'chest', x, y } or { kind: 'secret'|'trigger', id }
+  let moving = false;       // the next click moves the selected secret / trigger
+  let pickSwitch = -1;      // action index whose switch squares are picked on the map
+  let walkState = null;     // { switched: { "x,y": ch }, fired: Set } while walking
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+  const EFFECTS = [['hpDelta', 'Vida (PV)'], ['xpDelta', 'EXP'], ['goldDelta', 'Oro']];
+  const RARITY_NAMES = { comun: 'Común', raro: 'Raro', epico: 'Épico', legendario: 'Legendario' };
+  const RARITY_MARK = { comun: 'C', raro: 'R', epico: 'É', legendario: 'L' };
+  const ACTION_NAMES = { text: '💬 Texto', hp: '❤️ Vida', gold: '💰 Oro', item: '🎁 Objeto', switch: '🚪 Interruptor', fight: '⚔️ Pelea', event: '❗ Evento' };
 
   const region = (id) => data.regions.find((r) => r.id === id);
   function draft(id) {
@@ -184,6 +236,7 @@
         rows: r.rows.map((row) => row.split('')),
         spawn: { ...r.spawn },
         portals: r.portals.map((p) => ({ ...p })),
+        content: clone(r.content),
         history: [],
       };
     }
@@ -192,7 +245,7 @@
   const W = () => draft(viewId).rows[0].length;
   const H = () => draft(viewId).rows.length;
 
-  function snapshot(d) { return JSON.stringify({ rows: d.rows, spawn: d.spawn, portals: d.portals }); }
+  function snapshot(d) { return JSON.stringify({ rows: d.rows, spawn: d.spawn, portals: d.portals, content: d.content }); }
   function pushHistory() {
     const d = draft(cur);
     d.history.push(snapshot(d));
@@ -204,8 +257,8 @@
     const prev = d.history.pop();
     if (!prev) return;
     const s = JSON.parse(prev);
-    d.rows = s.rows; d.spawn = s.spawn; d.portals = s.portals;
-    selPortal = -1;
+    d.rows = s.rows; d.spawn = s.spawn; d.portals = s.portals; d.content = s.content;
+    selPortal = -1; moving = false; pickSwitch = -1;
     render();
   }
 
@@ -221,6 +274,14 @@
     }).join('');
     $('palette').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { brush = b.dataset.ch; tool = 'paint'; refreshButtons(); }));
     $('brushSizes').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { brushSize = Number(b.dataset.size); tool = 'paint'; refreshButtons(); }));
+    $('tabs').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      tab = b.dataset.tab; sel = null; moving = false; pickSwitch = -1; selPortal = -1; refreshButtons(); render();
+    }));
+    const ctools = [['event', '❗ Evento de casilla'], ['secret', '🔸 Lugar secreto'], ['chest', '📦 Cofre'], ['trigger', '⚡ Disparador']];
+    $('ctools').innerHTML = ctools.map(([k, l]) => `<button data-ctool="${k}">${l}</button>`).join('');
+    $('ctools').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      ctool = b.dataset.ctool; sel = null; moving = false; pickSwitch = -1; refreshButtons(); render();
+    }));
     $('zoomOut').addEventListener('click', () => stepZoom(-1));
     $('zoomIn').addEventListener('click', () => stepZoom(1));
   }
@@ -238,6 +299,18 @@
     $('tools').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tool === tool));
     $('palette').querySelectorAll('button').forEach((b) => b.classList.toggle('on', tool === 'paint' && b.dataset.ch === brush));
     $('brushSizes').querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.size) === brushSize));
+    $('tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    $('ctools').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.ctool === ctool));
+    $('tabTiles').style.display = tab === 'tiles' ? '' : 'none';
+    $('tabContent').style.display = tab === 'content' ? '' : 'none';
+    $('tabEnemies').style.display = tab === 'enemies' ? '' : 'none';
+    const hints = {
+      event: 'Toca una casilla ❗ para darle un evento fijo. Sin evento, sale uno al azar como siempre.',
+      secret: 'Toca una casilla libre para poner un lugar secreto 🔸, o toca uno para editarlo.',
+      chest: 'Toca una casilla de cofre 📦 para elegir su rareza.',
+      trigger: 'Toca una casilla libre para poner un disparador ⚡ (cartel, PNJ, trampa, puerta...), o toca uno para editarlo.',
+    };
+    $('ctoolHint').textContent = hints[ctool] || '';
   }
   function fillRegionSelect() {
     $('regionSel').innerHTML = data.regions.map((r) =>
@@ -249,14 +322,20 @@
   function render() {
     const d = draft(viewId);
     const grid = $('grid');
-    const secrets = data.secretSpots.filter((s) => s.region === viewId);
+    const ct = d.content;
+    const secrets = ct.secrets;
     const rv = region(viewId);
+    const selTrig = viewId === cur && sel && sel.kind === 'trigger' ? ct.triggers.find((t) => t.id === sel.id) : null;
+    const swSet = new Set();
+    if (selTrig) selTrig.actions.forEach((a) => { if (a.type === 'switch') a.squares.forEach(([sx, sy]) => swSet.add(`${sx},${sy}`)); });
     let html = '';
     for (let y = 0; y < d.rows.length; y++) {
       for (let x = 0; x < d.rows[y].length; x++) {
-        const ch = d.rows[y][x];
+        const ch = chAt(d, x, y);
         const t = TILE[ch] || { color: '#555', icon: ch };
         const cls = ['cell'];
+        if (swSet.has(`${x},${y}`)) cls.push('swt');
+        if (mode === 'edit' && tab === 'content' && isSelectedAt(x, y)) cls.push('csel');
         const pi = d.portals.findIndex((p) => p.x === x && p.y === y);
         if (mode === 'edit' && pi >= 0 && pi === selPortal) cls.push('sel');
         if (mode === 'pick') {
@@ -265,7 +344,15 @@
         }
         let marks = '';
         if (d.spawn.x === x && d.spawn.y === y) marks += '<span class="mark tl">🧍</span>';
-        if (secrets.some((s) => s.x === x && s.y === y)) marks += '<span class="mark br" title="Lugar secreto">🔸</span>';
+        const sec = secrets.find((s) => s.x === x && s.y === y);
+        if (sec) marks += `<span class="mark br" title="Lugar secreto ${esc(sec.id)}">${sec.piece ? '🗝️' : '🔸'}</span>`;
+        const trg = ct.triggers.find((tr) => tr.x === x && tr.y === y);
+        if (trg) marks += `<span class="mark tr" title="Disparador ${esc(trg.id)}">${trg.visible === 'sign' || trg.visible === 'npc' ? esc(trg.icon || (trg.visible === 'sign' ? '🪧' : '🧙')) : '⚡'}</span>`;
+        if (ch === 'E' && ct.tileEvents[`${x},${y}`]) marks += '<span class="mark bl" title="Evento fijo">📜</span>';
+        if (ch === 'H') {
+          const chest = ct.chests.find((c) => c.x === x && c.y === y);
+          marks += `<span class="mark bl" title="${chest ? 'Cofre ' + RARITY_NAMES[chest.rarity] : 'Cofre sin rareza'}" style="font-weight:900;color:${chest ? '#fde68a' : '#fca5a5'}">${chest ? RARITY_MARK[chest.rarity] || '?' : '?'}</span>`;
+        }
         if (rv.bossCorner && rv.bossCorner.x === x && rv.bossCorner.y === y && ch !== 'P') marks += '<span class="mark br" title="Aquí el juego pone el jefe automáticamente">👑</span>';
         const heroHtml = mode === 'walk' && hero && hero.x === x && hero.y === y ? '<span class="hero">🙂</span>' : '';
         html += `<div class="${cls.join(' ')}" data-x="${x}" data-y="${y}" style="background:${t.color}">${t.icon}${marks}${heroHtml}</div>`;
@@ -300,8 +387,25 @@
       (dirty.has(cur) ? '<span class="tag">cambios sin guardar</span>' : '');
     $('walkPanel').style.display = mode === 'walk' ? '' : 'none';
     $('undoBtn').disabled = mode !== 'edit' || !draft(cur).history.length;
+    $('portalPanel').style.display = tab === 'tiles' || mode !== 'edit' ? '' : 'none';
+    $('contentPanel').style.display = tab !== 'tiles' && mode === 'edit' ? '' : 'none';
     renderPortalPanel();
+    renderContentPanel();
     renderIssues();
+  }
+
+  // Phase 18: the tile shown at a square (walk test applies trigger switches)
+  function chAt(d, x, y) {
+    if (mode === 'walk' && walkState && walkState.switched[`${viewId}:${x},${y}`] !== undefined) return walkState.switched[`${viewId}:${x},${y}`];
+    return d.rows[y][x];
+  }
+  function isSelectedAt(x, y) {
+    if (!sel) return false;
+    const c = draft(cur).content;
+    if (sel.kind === 'event' || sel.kind === 'chest') return sel.x === x && sel.y === y;
+    const list = sel.kind === 'secret' ? c.secrets : c.triggers;
+    const it = list.find((i) => i.id === sel.id);
+    return Boolean(it && it.x === x && it.y === y);
   }
 
   function renderPortalPanel() {
@@ -354,11 +458,395 @@
     }));
   }
 
+  // ---------- Phase 18: content forms ----------
+  const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
+  const opt = (v, label, cur) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(label)}</option>`;
+  const wordCount = (t) => String(t || '').trim().split(/\s+/).filter(Boolean).length;
+  function itemName(id) { const it = data.items.find((i) => i.id === id); return it ? it.name : id; }
+  function summaryOf(eff) {
+    const parts = [];
+    if (eff.hpDelta) parts.push(`${eff.hpDelta > 0 ? '+' : ''}${eff.hpDelta} PV`);
+    if (eff.xpDelta) parts.push(`+${eff.xpDelta} EXP`);
+    if (eff.goldDelta) parts.push(`${eff.goldDelta > 0 ? '+' : ''}${eff.goldDelta} oro`);
+    return parts.length ? parts.join(', ') : 'Sin efectos';
+  }
+  /** Text fields: update the data while typing (one undo step per field), no re-render. */
+  function bindText(el, set) {
+    if (!el) return;
+    let pushed = false;
+    el.addEventListener('focus', () => { pushed = false; });
+    el.addEventListener('input', () => {
+      if (!pushed) { pushHistory(); pushed = true; }
+      set(el.value);
+      renderIssues();
+    });
+  }
+  /** Buttons and selects: change, then redraw. */
+  function upd(fn) { pushHistory(); fn(); render(); }
+  function allSecretIds() {
+    const ids = new Set();
+    for (const r of data.regions) for (const sct of (drafts[r.id] ? drafts[r.id].content : r.content).secrets) ids.add(sct.id);
+    return ids;
+  }
+  function newId(prefix, taken) { let i = 1; while (taken.has(`${prefix}${i}`)) i++; return `${prefix}${i}`; }
+
+  function handleContentClick(x, y) {
+    const d = draft(cur);
+    const c = d.content;
+    const ch = d.rows[y][x];
+    const free = WALKABLE(ch) && ch !== 'P';
+    if (sel && sel.kind === 'trigger' && pickSwitch >= 0) {
+      const t = c.triggers.find((i) => i.id === sel.id);
+      const a = t && t.actions[pickSwitch];
+      if (!a || a.type !== 'switch') { pickSwitch = -1; render(); return; }
+      if (ch === 'P') { info('Un interruptor no puede cambiar un portal.'); return; }
+      upd(() => {
+        const i = a.squares.findIndex(([sx, sy]) => sx === x && sy === y);
+        if (i >= 0) a.squares.splice(i, 1); else if (a.squares.length < 64) a.squares.push([x, y]);
+      });
+      return;
+    }
+    if (moving && sel && (sel.kind === 'secret' || sel.kind === 'trigger')) {
+      if (!free) { info('Tiene que ser una casilla por la que se pueda caminar (y no un portal).'); return; }
+      const list = sel.kind === 'secret' ? c.secrets : c.triggers;
+      if (list.some((i) => i.x === x && i.y === y && i.id !== sel.id)) { info('Ahí ya hay otro.'); return; }
+      const it = list.find((i) => i.id === sel.id);
+      moving = false;
+      if (it) upd(() => { it.x = x; it.y = y; });
+      return;
+    }
+    moving = false; pickSwitch = -1;
+    if (ctool === 'event') {
+      if (ch !== 'E') { sel = null; info('Toca una casilla de Evento ❗ (píntala en la pestaña Casillas).'); }
+      else sel = { kind: 'event', x, y };
+    } else if (ctool === 'chest') {
+      if (ch !== 'H') { sel = null; info('Toca una casilla de Cofre 📦 (píntala en la pestaña Casillas).'); }
+      else {
+        if (!c.chests.some((k) => k.x === x && k.y === y)) { pushHistory(); c.chests.push({ x, y, rarity: 'comun' }); }
+        sel = { kind: 'chest', x, y };
+      }
+    } else if (ctool === 'secret') {
+      const ex = c.secrets.find((i) => i.x === x && i.y === y);
+      if (ex) sel = { kind: 'secret', id: ex.id };
+      else if (!free) { sel = null; info('Un lugar secreto tiene que estar en una casilla por la que se pueda caminar.'); }
+      else {
+        pushHistory();
+        const id = newId(`${cur}-s`, allSecretIds());
+        c.secrets.push({ id, x, y, gold: 30 });
+        sel = { kind: 'secret', id };
+      }
+    } else if (ctool === 'trigger') {
+      const ex = c.triggers.find((i) => i.x === x && i.y === y);
+      if (ex) sel = { kind: 'trigger', id: ex.id };
+      else if (!free) { sel = null; info('Un disparador tiene que estar en una casilla por la que se pueda caminar (y no un portal).'); }
+      else {
+        pushHistory();
+        const id = newId('t', new Set(c.triggers.map((t) => t.id)));
+        c.triggers.push({ id, x, y, visible: 'sign', icon: '🪧', once: false, actions: [{ type: 'text', lines: [{ text: 'Bienvenidos, viajeros.' }] }] });
+        sel = { kind: 'trigger', id };
+      }
+    }
+    render();
+  }
+
+  function renderContentPanel() {
+    const body = $('contentBody');
+    if (tab === 'tiles' || mode !== 'edit') return;
+    if (tab === 'enemies') { $('contentTitle').textContent = 'Enemigos del mapa'; renderEnemiesForm(body); return; }
+    const c = draft(cur).content;
+    if (!sel) {
+      $('contentTitle').textContent = 'Contenido';
+      const fixed = Object.keys(c.tileEvents).length;
+      body.innerHTML = `<p class="hint">Elige una herramienta a la izquierda y toca el mapa.</p>
+        <p class="hint">En este mapa: ${fixed} evento(s) fijo(s), ${c.secrets.length} lugar(es) secreto(s), ${c.chests.length} cofre(s) con rareza, ${c.triggers.length} disparador(es).</p>`;
+      return;
+    }
+    if (sel.kind === 'event') return renderEventForm(body, c);
+    if (sel.kind === 'chest') return renderChestForm(body, c);
+    if (sel.kind === 'secret') return renderSecretForm(body, c);
+    if (sel.kind === 'trigger') return renderTriggerForm(body, c);
+  }
+
+  function eventFields(ev, prefix) {
+    return `
+      <div class="row"><label>Título</label><input type="text" id="${prefix}Title" maxlength="100" value="${esc(ev.title)}" /></div>
+      <label class="hint">Texto (máx. 120 palabras)</label><textarea id="${prefix}Narr">${esc(ev.narration)}</textarea>
+      ${ev.choices.map((ch, i) => `
+        <fieldset><legend>Opción ${'ABC'[i]}</legend>
+          <div class="row"><label>Botón</label><input type="text" id="${prefix}L${i}" maxlength="120" value="${esc(ch.label)}" /></div>
+          <label class="hint">Qué pasa</label><textarea id="${prefix}O${i}">${esc(ch.outcomeNarration)}</textarea>
+          ${EFFECTS.filter(([k]) => ch.effects[k] !== undefined).map(([k, l]) => {
+            const lim = data.effects[k];
+            return `<div class="row"><label>${l}</label><input type="number" data-eff="${i}:${k}" min="${lim.min}" max="${lim.max}" value="${ch.effects[k]}" /><button class="mini" data-effdel="${i}:${k}">✕</button><span class="hint">${lim.min} a ${lim.max}</span></div>`;
+          }).join('')}
+          <div class="row"><select data-effadd="${i}"><option value="">+ efecto…</option>${EFFECTS.filter(([k]) => ch.effects[k] === undefined).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+          <span class="hint">Resumen: ${esc(summaryOf(ch.effects))}</span></div>
+        </fieldset>`).join('')}`;
+  }
+  function bindEventFields(ev, prefix, root) {
+    bindText($(`${prefix}Title`), (v) => { ev.title = v; });
+    bindText($(`${prefix}Narr`), (v) => { ev.narration = v; });
+    ev.choices.forEach((ch, i) => {
+      bindText($(`${prefix}L${i}`), (v) => { ch.label = v; });
+      bindText($(`${prefix}O${i}`), (v) => { ch.outcomeNarration = v; });
+    });
+    root.querySelectorAll('[data-eff]').forEach((el) => el.addEventListener('change', () => {
+      const [i, k] = el.dataset.eff.split(':');
+      const lim = data.effects[k];
+      upd(() => { const ch = ev.choices[i]; ch.effects[k] = num(el.value, lim.min, lim.max); ch.effects.summary = summaryOf(ch.effects); });
+    }));
+    root.querySelectorAll('[data-effdel]').forEach((el) => el.addEventListener('click', () => {
+      const [i, k] = el.dataset.effdel.split(':');
+      upd(() => { const ch = ev.choices[i]; delete ch.effects[k]; ch.effects.summary = summaryOf(ch.effects); });
+    }));
+    root.querySelectorAll('[data-effadd]').forEach((el) => el.addEventListener('change', () => {
+      const k = el.value; if (!k) return;
+      upd(() => { const ch = ev.choices[el.dataset.effadd]; ch.effects[k] = k === 'hpDelta' ? -2 : 10; ch.effects.summary = summaryOf(ch.effects); });
+    }));
+  }
+  function newEvent() {
+    return {
+      title: 'Un encuentro', narration: 'Algo os sale al paso en el camino.',
+      choices: [
+        { id: 'a', label: 'Ayudar', outcomeNarration: 'Os lo agradecen con unas monedas.', effects: { goldDelta: 20, summary: '+20 oro' } },
+        { id: 'b', label: 'Investigar', outcomeNarration: 'Aprendéis algo nuevo.', effects: { xpDelta: 15, summary: '+15 EXP' } },
+        { id: 'c', label: 'Seguir de largo', outcomeNarration: 'No pasa nada.', effects: { summary: 'Sin efectos' } },
+      ],
+    };
+  }
+
+  function renderEventForm(body, c) {
+    const key = `${sel.x},${sel.y}`;
+    const ev = c.tileEvents[key];
+    $('contentTitle').textContent = `Evento en ${key}`;
+    body.innerHTML = `
+      <div class="row"><label>Tipo</label><select id="evMode">${opt('random', 'Aleatorio (como siempre)', ev ? 'fixed' : 'random')}${opt('fixed', 'Fijo: siempre este evento', ev ? 'fixed' : 'random')}</select></div>
+      ${ev ? eventFields(ev, 'ev') : '<p class="hint">Esta casilla saca un evento al azar del mapa.</p>'}`;
+    $('evMode').addEventListener('change', (e) => upd(() => {
+      if (e.target.value === 'fixed') c.tileEvents[key] = newEvent(); else delete c.tileEvents[key];
+    }));
+    if (ev) bindEventFields(ev, 'ev', body);
+  }
+
+  function renderChestForm(body, c) {
+    const chest = c.chests.find((k) => k.x === sel.x && k.y === sel.y);
+    $('contentTitle').textContent = `Cofre en ${sel.x},${sel.y}`;
+    if (!chest) { body.innerHTML = '<p class="hint">Este cofre no tiene rareza.</p>'; return; }
+    body.innerHTML = `<div class="row"><label>Rareza</label><select id="chRar">${data.chestRarities.map((r) => opt(r, RARITY_NAMES[r] || r, chest.rarity)).join('')}</select></div>
+      <p class="hint">Da oro, EXP y un objeto de esa rareza (legendario: objeto épico y más oro). Se vuelve a llenar con el tiempo.</p>
+      <div class="row"><button class="danger" id="chDel">Quitar rareza</button></div>`;
+    $('chRar').addEventListener('change', (e) => upd(() => { chest.rarity = e.target.value; }));
+    $('chDel').addEventListener('click', () => upd(() => { c.chests = c.chests.filter((k) => k !== chest); sel = null; }));
+  }
+
+  function renderSecretForm(body, c) {
+    const sct = c.secrets.find((i) => i.id === sel.id);
+    if (!sct) { sel = null; body.innerHTML = ''; return; }
+    $('contentTitle').textContent = `Lugar secreto 🔸`;
+    const kind = sct.piece ? 'piece' : sct.item ? 'item' : 'gold';
+    body.innerHTML = `
+      <div class="row"><label>Id</label><span>${esc(sct.id)}</span></div>
+      <div class="row"><label>Posición</label><span>${sct.x}, ${sct.y}</span><button id="scMove" class="${moving ? 'on' : ''}">${moving ? 'Toca el mapa…' : 'Mover'}</button></div>
+      ${sct.piece
+        ? `<p class="hint">🗝️ Fragmento de llave de misión (${esc(sct.piece)}). Se puede mover, no borrar.</p>`
+        : `<div class="row"><label>Premio</label><select id="scKind">${opt('gold', 'Oro', kind)}${opt('item', 'Objeto', kind)}</select></div>
+           ${kind === 'gold'
+             ? `<div class="row"><label>Oro</label><input type="number" id="scGold" min="1" max="1000" value="${sct.gold || 30}" /></div>`
+             : `<div class="row"><label>Objeto</label><select id="scItem">${data.items.map((i) => opt(i.id, `${i.name} (${i.rarity})`, sct.item)).join('')}</select></div>`}
+           <div class="row"><button class="danger" id="scDel">Borrar lugar secreto</button></div>`}
+      <p class="hint">Parece hierba y brilla cuando un jugador está al lado. Se encuentra una vez por sala.</p>`;
+    $('scMove').addEventListener('click', () => { moving = !moving; pickSwitch = -1; render(); });
+    if (sct.piece) return;
+    $('scKind').addEventListener('change', (e) => upd(() => {
+      delete sct.gold; delete sct.item;
+      if (e.target.value === 'gold') sct.gold = 30; else sct.item = 'potion';
+    }));
+    if ($('scGold')) $('scGold').addEventListener('change', (e) => upd(() => { sct.gold = num(e.target.value, 1, 1000); }));
+    if ($('scItem')) $('scItem').addEventListener('change', (e) => upd(() => { sct.item = e.target.value; }));
+    $('scDel').addEventListener('click', () => upd(() => { c.secrets = c.secrets.filter((i) => i !== sct); sel = null; moving = false; }));
+  }
+
+  function actionFields(a, i) {
+    if (a.type === 'text') {
+      return a.lines.map((l, j) => `
+        <div class="row"><input type="text" data-ls="${i}:${j}" placeholder="Quién (opcional)" maxlength="40" value="${esc(l.speaker || '')}" style="max-width:110px" />
+        <input type="text" data-le="${i}:${j}" placeholder="🙂" maxlength="8" value="${esc(l.emoji || '')}" style="max-width:44px" />
+        <button class="mini" data-ldel="${i}:${j}" ${a.lines.length <= 1 ? 'disabled' : ''}>✕</button></div>
+        <textarea data-lt="${i}:${j}" maxlength="300" style="min-height:40px">${esc(l.text)}</textarea>`).join('') +
+        `<div class="row"><button class="mini" data-ladd="${i}">+ línea</button><span class="hint">Una línea por toque.</span></div>`;
+    }
+    if (a.type === 'hp') return `<div class="row"><label>% Vida</label><input type="number" data-num="${i}:pct" min="-100" max="100" value="${a.pct}" /><span class="hint">negativo = daño (nunca baja de 1 PV), positivo = cura</span></div>`;
+    if (a.type === 'gold') return `<div class="row"><label>Oro</label><input type="number" data-num="${i}:amount" min="-1000" max="1000" value="${a.amount}" /><span class="hint">puede ser negativo (no baja de 0)</span></div>`;
+    if (a.type === 'item') return `<div class="row"><label>Objeto</label><select data-sel="${i}:itemId">${data.items.map((it) => opt(it.id, `${it.name} (${it.rarity})`, a.itemId)).join('')}</select></div>`;
+    if (a.type === 'switch') {
+      return `<div class="row"><label>Cambia a</label><select data-sel="${i}:to">${data.switchTiles.map((ch) => opt(ch, (TILE[ch] || {}).name || ch, a.to)).join('')}</select></div>
+        <div class="row"><button class="mini ${pickSwitch === i ? 'on' : ''}" data-pick="${i}">${pickSwitch === i ? '✓ Listo' : 'Elegir casillas en el mapa'}</button><span class="hint">${a.squares.length} casilla(s) (rosa en el mapa)</span></div>
+        <p class="hint">Cada vez que se activa, esas casillas pasan de su casilla del mapa a «${esc((TILE[a.to] || {}).name || a.to)}» o vuelven. Puertas: muro ↔ camino. Puentes: agua ↔ camino.</p>`;
+    }
+    if (a.type === 'fight') {
+      const opts = (v) => data.enemyNames.map((n) => opt(n, n, v)).join('');
+      return a.enemies.map((n, j) => `<div class="row"><select data-fe="${i}:${j}">${opts(n)}</select><button class="mini" data-fdel="${i}:${j}" ${a.enemies.length <= 1 ? 'disabled' : ''}>✕</button></div>`).join('') +
+        `<div class="row">${a.enemies.length < 3 ? `<button class="mini" data-fadd="${i}">+ enemigo</button>` : ''}<label style="min-width:0"><input type="checkbox" data-elite="${i}" ${a.elite ? 'checked' : ''} /> uno élite</label></div>`;
+    }
+    if (a.type === 'event') {
+      if (a.event) return `<p class="hint">Evento propio: «${esc(a.event.title)}».</p><div class="row"><button class="mini" data-evlist="${i}">Usar uno de la lista</button></div>`;
+      return `<div class="row"><select data-sel="${i}:eventId">${data.events.map((e) => opt(e.id, `${e.title} (${e.id})`, a.eventId)).join('')}</select></div>`;
+    }
+    return '';
+  }
+  function newAction(type) {
+    if (type === 'text') return { type, lines: [{ text: '...' }] };
+    if (type === 'hp') return { type, pct: -10 };
+    if (type === 'gold') return { type, amount: 20 };
+    if (type === 'item') return { type, itemId: 'potion' };
+    if (type === 'switch') return { type, squares: [], to: ',' };
+    if (type === 'fight') return { type, enemies: [data.enemyNames[0]] };
+    if (type === 'event') return { type, eventId: (data.events[0] || {}).id };
+    return null;
+  }
+
+  function renderTriggerForm(body, c) {
+    const t = c.triggers.find((i) => i.id === sel.id);
+    if (!t) { sel = null; body.innerHTML = ''; return; }
+    $('contentTitle').textContent = `Disparador ⚡ ${t.id}`;
+    const vis = t.visible || 'none';
+    body.innerHTML = `
+      <div class="row"><label>Posición</label><span>${t.x}, ${t.y}</span><button id="tgMove" class="${moving ? 'on' : ''}">${moving ? 'Toca el mapa…' : 'Mover'}</button></div>
+      <div class="row"><label>Se ve</label><select id="tgVis">${opt('none', 'Invisible', vis)}${opt('sign', 'Cartel 🪧', vis)}${opt('npc', 'Personaje (emoji)', vis)}</select>
+        ${vis !== 'none' ? `<input type="text" id="tgIcon" maxlength="8" value="${esc(t.icon || '')}" placeholder="${vis === 'sign' ? '🪧' : '🧙'}" style="max-width:52px" />` : ''}</div>
+      <div class="row"><label style="min-width:0"><input type="checkbox" id="tgOnce" ${t.once ? 'checked' : ''} /> Solo una vez por sala</label></div>
+      <p class="hint">Se activa al pisar la casilla. Las acciones van en orden.</p>
+      ${t.actions.map((a, i) => `
+        <div class="act"><div class="act-head"><span>${i + 1}. ${ACTION_NAMES[a.type] || a.type}</span>
+          <button data-up="${i}" ${i === 0 ? 'disabled' : ''} title="Subir">▲</button><button data-down="${i}" ${i === t.actions.length - 1 ? 'disabled' : ''} title="Bajar">▼</button><button data-adel="${i}" ${t.actions.length <= 1 ? 'disabled' : ''} title="Quitar">✕</button></div>
+          ${actionFields(a, i)}</div>`).join('')}
+      <div class="row"><select id="tgAdd"><option value="">+ acción…</option>${Object.entries(ACTION_NAMES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+      <div class="row"><button class="danger" id="tgDel">Borrar disparador</button></div>`;
+    $('tgMove').addEventListener('click', () => { moving = !moving; pickSwitch = -1; render(); });
+    $('tgVis').addEventListener('change', (e) => upd(() => {
+      t.visible = e.target.value;
+      if (t.visible === 'none') delete t.icon; else t.icon = t.visible === 'sign' ? '🪧' : '🧙';
+    }));
+    bindText($('tgIcon'), (v) => { if (v.trim()) t.icon = v.trim(); else delete t.icon; });
+    $('tgOnce').addEventListener('change', (e) => upd(() => { t.once = e.target.checked; }));
+    $('tgAdd').addEventListener('change', (e) => { const a = newAction(e.target.value); if (a && t.actions.length < 20) upd(() => t.actions.push(a)); });
+    $('tgDel').addEventListener('click', () => upd(() => { c.triggers = c.triggers.filter((i) => i !== t); sel = null; moving = false; pickSwitch = -1; }));
+    const q = (sel2, fn) => body.querySelectorAll(sel2).forEach(fn);
+    const ij = (v) => v.split(':').map((n) => (/^\d+$/.test(n) ? Number(n) : n));
+    q('[data-up]', (b) => b.addEventListener('click', () => upd(() => { const i = Number(b.dataset.up); t.actions.splice(i - 1, 0, t.actions.splice(i, 1)[0]); pickSwitch = -1; })));
+    q('[data-down]', (b) => b.addEventListener('click', () => upd(() => { const i = Number(b.dataset.down); t.actions.splice(i + 1, 0, t.actions.splice(i, 1)[0]); pickSwitch = -1; })));
+    q('[data-adel]', (b) => b.addEventListener('click', () => upd(() => { t.actions.splice(Number(b.dataset.adel), 1); pickSwitch = -1; })));
+    q('[data-ls]', (el) => { const [i, j] = ij(el.dataset.ls); bindText(el, (v) => { if (v.trim()) t.actions[i].lines[j].speaker = v; else delete t.actions[i].lines[j].speaker; }); });
+    q('[data-le]', (el) => { const [i, j] = ij(el.dataset.le); bindText(el, (v) => { if (v.trim()) t.actions[i].lines[j].emoji = v.trim(); else delete t.actions[i].lines[j].emoji; }); });
+    q('[data-lt]', (el) => { const [i, j] = ij(el.dataset.lt); bindText(el, (v) => { t.actions[i].lines[j].text = v; }); });
+    q('[data-ldel]', (b) => b.addEventListener('click', () => { const [i, j] = ij(b.dataset.ldel); upd(() => t.actions[i].lines.splice(j, 1)); }));
+    q('[data-ladd]', (b) => b.addEventListener('click', () => { const i = Number(b.dataset.ladd); if (t.actions[i].lines.length < 30) upd(() => t.actions[i].lines.push({ text: '...' })); }));
+    q('[data-num]', (el) => el.addEventListener('change', () => {
+      const [i, k] = ij(el.dataset.num);
+      upd(() => { const lim = k === 'pct' ? 100 : 1000; t.actions[i][k] = num(el.value, -lim, lim) || (k === 'pct' ? -10 : 10); });
+    }));
+    q('[data-sel]', (el) => el.addEventListener('change', () => { const [i, k] = ij(el.dataset.sel); upd(() => { t.actions[i][k] = el.value; }); }));
+    q('[data-pick]', (b) => b.addEventListener('click', () => { const i = Number(b.dataset.pick); pickSwitch = pickSwitch === i ? -1 : i; moving = false; render(); }));
+    q('[data-fe]', (el) => el.addEventListener('change', () => { const [i, j] = ij(el.dataset.fe); upd(() => { t.actions[i].enemies[j] = el.value; }); }));
+    q('[data-fdel]', (b) => b.addEventListener('click', () => { const [i, j] = ij(b.dataset.fdel); upd(() => t.actions[i].enemies.splice(j, 1)); }));
+    q('[data-fadd]', (b) => b.addEventListener('click', () => { const i = Number(b.dataset.fadd); upd(() => t.actions[i].enemies.push(data.enemyNames[0])); }));
+    q('[data-elite]', (el) => el.addEventListener('change', () => { const i = Number(el.dataset.elite); upd(() => { if (el.checked) t.actions[i].elite = true; else delete t.actions[i].elite; }); }));
+    q('[data-evlist]', (b) => b.addEventListener('click', () => { const i = Number(b.dataset.evlist); upd(() => { t.actions[i] = newAction('event'); }); }));
+  }
+
+  function renderEnemiesForm(body) {
+    const r = region(cur);
+    const c = draft(cur).content;
+    const e = c.enemies;
+    const fightsNote = r.hasFights ? '' : '<p class="hint">⚠️ Este mapa no tiene combates (Aldea): los monstruos no pasean aquí.</p>';
+    if (!e) {
+      body.innerHTML = `${fightsNote}<p class="hint">Usa la lista del código: <b>${r.codeEnemies.map(esc).join(', ') || '—'}</b>. Élite ${r.codeEliteChance}% · ${r.codeRoaming} monstruos paseando.</p>
+        <div class="row"><button id="enCustom">Personalizar</button></div>`;
+      $('enCustom').addEventListener('click', () => upd(() => {
+        c.enemies = { pool: (r.codeEnemies.length ? r.codeEnemies : [data.enemyNames[0]]).map((name) => ({ name, weight: 1 })), eliteChance: Math.min(data.limits.maxElitePct, r.codeEliteChance), roaming: r.codeRoaming };
+      }));
+      return;
+    }
+    const total = e.pool.reduce((s2, p) => s2 + p.weight, 0) || 1;
+    body.innerHTML = `${fightsNote}
+      <p class="hint">Las peleas de las casillas ⚔️ y de los monstruos que pasean eligen de esta lista por peso. Capitanes y jefes no van aquí.</p>
+      ${e.pool.map((p, i) => `<div class="row"><select data-en="${i}" style="flex:1">${data.enemyNames.map((n) => opt(n, n, p.name)).join('')}</select>
+        <input type="number" data-ew="${i}" min="1" max="100" value="${p.weight}" title="Peso" /><span class="hint" style="min-width:34px">${Math.round((p.weight / total) * 100)}%</span>
+        <button class="mini" data-edel="${i}">✕</button></div>`).join('')}
+      <div class="row"><button class="mini" id="enAdd">+ enemigo</button></div>
+      <div class="row"><label>Élite %</label><input type="number" id="enElite" min="0" max="${data.limits.maxElitePct}" value="${e.eliteChance ?? ''}" placeholder="${r.codeEliteChance}" /><span class="hint">0-${data.limits.maxElitePct}</span></div>
+      <div class="row"><label>Paseando</label><input type="number" id="enRoam" min="0" max="${data.limits.maxRoaming}" value="${e.roaming ?? ''}" placeholder="${r.codeRoaming}" /><span class="hint">monstruos (0-${data.limits.maxRoaming})</span></div>
+      <div class="row"><button class="danger" id="enReset">Volver a la lista del código</button></div>`;
+    body.querySelectorAll('[data-en]').forEach((el) => el.addEventListener('change', () => upd(() => { e.pool[Number(el.dataset.en)].name = el.value; })));
+    body.querySelectorAll('[data-ew]').forEach((el) => el.addEventListener('change', () => upd(() => { e.pool[Number(el.dataset.ew)].weight = num(el.value, 1, 100); })));
+    body.querySelectorAll('[data-edel]').forEach((el) => el.addEventListener('click', () => upd(() => { e.pool.splice(Number(el.dataset.edel), 1); })));
+    $('enAdd').addEventListener('click', () => upd(() => { e.pool.push({ name: data.enemyNames[0], weight: 1 }); }));
+    $('enElite').addEventListener('change', (ev) => upd(() => { if (ev.target.value === '') delete e.eliteChance; else e.eliteChance = num(ev.target.value, 0, data.limits.maxElitePct); }));
+    $('enRoam').addEventListener('change', (ev) => upd(() => { if (ev.target.value === '') delete e.roaming; else e.roaming = num(ev.target.value, 0, data.limits.maxRoaming); }));
+    $('enReset').addEventListener('click', () => upd(() => { c.enemies = null; }));
+  }
+
+  /** Phase 18: content checks (shown with the tile checks). */
+  function checkContent(id, d, errors, warns, infos) {
+    const c = d.content;
+    const h = d.rows.length, w = d.rows[0].length;
+    const at = (x, y) => d.rows[y]?.[x];
+    const free = (x, y) => WALKABLE(at(x, y)) && at(x, y) !== 'P';
+    const fixed = [], random = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      if (at(x, y) === 'E') (c.tileEvents[`${x},${y}`] ? fixed : random).push(`${x},${y}`);
+      if (at(x, y) === 'H' && !c.chests.some((k) => k.x === x && k.y === y)) errors.push(`Cofre 📦 en ${x},${y} sin rareza (pestaña Contenido → Cofre).`);
+    }
+    if (fixed.length || random.length) {
+      infos.push(`❗ Eventos: ${fixed.length ? `fijos en ${fixed.map((k) => `${k} «${c.tileEvents[k].title}»`).join(' · ')}` : 'ninguno fijo'}${random.length ? `; al azar en ${random.join(' · ')}` : ''}.`);
+    }
+    for (const [k, ev] of Object.entries(c.tileEvents)) {
+      const [x, y] = k.split(',').map(Number);
+      if (at(x, y) !== 'E') warns.push(`El evento fijo de ${k} ya no está en una casilla ❗: no se guardará.`);
+      checkEvent(ev, `Evento ${k}`, errors);
+    }
+    for (const k of c.chests) if (at(k.x, k.y) !== 'H') warns.push(`La rareza del cofre en ${k.x},${k.y} ya no está en una casilla 📦: no se guardará.`);
+    for (const sct of c.secrets) if (!free(sct.x, sct.y)) errors.push(`El lugar secreto ${sct.id} (${sct.x},${sct.y}) está en muro, agua o portal.`);
+    for (const t of c.triggers) {
+      if (!free(t.x, t.y)) errors.push(`El disparador ${t.id} (${t.x},${t.y}) está en muro, agua o portal.`);
+      if (!t.once && t.actions.some((a) => (a.type === 'gold' && a.amount > 0) || a.type === 'item' || (a.type === 'hp' && a.pct > 0))) {
+        warns.push(`El disparador ${t.id} da premios y no es «una vez»: se puede repetir pisándolo.`);
+      }
+      t.actions.forEach((a, i) => {
+        const where = `Disparador ${t.id}, acción ${i + 1}`;
+        if (a.type === 'text' && a.lines.some((l) => !String(l.text).trim())) errors.push(`${where}: hay una línea de texto vacía.`);
+        if (a.type === 'switch') {
+          if (!a.squares.length) errors.push(`${where}: el interruptor no tiene casillas.`);
+          for (const [sx, sy] of a.squares) {
+            if (sx < 0 || sy < 0 || sx >= w || sy >= h) errors.push(`${where}: la casilla ${sx},${sy} está fuera del mapa.`);
+            else if (at(sx, sy) === 'P') errors.push(`${where}: ${sx},${sy} es un portal.`);
+          }
+        }
+        if (a.type === 'event' && a.event) checkEvent(a.event, where, errors);
+        if (a.type === 'event' && !a.event && !data.events.some((e) => e.id === a.eventId)) errors.push(`${where}: elige un evento.`);
+      });
+    }
+    let combat = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(x, y) === 'C') combat++;
+    if (c.enemies && !c.enemies.pool.length && combat) errors.push(`Hay ${combat} casilla(s) ⚔️ y la lista de enemigos está vacía.`);
+  }
+  function checkEvent(ev, where, errors) {
+    if (!String(ev.title).trim()) errors.push(`${where}: falta el título.`);
+    const nw = wordCount(ev.narration);
+    if (!nw || nw > 120) errors.push(`${where}: el texto tiene que tener 1-120 palabras (tiene ${nw}).`);
+    ev.choices.forEach((ch, i) => {
+      if (!String(ch.label).trim()) errors.push(`${where}: falta el botón de la opción ${'ABC'[i]}.`);
+      const ow = wordCount(ch.outcomeNarration);
+      if (!ow || ow > 120) errors.push(`${where}: «qué pasa» de la opción ${'ABC'[i]} tiene que tener 1-120 palabras.`);
+    });
+  }
+
   // ---------- Checks ----------
   function check(id) {
     const d = draft(id);
     const errors = [];
     const warns = [];
+    const infos = [];
     const h = d.rows.length, w = d.rows[0].length;
     const at = (x, y) => d.rows[y]?.[x];
     if (!WALKABLE(at(d.spawn.x, d.spawn.y))) errors.push('El punto de salida 🧍 está en un muro o en agua.');
@@ -396,27 +884,27 @@
       }
       for (const [ch, list] of Object.entries(lost)) warns.push(`No se puede llegar a: ${TILE[ch]?.name || ch} (${list.join(' · ')}).`);
     }
-    data.secretSpots.filter((s) => s.region === id).forEach((s) => {
-      if (!WALKABLE(at(s.x, s.y))) warns.push(`El lugar secreto 🔸 ${s.id} (${s.x},${s.y}) quedó en muro/agua: nadie podrá encontrarlo.`);
-    });
+    checkContent(id, d, errors, warns, infos);
     const r = region(id);
     if (r.bossCorner && at(r.bossCorner.x, r.bossCorner.y) !== 'P' && !WALKABLE(at(r.bossCorner.x, r.bossCorner.y))) {
       // the game turns that tile into the boss tile anyway
       warns.push(`En ${r.bossCorner.x},${r.bossCorner.y} el juego pone el jefe 👑 automáticamente.`);
     }
-    return { errors, warns };
+    return { errors, warns, infos };
   }
   function renderIssues() {
-    const { errors, warns } = check(cur);
-    $('issues').innerHTML = errors.length + warns.length
+    const { errors, warns, infos } = check(cur);
+    $('issues').innerHTML = (errors.length + warns.length
       ? errors.map((e) => `<li class="err">⛔ ${esc(e)}</li>`).join('') + warns.map((e) => `<li class="warn">⚠️ ${esc(e)}</li>`).join('')
-      : '<li class="ok">✅ Todo bien.</li>';
+      : '<li class="ok">✅ Todo bien.</li>') + infos.map((e) => `<li class="info">${esc(e)}</li>`).join('');
     $('saveBtn').disabled = errors.length > 0 || mode !== 'edit';
   }
 
   // ---------- Editing ----------
   function applyAt(x, y) {
     const d = draft(cur);
+    if (tab === 'content') { handleContentClick(x, y); return; }
+    if (tab === 'enemies') { info(`${x},${y} · ${TILE[d.rows[y][x]]?.name || d.rows[y][x]}`); return; }
     if (tool === 'spawn') {
       if (!WALKABLE(d.rows[y][x])) { info('La salida tiene que estar en una casilla por la que se pueda caminar.'); return; }
       pushHistory(); d.spawn = { x, y }; render(); return;
@@ -470,16 +958,17 @@
       mode = 'edit'; viewId = cur; render(); return;
     }
     if (mode !== 'edit') return;
-    painting = tool === 'paint';
+    painting = tab === 'tiles' && tool === 'paint';
     lastPaint = `${c.x},${c.y}`;
     applyAt(c.x, c.y);
   });
   $('grid').addEventListener('pointermove', (e) => {
     const c = cellFromEvent(e); if (!c) return;
     const d = draft(viewId);
-    const ch = d.rows[c.y][c.x];
+    const ch = chAt(d, c.x, c.y);
     const p = d.portals.find((pp) => pp.x === c.x && pp.y === c.y);
-    if (!painting) { info(`${c.x},${c.y} · ${TILE[ch]?.name || ch}${p ? ` · ${p.label}` : ''}`); return; }
+    const tg = d.content.triggers.find((t) => t.x === c.x && t.y === c.y);
+    if (!painting) { info(`${c.x},${c.y} · ${TILE[ch]?.name || ch}${p ? ` · ${p.label}` : ''}${tg ? ` · disparador ${tg.id}` : ''}`); return; }
     const k = `${c.x},${c.y}`;
     if (k === lastPaint) return;
     lastPaint = k;
@@ -490,13 +979,39 @@
 
   // ---------- Walk test ----------
   function startWalk() {
-    mode = 'walk'; viewId = cur; hero = { ...draft(cur).spawn }; selPortal = -1;
+    walkState = { switched: {}, fired: new Set() };
+    mode = 'walk'; viewId = cur; hero = { ...draft(cur).spawn }; selPortal = -1; moving = false; pickSwitch = -1;
     describeHero(); render();
   }
-  function stopWalk() { mode = 'edit'; viewId = cur; hero = null; render(); }
+  function stopWalk() { mode = 'edit'; viewId = cur; hero = null; walkState = null; render(); }
+  /** Phase 18: the walk test runs text and switch actions; the rest is shown as a message. */
+  function walkTrigger() {
+    const d = draft(viewId);
+    const t = d.content.triggers.find((tr) => tr.x === hero.x && tr.y === hero.y);
+    if (!t) return '';
+    const key = `${viewId}:${t.id}`;
+    if (t.once && walkState.fired.has(key)) return ' · (disparador ya usado)';
+    if (t.once) walkState.fired.add(key);
+    const out = [];
+    for (const a of t.actions) {
+      if (a.type === 'text') out.push(a.lines.map((l) => `${l.emoji ? l.emoji + ' ' : ''}${l.speaker ? l.speaker + ': ' : ''}${l.text}`).join(' ⏵ '));
+      else if (a.type === 'switch') {
+        for (const [sx, sy] of a.squares) {
+          const k = `${viewId}:${sx},${sy}`;
+          if (walkState.switched[k] !== undefined) delete walkState.switched[k]; else walkState.switched[k] = a.to;
+        }
+        out.push(`🚪 ${a.squares.length} casilla(s) cambian`);
+      } else if (a.type === 'hp') out.push(`(en el juego: ${a.pct > 0 ? '+' : ''}${a.pct}% de vida)`);
+      else if (a.type === 'gold') out.push(`(en el juego: ${a.amount > 0 ? '+' : ''}${a.amount} oro)`);
+      else if (a.type === 'item') out.push(`(en el juego: recibe ${itemName(a.itemId)})`);
+      else if (a.type === 'fight') out.push(`(en el juego: pelea contra ${a.enemies.join(', ')}${a.elite ? ', uno élite' : ''})`);
+      else if (a.type === 'event') out.push(`(en el juego: evento «${a.event ? a.event.title : (data.events.find((e) => e.id === a.eventId) || {}).title || a.eventId}»)`);
+    }
+    return ` · ⚡ ${out.join(' · ')}`;
+  }
   function describeHero() {
     const d = draft(viewId);
-    const ch = d.rows[hero.y][hero.x];
+    const ch = chAt(d, hero.x, hero.y);
     const p = d.portals.find((pp) => pp.x === hero.x && pp.y === hero.y);
     let msg = `${hero.x},${hero.y} · ${TILE[ch]?.name || ch}`;
     if (p) {
@@ -504,15 +1019,19 @@
       const locks = [p.minLevel ? `nivel ${p.minLevel}+` : '', p.requiresAreaKey ? 'llave del área' : '', p.requiredKey ? (p.requiredKeyLabel || p.requiredKey) : '', p.requiresFinalUnlock ? 'desbloqueo final' : ''].filter(Boolean);
       msg = `🌀 ${p.label} → ${t ? t.name : '???'}${locks.length ? ` (🔒 ${locks.join(', ')})` : ''}. Pulsa Enter / ⏎ para cruzar.`;
     } else if (ch === 'C' || ch === 'A' || ch === 'K') msg += ' · aquí empezaría una pelea';
-    else if (ch === 'E') msg += ' · aquí saldría un evento';
+    else if (ch === 'E') msg += d.content.tileEvents[`${hero.x},${hero.y}`] ? ` · evento fijo «${d.content.tileEvents[`${hero.x},${hero.y}`].title}»` : ' · aquí saldría un evento al azar';
     else if (ch === 'S') msg += ' · se abriría la tienda';
+    else if (ch === 'H') { const k = d.content.chests.find((cc) => cc.x === hero.x && cc.y === hero.y); msg += k ? ` · cofre ${RARITY_NAMES[k.rarity]}` : ' · cofre sin rareza'; }
+    const sct = d.content.secrets.find((sc) => sc.x === hero.x && sc.y === hero.y);
+    if (sct) msg += ` · 🔸 lugar secreto (${sct.piece ? 'fragmento de llave' : sct.gold ? sct.gold + ' oro' : itemName(sct.item)})`;
+    if (!p) msg += walkTrigger();
     $('walkMsg').textContent = msg;
   }
   function move(dx, dy) {
     if (mode !== 'walk') return;
     const d = draft(viewId);
     const nx = hero.x + dx, ny = hero.y + dy;
-    if (ny < 0 || nx < 0 || ny >= d.rows.length || nx >= d.rows[0].length || !WALKABLE(d.rows[ny][nx])) {
+    if (ny < 0 || nx < 0 || ny >= d.rows.length || nx >= d.rows[0].length || !WALKABLE(chAt(d, nx, ny))) {
       $('walkMsg').textContent = '🚫 No se puede pasar.'; return;
     }
     hero = { x: nx, y: ny }; describeHero(); render();
@@ -548,7 +1067,22 @@
       for (const k of ['minLevel', 'requiredKey', 'requiredKeyLabel', 'requiresFinalUnlock', 'requiresAreaKey']) if (p[k] !== undefined) out[k] = p[k];
       return out;
     });
-    return JSON.stringify({ rows: d.rows.map((r) => r.join('')), spawn: d.spawn, portals }, null, 2) + '\n';
+    // Phase 18: content sections (events, secrets, chests, enemies, triggers)
+    const at = (x, y) => d.rows[y]?.[x];
+    const c = d.content;
+    const out = { rows: d.rows.map((r) => r.join('')), spawn: d.spawn, portals };
+    const tileEvents = {};
+    for (const [k, ev] of Object.entries(c.tileEvents)) {
+      const [x, y] = k.split(',').map(Number);
+      if (at(x, y) !== 'E') continue;
+      tileEvents[k] = { title: ev.title.trim(), narration: ev.narration.trim(), choices: ev.choices.map((ch, i) => ({ id: 'abc'[i], label: ch.label.trim(), outcomeNarration: ch.outcomeNarration.trim(), effects: { ...ch.effects, summary: summaryOf(ch.effects) } })) };
+    }
+    if (Object.keys(tileEvents).length) out.tileEvents = tileEvents;
+    out.secrets = c.secrets;
+    out.chests = c.chests.filter((k) => at(k.x, k.y) === 'H');
+    if (c.enemies) out.enemies = c.enemies;
+    if (c.triggers.length) out.triggers = c.triggers;
+    return JSON.stringify(out, null, 2) + '\n';
   }
   function b64(str) {
     const bytes = new TextEncoder().encode(str);
@@ -584,6 +1118,7 @@
       dirty.delete(id);
       region(id).edited = true;
       region(id).rows = draft(id).rows.map((r) => r.join(''));
+      region(id).content = clone(draft(id).content);
       fillRegionSelect();
       status('✅ Guardado. Render lo publicará en 3-5 minutos.', true);
     } catch (err) {
@@ -623,7 +1158,7 @@
   $('tokenClear').addEventListener('click', () => { try { localStorage.removeItem(TOKEN_KEY); } catch {} refreshTokenState(); });
 
   // ---------- Misc ----------
-  $('regionSel').addEventListener('change', (e) => { cur = e.target.value; viewId = cur; mode = 'edit'; hero = null; selPortal = -1; render(); });
+  $('regionSel').addEventListener('change', (e) => { cur = e.target.value; viewId = cur; mode = 'edit'; hero = null; walkState = null; selPortal = -1; sel = null; moving = false; pickSwitch = -1; render(); });
   $('undoBtn').addEventListener('click', undo);
   $('walkBtn').addEventListener('click', () => (mode === 'walk' ? stopWalk() : startWalk()));
   $('resetDraftBtn').addEventListener('click', () => {

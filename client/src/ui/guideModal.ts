@@ -498,7 +498,11 @@ export class GuideModal {
     // Phase 13: Valderroble key quest, map rule and areas
     for (const [hub, key] of Object.entries(AREA_KEYS)) {
       const have = new Set(this.room?.keyPieces ?? []);
-      const spots = SECRET_SPOTS.filter((sp) => areaHub(sp.region) === hub && !sp.piece).length;
+      // Phase 18: secret spots are placed per map in the editor (the server sends the counts)
+      const counts = this.room?.secretCounts;
+      const spots = counts
+        ? Object.entries(counts).filter(([rid]) => areaHub(rid) === hub).reduce((sum, [, n]) => sum + n, 0)
+        : SECRET_SPOTS.filter((sp) => areaHub(sp.region) === hub && !sp.piece).length;
       add('mapas', `quest:${hub}`, `Misión: ${key.name}`, lines([
         `${key.pieces.length} fragmentos, para todo el grupo. Abren la puerta del ${esc(REGION_INFO[key.gateArea]?.name ?? key.gateArea)}, donde espera el jefe.`,
         `Primera llave completa: +${key.reward} oro para cada uno.`,
@@ -525,7 +529,11 @@ export class GuideModal {
       const boss = bossMap && bossMap !== rid ? undefined : REGION_BOSSES[src];
       const bossKnown = found.has(`${DISCOVER_BOSS_PREFIX}${src}`);
       const excl = EXCLUSIVE_BY_REGION[hub];
-      const enemyList = REGION_ENEMIES[rid] ?? (hub === rid && BOSS_AREA_BY_HUB[rid] ? undefined : REGION_ENEMIES[src]);
+      // Phase 18: an enemy list set in the map editor wins
+      const editorEnemies = this.room?.mapEnemies?.[rid];
+      const enemyList = editorEnemies
+        ? editorEnemies.map((name) => ({ name }))
+        : REGION_ENEMIES[rid] ?? (hub === rid && BOSS_AREA_BY_HUB[rid] ? undefined : REGION_ENEMIES[src]);
       const captain = AREA_CAPTAINS[rid];
       const rows: string[] = hidden
         ? ['Mapa oculto. Encuéntralo para verlo.']

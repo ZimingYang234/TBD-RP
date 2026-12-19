@@ -21,6 +21,7 @@ import {
 } from '@tbd/shared';
 import { RoomManager } from './roomManager.js';
 import { editorSnapshot } from './worldMap.js';
+import type { DmEvent } from './aiDm.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -218,6 +219,7 @@ async function triggerAndBroadcastEvent(params: {
   tileX?: number;
   tileY?: number;
   triggerContext?: string;
+  fixedEvent?: DmEvent;
 }): Promise<void> {
   try {
     io.to(params.roomCode).emit('system_notice', {
@@ -368,9 +370,15 @@ io.on('connection', (socket) => {
       regionId: outcome.player.regionId,
     });
 
-    if (outcome.mapNotice) {
+    if (outcome.mapNotice || outcome.stateChanged) {
       io.to(outcome.room.code).emit('room_state', roomManager.toPublicRoom(outcome.room));
+    }
+    if (outcome.mapNotice) {
       io.to(outcome.room.code).emit('system_notice', { message: outcome.mapNotice });
+    }
+    // Phase 18: signs, NPCs and trigger texts talk to the player who stepped on them
+    if (outcome.dialogue?.length) {
+      socket.emit('map_dialogue', { x: outcome.tileX, y: outcome.tileY, lines: outcome.dialogue });
     }
 
     if (outcome.openedChest) {
@@ -389,7 +397,33 @@ io.on('connection', (socket) => {
       });
     }
 
-    if (outcome.steppedOnEventTile) {
+    if (outcome.triggerEvent) {
+      void triggerAndBroadcastEvent({
+        roomCode: outcome.room.code,
+        triggeredByName: outcome.player.name,
+        triggerType: 'event',
+        tileX: outcome.tileX,
+        tileY: outcome.tileY,
+        fixedEvent: outcome.triggerEvent,
+      });
+    } else if (outcome.triggerFight) {
+      const combatRoom = roomManager.startCombatForRoom(
+        outcome.room.code,
+        outcome.tileX,
+        outcome.tileY,
+        false,
+        false,
+        outcome.triggerFight
+      );
+      if (combatRoom) {
+        const publicRoom = roomManager.toPublicRoom(combatRoom);
+        io.to(publicRoom.code).emit('combat_started', { room: publicRoom });
+        io.to(publicRoom.code).emit('system_notice', {
+          message: `¡${outcome.player.name} cayó en una emboscada! Comienza el combate por turnos.`,
+        });
+        scheduleEnemyTurnIfNeeded(publicRoom.code);
+      }
+    } else if (outcome.steppedOnEventTile) {
       void triggerAndBroadcastEvent({
         roomCode: outcome.room.code,
         triggeredByName: outcome.player.name,
