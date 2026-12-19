@@ -29,8 +29,8 @@ export const ART_TILE_SIZE = 64;
 /** Phase 16: fixed Phaser view (what a 20x15 map at 64 px used to fill). */
 export const GAME_VIEW_WIDTH = 1280;
 export const GAME_VIEW_HEIGHT = 960;
-/** Phase 16: one step = one small square, so the step time is half of the old 130 ms. */
-export const MOVE_COOLDOWN_MS = 65;
+/** Phase 17: one square at a time, 8 squares per second (was 65 ms). */
+export const MOVE_COOLDOWN_MS = 125;
 /** Phase 16: roaming monsters step twice as often (was 5000 ms). */
 export const ROAMING_STEP_MS = 2500;
 /** Phase 16: the blue creature ticks twice as often (was 2400 ms); jumps and hiding keep their old pace. */

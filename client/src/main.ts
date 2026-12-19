@@ -455,7 +455,8 @@ function syncInputLock(): void {
   overworldScene?.setInputBlocked(blocked);
 }
 
-function requestMove(dir: Direction): void {
+/** Phase 17: returns true when the move was sent (the scene then moves my player right away). */
+function requestMove(dir: Direction): boolean {
   if (
     eventModal.isOpen() ||
     combatModal.isOpen() ||
@@ -475,9 +476,10 @@ function requestMove(dir: Direction): void {
     questBoardModal.isOpen() ||
     currentRoom?.phase !== 'playing'
   ) {
-    return;
+    return false;
   }
   socket.emit('player_move', { direction: dir });
+  return true;
 }
 
 function destroyPhaser(): void {

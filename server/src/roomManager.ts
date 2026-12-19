@@ -1517,7 +1517,9 @@ export class RoomManager {
 
     const now = Date.now();
     const prevMove = this.lastMoveAt.get(player.id) ?? 0;
-    if (now - prevMove < MOVE_COOLDOWN_MS) return null;
+    // Phase 17: the client paces steps and shows them before the answer, so allow some network
+    // jitter here (a refused step would make my player jump back).
+    if (now - prevMove < MOVE_COOLDOWN_MS * 0.6) return null;
 
     const delta: Record<Direction, { dx: number; dy: number }> = {
       up: { dx: 0, dy: -1 },
