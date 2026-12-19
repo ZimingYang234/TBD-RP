@@ -23,6 +23,7 @@ import {
   RACE_EMOJI,
   FX_BOSS_BANNER_MS,
   FX_LEVEL_BANNER_MS,
+  FX_TURN_BANNER_MS,
   TRAP_LABELS,
   trapOfAction,
   type ActionPreview,
@@ -39,7 +40,7 @@ import {
 } from '@tbd/shared';
 import { ICON_HEART, ICON_LUCK, ICON_POTION, ICON_RAPHAEL, ICON_SHIELD, ICON_SWORD, ICON_URIEL } from './icons';
 import { statsLine } from './itemText';
-import { floatNumber, shakePortrait, showBanner, type FloatKind } from './combatFx';
+import { actionEffect, floatNumber, fxReduced, lunge, shakePortrait, showBanner, type ActionFx, type FloatKind } from './combatFx';
 
 /** Phase 7: the 4 big + 2 small buttons (same place and color every turn). */
 const GROUP_INFO: Record<CombatGroup, { label: string; icon: string; tip: string }> = {
@@ -66,6 +67,9 @@ interface SubItem {
   label: string;
   icon: string;
 }
+
+/** Phase 14: sub-menus. Luchar holds Atacar, Habilidades and Suerte. */
+type MenuId = 'fight' | 'skills' | 'items' | 'team';
 
 function groupOf(action: string): CombatGroup | null {
   if (action === 'attack' || action === 'luck' || action === 'defend') return action;
@@ -123,7 +127,7 @@ export class CombatModal {
   private duoAnimSignature: string | null = null;
   // Phase 7
   private lastRoom: PublicRoomState | null = null;
-  private openGroup: CombatGroup | null = null;
+  private openGroup: MenuId | null = null;
   private pending: PendingAction | null = null;
   private turnKey: string | null = null;
   private turnStartedAt = 0;
@@ -139,6 +143,9 @@ export class CombatModal {
   private fxRollSig: string | null = null;
   private lastCombatRoom: PublicRoomState | null = null;
   private bossBannerUntil = 0;
+  // Phase 14: battle screen
+  private turnBannerKey: string | null = null;
+  private logExpanded = false;
 
   constructor(private readonly callbacks: CombatModalCallbacks) {}
 
@@ -249,6 +256,8 @@ export class CombatModal {
     const actingName = relay
       ? room.players.find((p) => p.id === relay.receiverId)?.name ?? activeTurn?.name
       : activeTurn?.name;
+    // Phase 14: who steps forward and glows
+    const actingUnitId = actingId ?? (activeTurn?.kind === 'enemy' ? activeTurn.id : null);
 
     if (isPvp) {
       const livingRivals = room.players.filter((p) => p.id !== myPlayerId && p.hp > 0);
@@ -262,93 +271,83 @@ export class CombatModal {
       }
     }
 
-    const turnPillsHtml = combat.turnOrder
-      .map((entry, idx) => {
-        const isCurrent = idx === combat.turnIndex;
-        const alive =
-          entry.kind === 'player'
-            ? (room.players.find((p) => p.id === entry.id)?.hp ?? 0) > 0
-            : (combat.enemies.find((e) => e.id === entry.id)?.hp ?? 0) > 0;
-        const cls = [
-          'turn-pill',
-          isCurrent ? 'active' : '',
-          entry.kind === 'enemy' ? 'enemy' : 'player',
-          !alive ? 'ko' : '',
-        ]
+    // Phase 14: turn order bar of small portraits, current first, then who comes next
+    const n = combat.turnOrder.length;
+    const turnChipsHtml = Array.from({ length: n }, (_, k) => (combat.turnIndex + k) % n)
+      .map((idx, k) => {
+        const entry = combat.turnOrder[idx];
+        const player = entry.kind === 'player' ? room.players.find((p) => p.id === entry.id) : undefined;
+        const enemy = entry.kind === 'enemy' ? combat.enemies.find((e) => e.id === entry.id) : undefined;
+        const alive = (player?.hp ?? enemy?.hp ?? 0) > 0;
+        const emoji = player ? PLAYER_EMOJI[player.playerClass] ?? '🙂' : enemyEmoji(entry.name);
+        const isMe = entry.id === myPlayerId;
+        const cls = ['bt-turn-chip', k === 0 ? 'current' : '', entry.kind, alive ? '' : 'ko', isMe ? 'me' : '']
           .filter(Boolean)
           .join(' ');
-        return `<span class="${cls}">${this.escapeHtml(entry.name)} <small>(${entry.initiative})</small></span>`;
+        const label = k === 0 ? `<span class="bt-turn-name">${this.escapeHtml(isMe ? 'Tú' : entry.name)}</span>` : '';
+        return `<span class="${cls}" title="${this.escapeHtml(`${entry.name} (iniciativa ${entry.initiative})`)}"><span class="bt-turn-emoji">${emoji}</span>${label}</span>`;
       })
       .join('');
 
-    let targetsHtml = '';
-    let statusHtml = '';
+    const hpPct = (hp: number, max: number): number => Math.max(0, Math.min(100, Math.round((hp / Math.max(1, max)) * 100)));
+    const hpCls = (pct: number): string => (pct <= 25 ? ' hp-low' : pct <= 50 ? ' hp-mid' : '');
+
+    let foesHtml = '';
+    let partyHtml = '';
+
+    const playerUnit = (p: PublicPlayerState, foe: boolean): string => {
+      const pct = hpPct(p.hp, p.maxHp);
+      const isDead = p.hp <= 0;
+      const isMe = p.id === myPlayerId;
+      const isSelected = foe && p.id === this.selectedTargetId && !isDead;
+      const isDefending = combat.defendingIds.includes(p.id);
+      const pStatuses = isPvp ? '' : this.renderStatusPills(combat.playerStatuses?.[p.id] ?? []);
+      const cls = [
+        'bt-unit',
+        foe ? 'bt-foe' : 'bt-ally',
+        isMe ? 'bt-me' : '',
+        isSelected ? 'selected' : '',
+        isDead ? 'dead' : '',
+        actingUnitId === p.id && !isDead ? 'bt-acting' : '',
+        isDefending ? 'bt-defending' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const plate = `
+        <div class="bt-plate">
+          <div class="bt-name-row">
+            <strong class="bt-name">${this.escapeHtml(p.name)}</strong>
+            <span class="bt-lv">Nv.${p.level ?? 1}</span>
+            ${p.aprendiz && !foe ? `<span class="aprendiz-badge" title="Va 4+ niveles por detrás: gana más EXP, pega más fuerte y recibe menos daño.">x${p.catchupMult ?? 1} EXP</span>` : ''}
+          </div>
+          <div class="hp-bar"><div class="hp-fill${foe ? ' enemy-hp' : ''}${hpCls(pct)}" style="width:${pct}%"></div></div>
+          <div class="bt-hp-text">${ICON_HEART} ${p.hp}/${p.maxHp} · <span title="${this.escapeHtml(this.defenseLabel(p.ac))}">${ICON_SHIELD} ${p.ac}</span>${foe ? ` · ${ICON_SWORD} ${p.attackMod}` : ''}${isDefending ? ' · 🛡️ Defiende' : ''}</div>
+          ${pStatuses ? `<div class="status-tags-row">${pStatuses}</div>` : ''}
+          ${isDead ? '<div class="target-tag dead-tag">Derrotado</div>' : ''}
+        </div>`;
+      const stage = `
+        <div class="bt-stage">
+          <span class="bt-ground" aria-hidden="true"></span>
+          ${this.playerPortraitHtml(p)}
+          ${isMe && !foe ? '<span class="bt-me-tag">Tú</span>' : ''}
+          ${isSelected ? '<span class="bt-target-mark" aria-hidden="true">▼</span>' : ''}
+        </div>`;
+      if (foe) {
+        return `<button type="button" class="${cls}" data-target-id="${p.id}" data-fx-id="${p.id}" ${isDead ? 'disabled' : ''} aria-label="Objetivo: ${this.escapeHtml(p.name)}">${plate}${stage}</button>`;
+      }
+      return `<div class="${cls}" data-fx-id="${p.id}">${stage}${plate}</div>`;
+    };
 
     if (isPvp) {
-      const rivals = room.players.filter((p) => p.id !== myPlayerId);
-      targetsHtml = rivals
-        .map((rival) => {
-          const cfg = PLAYER_CLASSES[rival.playerClass];
-          const hpPct = Math.max(0, Math.min(100, Math.round((rival.hp / rival.maxHp) * 100)));
-          const isSelected = rival.id === this.selectedTargetId && rival.hp > 0;
-          const isDead = rival.hp <= 0;
-          const isDefending = combat.defendingIds.includes(rival.id);
-          return `
-            <button
-              type="button"
-              class="combat-enemy-card has-portrait ${isSelected ? 'selected' : ''} ${isDead ? 'dead' : ''}"
-              data-target-id="${rival.id}"
-              data-fx-id="${rival.id}"
-              ${isDead ? 'disabled' : ''}
-            >
-              ${this.playerPortraitHtml(rival)}
-              <div class="cc-card-body">
-              <div class="combat-card-head">
-                <span style="display:flex; align-items:center; gap:7px;">
-                  <span class="class-dot" style="background:${cfg.colorHex}; color:${cfg.colorHex}"></span>
-                  <strong>${this.escapeHtml(rival.name)}</strong>
-                </span>
-                <span class="badge badge-icon">${ICON_SHIELD} ${this.defenseLabel(rival.ac)}</span>
-              </div>
-              <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${rival.hp}/${rival.maxHp} • ${ICON_SWORD} Ataque ${rival.attackMod}${isDefending ? ' • Defendiendo (-20%)' : ''}</div>
-              <div class="hp-bar"><div class="hp-fill enemy-hp" style="width:${hpPct}%"></div></div>
-              ${isSelected ? '<div class="target-tag">Objetivo seleccionado</div>' : ''}
-              ${isDead ? '<div class="target-tag dead-tag">Derrotado</div>' : ''}
-              </div>
-            </button>
-          `;
-        })
+      foesHtml = room.players
+        .filter((p) => p.id !== myPlayerId)
+        .map((p) => playerUnit(p, true))
         .join('');
-
-      const selfList = me ? [me] : room.players;
-      statusHtml = selfList
-        .map((p) => {
-          const cfg = PLAYER_CLASSES[p.playerClass];
-          const hpPct = Math.max(0, Math.min(100, Math.round((p.hp / p.maxHp) * 100)));
-          const isDefending = combat.defendingIds.includes(p.id);
-          const isTurn = activeTurn?.kind === 'player' && activeTurn.id === p.id;
-          return `
-            <div class="combat-ally-card has-portrait ${isTurn ? 'active-turn' : ''} ${p.hp <= 0 ? 'dead' : ''}" data-fx-id="${p.id}">
-              ${this.playerPortraitHtml(p)}
-              <div class="cc-card-body">
-              <div class="combat-card-head">
-                <span style="display:flex; align-items:center; gap:7px;">
-                  <span class="class-dot" style="background:${cfg.colorHex}; color:${cfg.colorHex}"></span>
-                  <strong>${this.escapeHtml(p.name)} (Tú)</strong>
-                </span>
-                <span class="badge badge-icon">${ICON_SHIELD} ${this.defenseLabel(p.ac)}</span>
-              </div>
-              <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${p.hp}/${p.maxHp}${isDefending ? ' • Defendiendo (-20%)' : ''}</div>
-              <div class="hp-bar"><div class="hp-fill" style="width:${hpPct}%"></div></div>
-              </div>
-            </div>
-          `;
-        })
-        .join('');
+      partyHtml = (me ? [me] : room.players).map((p) => playerUnit(p, false)).join('');
     } else {
-      targetsHtml = combat.enemies
+      foesHtml = combat.enemies
         .map((enemy) => {
-          const hpPct = Math.max(0, Math.min(100, Math.round((enemy.hp / enemy.maxHp) * 100)));
+          const pct = hpPct(enemy.hp, enemy.maxHp);
           const isSelected = enemy.id === this.selectedTargetId && enemy.hp > 0;
           const isDead = enemy.hp <= 0;
           const statusPills = this.renderStatusPills(enemy.statuses ?? []);
@@ -381,61 +380,44 @@ export class CombatModal {
             enemy.weakness && !isDead
               ? `<span class="enemy-weak" title="Punto débil: ${WEAKNESS_LABELS[enemy.weakness]} hace +25% de daño">${WEAKNESS_ICONS[enemy.weakness]} Débil a ${WEAKNESS_LABELS[enemy.weakness]}</span>`
               : '';
+          const tags = `${weakLine}${captainBadge}${addBadge}${eliteBadge}${mechBadge}${statusPills}`;
+          const cls = [
+            'bt-unit',
+            'bt-foe',
+            enemy.isBoss ? 'bt-boss' : '',
+            isSelected ? 'selected' : '',
+            isDead ? 'dead' : '',
+            actingUnitId === enemy.id && !isDead ? 'bt-acting' : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
           return `
-            <button
-              type="button"
-              class="combat-enemy-card has-portrait ${isSelected ? 'selected' : ''} ${isDead ? 'dead' : ''}"
-              data-target-id="${enemy.id}"
-              data-fx-id="${enemy.id}"
-              ${isDead ? 'disabled' : ''}
-            >
-              ${this.enemyPortraitHtml(enemy)}
-              <div class="cc-card-body">
-              ${intentLine}
-              ${tellLine}
-              <div class="combat-card-head">
-                <strong class="${elite ? 'elite-name' : ''}">${this.escapeHtml(enemy.name)} ${phaseBadge}</strong>
-                ${weakLine}
+            <button type="button" class="${cls}" data-target-id="${enemy.id}" data-fx-id="${enemy.id}" ${isDead ? 'disabled' : ''} aria-label="Objetivo: ${this.escapeHtml(enemy.name)}">
+              <div class="bt-plate">
+                ${intentLine}
+                ${tellLine}
+                <div class="bt-name-row">
+                  <strong class="bt-name ${elite ? 'elite-name' : ''}">${this.escapeHtml(enemy.name)}</strong>
+                  ${phaseBadge}
+                  <span class="bt-lv">Nv.${enemy.level}</span>
+                </div>
+                <div class="hp-bar"><div class="hp-fill enemy-hp${hpCls(pct)}" style="width:${pct}%"></div></div>
+                <div class="bt-hp-text">${ICON_HEART} ${enemy.hp}/${enemy.maxHp} · <span title="${this.escapeHtml(this.defenseLabel(enemy.ac))}">${ICON_SHIELD} ${enemy.ac}</span></div>
+                ${tags ? `<div class="status-tags-row">${tags}</div>` : ''}
+                ${enemy.intent ? '' : alertLine}
+                ${isDead ? '<div class="target-tag dead-tag">Derrotado</div>' : ''}
               </div>
-              <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${enemy.hp}/${enemy.maxHp} • Nv. ${enemy.level} • <span title="${this.escapeHtml(this.defenseLabel(enemy.ac))}">${ICON_SHIELD} ${enemy.ac}</span></div>
-              ${eliteBadge || mechBadge || statusPills || captainBadge || addBadge ? `<div class="status-tags-row">${captainBadge}${addBadge}${eliteBadge}${mechBadge}${statusPills}</div>` : ''}
-              ${enemy.intent ? '' : alertLine}
-              <div class="hp-bar"><div class="hp-fill enemy-hp" style="width:${hpPct}%"></div></div>
-              ${isSelected ? '<div class="target-tag">Objetivo seleccionado</div>' : ''}
-              ${isDead ? '<div class="target-tag dead-tag">Derrotado</div>' : ''}
+              <div class="bt-stage">
+                <span class="bt-ground" aria-hidden="true"></span>
+                ${this.enemyPortraitHtml(enemy)}
+                ${isSelected ? '<span class="bt-target-mark" aria-hidden="true">▼</span>' : ''}
               </div>
             </button>
           `;
         })
         .join('');
 
-      statusHtml = room.players
-        .map((p) => {
-          const cfg = PLAYER_CLASSES[p.playerClass];
-          const hpPct = Math.max(0, Math.min(100, Math.round((p.hp / p.maxHp) * 100)));
-          const isDefending = combat.defendingIds.includes(p.id);
-          const isTurn = activeTurn?.kind === 'player' && activeTurn.id === p.id;
-          const pStatuses = this.renderStatusPills(combat.playerStatuses?.[p.id] ?? []);
-          return `
-            <div class="combat-ally-card has-portrait ${isTurn ? 'active-turn' : ''} ${p.hp <= 0 ? 'dead' : ''}" data-fx-id="${p.id}">
-              ${this.playerPortraitHtml(p)}
-              <div class="cc-card-body">
-              <div class="combat-card-head">
-                <span style="display:flex; align-items:center; gap:7px;">
-                  <span class="class-dot" style="background:${cfg.colorHex}; color:${cfg.colorHex}"></span>
-                  <strong>${this.escapeHtml(p.name)}${p.id === myPlayerId ? ' (Tú)' : ''}</strong>
-                  ${p.aprendiz ? `<span class="aprendiz-badge" title="Va 4+ niveles por detrás: gana más EXP, pega más fuerte y recibe menos daño.">Aprendiz: EXP x${p.catchupMult ?? 1}</span>` : ''}
-                </span>
-                <span class="badge badge-icon">${ICON_SHIELD} ${this.defenseLabel(p.ac)}</span>
-              </div>
-              <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${p.hp}/${p.maxHp}${isDefending ? ' • Defendiendo (-20%)' : ''}</div>
-              ${pStatuses ? `<div class="status-tags-row">${pStatuses}</div>` : ''}
-              <div class="hp-bar"><div class="hp-fill" style="width:${hpPct}%"></div></div>
-              </div>
-            </div>
-          `;
-        })
-        .join('');
+      partyHtml = room.players.map((p) => playerUnit(p, false)).join('');
     }
 
     const myLevel = me?.level ?? 1;
@@ -451,6 +433,12 @@ export class CombatModal {
       this.pending = null;
       this.openGroup = null;
       this.turnKey = turnKey;
+      // Phase 14: big "¡Tu turno!" banner for ~1 s (not again for the same turn after a Dúo answer)
+      const bannerKey = `${combat.id}:${combat.round}:${combat.turnIndex}:${relay ? relay.receiverId : ''}`;
+      if (bannerKey !== this.turnBannerKey) {
+        this.turnBannerKey = bannerKey;
+        showBanner(relay ? '¡Relevo! Tu turno (+30%)' : '¡Tu turno!', 'turn', FX_TURN_BANNER_MS);
+      }
       // Consejo: aim at the enemy it talks about
       const adv = guide?.advice;
       if (adv?.targetId && this.adviceOn(myLevel) && combat.enemies.some((e) => e.id === adv.targetId && e.hp > 0)) {
@@ -469,94 +457,59 @@ export class CombatModal {
     this.syncNewGroups(combat.id, unlocked);
 
     const roll = combat.lastRoll;
-    const logHtml = combat.log
-      .slice(-8)
-      .map((line) => `<div>${this.escapeHtml(line)}</div>`)
-      .join('');
+    const logLines = combat.log.slice(this.logExpanded ? -12 : -2);
+    const logHtml = logLines.map((line) => `<div>${this.escapeHtml(line)}</div>`).join('');
     const feedback = roll ? roll.plain ?? roll.headline ?? roll.summary : '';
     const feedbackCls = roll?.weakBonus ? 'cc-feedback weak' : roll?.actorKind === 'enemy' ? 'cc-feedback enemy' : 'cc-feedback';
 
-    const oldCard = overlay.querySelector<HTMLElement>('.combat-modal-card');
-    const savedScroll = oldCard ? oldCard.scrollTop : 0;
+    const statusText = isMyTurn
+      ? relay
+        ? '¡Relevo! +30% de daño'
+        : 'Tu turno'
+      : duoPending
+        ? combat.duoRequest?.trio
+          ? 'Esperando respuesta al Trío...'
+          : 'Esperando respuesta al Dúo...'
+        : activeTurn
+          ? `Turno de ${actingName ?? ''}${relay ? ' (Relevo)' : ''}`
+          : 'Combate';
+    const kind = isPvp ? 'Duelo PvP' : combat.isBoss ? 'Jefe del Reino' : 'Combate';
+    const theme = room.map?.theme ?? 'verdant';
 
+    overlay.className = 'modal-overlay bt-overlay';
     overlay.innerHTML = `
-      <div class="modal-card combat-modal-card" role="dialog" aria-modal="true" aria-labelledby="combat-title">
-        <div class="modal-header">
-          <div>
-            <div class="modal-kicker">${
-              isPvp ? 'Duelo PvP' : combat.isBoss ? 'Jefe del Reino' : 'Combate PvE'
-            } • Ronda ${combat.round}</div>
-            <h2 id="combat-title" class="modal-title">
-              ${
-                isMyTurn
-                  ? relay
-                    ? '¡RELEVO! Actúas ahora con +30% de daño'
-                    : '¡TU TURNO!'
-                  : duoPending
-                    ? combat.duoRequest?.trio
-                      ? 'Esperando respuesta al Trío...'
-                      : 'Esperando respuesta al Dúo...'
-                    : activeTurn
-                      ? `Turno de ${this.escapeHtml(actingName ?? '')}${relay ? ' (Relevo)' : ''}`
-                      : 'Combate'
-              }
-            </h2>
-          </div>
-          <div class="cc-header-right">
+      <div class="bt-screen bt-theme-${theme}${isMyTurn ? ' bt-my-turn' : ''}${fxReduced() ? ' bt-reduced' : ''}" role="dialog" aria-modal="true" aria-labelledby="combat-title">
+        <div class="bt-top">
+          <div class="bt-round" title="${this.escapeHtml(kind)}">${isPvp ? '⚔️' : combat.isBoss ? '👑' : '⚔'} R${combat.round}</div>
+          <div class="bt-turns" aria-label="Orden de turnos">${turnChipsHtml}</div>
+          <div class="bt-top-right">
+            <span id="combat-title" class="bt-status ${isMyTurn ? 'mine' : activeTurn?.kind === 'enemy' ? 'enemy' : ''}">${this.escapeHtml(statusText)}</span>
             <button type="button" id="cc-info-btn" class="btn btn-sm btn-secondary cc-info-btn" title="Grimorio (G)" aria-label="Abrir el Grimorio">i</button>
-            <span class="source-pill ${isMyTurn ? 'source-ai' : 'source-cache'}">
-              ${isMyTurn ? 'Tu turno' : activeTurn?.kind === 'enemy' ? 'Turno enemigo' : 'Esperando'}
-            </span>
           </div>
         </div>
-
         ${this.renderRegionBanner(combat)}
         ${this.renderSupportBanner(combat)}
-        <div class="turn-bar${combat.turnOrder.length > 6 ? ' compact' : ''}">${turnPillsHtml}</div>
 
-        <div class="combat-arena-grid">
-          <div>
-            <div class="field-label">${isPvp ? 'Rivales (toca para elegir objetivo)' : 'Enemigos (toca para elegir objetivo)'}</div>
-            <div class="combat-enemies-list">${targetsHtml}</div>
-          </div>
-          <div>
-            <div class="field-label">${isPvp ? 'Tu estado' : 'Grupo'}</div>
-            <div class="combat-allies-list">${statusHtml}</div>
-          </div>
-        </div>
-
-        ${feedback ? `<div class="${feedbackCls}">${this.escapeHtml(feedback)}</div>` : ''}
-
-        <div id="combat-action-qte-slot"></div>
-
-        ${this.renderActionsHtml(room, combat, me ?? null, guide, isMyTurn, unlocked, Boolean(relay))}
-
-        <div class="cc-options">
-          <label class="cc-toggle"><input type="checkbox" id="cc-confirm-toggle" ${this.confirmActions() ? 'checked' : ''}/> Confirmar acciones</label>
-          <label class="cc-toggle"><input type="checkbox" id="cc-advice-toggle" ${this.adviceOn(myLevel) ? 'checked' : ''}/> Consejo</label>
-          <button type="button" id="cc-details-btn" class="btn btn-sm btn-secondary">${this.showDetails ? 'Ocultar detalles' : 'Detalles'}</button>
+        <div class="bt-scene">
+          <div class="bt-foes" data-count="${isPvp ? room.players.length - 1 : combat.enemies.length}">${foesHtml}</div>
+          <div class="bt-party" data-count="${isPvp ? 1 : room.players.length}">${partyHtml}</div>
+          ${feedback ? `<div class="bt-feedback ${feedbackCls}">${this.escapeHtml(feedback)}</div>` : ''}
+          <div id="combat-action-qte-slot" class="bt-qte-slot"></div>
           ${
-            isHost && activeTurn?.kind === 'player' && !isMyTurn
-              ? `<button type="button" id="combat-skip-btn" class="btn btn-sm btn-secondary">Saltar turno (Líder)</button>`
+            this.showDetails
+              ? `<div class="dice-stage bt-dice" id="combat-dice-stage">${this.renderDiceStageHtml(roll)}</div>`
               : ''
           }
         </div>
 
-        ${
-          this.showDetails
-            ? `<div class="dice-stage" id="combat-dice-stage">${this.renderDiceStageHtml(roll)}</div>
-               <div class="combat-mini-log">${logHtml}</div>`
-            : ''
-        }
+        ${this.renderActionsHtml(room, combat, me ?? null, guide, isMyTurn, unlocked, Boolean(relay), logHtml, isHost && activeTurn?.kind === 'player' && !isMyTurn, feedback ? `<div class="bt-feedback-inline ${feedbackCls}">${this.escapeHtml(feedback)}</div>` : '')}
       </div>
     `;
 
-    const newCard = overlay.querySelector<HTMLElement>('.combat-modal-card');
-    if (newCard) newCard.scrollTop = savedScroll;
     this.lastCombatRoom = room;
     this.playHitFx(room, combat);
 
-    overlay.querySelectorAll<HTMLButtonElement>('.combat-enemy-card').forEach((btn) => {
+    overlay.querySelectorAll<HTMLButtonElement>('.bt-foe[data-target-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.dataset.targetId;
         if (id) {
@@ -567,7 +520,7 @@ export class CombatModal {
       });
     });
     overlay.querySelectorAll<HTMLButtonElement>('[data-group]').forEach((btn) => {
-      btn.addEventListener('click', () => this.onGroupTap(btn.dataset.group as CombatGroup));
+      btn.addEventListener('click', () => this.onGroupTap(btn.dataset.group as MenuId | 'defend'));
     });
     overlay.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -598,9 +551,14 @@ export class CombatModal {
       this.showDetails = !this.showDetails;
       this.rerender();
     });
+    overlay.querySelector('#bt-log')?.addEventListener('click', () => {
+      this.logExpanded = !this.logExpanded;
+      this.rerender();
+    });
     overlay.querySelector('#combat-skip-btn')?.addEventListener('click', () => {
       this.callbacks.onSkipTurn();
     });
+    this.bindPreviewHover(overlay);
     this.bindHoldTips(overlay);
     this.installKeys();
     this.syncDuoPrompt(combat, myPlayerId);
@@ -609,7 +567,8 @@ export class CombatModal {
       const signature = `${combat.round}:${combat.turnIndex}:${roll.summary}`;
       if (signature !== this.lastAnimatedSignature) {
         this.lastAnimatedSignature = signature;
-        this.animateDice(roll);
+        this.playActionAnim(roll);
+        if (this.showDetails) this.animateDice(roll);
         if ((roll.actionType === 'duo' || roll.actionType === 'trio') && this.duoAnimSignature !== signature) {
           this.duoAnimSignature = signature;
           this.playDuoAnimation(roll);
@@ -619,7 +578,8 @@ export class CombatModal {
   }
 
   // ---------------------------------------------------------------------------
-  // Phase 7: 4 big buttons + 2 small, two taps, Consejo, keys
+  // Phase 14: 4 big buttons (Luchar, Objetos, Equipo, Defender) + sub-menus.
+  // Keeps Phase 7: previews, two taps, Consejo, keys, unlock by level.
   // ---------------------------------------------------------------------------
 
   private renderActionsHtml(
@@ -629,7 +589,10 @@ export class CombatModal {
     guide: CombatGuide | null,
     isMyTurn: boolean,
     unlocked: (g: CombatGroup) => boolean,
-    inRelay: boolean
+    inRelay: boolean,
+    logHtml: string,
+    canSkip: boolean,
+    feedbackHtml = ''
   ): string {
     if (!me) return '';
     const isPvp = combat.mode === 'pvp';
@@ -639,8 +602,12 @@ export class CombatModal {
     const advice = guide && this.adviceOn(me.level ?? 1) ? guide.advice : null;
     const items = this.groupItems(room, combat, me, guide);
     const cds = combat.cooldownsByPlayer?.[me.id] ?? {};
+    const trap = combat.region?.trap ?? null;
+    const trappedGroup = (g: CombatGroup): boolean =>
+      Boolean(trap) &&
+      ((g === 'attack' && trap === 'attack') || (g === 'luck' && trap === 'luck') || (g === 'skills' && (trap === 'skill' || trap === 'special')));
 
-    // Pending line
+    // Preview line: the only place with the detail
     let previewLine = '';
     if (this.pending && isMyTurn) {
       const p = pv(this.pending.action, this.pending.key) ?? (this.pending.targeted ? undefined : pv(this.pending.action, '_'));
@@ -658,98 +625,112 @@ export class CombatModal {
             : this.escapeHtml(label);
       const duoPv = teamUp ? pv(this.pending.action, target) : undefined;
       const shown = duoPv ?? p;
+      const pendTrap = trap && trapOfAction(this.pending.action) === trap ? '🪤 ' : '';
       previewLine = `
-        <div class="cc-preview-line" ${shown ? `title="${this.escapeHtml(shown.detail)}"` : ''}>
-          <span>${head}${shown ? `: <strong>${this.escapeHtml(shown.short)}</strong>` : ''}${shown?.weak ? ' <span class="cc-weak-tag">¡PUNTO DÉBIL!</span>' : ''}</span>
+        <div class="cc-preview-line bt-preview" ${shown ? `title="${this.escapeHtml(shown.detail)}"` : ''}>
+          <span class="bt-preview-text">${pendTrap}${head}${shown ? `: <strong>${this.escapeHtml(shown.short)}</strong>` : ''}${shown?.weak ? ' <span class="cc-weak-tag">¡PUNTO DÉBIL!</span>' : ''}</span>
           <span class="cc-preview-actions">
             <button type="button" id="cc-confirm-btn" class="btn btn-sm">Confirmar (Enter)</button>
             <button type="button" id="cc-back-btn" class="btn btn-sm btn-secondary">Atrás (Esc)</button>
           </span>
         </div>`;
     } else if (isMyTurn) {
-      previewLine = `<div class="cc-preview-line cc-hint">${this.confirmActions() ? 'Toca una acción para ver qué hará; toca otra vez para confirmar.' : 'Toca una acción para usarla.'}</div>`;
+      const hint = advice
+        ? `💡 ${this.escapeHtml(advice.reason)}`
+        : this.confirmActions()
+          ? 'Toca una acción para ver qué hará; toca otra vez para confirmar.'
+          : 'Toca una acción para usarla.';
+      previewLine = `<div class="cc-preview-line cc-hint bt-preview" data-default="1"><span class="bt-preview-text">${hint}</span></div>`;
+    } else {
+      previewLine = `<div class="cc-preview-line cc-hint bt-preview bt-wait" data-default="1"><span class="bt-preview-text">Espera tu turno.</span></div>`;
     }
 
-    const bigBtn = (g: 'attack' | 'skills' | 'luck' | 'defend', key: number): string => {
-      // Keep the slot so every button stays in the same place as new ones appear
-      if (!unlocked(g)) return '<div class="cc-big-empty" aria-hidden="true"></div>';
-      const info = GROUP_INFO[g];
-      let sub = '';
-      let tip = info.tip;
-      let disabled = !isMyTurn;
-      let badge = '';
-      if (g === 'attack' || g === 'luck') {
-        const p = pv(g, target);
-        if (p) {
-          sub = p.short;
-          tip = p.detail;
-        }
-        if (isMyTurn && !target) disabled = true;
-      } else if (g === 'defend') {
-        const p = pv('defend', '_');
-        if (p) {
-          sub = p.short;
-          tip = p.detail;
-        }
-      } else {
-        const ready = items.skills.length;
-        if (ready > 0) badge = `<span class="cc-badge">${ready}</span>`;
-        if (isMyTurn && ready === 0) {
-          disabled = true;
-          const left = Object.entries(cds)
-            .filter(([k]) => k !== 'relay')
-            .map(([, v]) => v)
-            .filter((v) => v > 0);
-          sub = left.length > 0 ? `Listo en ${Math.min(...left)} turno${Math.min(...left) === 1 ? '' : 's'}` : 'Sin habilidades';
-        } else if (ready > 0) {
-          sub = `${ready} lista${ready === 1 ? '' : 's'}`;
-        }
+    const isSel = (m: MenuId | 'defend'): boolean => {
+      if (this.openGroup === m) return true;
+      const g = this.pending ? groupOf(this.pending.action) : null;
+      if (!g || this.openGroup) return false;
+      return m === 'defend' ? g === 'defend' : false;
+    };
+    const fightGroups: CombatGroup[] = ['attack', 'skills', 'luck'];
+    const skillsReady = items.skills.length;
+    const skillsSub = (): string => {
+      if (skillsReady > 0) return `${skillsReady} lista${skillsReady === 1 ? '' : 's'}`;
+      const left = Object.entries(cds)
+        .filter(([k]) => k !== 'relay')
+        .map(([, v]) => v)
+        .filter((v) => v > 0);
+      return left.length > 0 ? `Listo en ${Math.min(...left)} turno${Math.min(...left) === 1 ? '' : 's'}` : 'Sin habilidades';
+    };
+
+    // Main 2x2 buttons: one icon, one word
+    const mainBtn = (
+      m: MenuId | 'defend',
+      key: number,
+      icon: string,
+      label: string,
+      tip: string,
+      opts: { locked?: number; disabled?: boolean; advice?: boolean; fresh?: boolean; badge?: number; glow?: boolean; trapped?: boolean }
+    ): string => {
+      if (opts.locked) {
+        return `<div class="bt-cmd-btn bt-locked" title="Se desbloquea en Nv. ${opts.locked}" data-tip="Se desbloquea en Nv. ${opts.locked}"><span class="bt-cmd-icon">🔒</span><span class="bt-cmd-word">${label}</span><span class="bt-lock-lv">Nv. ${opts.locked}</span></div>`;
       }
-      const sel =
-        (this.pending && groupOf(this.pending.action) === g) || this.openGroup === g ? ' cc-selected' : '';
-      const adv = advice && advice.group === g ? ' cc-advice' : '';
-      const fresh = this.newGroups.has(g) ? ' cc-new' : '';
-      // Phase 13: Trampas Trasgas mark the trapped button
-      const trap = combat.region?.trap ?? null;
-      const trapped =
-        trap && ((g === 'attack' && trap === 'attack') || (g === 'luck' && trap === 'luck') || (g === 'skills' && (trap === 'skill' || trap === 'special')));
-      if (trapped && trap) tip = `🪤 Trampa en ${TRAP_LABELS[trap]}: usarla cuesta un 10% de tu vida máxima. ${tip}`;
-      return `<button type="button" class="cc-big cc-${g}${sel}${adv}${fresh}${trapped ? ' cc-trapped' : ''}" data-group="${g}" title="${this.escapeHtml(tip)}" data-tip="${this.escapeHtml(tip)}" ${disabled ? 'disabled' : ''}>
-        <span class="cc-key">${key}</span>${badge}
-        ${fresh ? '<span class="cc-new-tag">¡Nuevo!</span>' : ''}
-        <span class="cc-big-title">${trapped ? '🪤 ' : ''}${info.icon} ${info.label}</span>
-        ${sub ? `<span class="cc-big-sub">${this.escapeHtml(sub)}</span>` : ''}
-        ${adv && advice ? `<span class="cc-advice-reason">💡 ${this.escapeHtml(advice.reason)}</span>` : ''}
+      const cls = [
+        'cc-big',
+        'bt-cmd-btn',
+        `bt-cmd-${m}`,
+        isSel(m) ? 'cc-selected' : '',
+        opts.advice ? 'cc-advice' : '',
+        opts.fresh ? 'cc-new' : '',
+        opts.glow ? 'cc-glow' : '',
+        opts.trapped ? 'cc-trapped' : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const fullTip = `${opts.trapped && trap ? `🪤 Trampa en ${TRAP_LABELS[trap]}: usarla cuesta un 10% de tu vida máxima. ` : ''}${tip}`;
+      return `<button type="button" class="${cls}" data-group="${m}" title="${this.escapeHtml(fullTip)}" data-tip="${this.escapeHtml(fullTip)}" ${opts.disabled ? 'disabled' : ''}>
+        <span class="cc-key">${key}</span>${opts.badge ? `<span class="cc-badge">${opts.badge}</span>` : ''}
+        ${opts.fresh ? '<span class="cc-new-tag">¡Nuevo!</span>' : ''}
+        <span class="bt-cmd-icon">${icon}</span><span class="bt-cmd-word">${label}</span>${opts.trapped ? '<span class="bt-trap-mark" aria-label="Trampa">🪤</span>' : ''}
       </button>`;
     };
 
-    const smallBtn = (g: 'items' | 'team', key: number): string => {
-      if (!unlocked(g)) return '';
-      if (g === 'team' && !coop) return '';
-      const list = g === 'items' ? items.items : items.team;
-      // Off-turn, show what you carry; on your turn, hide if nothing can be used
-      const count = g === 'items' ? this.itemCount(combat, me) : list.length;
-      if (count === 0) return '';
-      if (isMyTurn && list.length === 0) return '';
-      const info = GROUP_INFO[g];
-      const glow =
-        g === 'team' &&
-        ((combat.duoBar ?? 0) >= DUO_BAR_MAX || room.players.some((p) => p.id !== me.id && p.hp <= 0 && !(combat.rescuedIds ?? []).includes(p.id)))
-          ? ' cc-glow'
-          : '';
-      const sel = this.openGroup === g ? ' cc-selected' : '';
-      const adv = advice && advice.group === g ? ' cc-advice' : '';
-      const fresh = this.newGroups.has(g) ? ' cc-new' : '';
-      return `<button type="button" class="cc-small cc-${g}${glow}${sel}${adv}${fresh}" data-group="${g}" title="${this.escapeHtml(info.tip)}" data-tip="${this.escapeHtml(info.tip)}" ${!isMyTurn ? 'disabled' : ''}>
-        <span class="cc-key">${key}</span><span class="cc-badge">${count}</span>
-        ${fresh ? '<span class="cc-new-tag">¡Nuevo!</span>' : ''}
-        <span>${info.icon} ${info.label}</span>
-        ${adv && advice ? `<span class="cc-advice-reason">💡 ${this.escapeHtml(advice.reason)}</span>` : ''}
-      </button>`;
-    };
-
-    let subPanel = '';
-    if (isMyTurn && this.openGroup && this.openGroup !== 'attack' && this.openGroup !== 'luck' && this.openGroup !== 'defend') {
+    let cmdHtml = '';
+    if (isMyTurn && this.openGroup === 'fight') {
+      // Luchar sub-menu: Atacar, Habilidades, Suerte
+      const btns = fightGroups
+        .filter((g) => unlocked(g))
+        .map((g, i) => {
+          const info = GROUP_INFO[g];
+          const trapped = trappedGroup(g);
+          const fresh = this.newGroups.has(g);
+          const adv = Boolean(advice && advice.group === g);
+          let tip = info.tip;
+          let disabled = false;
+          let sub = '';
+          let attrs = '';
+          if (g === 'skills') {
+            disabled = skillsReady === 0;
+            sub = skillsSub();
+            attrs = 'data-group="skills"';
+          } else {
+            const p = pv(g, target);
+            if (p) tip = p.detail;
+            disabled = !target;
+            attrs = `data-act="${g}" data-key="${target}" data-targeted="1"`;
+          }
+          if (trapped && trap) tip = `🪤 Trampa en ${TRAP_LABELS[trap]}: usarla cuesta un 10% de tu vida máxima. ${tip}`;
+          const sel =
+            (this.pending && this.pending.action === g) ? ' cc-selected' : '';
+          return `<button type="button" class="cc-sub-btn bt-sub-${g}${sel}${adv ? ' cc-advice' : ''}${fresh ? ' cc-new' : ''}${trapped ? ' cc-trapped' : ''}" ${attrs} title="${this.escapeHtml(tip)}" data-tip="${this.escapeHtml(tip)}" ${disabled ? 'disabled' : ''}>
+            <span class="cc-key">${i + 1}</span>${g === 'skills' && skillsReady > 0 ? `<span class="cc-badge">${skillsReady}</span>` : ''}
+            ${fresh ? '<span class="cc-new-tag">¡Nuevo!</span>' : ''}
+            <span class="cc-sub-title">${trapped ? '🪤 ' : ''}${info.icon} ${info.label}</span>
+            ${g === 'skills' ? `<span class="cc-big-sub">${this.escapeHtml(sub)}</span>` : ''}
+          </button>`;
+        })
+        .join('');
+      cmdHtml = this.subMenuHtml('Luchar', btns);
+    } else if (isMyTurn && this.openGroup && this.openGroup !== 'fight') {
       const list =
         this.openGroup === 'skills' ? items.skills : this.openGroup === 'items' ? items.items : items.team;
       const btns = list
@@ -759,10 +740,10 @@ export class CombatModal {
             : it.action === 'duo' || it.action === 'trio'
               ? pv(it.action, target)
               : pv(it.action, it.key);
-          const sel = this.pending && this.pending.action === it.action && this.pending.key === it.key ? ' cc-selected' : '';
+          const sel = this.pending && this.pending.action === it.action && this.pending.key === (it.targeted ? target : it.key) ? ' cc-selected' : '';
           const adv =
             advice && advice.action === it.action && (!advice.targetId || it.targeted || advice.targetId === it.key) ? ' cc-advice' : '';
-          const subTrap = combat.region?.trap && trapOfAction(it.action) === combat.region.trap;
+          const subTrap = trap && trapOfAction(it.action) === trap;
           const tip = `${subTrap ? '🪤 Trampa: cuesta un 10% de tu vida máxima. ' : ''}${p?.detail ?? it.label}`;
           return `<button type="button" class="cc-sub-btn${sel}${adv}${subTrap ? ' cc-trapped' : ''}" data-act="${it.action}" data-key="${it.targeted ? target : it.key}" data-targeted="${it.targeted ? 1 : 0}" title="${this.escapeHtml(tip)}" data-tip="${this.escapeHtml(tip)}">
             <span class="cc-key">${i + 1}</span>
@@ -771,25 +752,63 @@ export class CombatModal {
           </button>`;
         })
         .join('');
-      subPanel = `
-        <div class="cc-sub-panel">
-          <div class="cc-sub-head">
-            <strong>${GROUP_INFO[this.openGroup].label}</strong>
-            <button type="button" id="cc-back-btn" class="btn btn-sm btn-secondary">Atrás (Esc)</button>
-          </div>
-          <div class="cc-sub-grid">${btns}</div>
-        </div>`;
-      if (this.pending) {
-        // The pending line already has its own Atrás button
-        subPanel = subPanel.replace('id="cc-back-btn"', 'data-back="1"');
-      }
+      const title = this.openGroup === 'skills' ? 'Habilidades' : this.openGroup === 'items' ? 'Objetos' : 'Equipo';
+      cmdHtml = this.subMenuHtml(title, btns || '<div class="bt-sub-empty">Nada que usar ahora.</div>');
+    } else {
+      const fightOpen = fightGroups.filter((g) => unlocked(g));
+      const fightTrapped = fightOpen.some((g) => trappedGroup(g));
+      const fightTip = fightOpen.map((g) => `${GROUP_INFO[g].label}: ${GROUP_INFO[g].tip}`).join(' ');
+      const fightAdv = Boolean(advice && fightGroups.includes(advice.group));
+      const fightFresh = fightGroups.some((g) => this.newGroups.has(g));
+
+      const itemCount = this.itemCount(combat, me);
+      const itemsTip = itemCount > 0 ? GROUP_INFO.items.tip : 'No llevas pociones ni bombas.';
+      const itemsLocked = !unlocked('items') ? COMBAT_GROUP_UNLOCK.items : 0;
+
+      const teamLocked = coop && !unlocked('team') ? COMBAT_GROUP_UNLOCK.team : 0;
+      const teamTip = !coop ? 'Equipo necesita aliados en el combate.' : GROUP_INFO.team.tip;
+      const teamGlow =
+        coop &&
+        ((combat.duoBar ?? 0) >= DUO_BAR_MAX || room.players.some((p) => p.id !== me.id && p.hp <= 0 && !(combat.rescuedIds ?? []).includes(p.id)));
+
+      const defP = pv('defend', '_');
+      cmdHtml = `<div class="cc-main-grid bt-cmd-grid">
+        ${mainBtn('fight', 1, ICON_SWORD, 'Luchar', fightTip, {
+          disabled: !isMyTurn || fightOpen.length === 0,
+          advice: fightAdv,
+          fresh: fightFresh,
+          trapped: fightTrapped,
+          badge: fightOpen.includes('skills') && skillsReady > 0 ? skillsReady : 0,
+        })}
+        ${mainBtn('items', 2, ICON_POTION, 'Objetos', itemsTip, {
+          locked: itemsLocked,
+          disabled: !isMyTurn || items.items.length === 0,
+          advice: Boolean(advice && advice.group === 'items'),
+          fresh: this.newGroups.has('items'),
+          badge: itemCount,
+        })}
+        ${mainBtn('team', 3, '⚡', 'Equipo', teamTip, {
+          locked: teamLocked,
+          disabled: !isMyTurn || !coop || items.team.length === 0,
+          advice: Boolean(advice && advice.group === 'team'),
+          fresh: coop && this.newGroups.has('team'),
+          badge: coop ? items.team.length : 0,
+          glow: Boolean(teamGlow),
+        })}
+        ${mainBtn('defend', 4, ICON_SHIELD, 'Defender', defP?.detail ?? GROUP_INFO.defend.tip, {
+          locked: !unlocked('defend') ? COMBAT_GROUP_UNLOCK.defend : 0,
+          disabled: !isMyTurn,
+          advice: Boolean(advice && advice.group === 'defend'),
+          fresh: this.newGroups.has('defend'),
+        })}
+      </div>`;
     }
 
     const duoBarHtml = coop
       ? (() => {
           const bar = Math.max(0, Math.min(DUO_BAR_MAX, combat.duoBar ?? 0));
           const pct = Math.round((bar / DUO_BAR_MAX) * 100);
-          return `<div class="duo-bar-row">
+          return `<div class="duo-bar-row bt-duo-row">
             <span class="duo-bar-label">Barra Dúo</span>
             <div class="duo-bar ${bar >= DUO_BAR_MAX ? 'full' : ''}"><div class="duo-bar-fill" style="width:${pct}%"></div></div>
             <span class="duo-bar-value">${bar}/${DUO_BAR_MAX}</span>
@@ -797,17 +816,53 @@ export class CombatModal {
         })()
       : '';
 
+    const myLevel = me.level ?? 1;
     return `
-      <div class="cc-actions">
-        ${previewLine}
-        <div class="cc-main-grid">
-          ${bigBtn('attack', 1)}${bigBtn('skills', 2)}${bigBtn('luck', 3)}${bigBtn('defend', 4)}
+      <div class="bt-menu">
+        <div class="bt-msg">
+          ${feedbackHtml}
+          ${previewLine}
+          <div id="bt-log" class="bt-log${this.logExpanded ? ' expanded' : ''}" role="button" tabindex="0" title="${this.logExpanded ? 'Toca para cerrar' : 'Toca para ver más'}">
+            ${logHtml || '<div class="bt-log-empty">¡Empieza el combate!</div>'}
+            <span class="bt-log-toggle">${this.logExpanded ? '▲' : '▼'}</span>
+          </div>
+          ${this.renderSupportButtons(room, combat, me, isMyTurn)}
+          ${duoBarHtml}
+          <div class="cc-options bt-options">
+            <label class="cc-toggle"><input type="checkbox" id="cc-confirm-toggle" ${this.confirmActions() ? 'checked' : ''}/> Confirmar</label>
+            <label class="cc-toggle"><input type="checkbox" id="cc-advice-toggle" ${this.adviceOn(myLevel) ? 'checked' : ''}/> Consejo</label>
+            <button type="button" id="cc-details-btn" class="btn btn-sm btn-secondary">${this.showDetails ? 'Ocultar dados' : 'Dados'}</button>
+            ${canSkip ? `<button type="button" id="combat-skip-btn" class="btn btn-sm btn-secondary">Saltar turno (Líder)</button>` : ''}
+          </div>
         </div>
-        <div class="cc-small-row">${smallBtn('items', 5)}${smallBtn('team', 6)}</div>
-        ${subPanel}
-        ${this.renderSupportButtons(room, combat, me, isMyTurn)}
-        ${duoBarHtml}
+        <div class="bt-cmd">${cmdHtml}</div>
       </div>`;
+  }
+
+  private subMenuHtml(title: string, btns: string): string {
+    const back = this.pending ? 'data-back="1"' : 'id="cc-back-btn"';
+    return `<div class="cc-sub-panel bt-sub-panel">
+      <div class="cc-sub-head">
+        <strong>${this.escapeHtml(title)}</strong>
+        <button type="button" ${back} class="btn btn-sm btn-secondary">Atrás (Esc)</button>
+      </div>
+      <div class="cc-sub-grid bt-sub-grid">${btns}</div>
+    </div>`;
+  }
+
+  /** Phase 14: hovering a button shows its detail in the preview line. */
+  private bindPreviewHover(root: HTMLElement): void {
+    const line = root.querySelector<HTMLElement>('.bt-preview[data-default] .bt-preview-text');
+    if (!line) return;
+    const base = line.innerHTML;
+    root.querySelectorAll<HTMLElement>('.bt-cmd [data-tip]').forEach((el) => {
+      el.addEventListener('mouseenter', () => {
+        line.textContent = el.dataset.tip ?? '';
+      });
+      el.addEventListener('mouseleave', () => {
+        line.innerHTML = base;
+      });
+    });
   }
 
   /** Usable actions inside each small group, from the server previews (only what can be used). */
@@ -907,18 +962,16 @@ export class CombatModal {
     return Date.now() - this.turnStartedAt < TURN_INPUT_LOCK_MS;
   }
 
-  private onGroupTap(g: CombatGroup): void {
+  private onGroupTap(g: MenuId | 'defend'): void {
     if (!this.turnKey || this.locked()) return;
-    if (g === 'attack' || g === 'luck') {
-      this.onActionTap(g, this.selectedTargetId ?? '', true);
-      return;
-    }
     if (g === 'defend') {
+      this.openGroup = null;
       this.onActionTap('defend', '_', false);
       return;
     }
     this.pending = null;
-    this.openGroup = this.openGroup === g ? null : g;
+    if (g === 'skills') this.openGroup = 'skills';
+    else this.openGroup = this.openGroup === g ? null : g;
     this.rerender();
   }
 
@@ -957,6 +1010,7 @@ export class CombatModal {
 
   private goBack(): void {
     if (this.pending) this.pending = null;
+    else if (this.openGroup === 'skills') this.openGroup = 'fight';
     else if (this.openGroup) this.openGroup = null;
     else return;
     this.rerender();
@@ -990,7 +1044,8 @@ export class CombatModal {
         btn?.click();
         return;
       }
-      const groups: CombatGroup[] = ['attack', 'skills', 'luck', 'defend', 'items', 'team'];
+      // Phase 14: 1 Luchar, 2 Objetos, 3 Equipo, 4 Defender
+      const groups = ['fight', 'items', 'team', 'defend'];
       const g = groups[n - 1];
       const btn = g ? this.overlayEl.querySelector<HTMLButtonElement>(`[data-group="${g}"]`) : null;
       if (btn && !btn.disabled) btn.click();
@@ -1356,6 +1411,7 @@ export class CombatModal {
     );
     if (hasDice && roll) {
       const overlay = this.ensureOverlay();
+      overlay.className = 'modal-overlay';
       overlay.innerHTML = `
         <div class="modal-card" role="dialog" aria-modal="true" aria-label="Último golpe">
           <div class="modal-kicker">Último golpe</div>
@@ -1458,6 +1514,58 @@ export class CombatModal {
     this.fxRollSig = rollSig;
   }
 
+  /** Phase 14: attacker lunges at the target and back, then one effect for the action. */
+  private playActionAnim(roll: DiceRollBreakdown): void {
+    const overlay = this.overlayEl;
+    if (!overlay) return;
+    const t = roll.actionType;
+    if (t === 'skip' || t === 'relay' || t === 'support') return;
+    const unit = (id?: string): HTMLElement | null =>
+      id ? Array.from(overlay.querySelectorAll<HTMLElement>('.bt-unit[data-fx-id]')).find((el) => el.dataset.fxId === id) ?? null : null;
+    const stage = (el: HTMLElement | null): HTMLElement | null => el?.querySelector<HTMLElement>('.bt-stage') ?? null;
+    const portrait = (el: HTMLElement | null): HTMLElement | null => el?.querySelector<HTMLElement>('[data-portrait]') ?? el;
+    const actor = unit(roll.actorId);
+    const target = unit(roll.targetId);
+    const offensive = ['attack', 'luck', 'special', 'skill_safe', 'skill_pierce', 'skill_race', 'spirit', 'bomb', 'duo', 'trio'].includes(t);
+    // Area attacks have no single target: aim at the other side of the field
+    const aim =
+      target && target !== actor
+        ? portrait(target)
+        : overlay.querySelector<HTMLElement>(roll.actorKind === 'enemy' ? '.bt-party' : '.bt-foes');
+    const lunges = offensive && aim && !(target && target === actor);
+    if (lunges) {
+      lunge(stage(actor), aim);
+      if (t === 'duo' || t === 'trio') {
+        lunge(stage(unit(roll.partnerId)), aim);
+        if (t === 'trio') lunge(stage(unit(roll.partner2Id)), aim);
+      }
+    }
+
+    let kind: ActionFx | null = null;
+    let at: HTMLElement | null = null;
+    const healing = (roll.healAmount ?? 0) > 0 && !(roll.damageTotal ?? 0);
+    if (t === 'defend' || t === 'skill_shield') {
+      kind = 'shield';
+      at = actor;
+    } else if (t === 'potion' || t === 'rescue' || healing) {
+      kind = 'sparkle';
+      at = t === 'rescue' ? target ?? actor : target && target.classList.contains('bt-ally') ? target : actor;
+    } else if (t === 'luck') {
+      kind = 'coin';
+      at = target ?? actor;
+    } else if (t === 'special' || t === 'skill_safe' || t === 'skill_pierce' || t === 'skill_race' || t === 'spirit') {
+      kind = 'flash';
+      at = target ?? actor;
+    } else if (roll.hit !== false) {
+      kind = 'slash';
+      at = target;
+    }
+    if (!kind || !at) return;
+    const fxKind = kind;
+    const fxAt = portrait(at);
+    window.setTimeout(() => actionEffect(fxAt, fxKind), lunges && !fxReduced() ? 150 : 0);
+  }
+
   /** Boss beaten: screen flash + "¡<boss> ha caído!". */
   private playBossDownFx(outcome: CombatEndedPayload): void {
     const combat = this.lastCombatRoom?.combat;
@@ -1502,6 +1610,7 @@ export class CombatModal {
 
   private renderOutcome(outcome: CombatEndedPayload): void {
     const overlay = this.ensureOverlay();
+    overlay.className = 'modal-overlay';
     const mine = this.myPlayerId ?? '';
     const myXp = outcome.xpByPlayer?.[mine] ?? outcome.xpGained;
     const myGold = outcome.goldByPlayer?.[mine] ?? outcome.goldGained;
