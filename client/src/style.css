@@ -4329,3 +4329,41 @@ body {
   .bt-foes { grid-column: 2; grid-row: 1; align-self: start; }
   .bt-party { grid-column: 1; grid-row: 1; align-self: end; }
 }
+
+/* Damage reduction badge on my portrait */
+.bt-dr-badge {
+  position: absolute;
+  z-index: 3;
+  bottom: 0;
+  right: 0;
+  padding: 2px 8px;
+  border: 1px solid #7dd3fc;
+  border-radius: 999px;
+  background: #0c2a3d;
+  color: #e0f2fe;
+  font-size: 0.75rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+.bt-dr-badge.worse { border-color: #fca5a5; background: #3d0c0c; color: #fee2e2; }
+.bt-dr-pop {
+  position: absolute;
+  z-index: 20;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 190px;
+  padding: 8px 10px;
+  border: 1px solid #7dd3fc;
+  border-radius: 10px;
+  background: #0b1622;
+  color: #e5eef7;
+  font-size: 0.78rem;
+  text-align: left;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+.bt-dr-title { font-weight: 900; margin-bottom: 4px; }
+.bt-dr-pop ul { list-style: none; margin: 0; padding: 0; }
+.bt-dr-pop li, .bt-dr-total { display: flex; justify-content: space-between; gap: 12px; }
+.bt-dr-total { margin-top: 4px; padding-top: 4px; border-top: 1px solid #2b4257; }
+.bt-dr-dodge { margin-top: 4px; color: #9fb3c8; font-size: 0.72rem; }

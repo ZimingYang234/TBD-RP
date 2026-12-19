@@ -37,6 +37,7 @@ import {
   type CombatStatus,
   type DiceRollBreakdown,
   type PublicRoomState,
+  type DamageReductionInfo,
 } from '@tbd/shared';
 import { ICON_HEART, ICON_LUCK, ICON_POTION, ICON_RAPHAEL, ICON_SHIELD, ICON_SWORD, ICON_URIEL } from './icons';
 import { statsLine } from './itemText';
@@ -112,6 +113,8 @@ export class CombatModal {
   private pendingOutcome: CombatEndedPayload | null = null;
   private finalBlowStarted = false;
   private selectedTargetId: string | null = null;
+  /** Shield badge: breakdown open. */
+  private drOpen = false;
   private lastAnimatedSignature: string | null = null;
   private diceTimer: number | null = null;
   private dodgeTimer: number | null = null;
@@ -330,6 +333,7 @@ export class CombatModal {
           <span class="bt-ground" aria-hidden="true"></span>
           ${this.playerPortraitHtml(p)}
           ${isMe && !foe ? '<span class="bt-me-tag">Tú</span>' : ''}
+          ${isMe && !foe && !isDead ? this.reductionBadgeHtml(combat.reductions?.[p.id]) : ''}
           ${isSelected ? '<span class="bt-target-mark" aria-hidden="true">▼</span>' : ''}
         </div>`;
       if (foe) {
@@ -508,6 +512,12 @@ export class CombatModal {
 
     this.lastCombatRoom = room;
     this.playHitFx(room, combat);
+
+    overlay.querySelector<HTMLButtonElement>('.bt-dr-badge')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.drOpen = !this.drOpen;
+      this.rerender();
+    });
 
     overlay.querySelectorAll<HTMLButtonElement>('.bt-foe[data-target-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1683,6 +1693,31 @@ export class CombatModal {
     });
   }
 
+  private myDodgePct(kind: 'perfect' | 'medium'): number {
+    const info = this.lastRoom?.combat?.reductions?.[this.myPlayerId ?? ''];
+    if (kind === 'perfect') return info?.dodgePerfect ?? 30;
+    return info?.dodgeMedium ?? 15;
+  }
+
+  /** Shield badge on my portrait: total damage reduction, tap for the parts. */
+  private reductionBadgeHtml(info: DamageReductionInfo | undefined): string {
+    if (!info) return '';
+    const sign = (n: number): string => (n >= 0 ? `-${n}%` : `+${-n}%`);
+    const rows = info.parts.length
+      ? info.parts.map((pt) => `<li><span>${this.escapeHtml(pt.label)}</span><strong>${sign(pt.pct)}</strong></li>`).join('')
+      : '<li><span>Nada</span><strong>0%</strong></li>';
+    const pop = this.drOpen
+      ? `<div class="bt-dr-pop" role="note">
+          <div class="bt-dr-title">Reducción de daño</div>
+          <ul>${rows}</ul>
+          <div class="bt-dr-total"><span>Total</span><strong>${sign(info.total)}</strong></div>
+          <div class="bt-dr-dodge">Si esquivas, encima: perfecta -${info.dodgePerfect}%, media -${info.dodgeMedium}%.</div>
+        </div>`
+      : '';
+    const cls = info.total < 0 ? ' worse' : '';
+    return `<button type="button" class="bt-dr-badge${cls}" aria-expanded="${this.drOpen}" title="Tu reducción de daño. Toca para ver el detalle.">🛡️ ${sign(info.total)}</button>${pop}`;
+  }
+
   public showDodgePrompt(
     enemyName: string,
     targetPlayerId: string,
@@ -1767,9 +1802,9 @@ export class CombatModal {
 
       const label =
         quality === 'perfect'
-          ? '¡Esquiva PERFECTA! (-30% daño)'
+          ? `¡Esquiva PERFECTA! (-${this.myDodgePct('perfect')}% daño)`
           : quality === 'medium'
-            ? '¡Esquiva MEDIA! (-15% daño)'
+            ? `¡Esquiva MEDIA! (-${this.myDodgePct('medium')}% daño)`
             : '¡Mala esquiva! (0% reducción)';
       const cls = quality === 'bad' ? 'qte-watch' : 'qte-success';
       slot.innerHTML = `<div class="qte-banner ${cls}">${label}</div>`;

@@ -557,6 +557,18 @@ export interface CombatState {
   guide?: CombatGuide | null;
   /** Phase 9: short race/subclass lines for the plain feedback of the current action. */
   raceFeed?: string[];
+  /** Damage reduction of each player right now (only in public state). */
+  reductions?: Record<string, DamageReductionInfo>;
+}
+
+/** What cuts the damage a player takes right now. pct > 0 = less damage, pct < 0 = more damage. */
+export interface DamageReductionInfo {
+  /** Total of all parts, in percent (can be negative). */
+  total: number;
+  parts: { label: string; pct: number }[];
+  /** Extra cut from a perfect / medium dodge, applied on top of total. */
+  dodgePerfect: number;
+  dodgeMedium: number;
 }
 
 export interface RegionCombatState {

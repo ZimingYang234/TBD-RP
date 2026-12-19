@@ -229,6 +229,7 @@ import {
   type SkillNodeId,
   type StatusKind,
   type TavernResultPayload,
+  type DamageReductionInfo,
 } from '@tbd/shared';
 import { generateEventForParty, type DmEvent } from './aiDm.js';
 import { rollD20, rollDiceExpression, rollDie } from './dice.js';
@@ -910,7 +911,36 @@ export class RoomManager {
     const turn = combat.turnOrder[combat.turnIndex];
     guide.refreshIntents(combat, room.players, turn?.kind === 'enemy' ? turn.id : null);
     tells.refreshTellTexts(combat, room.players);
-    return { ...combat, guide: guide.buildGuide(combat, room.players) };
+    const reductions: Record<string, DamageReductionInfo> = {};
+    for (const p of room.players) reductions[p.id] = this.reductionInfo(room, p);
+    return { ...combat, guide: guide.buildGuide(combat, room.players), reductions };
+  }
+
+  /** Same factors as resolveIncomingDamage, before the hit (item effects that trigger on the hit are not included). */
+  private reductionInfo(room: InternalRoom, player: PlayerState): DamageReductionInfo {
+    const combat = room.combat;
+    const parts: { label: string; pct: number }[] = [];
+    let mult = 1;
+    const add = (label: string, m: number): void => {
+      if (m === 1) return;
+      mult *= m;
+      parts.push({ label, pct: Math.round((1 - m) * 100) });
+    };
+    add('Defensa', 1 - damageReduction(this.playerDef(room, player)));
+    if (combat?.defendingIds.includes(player.id)) add('Defendiendo', traits.defendMultFor(player));
+    const regionMult = regionTraits.globalDamageMult(combat);
+    if (regionMult !== 1) add(regionTraits.globalDamageNote(combat)?.split(' ')[0] ?? 'Mapa', regionMult);
+    const p8 = party.incomingMult(combat, room.players, player);
+    if (p8.mult !== 1) add(p8.notes.map((n) => n.split(/ [x-]/)[0]).join(' + ') || 'Equipo', p8.mult);
+    if ((combat?.raphaelChargeByPlayer?.[player.id] ?? 0) > 0) add('Raphael', 0.7);
+    if (combat?.godlyCurse) add('Maldición', 0.1);
+    if ((combat?.urielRoundsByPlayer?.[player.id] ?? 0) > 0) add('Uriel', 0);
+    return {
+      total: Math.round((1 - mult) * 100),
+      parts,
+      dodgePerfect: traits.perfectDodgePct(player),
+      dodgeMedium: DODGE_MEDIUM_PCT,
+    };
   }
 
   public getBinding(socketId: string): SocketBinding | undefined {
