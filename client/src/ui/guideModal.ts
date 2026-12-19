@@ -109,6 +109,8 @@ import {
   sellPrice,
   slotCost,
   worldLevelLabel,
+  DISABLED_REGIONS,
+  MINIGAMES_ENABLED,
   type CombatGroup,
   type EliteTrait,
   type ItemDef,
@@ -299,7 +301,7 @@ export class GuideModal {
       ['Tienda', 'Comprar, Forja y vender.'],
       ['Cofre', `Botín aleatorio. Vuelve a los ${Math.round(CHEST_RESPAWN_MS / 1000)} s.`],
       ['Fuente', `Cura al grupo un ${pct(SPRING_HEAL_PCT)}. Una vez cada ${Math.round(SPRING_COOLDOWN_MS / 1000)} s.`],
-      ['Minijuego', 'Prueba rápida con premio.'],
+      ...(MINIGAMES_ENABLED ? [['Minijuego', 'Prueba rápida con premio.']] : []),
       ['Tablón', 'Encargo que abre un portal nuevo.'],
       ['Jefe', 'Pelea dura en equipo, gran premio.'],
       ['Capitán', 'Élite fijo de un área: fragmento de llave y un objeto raro para cada uno.'],
@@ -509,7 +511,7 @@ export class GuideModal {
       `Solo en las áreas con combates de Valderroble. Al empezar cada ronda, una acción tiene trampa: ${TRAP_KINDS.map((k) => TRAP_LABELS[k]).join(', ')} (nunca Defender ni pociones).`,
       `Su botón lleva 🪤. Funciona igual, pero cuesta un ${pct(TRAP_HP_PCT)} de tu vida máxima (nunca te deja a 0).`,
     ]));
-    for (const rid of GUIDE_REGION_ORDER) {
+    for (const rid of GUIDE_REGION_ORDER.filter((r) => !DISABLED_REGIONS.has(r))) {
       const info = REGION_INFO[rid];
       const hidden = Boolean(info.hidden) && !visited.has(rid);
       const lv = WORLD_LEVELS[rid];
@@ -560,7 +562,7 @@ export class GuideModal {
       ['Punto débil', `Acción que hace +${pct(WEAKNESS_DMG_BONUS)} a ese enemigo.`],
       ['Élite', 'Enemigo dorado con rasgos extra.'],
       ['Recarga', 'Turnos tuyos hasta poder repetir una habilidad.'],
-      ['Mundo / calaveras', 'Dificultad del mapa.'],
+      ['Nivel del mundo', 'Niveles para los que está pensado el mapa.'],
       ['Ficha Dorada', 'Tirada gratis en la slot machine.'],
       ['Bote', 'Premio compartido de la slot machine.'],
       ['Aprendiz', `Jugador ${APRENDIZ_MIN_GAP}+ niveles por detrás.`],

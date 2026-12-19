@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   ATK_PER_LEVEL,
+  DISABLED_REGIONS,
+  MINIGAMES_ENABLED,
   DUO_BAR_MAX,
   DUO_GAIN_HIT,
   DUO_GAIN_PERFECT_DODGE,
@@ -514,7 +516,7 @@ export class RoomManager {
           skipped += 1;
           continue;
         }
-        if (!REGIONS[room.regionId]) {
+        if (!REGIONS[room.regionId] || DISABLED_REGIONS.has(room.regionId)) {
           room.regionId = STARTING_REGION_ID;
         }
         const map = getRegion(room.regionId);
@@ -1924,6 +1926,7 @@ export class RoomManager {
     if (!room || room.phase !== 'playing') {
       return { error: 'Solo puedes completar minijuegos mientras exploras.' };
     }
+    if (!MINIGAMES_ENABLED) return { error: 'Los minijuegos están desactivados.' };
 
     const player = room.players.find((p) => p.id === binding.playerId);
     if (!player) return { error: 'Personaje no encontrado.' };

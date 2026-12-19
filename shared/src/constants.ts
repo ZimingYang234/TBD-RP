@@ -29,6 +29,22 @@ export const EVENT_TILE_COOLDOWN_MS = 12_000;
 export const COMBAT_TILE_COOLDOWN_MS = 12_000;
 export const CHEST_RESPAWN_MS = 45_000;
 export const MINIGAME_COOLDOWN_MS = 20_000;
+/** Minigame tiles (Reflejos, Memoria, Cofre, Acertijos, Arena portal) are off: M tiles become grass. The boss arena (Jefe button) stays. */
+export const MINIGAMES_ENABLED = false;
+/** Worlds turned off while they are reworked like Valderroble. Saves inside them go back to the Aldea. */
+export const DISABLED_REGIONS: ReadonlySet<string> = new Set([
+  'solceniza',
+  'ventisca',
+  'plano-astral',
+  'pantano-bruma',
+  'ruinas-olvido',
+  'archipielago-coral',
+  'abismo-cristal',
+  'forja-oculta',
+  'gruta-hielo',
+  'observatorio-astral',
+  'camara-final',
+]);
 export const STARTING_GOLD = 20;
 export const BOSS_PORTAL_MIN_LEVEL = 30;
 export const TAVERN_MAX_PLAYS = 3;
@@ -814,9 +830,9 @@ export const WORLD_TIER_MULTS: Array<{ hp: number; dmg: number; bossHp: number; 
 export function worldTierMults(tier: number) {
   return WORLD_TIER_MULTS[Math.max(0, Math.min(WORLD_TIER_MULTS.length - 1, Math.round(tier) - 1))];
 }
-/** "Nivel 15-26 💀💀💀" */
-export function worldLevelLabel(minLv: number, maxLv: number, tier: number): string {
-  return `Nivel ${minLv}-${maxLv} ${'💀'.repeat(Math.max(1, Math.min(5, tier)))}`;
+/** "Nivel 15-26" (difficulty symbol removed for now; tier kept for a future one). */
+export function worldLevelLabel(minLv: number, maxLv: number, _tier?: number): string {
+  return `Nivel ${minLv}-${maxLv}`;
 }
 /** Phase 6: Pase de Riesgo. */
 export const RISK_PASS_GOLD_PER_LEVEL = 20;

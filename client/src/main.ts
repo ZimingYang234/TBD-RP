@@ -537,7 +537,6 @@ function renderGameShell(room: PublicRoomState): void {
               <span class="legend-chip"><span class="legend-dot dot-combat"></span>Combate</span>
               <span class="legend-chip"><span class="legend-dot dot-shop"></span>Tienda</span>
               <span class="legend-chip"><span class="legend-dot dot-chest"></span>Cofre</span>
-              <span class="legend-chip"><span class="legend-dot dot-minigame"></span>Minijuego</span>
               <span class="legend-chip"><span class="legend-dot dot-spring"></span>Fuente</span>
               <span class="legend-chip"><span class="legend-dot dot-combat"></span>Jefe</span>
             </div>
