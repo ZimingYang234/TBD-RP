@@ -18,6 +18,11 @@ import {
   FORMATION_ROLES,
   SUPPORT_MIN_PLAYERS,
   damageReduction,
+  enemyEmoji,
+  PLAYER_EMOJI,
+  RACE_EMOJI,
+  FX_BOSS_BANNER_MS,
+  FX_LEVEL_BANNER_MS,
   type ActionPreview,
   type CombatGroup,
   type CombatGuide,
@@ -32,6 +37,7 @@ import {
 } from '@tbd/shared';
 import { ICON_HEART, ICON_LUCK, ICON_POTION, ICON_RAPHAEL, ICON_SHIELD, ICON_SWORD, ICON_URIEL } from './icons';
 import { statsLine } from './itemText';
+import { floatNumber, shakePortrait, showBanner, type FloatKind } from './combatFx';
 
 /** Phase 7: the 4 big + 2 small buttons (same place and color every turn). */
 const GROUP_INFO: Record<CombatGroup, { label: string; icon: string; tip: string }> = {
@@ -124,6 +130,13 @@ export class CombatModal {
   private tipEl: HTMLElement | null = null;
   private newGroups = new Set<CombatGroup>();
   private newGroupsCombatId: string | null = null;
+  // Phase 12: effects (HP and gold seen on the last render, to spot hits)
+  private fxCombatId: string | null = null;
+  private fxHp = new Map<string, number>();
+  private fxGold = new Map<string, number>();
+  private fxRollSig: string | null = null;
+  private lastCombatRoom: PublicRoomState | null = null;
+  private bossBannerUntil = 0;
 
   constructor(private readonly callbacks: CombatModalCallbacks) {}
 
@@ -281,10 +294,13 @@ export class CombatModal {
           return `
             <button
               type="button"
-              class="combat-enemy-card ${isSelected ? 'selected' : ''} ${isDead ? 'dead' : ''}"
+              class="combat-enemy-card has-portrait ${isSelected ? 'selected' : ''} ${isDead ? 'dead' : ''}"
               data-target-id="${rival.id}"
+              data-fx-id="${rival.id}"
               ${isDead ? 'disabled' : ''}
             >
+              ${this.playerPortraitHtml(rival)}
+              <div class="cc-card-body">
               <div class="combat-card-head">
                 <span style="display:flex; align-items:center; gap:7px;">
                   <span class="class-dot" style="background:${cfg.colorHex}; color:${cfg.colorHex}"></span>
@@ -296,6 +312,7 @@ export class CombatModal {
               <div class="hp-bar"><div class="hp-fill enemy-hp" style="width:${hpPct}%"></div></div>
               ${isSelected ? '<div class="target-tag">Objetivo seleccionado</div>' : ''}
               ${isDead ? '<div class="target-tag dead-tag">Derrotado</div>' : ''}
+              </div>
             </button>
           `;
         })
@@ -309,7 +326,9 @@ export class CombatModal {
           const isDefending = combat.defendingIds.includes(p.id);
           const isTurn = activeTurn?.kind === 'player' && activeTurn.id === p.id;
           return `
-            <div class="combat-ally-card ${isTurn ? 'active-turn' : ''} ${p.hp <= 0 ? 'dead' : ''}">
+            <div class="combat-ally-card has-portrait ${isTurn ? 'active-turn' : ''} ${p.hp <= 0 ? 'dead' : ''}" data-fx-id="${p.id}">
+              ${this.playerPortraitHtml(p)}
+              <div class="cc-card-body">
               <div class="combat-card-head">
                 <span style="display:flex; align-items:center; gap:7px;">
                   <span class="class-dot" style="background:${cfg.colorHex}; color:${cfg.colorHex}"></span>
@@ -319,6 +338,7 @@ export class CombatModal {
               </div>
               <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${p.hp}/${p.maxHp}${isDefending ? ' • Defendiendo (-20%)' : ''}</div>
               <div class="hp-bar"><div class="hp-fill" style="width:${hpPct}%"></div></div>
+              </div>
             </div>
           `;
         })
@@ -357,10 +377,13 @@ export class CombatModal {
           return `
             <button
               type="button"
-              class="combat-enemy-card ${isSelected ? 'selected' : ''} ${isDead ? 'dead' : ''}"
+              class="combat-enemy-card has-portrait ${isSelected ? 'selected' : ''} ${isDead ? 'dead' : ''}"
               data-target-id="${enemy.id}"
+              data-fx-id="${enemy.id}"
               ${isDead ? 'disabled' : ''}
             >
+              ${this.enemyPortraitHtml(enemy)}
+              <div class="cc-card-body">
               ${intentLine}
               <div class="combat-card-head">
                 <strong class="${elite ? 'elite-name' : ''}">${this.escapeHtml(enemy.name)} ${phaseBadge}</strong>
@@ -372,6 +395,7 @@ export class CombatModal {
               <div class="hp-bar"><div class="hp-fill enemy-hp" style="width:${hpPct}%"></div></div>
               ${isSelected ? '<div class="target-tag">Objetivo seleccionado</div>' : ''}
               ${isDead ? '<div class="target-tag dead-tag">Derrotado</div>' : ''}
+              </div>
             </button>
           `;
         })
@@ -385,7 +409,9 @@ export class CombatModal {
           const isTurn = activeTurn?.kind === 'player' && activeTurn.id === p.id;
           const pStatuses = this.renderStatusPills(combat.playerStatuses?.[p.id] ?? []);
           return `
-            <div class="combat-ally-card ${isTurn ? 'active-turn' : ''} ${p.hp <= 0 ? 'dead' : ''}">
+            <div class="combat-ally-card has-portrait ${isTurn ? 'active-turn' : ''} ${p.hp <= 0 ? 'dead' : ''}" data-fx-id="${p.id}">
+              ${this.playerPortraitHtml(p)}
+              <div class="cc-card-body">
               <div class="combat-card-head">
                 <span style="display:flex; align-items:center; gap:7px;">
                   <span class="class-dot" style="background:${cfg.colorHex}; color:${cfg.colorHex}"></span>
@@ -397,6 +423,7 @@ export class CombatModal {
               <div class="combat-hp-text stat-row-inline">${ICON_HEART} ${p.hp}/${p.maxHp}${isDefending ? ' • Defendiendo (-20%)' : ''}</div>
               ${pStatuses ? `<div class="status-tags-row">${pStatuses}</div>` : ''}
               <div class="hp-bar"><div class="hp-fill" style="width:${hpPct}%"></div></div>
+              </div>
             </div>
           `;
         })
@@ -518,6 +545,8 @@ export class CombatModal {
 
     const newCard = overlay.querySelector<HTMLElement>('.combat-modal-card');
     if (newCard) newCard.scrollTop = savedScroll;
+    this.lastCombatRoom = room;
+    this.playHitFx(room, combat);
 
     overlay.querySelectorAll<HTMLButtonElement>('.combat-enemy-card').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1306,6 +1335,7 @@ export class CombatModal {
   private renderFinalBlow(): void {
     if (this.finalBlowStarted || !this.pendingOutcome) return;
     this.finalBlowStarted = true;
+    this.playBossDownFx(this.pendingOutcome);
     const roll = this.pendingOutcome.lastRoll ?? null;
     const hasDice = Boolean(
       roll && (roll.dice !== undefined || roll.damageTotal !== undefined || roll.healAmount !== undefined)
@@ -1332,6 +1362,120 @@ export class CombatModal {
     this.outcome = this.pendingOutcome;
     this.pendingOutcome = null;
     this.renderOutcome(this.outcome);
+    this.playOutcomeFx(this.outcome);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Phase 12: portraits, floating numbers and big moments
+  // ---------------------------------------------------------------------------
+
+  private portraitHtml(emoji: string, frame: string, dead: boolean, badge = '', color = ''): string {
+    return `<span class="cc-portrait frame-${frame}${dead ? ' is-dead' : ''}" data-portrait${
+      color ? ` style="--frame-color:${color}"` : ''
+    }><span class="cc-portrait-emoji">${emoji}</span>${dead ? '<span class="cc-portrait-skull">💀</span>' : ''}${
+      badge ? `<span class="cc-portrait-badge">${badge}</span>` : ''
+    }</span>`;
+  }
+
+  private enemyPortraitHtml(enemy: CombatEnemy): string {
+    const frame = enemy.isBoss || enemy.elite ? 'gold' : (enemy.role ?? 'normal');
+    return this.portraitHtml(enemyEmoji(enemy.name), frame, enemy.hp <= 0);
+  }
+
+  private playerPortraitHtml(p: PublicPlayerState): string {
+    const color = PLAYER_CLASSES[p.playerClass]?.colorHex ?? '';
+    const badge = p.race ? RACE_EMOJI[p.race] ?? '' : '';
+    return this.portraitHtml(PLAYER_EMOJI[p.playerClass] ?? '🙂', 'player', p.hp <= 0, badge, color);
+  }
+
+  /** Compare HP and gold with the last render: float numbers over whoever changed. */
+  private playHitFx(room: PublicRoomState, combat: CombatState): void {
+    const overlay = this.overlayEl;
+    if (!overlay) return;
+    const fresh = this.fxCombatId !== combat.id;
+    const roll = combat.lastRoll ?? null;
+    const rollSig = roll ? `${combat.round}:${combat.turnIndex}:${roll.summary}` : null;
+    const newRoll = !fresh && rollSig !== null && rollSig !== this.fxRollSig;
+    const units = [
+      ...combat.enemies.map((e) => ({ id: e.id, hp: e.hp })),
+      ...room.players.map((p) => ({ id: p.id, hp: p.hp })),
+    ];
+
+    if (!fresh) {
+      const stack = new Map<string, number>();
+      const card = (id: string): HTMLElement | null =>
+        Array.from(overlay.querySelectorAll<HTMLElement>('[data-fx-id]')).find((el) => el.dataset.fxId === id) ?? null;
+      const pop = (id: string, text: string, kind: FloatKind): HTMLElement | null => {
+        const el = card(id);
+        const n = stack.get(id) ?? 0;
+        stack.set(id, n + 1);
+        floatNumber(el?.querySelector('[data-portrait]') ?? el, text, kind, n);
+        return el;
+      };
+      for (const u of units) {
+        const prev = this.fxHp.get(u.id);
+        if (prev === undefined) continue;
+        const d = u.hp - prev;
+        if (d < 0) {
+          const crit = Boolean(newRoll && roll?.critical && roll.targetId === u.id);
+          const el = pop(u.id, crit ? `-${-d} ¡CRÍTICO!` : `-${-d}`, crit ? 'crit' : 'hit');
+          shakePortrait(el?.querySelector('[data-portrait]') ?? null, crit);
+        } else if (d > 0) {
+          pop(u.id, `+${d}`, 'heal');
+        }
+      }
+      if (newRoll && roll?.targetId && (roll.hit === false || roll.fumble)) {
+        const t = units.find((u) => u.id === roll.targetId);
+        if (t && this.fxHp.get(t.id) === t.hp) pop(t.id, 'Fallo', 'miss');
+      }
+      for (const p of room.players) {
+        const prev = this.fxGold.get(p.id);
+        if (prev !== undefined && (p.gold ?? 0) < prev) pop(p.id, `-${prev - (p.gold ?? 0)} oro`, 'gold-loss');
+      }
+    }
+
+    if (fresh) {
+      this.fxHp.clear();
+      this.fxGold.clear();
+    }
+    for (const u of units) this.fxHp.set(u.id, u.hp);
+    for (const p of room.players) this.fxGold.set(p.id, p.gold ?? 0);
+    this.fxCombatId = combat.id;
+    this.fxRollSig = rollSig;
+  }
+
+  /** Boss beaten: screen flash + "¡<boss> ha caído!". */
+  private playBossDownFx(outcome: CombatEndedPayload): void {
+    const combat = this.lastCombatRoom?.combat;
+    if (!outcome.victory || !combat?.isBoss) return;
+    const boss = combat.enemies.find((e) => e.isBoss) ?? combat.enemies[0];
+    if (!boss) return;
+    showBanner(`¡${boss.name} ha caído!`, 'boss', FX_BOSS_BANNER_MS, true);
+    this.bossBannerUntil = Date.now() + FX_BOSS_BANNER_MS;
+  }
+
+  /** Outcome screen: stolen gold paid back (orange +X oro) and level-up banner. */
+  private playOutcomeFx(outcome: CombatEndedPayload): void {
+    const before = this.lastCombatRoom;
+    this.lastCombatRoom = null;
+    const mine = this.myPlayerId ?? '';
+    const card = this.overlayEl?.querySelector('.effect-gold') ?? this.overlayEl?.querySelector('.modal-card') ?? null;
+    const stolen = before?.combat?.stolenGold?.[mine] ?? 0;
+    if (outcome.victory && stolen > 0) floatNumber(card, `+${stolen * 2} oro`, 'gold-gain');
+
+    if (!before) return;
+    const ups: string[] = [];
+    let myUp: number | null = null;
+    for (const p of outcome.room.players) {
+      const old = before.players.find((q) => q.id === p.id);
+      if (!old || (p.level ?? 1) <= (old.level ?? 1)) continue;
+      if (p.id === mine) myUp = p.level ?? 1;
+      else ups.push(`${p.name} sube a Nivel ${p.level ?? 1}`);
+    }
+    if (myUp === null && ups.length === 0) return;
+    const text = myUp !== null ? [`¡Subes a Nivel ${myUp}!`, ...ups].join(' · ') : ups.join(' · ');
+    const delay = Math.max(0, this.bossBannerUntil - Date.now());
+    window.setTimeout(() => showBanner(text, 'level', FX_LEVEL_BANNER_MS), delay);
   }
 
   private defenseLabel(def: number): string {

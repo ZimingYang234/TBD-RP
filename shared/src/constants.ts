@@ -1124,6 +1124,67 @@ export function combatGroupUnlocked(group: CombatGroup, level: number, groupMaxL
 }
 
 // ---------------------------------------------------------------------------
+// Phase 12: combat portraits (client only)
+// ---------------------------------------------------------------------------
+
+/** Emoji portrait by enemy name (without the " II" suffix). Fallback: ENEMY_EMOJI_FALLBACK. */
+export const ENEMY_EMOJI: Record<string, string> = {
+  'Trasgo Saqueador': '👺',
+  'Lobo Huargo': '🐺',
+  'Bandido del Robledal': '🥷',
+  'Escorpión de Ceniza': '🦂',
+  'Salamandra Ígnea': '🦎',
+  'Espectro de Escarcha': '👻',
+  'Yeti de las Cumbres': '🦍',
+  'Centinela Astral': '🤖',
+  'Devorador de Éter': '🐙',
+  Saposaurio: '🐸',
+  'Bruja del Lodo': '🧙‍♀️',
+  'Esqueleto Guardián': '☠️',
+  'Gárgola Antigua': '😈',
+  'Sirena Abisal': '🧜‍♀️',
+  'Cangrejo Gigante': '🦀',
+  'Gólem de Cuarzo': '🪨',
+  'Murciélago Sombrío': '🦇',
+  'Rey Trasgo Gruk': '👹',
+  'Dragón Menor de Ceniza': '🐉',
+  'Señor de la Escarcha': '🥶',
+  'Titán del Vacío': '🌑',
+  'Hidra del Pantano': '🐍',
+  'Coloso de Piedra': '🗿',
+  'Leviatán de Coral': '🐋',
+  'Dragón de Cristal': '🐲',
+  'Emperador del Abismo': '👑',
+};
+export const ENEMY_EMOJI_FALLBACK = '👾';
+/** Criatura Celeste fights (name starts with "?"). */
+export const CELESTIAL_EMOJI = '✨';
+
+export const PLAYER_EMOJI: Record<PlayerClass, string> = {
+  Fighter: '⚔️',
+  Wizard: '🧙',
+  Rogue: '🗡️',
+};
+
+/** Small badge on the player portrait. */
+export const RACE_EMOJI: Record<Race, string> = {
+  Human: '🧑',
+  Elf: '🧝',
+  Dwarf: '🧔',
+};
+
+export function enemyEmoji(name: string): string {
+  if (name.startsWith('?')) return CELESTIAL_EMOJI;
+  const base = name.replace(/ (I|II|III|IV|\d+)$/, '');
+  return ENEMY_EMOJI[base] ?? ENEMY_EMOJI_FALLBACK;
+}
+
+/** Floating combat numbers and big moments (ms). */
+export const FX_FLOAT_MS = 900;
+export const FX_BOSS_BANNER_MS = 1500;
+export const FX_LEVEL_BANNER_MS = 1400;
+
+// ---------------------------------------------------------------------------
 // Phase 11: one source of truth for enemies, bosses and maps (used by the server and the Grimorio)
 // ---------------------------------------------------------------------------
 
