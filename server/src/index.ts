@@ -408,17 +408,17 @@ io.on('connection', (socket) => {
   });
 
   socket.on('player_move', (payload) => {
-    const outcome = roomManager.movePlayer(socket.id, payload.direction);
+    const outcome = roomManager.movePlayer(socket.id, payload.direction, payload.regionId);
+    // Always answered and always first: the client counts on it to know which steps are done
+    if (typeof payload.seq === 'number') socket.emit('move_ack', { seq: payload.seq, at: roomManager.positionOf(socket.id) });
     if (!outcome) return;
 
-    // Phase 28: a villager is in the way: the client goes back to the square it is really on
-    if (outcome.type === 'npc_blocked') {
-      const { id, x, y, regionId } = outcome.player;
-      socket.emit('player_moved', { playerId: id, x, y, regionId });
-      return;
-    }
+    // Phase 28: a villager is in the way: move_ack already said where the player still is
+    if (outcome.type === 'npc_blocked') return;
 
     if (outcome.type === 'portal_blocked') {
+      const { id, x, y, regionId } = outcome.player;
+      io.to(outcome.room.code).emit('player_moved', { playerId: id, x, y, regionId });
       socket.emit('portal_hint', {
         x: outcome.tileX,
         y: outcome.tileY,

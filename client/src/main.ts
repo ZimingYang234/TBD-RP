@@ -685,9 +685,11 @@ function syncInputLock(): void {
 }
 
 /** Phase 17: returns true when the move was sent (the scene then moves my player right away). */
-function requestMove(dir: Direction): boolean {
+function requestMove(dir: Direction, seq: number): boolean {
   if (gameCovered() || minimap.isBigMapOpen()) return false;
-  socket.emit('player_move', { direction: dir });
+  // Without a connection the steps would pile up and be undone later: stand still
+  if (!socket.connected) return false;
+  socket.emit('player_move', { direction: dir, seq, regionId: currentRoom?.regionId });
   return true;
 }
 
@@ -1249,6 +1251,8 @@ socket.on('room_joined', (payload) => {
     playerId: payload.playerId,
     playerToken: payload.playerToken,
   });
+  // Steps sent on the old connection never get their answer
+  overworldScene?.forgetSteps();
   renderApp();
   if (overworldScene && myPlayerId) {
     overworldScene.configure(payload.room, myPlayerId, requestMove);
@@ -1264,6 +1268,17 @@ socket.on('room_state', (room) => {
     overworldScene.configure(room, myPlayerId, requestMove);
   }
   syncInputLock();
+});
+
+socket.on('move_ack', ({ seq, at }) => {
+  const me = currentRoom?.players.find((p) => p.id === myPlayerId);
+  // After a trip the new map comes with its own positions
+  const here = at && at.regionId === currentRoom?.regionId ? at : undefined;
+  if (me && here) {
+    me.x = here.x;
+    me.y = here.y;
+  }
+  overworldScene?.confirmStep(seq, here);
 });
 
 socket.on('player_moved', ({ playerId, x, y, regionId }) => {

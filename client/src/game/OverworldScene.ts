@@ -3,6 +3,7 @@ import {
   ART_TILE_SIZE,
   GAME_VIEW_HEIGHT,
   GAME_VIEW_WIDTH,
+  MAX_UNCONFIRMED_STEPS,
   MOVE_COOLDOWN_MS,
   PLAYER_CLASSES,
   RARITY_LABELS,
@@ -54,8 +55,10 @@ const WALK_LEAN_DEG = 7;
 /** Phase 17: players hop square by square (no slide): hop height (art px) and time. */
 const HOP_PX = 7;
 const HOP_MS = 110;
-/** Phase 17: a predicted step with no answer from the server after this long is undone. */
-const PREDICT_TIMEOUT_MS = 900;
+/** Squares that can start something when stepped on: a trip, a fight, a window... */
+const STOP_TILES: ReadonlySet<TileType> = new Set<TileType>([
+  'portal', 'event', 'combat', 'boss', 'captain', 'shop', 'minigame', 'secret_question', 'slot',
+]);
 /** Phase 17: smooth camera follow. */
 const CAMERA_LERP = 0.12;
 /** Phase 17: dust puff fade time. */
@@ -94,7 +97,7 @@ export class OverworldScene extends Phaser.Scene {
   /** Phase 18: squares changed by trigger switches that are drawn now. */
   private renderedSwitchKey = '';
   private myPlayerId: string | null = null;
-  private onMoveRequest: ((dir: Direction) => boolean) | null = null;
+  private onMoveRequest: ((dir: Direction, seq: number) => boolean) | null = null;
 
   private mapLayer: Phaser.GameObjects.Graphics | null = null;
   private shadowLayer: Phaser.GameObjects.Graphics | null = null;
@@ -145,7 +148,10 @@ export class OverworldScene extends Phaser.Scene {
   /** Phase 17: sprites gliding between squares (key = the moving container). */
   private walkAnims = new Map<Phaser.GameObjects.Container, WalkAnim>();
   /** Phase 17: my steps shown before the server confirmed them (oldest first). */
-  private predictedSteps: Array<{ x: number; y: number; at: number }> = [];
+  private predictedSteps: Array<Step & { seq: number; dir: Direction }> = [];
+  private stepSeq = 0;
+  /** Where the server has my player, without the steps still on the way. */
+  private serverTile: Step | null = null;
   private reducedMotionQuery: MediaQueryList | null =
     typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
@@ -240,9 +246,10 @@ export class OverworldScene extends Phaser.Scene {
   public configure(
     room: PublicRoomState,
     myPlayerId: string,
-    onMoveRequest: (dir: Direction) => boolean
+    onMoveRequest: (dir: Direction, seq: number) => boolean
   ): void {
     const regionChanged = this.renderedRegionId !== null && this.renderedRegionId !== room.regionId;
+    if (regionChanged) this.forgetSteps();
     this.room = room;
     this.myPlayerId = myPlayerId;
     this.onMoveRequest = onMoveRequest;
@@ -715,7 +722,6 @@ export class OverworldScene extends Phaser.Scene {
     this.tickWalkAnims(time, delta);
     this.tickBossTimers();
     this.showPatrolNames(time);
-    this.checkPredictionTimeout(time);
     if (this.inputBlocked || !this.room || this.room.phase !== 'playing' || !this.onMoveRequest) {
       return;
     }
@@ -729,21 +735,17 @@ export class OverworldScene extends Phaser.Scene {
       this.onTalk?.(id);
       return;
     }
-    if (time - this.lastMoveSentAt < MOVE_COOLDOWN_MS) return;
+    if (time - this.lastMoveSentAt < MOVE_COOLDOWN_MS || this.mustWaitForServer()) return;
 
     const keyDir = this.readDirectionInput();
     if (keyDir) {
       this.clearClickTarget();
-      this.lastMoveSentAt = time;
-      if (this.onMoveRequest(keyDir)) this.predictMyStep(keyDir, time);
+      this.sendStep(keyDir, time);
       return;
     }
 
     const clickDir = this.readClickStepDirection();
-    if (clickDir) {
-      this.lastMoveSentAt = time;
-      if (this.onMoveRequest(clickDir)) this.predictMyStep(clickDir, time);
-    }
+    if (clickDir) this.sendStep(clickDir, time);
   }
 
   /** Phase 29: the name of the enemy under the mouse (the camera and the enemy move under it). */
@@ -1868,8 +1870,9 @@ export class OverworldScene extends Phaser.Scene {
 
     for (const player of players) {
       let bundle = this.playerSprites.get(player.id);
-      const targetX = player.x * TILE_SIZE + TILE_SIZE / 2;
-      const targetY = player.y * TILE_SIZE + TILE_SIZE / 2;
+      const tile = player.id === this.myPlayerId ? this.myTile(player) : player;
+      const targetX = tile.x * TILE_SIZE + TILE_SIZE / 2;
+      const targetY = tile.y * TILE_SIZE + TILE_SIZE / 2;
 
       if (!bundle) {
         const isMe = player.id === this.myPlayerId;
@@ -1904,8 +1907,8 @@ export class OverworldScene extends Phaser.Scene {
           avatar,
           ring,
           labelEl,
-          tileX: player.x,
-          tileY: player.y,
+          tileX: tile.x,
+          tileY: tile.y,
           steps: 0,
         };
         this.playerSprites.set(player.id, bundle);
@@ -1924,18 +1927,17 @@ export class OverworldScene extends Phaser.Scene {
         bundle.labelEl.style.opacity = player.connected ? '1' : '0.6';
       }
 
-      if (bundle.tileX !== player.x || bundle.tileY !== player.y) {
+      if (bundle.tileX !== tile.x || bundle.tileY !== tile.y) {
         if (snapImmediately) {
           this.tweens.killTweensOf(bundle.container);
-          if (player.id === this.myPlayerId) this.predictedSteps = [];
-          bundle.tileX = player.x;
-          bundle.tileY = player.y;
+          bundle.tileX = tile.x;
+          bundle.tileY = tile.y;
           bundle.container.setPosition(targetX, targetY);
           if (bundle.labelEl) {
             this.positionDomLabel(bundle.labelEl, targetX, targetY - TILE_SIZE * 0.6);
           }
         } else {
-          this.movePlayerSprite(player.id, player.x, player.y);
+          this.hopPlayer(player.id, bundle, tile.x, tile.y);
         }
       }
       this.sortPlayer(player.id, bundle);
@@ -1956,42 +1958,77 @@ export class OverworldScene extends Phaser.Scene {
   }
 
   /** Phase 17: my player hops to the next square as soon as the key is pressed (the server confirms later). */
-  private predictMyStep(dir: Direction, time: number): void {
+  private predictMyStep(dir: Direction): void {
     const bundle = this.myPlayerId ? this.playerSprites.get(this.myPlayerId) : undefined;
     if (!bundle) return;
+    const to = this.stepFrom({ x: bundle.tileX, y: bundle.tileY }, dir);
+    this.predictedSteps.push({ seq: this.stepSeq, dir, ...to });
+    if (to.x !== bundle.tileX || to.y !== bundle.tileY) this.hopPlayer(this.myPlayerId!, bundle, to.x, to.y);
+  }
+
+  /** The square a step leads to: the same one when something is in the way. */
+  private stepFrom(from: Step, dir: Direction): Step {
     const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
-    const nx = bundle.tileX + d[0];
-    const ny = bundle.tileY + d[1];
-    if (!this.isWalkableTile(nx, ny)) return;
-    this.predictedSteps.push({ x: nx, y: ny, at: time });
-    this.hopPlayer(this.myPlayerId!, bundle, nx, ny);
+    const to = { x: from.x + d[0], y: from.y + d[1] };
+    return this.isWalkableTile(to.x, to.y) ? to : from;
+  }
+
+  private sendStep(dir: Direction, time: number): void {
+    this.lastMoveSentAt = time;
+    this.stepSeq += 1;
+    if (this.onMoveRequest?.(dir, this.stepSeq)) this.predictMyStep(dir);
   }
 
   /**
-   * Phase 17: forget steps the server never answered (e.g. a locked portal keeps me on it without a
-   * move message). If the server disagrees, its next move message puts my player right.
+   * Too many steps on the way, or the last one may start something (a trip, a fight...): the next
+   * one waits for the server, so it never has to be undone.
    */
-  private checkPredictionTimeout(time: number): void {
-    const oldest = this.predictedSteps[0];
-    if (!oldest || time - oldest.at < PREDICT_TIMEOUT_MS) return;
+  private mustWaitForServer(): boolean {
+    const last = this.predictedSteps.at(-1);
+    if (!last) return false;
+    if (this.predictedSteps.length >= MAX_UNCONFIRMED_STEPS) return true;
+    const tile = this.room?.map.tiles[last.y]?.[last.x];
+    return (tile !== undefined && STOP_TILES.has(tile)) || this.patrols.at(last.x, last.y) !== null;
+  }
+
+  /** The server answered a step (done or refused). `at` is missing when the answer is for another map. */
+  public confirmStep(seq: number, at?: Step): void {
+    let done: Step | undefined;
+    while (this.predictedSteps.length > 0 && this.predictedSteps[0].seq <= seq) done = this.predictedSteps.shift();
+    if (!at || !this.myPlayerId) return;
+    if (done) this.serverTile = { x: done.x, y: done.y };
+    this.movePlayerSprite(this.myPlayerId, at.x, at.y);
+  }
+
+  /** The steps on the way are lost (new connection or new map). */
+  public forgetSteps(): void {
     this.predictedSteps = [];
+    this.serverTile = null;
+  }
+
+  /**
+   * Where to draw my player when the server says it is at `at`. That is always behind what the screen
+   * shows, by the steps still on the way: they are only worked out again when the server disagrees.
+   */
+  private myTile(at: Step): Step {
+    if (this.serverTile?.x !== at.x || this.serverTile.y !== at.y) {
+      this.serverTile = { x: at.x, y: at.y };
+      let from: Step = this.serverTile;
+      for (const step of this.predictedSteps) {
+        from = this.stepFrom(from, step.dir);
+        step.x = from.x;
+        step.y = from.y;
+      }
+    }
+    return this.predictedSteps.at(-1) ?? this.serverTile;
   }
 
   public movePlayerSprite(playerId: string, tileX: number, tileY: number): void {
     const bundle = this.playerSprites.get(playerId);
     if (!bundle) return;
-
-    if (playerId === this.myPlayerId && this.predictedSteps.length > 0) {
-      // Phase 17: the server confirmed a step I already show: nothing to draw
-      const idx = this.predictedSteps.findIndex((p) => p.x === tileX && p.y === tileY);
-      if (idx >= 0) {
-        this.predictedSteps.splice(0, idx + 1);
-        return;
-      }
-      this.predictedSteps = [];
-    }
-    if (bundle.tileX === tileX && bundle.tileY === tileY) return;
-    this.hopPlayer(playerId, bundle, tileX, tileY);
+    const { x, y } = playerId === this.myPlayerId ? this.myTile({ x: tileX, y: tileY }) : { x: tileX, y: tileY };
+    if (bundle.tileX === x && bundle.tileY === y) return;
+    this.hopPlayer(playerId, bundle, x, y);
   }
 
   /** Phase 17: one square at a time: the player jumps to the square with a small hop (no slide). */

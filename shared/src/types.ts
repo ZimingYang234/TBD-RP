@@ -1054,6 +1054,17 @@ export interface ReconnectRoomPayload {
 
 export interface MovePayload {
   direction: Direction;
+  /** Number of the step, sent back in move_ack. */
+  seq?: number;
+  /** Map the step was made on: a step that arrives after the group travelled does not count. */
+  regionId?: string;
+}
+
+/** The answer to every step, done or refused: where my player really is. */
+export interface MoveAckPayload {
+  seq: number;
+  /** Missing when I am not in a room. */
+  at?: { x: number; y: number; regionId: string };
 }
 
 export interface PartyTeleportedPayload {
@@ -1067,6 +1078,8 @@ export interface ServerToClientEvents {
   room_joined: (payload: JoinSuccessPayload) => void;
   room_state: (room: PublicRoomState) => void;
   player_moved: (payload: { playerId: string; x: number; y: number; regionId: string }) => void;
+  /** Sent for every numbered player_move, before anything that the step causes. */
+  move_ack: (payload: MoveAckPayload) => void;
   roaming_moved: (monsters: RoamingMonster[]) => void;
   /** Phase 28 */
   /** Phase 29: only the enemies that moved or came back. */

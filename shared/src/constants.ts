@@ -36,6 +36,10 @@ export const GAME_VIEW_WIDTH = 1280;
 export const GAME_VIEW_HEIGHT = 960;
 /** Phase 17: one square at a time, 8 squares per second (was 65 ms). */
 export const MOVE_COOLDOWN_MS = 125;
+/** Steps my player may show before the server answers (1.5 s of walking); then it waits instead of jumping back. */
+export const MAX_UNCONFIRMED_STEPS = 12;
+/** Steps that a slow connection may deliver at once: more than the client ever has on the way. */
+export const MOVE_BURST_STEPS = MAX_UNCONFIRMED_STEPS + 4;
 /** Phase 16: roaming monsters (Phase 29: only those of an Invasión) step twice as often (was 5000 ms). */
 export const ROAMING_STEP_MS = 2500;
 /** Phase 29: visible enemies. Squares per second: 2 on their route, 3 in a chase (players walk 8). */
