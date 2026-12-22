@@ -1,5 +1,6 @@
 // Phase 24: fights of 2 players with random legal talent builds, on the real fight engine. Not part of the build.
-// Run: npm run build --workspace=shared && npx tsx scripts/duo-sim.ts [fights per skill] [level]
+// Run: npm run build --workspace=shared && npx tsx scripts/duo-sim.ts [fights per skill] [level] [razas]
+// `razas`: only the players without talents, to compare races. BUENO=1: players who dodge well.
 // About 2 minutes for the 3 levels: run one process per level to go faster.
 import os from 'node:os';
 import path from 'node:path';
@@ -136,6 +137,11 @@ function fight(level: number, sub: SubclassId, must: TreeSkill | null, mode: Mod
         // Heals wait until somebody needs them, and nobody pays the last of their life
         return !(r.heal && !r.dmg && !r.duo && low > 0.75) && !(r.cost && p.hp < p.maxHp * (r.cost + 0.1));
       });
+      // With an ally who only defends, Grito de Guerra and Provocar waste the turn
+      if (mode === 'alone' && p.race !== 'Elf') {
+        const at = ready.indexOf('skill_race');
+        if (at >= 0) ready.splice(at, 1);
+      }
       const best = must && p === a ? `tree:${must.id}` : '';
       choice = ready.includes(best) ? best : ready.length > 0 ? pick(ready) : 'attack';
     }
@@ -155,7 +161,9 @@ function fight(level: number, sub: SubclassId, must: TreeSkill | null, mode: Mod
       if (at >= 0) {
         manager.markPlayerDodged(
           ids[at],
-          room.players[at].race === 'Elf' ? { perfects: Math.floor(Math.random() * 3) } : { quality: pick(['bad', 'medium', 'medium', 'perfect'] as const) }
+          room.players[at].race === 'Elf'
+            ? { perfects: pick(process.env.BUENO ? [1, 2, 2, 3, 3] : [0, 1, 2]) }
+            : { quality: pick(process.env.BUENO ? (['medium', 'perfect', 'perfect', 'perfect', 'perfect'] as const) : (['bad', 'medium', 'medium', 'perfect'] as const)) }
         );
       }
       res = manager.executeEnemyTurn(room.code) as typeof res;
@@ -194,6 +202,7 @@ for (const level of LEVELS) {
     const base = many(FIGHTS * 3, level, sub, null, 'alone')!;
     const duo = many(FIGHTS * 3, level, sub, null, 'both')!;
     console.log(`${`${SUBCLASSES[sub].name} (${RACES[SUBCLASSES[sub].race].name}) sin talentos`.padEnd(36)} ${pct(base.wins)} ${pct(duo.wins)} ${duo.rounds.toFixed(1).padStart(6)} ${pct(duo.share)}`);
+    if (process.argv[4] === 'razas') continue;
     for (const s of TREE_SKILLS.filter((x) => x.subclass === sub)) {
       const alone = many(FIGHTS, level, sub, s, 'alone');
       if (!alone) continue;

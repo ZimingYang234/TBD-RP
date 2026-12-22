@@ -272,7 +272,7 @@ function estimateHit(ctx: PreviewCtx, raw: number, t: HitTarget, action: string,
   return { dmg: Math.max(0, Math.max(1, Math.round(d)) - statuses.shieldLeft(victim)), weak };
 }
 
-/** Phase 9: weakness bonus of the acting player (Elfo +50%), set by buildGuide. */
+/** Phase 9: weakness bonus of the acting player (Elfo +35%), set by buildGuide. */
 let previewWeakPct = 25;
 
 function dmgPreview(dmg: number, t: HitTarget, weak: boolean, detail: string, prefix = '', weakPct = previewWeakPct): ActionPreview {
@@ -503,8 +503,8 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     const solo = players.length <= 1;
     if (race === 'Elf') {
       for (const t of targets) {
-        const h = estimateHit(ctx, base * CRIT_MULTIPLIER, t, 'skill_race', false, true);
-        put('skill_race', t.id, dmgPreview(h.dmg, t, true, `${name}: crítico seguro (x${CRIT_MULTIPLIER}) que siempre cuenta como punto débil. Nunca falla. Recarga ${cd} turnos.`));
+        const h = estimateHit(ctx, base * RACE_TUNING.elfShotMult, t, 'skill_race', false, true);
+        put('skill_race', t.id, dmgPreview(h.dmg, t, true, `${name}: x${RACE_TUNING.elfShotMult} de daño que siempre da en el punto débil. Nunca falla. Recarga ${cd} turnos.`));
       }
     } else if (race === 'Human') {
       const heal = Math.min(me.maxHp - me.hp, Math.round(me.maxHp * RACE_TUNING.shoutSoloHeal));
@@ -662,7 +662,7 @@ export function plainLine(roll: DiceRollBreakdown, viewerBlocked = 0): string {
     case 'skill_shield':
       return `Grupo curado +${roll.healAmount ?? 0} y protegido`;
     case 'skill_race':
-      return roll.damageTotal !== undefined ? `${weak}¡Crítico! ${dmg} daño a ${tgt}` : roll.headline ?? roll.summary;
+      return roll.damageTotal !== undefined ? `${weak}${dmg} daño a ${tgt}` : roll.headline ?? roll.summary;
     case 'skip':
       return roll.summary;
     case 'duo':

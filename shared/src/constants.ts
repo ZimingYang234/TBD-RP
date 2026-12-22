@@ -510,11 +510,11 @@ export const RACES: Record<
   },
   Elf: {
     name: 'Elfo',
-    perk: '22 Vida, 13 Defensa, 6 Ataque. +3 Suerte. Triple esquiva: 1/2/3 perfectas = -10/-40/-75% de daño; los fallos no reducen nada.',
+    perk: '22 Vida, 13 Defensa, 6 Ataque. +3 Suerte. Triple esquiva: 1/2/3 perfectas = -5/-20/-45% de daño; los fallos no reducen nada.',
     colorHex: '#6ee7b7',
     role: 'Precisión',
-    passive: 'Ojo Certero: +10% de crítico y el punto débil da +50% en vez de +25%.',
-    skill: 'Disparo Certero: crítico seguro que siempre cuenta como punto débil. Nunca falla.',
+    passive: 'Ojo Certero: +10% de crítico y el punto débil da +35% en vez de +25%.',
+    skill: 'Disparo Certero: x1.2 de daño que siempre da en el punto débil. Nunca falla.',
   },
   Dwarf: {
     name: 'Enano',
@@ -544,7 +544,7 @@ export const SUBCLASSES: Record<
 /** Phase 9: race skills (Habilidades menu). */
 export const RACE_SKILL: Record<Race, { name: string; cooldown: number }> = {
   Human: { name: 'Grito de Guerra', cooldown: 5 },
-  Elf: { name: 'Disparo Certero', cooldown: 4 },
+  Elf: { name: 'Disparo Certero', cooldown: 5 },
   Dwarf: { name: 'Provocar', cooldown: 4 },
 };
 /** Phase 9: race and subclass numbers (all percentages). */
@@ -558,7 +558,9 @@ export const RACE_TUNING = {
   shoutSoloHeal: 0.1,
   /** Elfo: Ojo Certero. */
   elfCritPct: 10,
-  elfWeaknessBonus: 0.5,
+  elfWeaknessBonus: 0.35,
+  /** Disparo Certero: damage multiplier (the weakness bonus goes on top). */
+  elfShotMult: 1.2,
   /** Enano: Muralla. */
   dwarfDefendMult: 0.65,
   dwarfCoverShare: 0.25,
@@ -818,7 +820,7 @@ export function luckStreakMultiplier(streak: number): number {
 export const DODGE_PERFECT_PCT = 30;
 export const DODGE_MEDIUM_PCT = 15;
 /** Phase 15: Elfo triple dodge, reduction by number of perfect bars (index = perfects, 0-3). */
-export const ELF_DODGE_PCT = [0, 10, 40, 75];
+export const ELF_DODGE_PCT = [0, 5, 20, 45];
 /** Phase 15: perfect zone half-width per Elfo bar (cursor %, centre 50). */
 export const ELF_DODGE_BANDS = [11, 8, 5];
 /** Phase 15: the enemy telegraph window is this many times longer for an Elfo target. */
