@@ -8,6 +8,7 @@ import {
   type PublicRoomState,
   type Race,
 } from '@tbd/shared';
+import { characterHtml } from './art';
 import { getSavedQuality, renderQualityControl } from './quality';
 
 export interface LobbyCallbacks {
@@ -171,7 +172,7 @@ export class LobbyUI {
         return `
           <li class="roster-item">
             <div class="roster-left">
-              <span class="class-dot" style="background:${race.colorHex}; color:${race.colorHex}"></span>
+              ${characterHtml(p, `<span class="class-dot" style="background:${race.colorHex}; color:${race.colorHex}"></span>`, 'art-hud')}
               <div>
                 <strong>${this.escapeHtml(p.name)}</strong><span style="color: var(--muted); font-size: 0.85rem;">${hostTag}${meTag}</span>
                 <div style="font-size: 0.8rem; color: var(--muted)">

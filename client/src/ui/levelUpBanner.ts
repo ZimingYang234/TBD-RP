@@ -6,6 +6,7 @@ import {
   type LevelUpPayload,
   type MilestoneReward,
 } from '@tbd/shared';
+import { itemHtml } from './art';
 import { fxReduced } from './combatFx';
 
 /** A tap or key right after it appears was meant for the game, not for the banner. */
@@ -63,7 +64,7 @@ export class LevelUpBanner {
 
   private chestHtml(m: MilestoneReward): string {
     const item = m.itemName
-      ? ` · ${this.escapeHtml(m.itemName)}${m.soldFor ? ` (mochila llena: vendido por ${m.soldFor})` : ''}`
+      ? ` · ${m.itemId ? `${itemHtml(m.itemId)} ` : ''}${this.escapeHtml(m.itemName)}${m.soldFor ? ` (mochila llena: vendido por ${m.soldFor})` : ''}`
       : '';
     return `
       <div class="level-up-chest" style="border-color:${RARITY_COLORS[m.rarity]}">

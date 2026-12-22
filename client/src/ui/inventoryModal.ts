@@ -13,6 +13,7 @@ import {
   type PublicRoomState,
   SCROLL_ITEMS,
 } from '@tbd/shared';
+import { characterHtml, itemBoxHtml, itemHtml } from './art';
 import { SLOT_LABELS, equippedIn, escapeHtml, setProgress, slotIcon, statsLine } from './itemText';
 
 export interface InventoryModalCallbacks {
@@ -100,7 +101,7 @@ export class InventoryModal {
         <div class="equip-box${def?.rarity === 'exclusivo' ? ' rarity-exclusivo' : ''}" style="${def ? `border-color:${color}88` : ''}">
           <div class="field-label stat-row-inline">${slotIcon(slot)} ${SLOT_LABELS[slot]}</div>
           <div class="equip-value" style="color:${color}">
-            ${def ? `${escapeHtml(def.name)}${lvl > 0 ? ` +${lvl}` : ''}` : 'Ninguno'}
+            ${def ? `${itemHtml(def.id, 'art-equip')} ${escapeHtml(def.name)}${lvl > 0 ? ` +${lvl}` : ''}` : 'Ninguno'}
           </div>
           ${
             def
@@ -157,6 +158,7 @@ export class InventoryModal {
 
       slotsHtml.push(`
         <div class="inv-slot-card${rarity === 'exclusivo' ? ' rarity-exclusivo' : ''}" style="border-left: 3px solid ${rarityColor}">
+          ${itemBoxHtml(itemId)}
           <div class="inv-slot-info">
             <div class="shop-item-head">
               <strong style="color:${rarityColor}">${escapeHtml(name)}${lvl > 0 ? ` +${lvl}` : ''}</strong>
@@ -303,7 +305,7 @@ export class InventoryModal {
         return `
           <div class="gift-row${a.connected ? '' : ' off'}">
             <div class="gift-who">
-              <span class="gift-race" title="${escapeHtml(a.race ?? '')}">${RACE_ICONS[a.race ?? 'Human']}</span>
+              <span class="gift-race" title="${escapeHtml(a.race ?? '')}">${characterHtml(a, RACE_ICONS[a.race ?? 'Human'])}</span>
               <strong>${escapeHtml(a.name)}</strong>
               <span class="badge">Nv. ${a.level ?? 1}</span>
               <span class="gift-meta">Mochila: ${free} libre${free === 1 ? '' : 's'}</span>
@@ -335,7 +337,7 @@ export class InventoryModal {
     return `
       <div class="gift-menu">
         <div class="gift-head">
-          <strong>${def ? `🎁 Regalar ${escapeHtml(def.name)}` : '🎁 Regalar oro'}</strong>
+          <strong>${def ? `🎁 Regalar ${itemHtml(def.id)} ${escapeHtml(def.name)}` : '🎁 Regalar oro'}</strong>
           <button type="button" class="btn btn-sm btn-secondary gift-close-btn">Cerrar</button>
         </div>
         ${def ? `<div class="gift-note">Las mejoras de la Forja no viajan con el objeto.</div>` : ''}

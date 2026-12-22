@@ -1,4 +1,6 @@
-import type { DialogueLine } from '@tbd/shared';
+import { npcArt, type DialogueLine } from '@tbd/shared';
+import { artHtml } from './art';
+import { escapeHtml } from './itemText';
 
 /** Phase 18: a dialogue box for signs, NPCs and map triggers. One line per tap. */
 export class DialogueBox {
@@ -57,10 +59,12 @@ export class DialogueBox {
     if (!this.el) return;
     const line = this.lines[this.index];
     this.el.replaceChildren();
-    if (line.emoji) {
+    const emoji = escapeHtml(line.emoji ?? '');
+    const faceHtml = line.speaker ? artHtml(npcArt(line.speaker), emoji, 'art-lg') : emoji;
+    if (faceHtml) {
       const face = document.createElement('div');
       face.className = 'dialogue-face';
-      face.textContent = line.emoji;
+      face.innerHTML = faceHtml;
       this.el.appendChild(face);
     }
     const body = document.createElement('div');

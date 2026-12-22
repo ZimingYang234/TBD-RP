@@ -6,7 +6,8 @@ import {
   isGear,
   type ItemRarity,
 } from '@tbd/shared';
-import { ICON_COIN, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './icons';
+import { itemBoxHtml } from './art';
+import { ICON_COIN } from './icons';
 import { statsLine } from './itemText';
 
 export interface ChestLootPayload {
@@ -69,9 +70,6 @@ export class ChestModal {
     const itemColor = itemDef ? RARITY_COLORS[itemDef.rarity] : color;
     const isUsable = Boolean(itemDef && (itemDef.id === 'potion' || itemDef.id === 'elixir') && !loot.inventoryFull);
 
-    const itemIcon =
-      itemDef?.kind === 'weapon' ? ICON_SWORD : itemDef?.kind === 'armor' ? ICON_SHIELD : itemDef?.kind === 'amulet' ? ICON_LUCK : '';
-
     this.overlayEl.innerHTML = `
       <div class="modal-card chest-modal-card" style="border-color:${color}" role="dialog" aria-modal="true" aria-labelledby="chest-title">
         <div class="modal-header">
@@ -99,8 +97,8 @@ export class ChestModal {
             itemDef
               ? `
                 <div class="chest-item-box" style="border-color:${color}">
+                  ${itemBoxHtml(itemDef.id)}
                   <div class="chest-item-title stat-row-inline">
-                    ${itemIcon}
                     <strong style="color:${itemColor}">${this.escapeHtml(itemDef.name)}</strong>
                     <span class="shop-cat-pill" style="color:${itemColor}; border-color:${itemColor}66">${RARITY_LABELS[itemDef.rarity]}</span>
                   </div>

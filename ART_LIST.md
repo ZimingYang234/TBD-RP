@@ -1,0 +1,243 @@
+# ART LIST
+
+Made by `npm run art-list` from the game data: do not edit it by hand.
+
+**Style prompt:** Pixel art, 64x64, single character centered, transparent background, 1px dark outline, limited 24-colour palette, soft top-left light, no text, fantasy RPG
+
+Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
+`[x]` = the file exists. Done: 0/207.
+
+## Characters (class_race)
+
+- [ ] `characters/fighter_human.png` — Guerrero Humano — human knight in steel armor with a red plume, sword and shield
+- [ ] `characters/fighter_elf.png` — Guerrero Elfo — elf warrior with long blond hair, light green armor, curved blade
+- [ ] `characters/fighter_dwarf.png` — Guerrero Enano — stout dwarf warrior with a braided red beard, horned helmet, battle axe
+- [ ] `characters/wizard_human.png` — Mago Humano — human mage in a blue robe and pointed hat, staff with a glowing orb
+- [ ] `characters/wizard_elf.png` — Mago Elfo — elf summoner with silver hair, leaf-green robe, wooden staff with a small spirit light
+- [ ] `characters/wizard_dwarf.png` — Mago Enano — dwarf rune mage with a white beard, purple robe, glowing rune stone
+- [ ] `characters/rogue_human.png` — Pícaro Humano — human rogue with a dark hood and mask, two daggers
+- [ ] `characters/rogue_elf.png` — Pícaro Elfo — elf ranger with a green hood, bow and quiver
+- [ ] `characters/rogue_dwarf.png` — Pícaro Enano — dwarf scoundrel with a black beard, leather hood, throwing knives
+
+## NPCs
+
+- [ ] `npcs/mercader.png` — Mercader del Reino — friendly travelling merchant with a big backpack, moustache and coin purse
+
+## Enemies
+
+- [ ] `enemies/trasgo_saqueador.png` — Trasgo Saqueador — small green goblin thief with a sack, dagger
+- [ ] `enemies/lobo_huargo.png` — Lobo Huargo — big grey dire wolf with yellow eyes, snarling
+- [ ] `enemies/bandido_del_robledal.png` — Bandido del Robledal — burly forest bandit with a brown hood, face scarf and wooden shield
+- [ ] `enemies/trasgo_arquero.png` — Trasgo Arquero — skinny green goblin archer with a short bow and feathered cap
+- [ ] `enemies/trasgo_minero.png` — Trasgo Minero — green goblin miner with a candle helmet holding a lit dynamite stick
+- [ ] `enemies/escorpion_de_ceniza.png` — Escorpión de Ceniza — ash-grey scorpion with glowing orange cracks and a raised stinger
+- [ ] `enemies/salamandra_ignea.png` — Salamandra Ígnea — red fire salamander with flames along its back
+- [ ] `enemies/espectro_de_escarcha.png` — Espectro de Escarcha — pale blue frost ghost with a tattered icy cloak
+- [ ] `enemies/yeti_de_las_cumbres.png` — Yeti de las Cumbres — large white furry yeti with blue skin and big fists
+- [ ] `enemies/centinela_astral.png` — Centinela Astral — floating purple stone sentinel robot with one glowing eye and stars
+- [ ] `enemies/devorador_de_eter.png` — Devorador de Éter — violet floating octopus creature with a starry body and a toothy mouth
+- [ ] `enemies/saposaurio.png` — Saposaurio — giant swamp toad with dinosaur spikes, green warty skin
+- [ ] `enemies/bruja_del_lodo.png` — Bruja del Lodo — swamp witch covered in mud, crooked hat, green potion
+- [ ] `enemies/esqueleto_guardian.png` — Esqueleto Guardián — skeleton guard with a rusty helmet, spear and round shield
+- [ ] `enemies/gargola_antigua.png` — Gárgola Antigua — ancient stone gargoyle with bat wings and red eyes
+- [ ] `enemies/sirena_abisal.png` — Sirena Abisal — deep-sea siren with dark teal scales, glowing eyes, trident
+- [ ] `enemies/cangrejo_gigante.png` — Cangrejo Gigante — giant orange crab with one huge claw and barnacles
+- [ ] `enemies/golem_de_cuarzo.png` — Gólem de Cuarzo — bulky golem made of pink and white quartz crystals
+- [ ] `enemies/murcielago_sombrio.png` — Murciélago Sombrío — dark purple shadow bat with glowing pink eyes, wings open
+- [ ] `enemies/colmillo_alfa.png` — Colmillo Alfa — huge black alpha wolf with a scar over one eye and long white fangs
+- [ ] `enemies/capataz_trasgo.png` — Capataz Trasgo — fat goblin foreman with a pickaxe, iron helmet and whip
+
+## Bosses
+
+- [ ] `bosses/rey_trasgo_gruk.png` — Rey Trasgo Gruk — fat goblin king with a crooked gold crown, red cape and war horn
+- [ ] `bosses/dragon_menor_de_ceniza.png` — Dragón Menor de Ceniza — young ash-grey dragon with ember cracks and smoke from its mouth
+- [ ] `bosses/senor_de_la_escarcha.png` — Señor de la Escarcha — frost lord in ice armor with a crown of icicles and a frozen sword
+- [ ] `bosses/titan_del_vacio.png` — Titán del Vacío — colossal void titan made of black rock and purple stars, glowing core
+- [ ] `bosses/hidra_del_pantano.png` — Hidra del Pantano — green swamp hydra with three snake heads
+- [ ] `bosses/coloso_de_piedra.png` — Coloso de Piedra — massive stone colossus with moss and glowing runes on its chest
+- [ ] `bosses/leviatan_de_coral.png` — Leviatán de Coral — blue sea leviathan serpent covered in pink coral
+- [ ] `bosses/dragon_de_cristal.png` — Dragón de Cristal — dragon with translucent cyan crystal scales and prism wings
+- [ ] `bosses/emperador_del_abismo.png` — Emperador del Abismo — dark emperor in black and purple armor, spiked crown, burning violet eyes
+- [ ] `bosses/criatura_celeste.png` — Criatura Celeste — mysterious sky-blue spirit creature with a glowing question mark aura, big round eyes
+
+## Items
+
+- [ ] `items/scroll_gust.png` — Pergamino: Vendaval — parchment scroll with a green tornado symbol
+- [ ] `items/scroll_oak.png` — Pergamino: Piel de Roble — parchment scroll with an oak tree symbol, bark handles
+- [ ] `items/scroll_bolt.png` — Pergamino: Rayo Certero — parchment scroll with a yellow lightning symbol
+- [ ] `items/scroll_song.png` — Pergamino: Canto de Vida — parchment scroll with a pink music note symbol
+- [ ] `items/scroll_dragon.png` — Pergamino: Filo del Dragón — parchment scroll with a red dragon symbol, gold handles
+- [ ] `items/scroll_eclipse.png` — Pergamino: Eclipse — dark parchment scroll with an eclipse symbol, gold handles
+- [ ] `items/potion.png` — Poción de vida — round glass flask with red healing liquid and a cork
+- [ ] `items/bomb.png` — Bomba arcana — round purple arcane bomb with a lit fuse and a rune
+- [ ] `items/elixir.png` — Elixir Dorado — elegant golden elixir bottle with sparkles
+- [ ] `items/weapon_rusty.png` — Espada Oxidada — old rusty iron sword
+- [ ] `items/weapon_club.png` — Garrote — heavy wooden club with nails
+- [ ] `items/weapon_chipped.png` — Daga Mellada — small chipped dagger with a cloth grip
+- [ ] `items/armor_leather.png` — Cota de Cuero — simple brown leather armor vest
+- [ ] `items/armor_patched.png` — Chaleco Remendado — patched cloth vest with colorful stitches
+- [ ] `items/armor_woodshield.png` — Escudo de Madera — round wooden shield with an iron rim
+- [ ] `items/amulet_clover.png` — Trébol Seco — dried four-leaf clover on a string
+- [ ] `items/amulet_wolf.png` — Diente de Lobo — wolf tooth pendant on a leather cord
+- [ ] `items/amulet_purse.png` — Bolsa Rota — torn little coin purse with a coin falling out
+- [ ] `items/weapon_elven.png` — Hoja Élfica — slender curved elven blade with a leaf-shaped green guard
+- [ ] `items/weapon_bloody.png` — Daga Sangrienta — crimson dagger dripping blood
+- [ ] `items/weapon_crossbow.png` — Ballesta Pesada — heavy wooden and steel crossbow, loaded
+- [ ] `items/armor_steel.png` — Malla de Acero — shiny steel chainmail shirt
+- [ ] `items/armor_thorns.png` — Cota de Espinas — dark green armor covered in thorns
+- [ ] `items/armor_light.png` — Túnica Ligera — light white tunic with a blue sash
+- [ ] `items/amulet_dice.png` — Dado Cargado — loaded red die pendant on a chain
+- [ ] `items/amulet_flask.png` — Frasco Eterno — tiny endless flask pendant with pink liquid
+- [ ] `items/amulet_whistle.png` — Silbato — silver whistle on a blue cord
+- [ ] `items/weapon_fiery.png` — Mandoble Ígneo — greatsword with a blade of fire
+- [ ] `items/armor_embers.png` — Coraza de Brasas — black breastplate with glowing orange embers
+- [ ] `items/amulet_ember.png` — Ascua Viva — glowing ember stone pendant
+- [ ] `items/weapon_ice.png` — Hacha de Hielo — battle axe with a blue ice blade
+- [ ] `items/armor_glacial.png` — Coraza Glacial — light blue ice breastplate with frost spikes
+- [ ] `items/amulet_blackflake.png` — Copo Negro — black snowflake pendant
+- [ ] `items/weapon_sister.png` — Lanza Hermana — silver spear with two intertwined ribbons, pink and blue
+- [ ] `items/armor_twin.png` — Escudo Gemelo — two linked silver shields with pink and blue gems
+- [ ] `items/amulet_bond.png` — Vínculo — two linked golden rings with a small heart gem
+- [ ] `items/amulet_goblin_crown.png` — Corona Trasga — small crooked golden goblin crown with green gems
+- [ ] `items/amulet_ash_heart.png` — Corazón de Ceniza — heart made of ash with burning cracks
+- [ ] `items/armor_frost_mantle.png` — Manto Helado — white fur mantle covered in frost with an icy clasp
+- [ ] `items/weapon_titan_hammer.png` — Martillo del Titán — giant stone warhammer with glowing purple runes
+- [ ] `items/weapon_hydra_fang.png` — Colmillo de Hidra — twin-pointed green sword made of a hydra fang
+- [ ] `items/armor_eternal.png` — Égida Eterna — golden ancient aegis shield with a glowing sun
+- [ ] `items/armor_leviathan.png` — Escamas del Leviatán — armor made of deep blue sea-serpent scales
+- [ ] `items/weapon_astral.png` — Matadragones — legendary dragon-slaying greatsword with a starry blue blade
+- [ ] `items/amulet_emperor_eye.png` — Ojo del Emperador — violet eye set in a black and gold amulet
+- [ ] `items/weapon_reaper.png` — Segadora — cursed black scythe with a red glowing edge
+- [ ] `items/armor_damned.png` — Piel del Condenado — cursed dark red leather armor with a screaming face
+- [ ] `items/amulet_blood_pact.png` — Pacto de Sangre — cursed blood-drop ruby amulet with black thorns
+- [ ] `items/weapon_warg_fang.png` — Colmillo de Huargo — dagger carved from a huge wolf fang, fur-wrapped grip
+- [ ] `items/weapon_ash_sting.png` — Aguijón de Ceniza — spear tipped with a glowing ash scorpion stinger
+- [ ] `items/armor_yeti_hide.png` — Piel de Yeti — thick white yeti fur armor
+- [ ] `items/amulet_witch_cauldron.png` — Caldero de la Bruja — miniature witch cauldron with bubbling green brew
+- [ ] `items/amulet_sentinel_lens.png` — Lente del Centinela — purple crystal lens in a brass frame
+- [ ] `items/armor_gargoyle_wings.png` — Alas de Gárgola — grey stone armor with folded gargoyle wings
+- [ ] `items/weapon_giant_pincer.png` — Pinza Gigante — weapon made of a giant orange crab claw on a handle
+- [ ] `items/amulet_quartz_core.png` — Núcleo de Cuarzo — glowing pink quartz core crystal
+- [ ] `items/sanctum_key.png` — Llave del Eclipse — black key with an engraved eclipse ring
+
+## Skills
+
+- [ ] `skills/special_fighter.png` — Tajo Sísmico (Guerrero) — sword slamming the ground, earth cracks and shockwave
+- [ ] `skills/special_wizard.png` — Bola de Fuego (Mago) — big orange fireball
+- [ ] `skills/special_rogue.png` — Golpe Furtivo (Pícaro) — hooded shadow striking with a dagger
+- [ ] `skills/race_human.png` — Grito de Guerra (Humano) — shouting golden war horn with a banner
+- [ ] `skills/race_elf.png` — Disparo Certero (Elfo) — glowing green arrow hitting the center of a target
+- [ ] `skills/race_dwarf.png` — Provocar (Enano) — dwarf shield with angry red taunt marks
+- [ ] `skills/skill_safe.png` — Golpe Seguro — steady sword with a white check-shaped slash
+- [ ] `skills/skill_shield.png` — Escudo de Grupo — three overlapping blue shields
+- [ ] `skills/skill_pierce.png` — Descarga Certera — blue energy lance piercing a shield
+- [ ] `skills/knight_slash.png` — Tajo del Rey (Caballero) — royal golden sword slash
+- [ ] `skills/knight_punish.png` — Castigo (Caballero) — glowing warhammer striking down
+- [ ] `skills/knight_judgement.png` — Juicio Real (Caballero) — golden crown above a sword of light
+- [ ] `skills/knight_guard.png` — Guardia Firme (Caballero) — sturdy steel shield with a lion crest
+- [ ] `skills/knight_wall.png` — Muro de Escudos (Caballero) — row of shields forming a castle wall
+- [ ] `skills/knight_bastion.png` — Último Bastión (Caballero) — white marble bastion with golden light
+- [ ] `skills/knight_rally.png` — ¡A Formar! (Caballero) — brass horn with a call-to-arms sound wave
+- [ ] `skills/knight_charge.png` — Grito de Carga (Caballero) — red battle flag waving forward
+- [ ] `skills/knight_banner.png` — Estandarte del Rey (Caballero) — royal standard with a golden crown emblem
+- [ ] `skills/rogue_stab.png` — Puñalada (Pícaro) — quick dagger thrust with a motion line
+- [ ] `skills/rogue_backstab.png` — Por la Espalda (Pícaro) — dagger in the dark behind a silhouette
+- [ ] `skills/rogue_execute.png` — Ejecución (Pícaro) — skull with a crossed dagger, red glow
+- [ ] `skills/rogue_venom.png` — Daga Venenosa (Pícaro) — dagger dripping green poison
+- [ ] `skills/rogue_cloud.png` — Nube Tóxica (Pícaro) — toxic green gas cloud
+- [ ] `skills/rogue_plague.png` — Plaga Final (Pícaro) — plague skull in purple and green smoke
+- [ ] `skills/rogue_coin.png` — Moneda Trucada (Pícaro) — spinning gold coin with two faces
+- [ ] `skills/rogue_double.png` — Doble o Nada (Pícaro) — two red dice showing sixes
+- [ ] `skills/rogue_jackpot.png` — Premio Gordo (Pícaro) — slot machine reels with three gold sevens-like stars
+- [ ] `skills/mage_spark.png` — Chispa (Mago) — small bright fire spark
+- [ ] `skills/mage_detonate.png` — Detonar (Mago) — fiery explosion burst
+- [ ] `skills/mage_meteor.png` — Meteorito (Mago) — flaming meteor falling
+- [ ] `skills/mage_shard.png` — Esquirla (Mago) — sharp blue ice shard
+- [ ] `skills/mage_prison.png` — Prisión de Hielo (Mago) — figure trapped inside an ice block
+- [ ] `skills/mage_iceage.png` — Era Glacial (Mago) — blizzard with giant snowflakes
+- [ ] `skills/mage_barrier.png` — Barrera Arcana (Mago) — purple magic barrier sphere
+- [ ] `skills/mage_light.png` — Luz Sanadora (Mago) — warm healing light sparkles from a hand
+- [ ] `skills/mage_time.png` — Tiempo Robado (Mago) — magic hourglass with blue sand
+- [ ] `skills/explorer_shot.png` — Flecha Precisa (Explorador) — precise arrow in flight
+- [ ] `skills/explorer_hawk.png` — Ojo de Halcón (Explorador) — hawk head with a sharp golden eye
+- [ ] `skills/explorer_star.png` — Flecha Celestial (Explorador) — arrow made of starlight with a comet tail
+- [ ] `skills/explorer_snare.png` — Lazo de Caza (Explorador) — rope snare loop trap
+- [ ] `skills/explorer_rain.png` — Lluvia de Flechas (Explorador) — many arrows falling from the sky
+- [ ] `skills/explorer_prey.png` — Presa Marcada (Explorador) — red target mark over a paw print
+- [ ] `skills/explorer_step.png` — Paso de Viento (Explorador) — boot with green wind and leaves
+- [ ] `skills/explorer_camo.png` — Camuflaje (Explorador) — chameleon blending into leaves
+- [ ] `skills/explorer_gale.png` — Ojo del Huracán (Explorador) — hurricane spiral with a calm eye
+- [ ] `skills/summoner_call.png` — Llamar al Espíritu (Invocador) — small friendly blue spirit appearing
+- [ ] `skills/summoner_pack.png` — Manada Espectral (Invocador) — pack of ghostly blue wolves
+- [ ] `skills/summoner_avatar.png` — Gran Espíritu (Invocador) — majestic glowing spirit deer with big antlers
+- [ ] `skills/summoner_roots.png` — Raíces (Invocador) — thick green roots bursting from the ground
+- [ ] `skills/summoner_spring.png` — Manantial (Invocador) — magic spring with sparkling water
+- [ ] `skills/summoner_tree.png` — Árbol de la Vida (Invocador) — glowing tree of life with golden leaves
+- [ ] `skills/summoner_moon.png` — Rayo de Luna (Invocador) — silver moonbeam from a crescent moon
+- [ ] `skills/summoner_veil.png` — Velo Lunar (Invocador) — misty lunar veil in pale violet
+- [ ] `skills/summoner_fullmoon.png` — Luna Llena (Invocador) — bright full moon with a silver halo
+- [ ] `skills/dancer_twirl.png` — Giro Cortante (Bailarín) — spinning dancer with a circular blade slash
+- [ ] `skills/dancer_step.png` — Paso Mortal (Bailarín) — dancing shoe with a hidden blade
+- [ ] `skills/dancer_cuts.png` — Mil Cortes (Bailarín) — dozens of crossing silver cuts
+- [ ] `skills/dancer_beat.png` — Compás (Bailarín) — musical note with a pulse ring
+- [ ] `skills/dancer_riposte.png` — Contragolpe (Bailarín) — crossed rapiers with a counter spark
+- [ ] `skills/dancer_perfect.png` — Danza Perfecta (Bailarín) — dancer silhouette inside a golden star
+- [ ] `skills/dancer_ovation.png` — Ovación (Bailarín) — clapping hands with confetti
+- [ ] `skills/dancer_fan.png` — Abanico Cegador (Bailarín) — open war fan flashing blinding light
+- [ ] `skills/dancer_show.png` — Gran Función (Bailarín) — theatre masks with red curtains
+- [ ] `skills/guardian_lend.png` — Escudo Prestado (Guardián) — hand offering a glowing shield
+- [ ] `skills/guardian_ironwall.png` — Muralla de Hierro (Guardián) — wall of riveted iron plates
+- [ ] `skills/guardian_fortress.png` — Fortaleza Enana (Guardián) — dwarven mountain fortress gate
+- [ ] `skills/guardian_bash.png` — Golpe de Escudo (Guardián) — shield hitting forward with an impact burst
+- [ ] `skills/guardian_dare.png` — Desafío (Guardián) — dwarf shouting a challenge, sound waves
+- [ ] `skills/guardian_king.png` — Rey de la Montaña (Guardián) — mountain peak wearing a crown
+- [ ] `skills/guardian_tremor.png` — Temblor (Guardián) — cracked ground with jumping rocks
+- [ ] `skills/guardian_ram.png` — Embestida (Guardián) — charging ram head
+- [ ] `skills/guardian_rockfall.png` — Caída de la Montaña (Guardián) — huge boulders falling from a cliff
+- [ ] `skills/forge_hammer.png` — Martillazo (Forjador) — smith hammer strike with sparks
+- [ ] `skills/forge_hotiron.png` — Hierro al Rojo (Forjador) — red-hot iron bar held with tongs
+- [ ] `skills/forge_anvil.png` — Yunque del Cielo (Forjador) — giant anvil falling from storm clouds
+- [ ] `skills/forge_temper.png` — Armadura Templada (Forjador) — freshly tempered steel gauntlet with steam
+- [ ] `skills/forge_spikes.png` — Placas con Púas (Forjador) — armor plate with sharp spikes
+- [ ] `skills/forge_masterwork.png` — Obra Maestra (Forjador) — perfect golden sword and shield trophy
+- [ ] `skills/forge_mend.png` — Runa de Vigor (Forjador) — blue healing rune stone
+- [ ] `skills/forge_blast.png` — Runa Explosiva (Forjador) — red rune stone exploding
+- [ ] `skills/forge_ancient.png` — Runa Ancestral (Forjador) — ancient carved stone with glowing golden runes
+- [ ] `skills/berserker_chop.png` — Hachazo (Berserker) — brutal axe chop
+- [ ] `skills/berserker_whirl.png` — Torbellino de Hachas (Berserker) — spinning axes whirlwind
+- [ ] `skills/berserker_behead.png` — Hacha del Fin (Berserker) — huge dark executioner axe with a red glow
+- [ ] `skills/berserker_bite.png` — Mordisco de Acero (Berserker) — steel jaws biting
+- [ ] `skills/berserker_pact.png` — Pacto de Sangre (Berserker) — bleeding hand squeezing a red drop
+- [ ] `skills/berserker_feast.png` — Festín de Batalla (Berserker) — big roasted meat leg with a battle axe
+- [ ] `skills/berserker_roar.png` — Rugido (Berserker) — roaring lion head with sound waves
+- [ ] `skills/berserker_brother.png` — Hermano de Sangre (Berserker) — two joined forearms with a red blood bond
+- [ ] `skills/berserker_laststand.png` — Última Resistencia (Berserker) — wounded dwarf standing with a flaming red aura
+
+## Statuses
+
+- [ ] `statuses/burn.png` — Quemadura — orange flame icon
+- [ ] `statuses/poison.png` — Veneno — green poison drop with a skull
+- [ ] `statuses/stun.png` — Aturdido — yellow dizzy stars in a circle
+- [ ] `statuses/frozen.png` — Congelado — light blue ice cube with a snowflake
+- [ ] `statuses/fury.png` — Furia — angry red face with steam
+- [ ] `statuses/weak.png` — Débil — broken purple heart
+- [ ] `statuses/slow.png` — Lento — brown snail
+- [ ] `statuses/shield.png` — Escudo — blue glowing shield
+- [ ] `statuses/regen.png` — Regeneración — green heart with a plus sign
+- [ ] `statuses/chilled.png` — Helado — pale blue shivering snowflake
+- [ ] `statuses/cursed.png` — Maldito — purple cursed eye with smoke
+
+## Map traits
+
+- [ ] `traits/trampas_trasgas.png` — Trampas Trasgas — goblin bear trap half hidden in leaves
+- [ ] `traits/sol_abrasador.png` — Sol Abrasador — scorching orange sun with heat waves
+- [ ] `traits/viento_helado.png` — Viento Helado — icy wind gust with snowflakes
+- [ ] `traits/inversion_astral.png` — Inversión Astral — two purple star arrows swapping places
+- [ ] `traits/bruma_toxica.png` — Bruma Tóxica — toxic green swamp mist
+- [ ] `traits/ecos_de_las_ruinas.png` — Ecos de las Ruinas — broken stone pillar with a ghost rising
+- [ ] `traits/mareas.png` — Mareas — blue sea wave with up and down arrows
+- [ ] `traits/cristales_del_abismo.png` — Cristales del Abismo — cluster of glowing cyan crystals about to burst
+
+## Tiles (Phase 27)
+
+None yet.

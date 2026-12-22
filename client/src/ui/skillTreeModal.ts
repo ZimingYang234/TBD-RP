@@ -1,8 +1,10 @@
 import {
   SKILL_TREE,
+  skillArt,
   type PublicRoomState,
   type SkillNodeId,
 } from '@tbd/shared';
+import { artHtml } from './art';
 
 export interface SkillTreeModalCallbacks {
   onUnlock: (skillId: SkillNodeId) => void;
@@ -71,7 +73,7 @@ export class SkillTreeModal {
           return `
             <div class="skill-node-card ${statusCls}">
               <div class="skill-node-head">
-                <strong>${this.escapeHtml(node.name)}</strong>
+                <strong>${node.combatAction ? artHtml(skillArt(node.combatAction), '') : ''} ${this.escapeHtml(node.name)}</strong>
                 <span class="shop-cat-pill">${node.kind === 'active' ? 'Habilidad' : 'Pasiva'}</span>
               </div>
               <div class="shop-item-desc">${this.escapeHtml(node.description)}</div>

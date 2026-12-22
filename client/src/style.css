@@ -4743,3 +4743,57 @@ body:has(.bt-prep) .hint-card { display: none; }
 .bigmap-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .bigmap-legend canvas { width: 18px; height: 18px; }
 .bigmap-legend i { width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1.5px #0b0d14; }
+
+/* ---------------------------------------------------------------------------
+   Phase 25: pictures (64x64 pixel art). Without a PNG the emoji or icon shows instead.
+   Hard pixels only where the picture is drawn at its own size or bigger.
+   --------------------------------------------------------------------------- */
+.art-img {
+  display: inline-block;
+  width: 1.4em;
+  height: 1.4em;
+  object-fit: contain;
+  vertical-align: -0.35em;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.art-img.art-lg { width: 128px; height: 128px; image-rendering: pixelated; }
+.art-img.art-node { width: 32px; height: 32px; }
+.art-img.art-hud { width: 32px; height: 32px; margin-right: 6px; vertical-align: middle; }
+.art-img.art-equip { width: 32px; height: 32px; vertical-align: middle; }
+.art-box {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  font-size: 1.35rem;
+  line-height: 1;
+}
+.art-box .ui-icon { width: 24px; height: 24px; }
+.art-img.art-fill { width: 64px; height: 64px; image-rendering: pixelated; }
+.shop-item-row .shop-item-info,
+.inv-slot-card .inv-slot-info { flex: 1 1 auto; min-width: 0; }
+.chest-item-box .art-box,
+.loot-card .art-box { margin-bottom: 6px; }
+.chest-item-box .art-img.art-fill,
+.loot-card .art-img.art-fill { width: 128px; height: 128px; }
+
+/* Combat portraits: the picture already shows the race */
+.art-img.art-face { display: block; width: calc(var(--pt, 52px) * 0.96); height: calc(var(--pt, 52px) * 0.96); }
+.cc-portrait:has(.art-face) .cc-portrait-badge { display: none; }
+.bt-turn-emoji .art-img { display: block; margin: 0 auto; }
+@media (min-resolution: 1.5dppx) {
+  .art-img { image-rendering: pixelated; }
+}
+/* Room for the full 2x size */
+@media (min-width: 1200px) and (min-height: 900px) {
+  .bt-unit:has(.art-face) { --pt: 128px; }
+  .art-img.art-face { width: 128px; height: 128px; image-rendering: pixelated; }
+}
+@media (max-width: 760px) {
+  .art-img.art-fill { width: 48px; height: 48px; }
+  .art-img.art-lg { width: 64px; height: 64px; }
+  .chest-item-box .art-img.art-fill,
+  .loot-card .art-img.art-fill { width: 64px; height: 64px; }
+}

@@ -86,6 +86,10 @@ app.get('/editor/api/maps', editorAuth, (_req, res) => {
 const clientDistPath = path.resolve(__dirname, '../../client/dist');
 if (fs.existsSync(clientDistPath)) {
   app.use(express.static(clientDistPath));
+  // Phase 25: a missing picture is a 404, not the game page (the client then shows the emoji)
+  app.use('/art', (_req, res) => {
+    res.status(404).end();
+  });
   app.get('*', (_req, res) => {
     res.sendFile(path.join(clientDistPath, 'index.html'));
   });
