@@ -9,6 +9,9 @@ const NPC_GLIDE_MS = 700;
 /** Height of the picture in squares, and where the name goes. */
 const NPC_SIZE = 1.15;
 const LABEL_UP = 0.85;
+/** Over the villager in reach. A phone has no keys, so it says to tap. */
+const HINT_KEYS = 'Pulsa E o espacio para interactuar';
+const HINT_TOUCH = 'Toca para interactuar';
 
 interface NpcSprite {
   container: Phaser.GameObjects.Container;
@@ -127,7 +130,9 @@ export class NpcLayer {
     if (overlay) {
       label = document.createElement('div');
       label.className = 'map-npc-label';
-      label.textContent = def.name;
+      const name = document.createElement('div');
+      name.textContent = def.name;
+      label.appendChild(name);
       overlay.appendChild(label);
     }
     const sprite: NpcSprite = { container, label, def, x: spot.x, y: spot.y };
@@ -163,13 +168,26 @@ export class NpcLayer {
   }
 
   private showNear(): void {
+    const target = this.nearest();
     for (const [id, s] of this.sprites) {
       if (!s.label) continue;
       const near = this.isNear(id);
       s.label.classList.toggle('near', near);
       const text = near ? `💬 ${s.def.name}` : s.def.name;
-      if (s.label.textContent !== text) s.label.textContent = text;
+      const name = s.label.firstElementChild!;
+      if (name.textContent !== text) name.textContent = text;
+      // Only on the one E and space talk to
+      const hint = s.label.querySelector('.map-npc-hint');
+      if (id !== target) hint?.remove();
+      else if (!hint) s.label.appendChild(this.createHint());
     }
+  }
+
+  private createHint(): HTMLElement {
+    const hint = document.createElement('div');
+    hint.className = 'map-npc-hint';
+    hint.textContent = window.matchMedia('(hover: none) and (pointer: coarse)').matches ? HINT_TOUCH : HINT_KEYS;
+    return hint;
   }
 
   private remove(s: NpcSprite): void {
