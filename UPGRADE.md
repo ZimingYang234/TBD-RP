@@ -266,6 +266,22 @@ Add statuses and make every status obvious. One table `STATUS_DEFS` (id, name, e
 - Escudo absorbing shows a blue "-X 🛡️" number; Regeneración a green "+X 💚".
 Give some existing enemy specials and skills these statuses where it fits (Gruk's horn = Furia on goblins, Lobo Huargo bite = Veneno as now, Trasgo Minero explosion = Aturdido 1 turn).
 
+## PHASE 21B: PACING FIX (do this before Phase 22)
+A friend reached level 54 alone in 2 hours in Valderroble. Causes found in the code: events, chests, secrets and the HUD mission give EXP that grows with the PLAYER level and no overlevel cut applies to them; fight and event squares repeat every 12 s (farming); the overlevel cut never goes under 10%. Target (simulated): normal play level ~9 at 1 h, ~12 at 2 h, ~13 at 3 h; hard farming ~15 at 5 h, ~17 at 10 h; never exponential.
+**EXP need** (replaces the Phase 20 formula): `fightsPerLevel(L) = 3 + 17 * (1 - e^(-(L-1)/7))`, `xpForNextLevel(L) = round5(fightsPerLevel(L) * (15 + 4*L))` → L1 55, L3 195, L5 365, L8 645, L10 840, L15 1325, L20 1795, L30 2665, L52 4455.
+**EXP rewards** (`XP_REWARD`): normal fight 15 + 4E (elite x1.5), captain 50 + 10E, boss 120 + 16E, event 20 + 3W, HUD mission / villager request 30 + 5W, secret 15 + 2W, chests común 10, raro 20, épico 40, legendario 70 (+2W). E = enemy level, **W = the world level of the map (party level clamped to the world's minLv-maxLv), never the raw player level** (fix every place that uses `player.level` for EXP). Main quest, hunts and collectible sets keep their Phase 20 amounts but with W.
+**Overlevel cut on ALL EXP and gold** (fights, events, chests, secrets, missions, quests): x0.6 per party level above the world's maxLv, floor 5% (`OVERLEVEL_REWARD_CUT` becomes a factor 0.6, `OVERLEVEL_REWARD_MIN` 0.05).
+**World levels:** Valderroble and its 3 areas: levels 1-10.
+**Anti-farming:** each fight square has its own cooldown of 90 s per room (`COMBAT_TILE_COOLDOWN_MS`), each event square 5 min per room, and the same event cannot pay EXP/gold twice to a room within 30 min (it still plays, with "ya conocéis esta historia" and no reward). The HUD mission advances every 5 fights instead of every fight/portal/event count it uses now (keep its other rules).
+**Gear limits:**
+- Valderroble drops (fights, chests, events, secrets, slot machine, milestone chests while the party is in a tier-1 world) are at most **raro**. Exceptions: Gruk's legendary and Valderroble's exclusive item.
+- Fewer rare drops everywhere: halve the épico and legendario chances of normal fights (keep the table in constants).
+- Boss legendary: guaranteed the first time a room beats that boss, then 10%.
+- Boss cooldown: the same boss can be fought again by a room only after 20 min (the boss square shows the time left).
+- Forge cap per world: the max forge level of an item is the highest world tier the room has visited + 1 (Valderroble: +2). The Forja says so.
+**Old saves (one time, on load):** if level > 15, set level 15 with 0 EXP; forge levels above +2 go down to +2. Items are kept. Show once: "Rebalanceo: el juego se ha equilibrado. Tu personaje queda en nivel 15 y tus mejoras de forja en +2. Conservas tus objetos." Mark the save so it never happens twice.
+Write `scripts/xp-sim.ts` (not shipped) that prints the level reached after 30/60/120/180/300 min of normal play (a fight every 75 s, event every 4 min) and farming (fight every 35 s), and check it matches the target above.
+
 ## PHASE 22: SKILL TREES (engine, menus, loadout) + HUMANO TREES
 **Model.** Each of the 9 subclasses has its own tree: 3 paths x 3 skills (tier 1 Común, tier 2 Raro or Épico, tier 3 Legendario). Each skill has ranks 1-3 (1 talent point per rank); rank changes numbers only. Exclusive: only ONE tier-3 Legendario per tree (taking one locks the other two), and each tree has one exclusive pair at tier 2 (marked ⚔️). Talent points: 1 every 2 levels from level 2 (17 by level 34), point cap 16 (about 60% of a tree). Respec: free below level 10, then gold at the trainer/shop. Separate from the existing skill points; do not break them.
 **Every skill:** id, name, emoji, rarity, one-line description (max 70 chars), cooldown, target type, effect using existing combat maths and Phase 21 statuses, rank numbers. Data in `shared/src/skills.ts`.
