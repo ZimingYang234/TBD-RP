@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   AREA_CAPTAINS,
+  ART_SHEETS,
   ART_TYPES,
   CELESTIAL_ART_ID,
   ITEMS_BY_ID,
@@ -107,6 +108,24 @@ if (missing.length > 0) {
   process.exit(1);
 }
 
+// Phase 25B: every place of a sheet must be a picture of the game, once
+const problems: string[] = [];
+const inSheets = new Set<string>();
+for (const s of ART_SHEETS) {
+  if (s.ids.length !== s.cols * s.rows) problems.push(`${s.id}: ${s.ids.length} ids for ${s.cols}x${s.rows}`);
+  for (const id of s.ids) {
+    const key = `${s.type}/${id}`;
+    if (!lists[s.type].has(id)) problems.push(`${s.id}: ${key} is not used by the game`);
+    if (inSheets.has(key)) problems.push(`${s.id}: ${key} is repeated`);
+    inSheets.add(key);
+  }
+}
+if (problems.length > 0) {
+  console.error(`Fix ART_SHEETS in shared/src/art.ts:\n${problems.join('\n')}`);
+  process.exit(1);
+}
+const sheetRows = ART_SHEETS.map((s) => `- **${s.id}** (${s.cols} columns x ${s.rows} rows): ${s.ids.join(', ')}`);
+
 fs.writeFileSync(
   path.join(ROOT, 'ART_LIST.md'),
   `# ART LIST
@@ -117,6 +136,13 @@ Made by \`npm run art-list\` from the game data: do not edit it by hand.
 
 Files go in \`client/public/art/\`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 \`[x]\` = the file exists. Done: ${done}/${total}.
+
+## Sheets
+
+Several drawings in one image on a solid magenta (#FF00FF) background, left to right and top to bottom in this order.
+Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
+
+${sheetRows.join('\n')}
 
 ${sections.join('\n\n')}
 `

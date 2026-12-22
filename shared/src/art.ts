@@ -67,3 +67,80 @@ export function skillActionArt(action: string, p: Pick<PublicPlayerState, 'playe
   if (action === 'skill_race') return skillArt(`race_${p.race ?? 'Human'}`.toLowerCase());
   return skillArt(action);
 }
+
+/** Phase 25B: a picture with several drawings in a grid on magenta, cut by the "Arte" tab of the map editor. */
+export interface ArtSheet {
+  id: string;
+  /** Folder of its files. */
+  type: ArtType;
+  cols: number;
+  rows: number;
+  /** Left to right, top to bottom. */
+  ids: string[];
+}
+
+/** Never reorder a sheet: the drawings already made follow this order. New things go to a new sheet. */
+export const ART_SHEETS: ArtSheet[] = [
+  {
+    id: 'characters', type: 'characters', cols: 3, rows: 3,
+    ids: [
+      'fighter_human', 'fighter_elf', 'fighter_dwarf',
+      'wizard_human', 'wizard_elf', 'wizard_dwarf',
+      'rogue_human', 'rogue_elf', 'rogue_dwarf',
+    ],
+  },
+  {
+    id: 'items-1', type: 'items', cols: 3, rows: 3,
+    ids: [
+      'potion', 'bomb', 'elixir',
+      'scroll_gust', 'scroll_oak', 'scroll_bolt',
+      'scroll_song', 'scroll_dragon', 'scroll_eclipse',
+    ],
+  },
+  {
+    id: 'items-2', type: 'items', cols: 3, rows: 3,
+    ids: [
+      'weapon_rusty', 'weapon_club', 'weapon_chipped',
+      'weapon_elven', 'weapon_bloody', 'weapon_crossbow',
+      'weapon_fiery', 'weapon_ice', 'weapon_sister',
+    ],
+  },
+  {
+    id: 'items-3', type: 'items', cols: 3, rows: 3,
+    ids: [
+      'weapon_titan_hammer', 'weapon_hydra_fang', 'weapon_astral',
+      'weapon_reaper', 'weapon_warg_fang', 'weapon_ash_sting',
+      'weapon_giant_pincer', 'armor_leather', 'armor_patched',
+    ],
+  },
+  {
+    id: 'items-4', type: 'items', cols: 3, rows: 3,
+    ids: [
+      'armor_woodshield', 'armor_steel', 'armor_thorns',
+      'armor_light', 'armor_embers', 'armor_glacial',
+      'armor_twin', 'armor_frost_mantle', 'armor_eternal',
+    ],
+  },
+  {
+    id: 'items-5', type: 'items', cols: 3, rows: 3,
+    ids: [
+      'armor_leviathan', 'armor_damned', 'armor_yeti_hide',
+      'armor_gargoyle_wings', 'amulet_clover', 'amulet_wolf',
+      'amulet_purse', 'amulet_dice', 'amulet_flask',
+    ],
+  },
+  {
+    id: 'items-6', type: 'items', cols: 3, rows: 3,
+    ids: [
+      'amulet_whistle', 'amulet_ember', 'amulet_blackflake',
+      'amulet_bond', 'amulet_goblin_crown', 'amulet_ash_heart',
+      'amulet_emperor_eye', 'amulet_blood_pact', 'amulet_witch_cauldron',
+    ],
+  },
+  {
+    id: 'items-7', type: 'items', cols: 2, rows: 1,
+    ids: [
+      'amulet_sentinel_lens', 'amulet_quartz_core',
+    ],
+  },
+];
