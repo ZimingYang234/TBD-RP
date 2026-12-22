@@ -1,3 +1,4 @@
+import { SCROLL_ITEMS } from './skills.js';
 import type {
   BossMechanic,
   EliteTrait,
@@ -279,6 +280,7 @@ const GEAR_LIST: ItemDef[] = [
 ];
 
 export const ITEMS_BY_ID: Record<string, ItemDef> = {
+  ...SCROLL_ITEMS,
   potion: {
     id: 'potion',
     name: 'Poción de vida',
@@ -1199,7 +1201,7 @@ export function trapOfAction(action: string): TrapKind | null {
   if (action === 'attack') return 'attack';
   if (action === 'luck') return 'luck';
   if (action === 'special') return 'special';
-  if (action === 'skill_safe' || action === 'skill_pierce' || action === 'skill_shield' || action === 'skill_race') return 'skill';
+  if (action === 'skill_safe' || action === 'skill_pierce' || action === 'skill_shield' || action === 'skill_race' || action.startsWith('tree:')) return 'skill';
   return null;
 }
 export const REGION_SUN_PER_ROUND = 0.05;
@@ -1228,7 +1230,7 @@ export const WEAKNESS_LABELS: Record<WeaknessKind, string> = {
 export function weaknessOfAction(action: string): WeaknessKind | null {
   if (action === 'attack') return 'attack';
   if (action === 'luck') return 'luck';
-  if (action === 'special' || action === 'skill_safe' || action === 'skill_pierce' || action === 'skill_race' || action === 'spirit') return 'skill';
+  if (action === 'special' || action === 'skill_safe' || action === 'skill_pierce' || action === 'skill_race' || action === 'spirit' || action.startsWith('tree:')) return 'skill';
   return null;
 }
 /** Level at which each combat button appears. */

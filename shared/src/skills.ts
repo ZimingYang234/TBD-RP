@@ -1,0 +1,377 @@
+// Phase 22: skill trees (one per subclass) and skill scrolls. Data only: the server applies `TreeSkill`
+// generically (roomManager 'tree:' actions), so a new tree is just more rows here.
+import type { ItemDef, ItemRarity, StatusKind, SubclassId } from './types.js';
+
+/** enemy = the chosen one, enemies = all, weakest = living ally with the lowest HP %, party = every living ally. */
+export type TreeTarget = 'enemy' | 'enemies' | 'self' | 'weakest' | 'party';
+
+/** Numbers of one rank. Fractions are percentages (0.25 = 25%). */
+export interface TreeRank {
+  /** Damage multiplier (to each target). */
+  dmg?: number;
+  /** Gambles: chance to win; when it is lost the hit uses `lose` instead of `dmg`. */
+  win?: number;
+  lose?: number;
+  /** Extra damage when the skill's `bonusIf` is true. */
+  bonus?: number;
+  /** Chance of Aturdido / Congelado. */
+  chance?: number;
+  /** Turns of the statuses it gives (Quemadura keeps its own turns). */
+  turns?: number;
+  /** Of max HP. */
+  heal?: number;
+  shield?: number;
+  /** Points for the Dúo bar. */
+  duo?: number;
+  /** Turns taken off the group's cooldowns. */
+  cdCut?: number;
+}
+
+export interface TreeSkill {
+  id: string;
+  /** null = scroll skill (any class). */
+  subclass: SubclassId | null;
+  /** Column 0-2 and row 1-3 in the tree (scrolls: 0 and 1). */
+  path: number;
+  tier: 1 | 2 | 3;
+  name: string;
+  emoji: string;
+  rarity: ItemRarity;
+  /** One line, max 70 characters once filled. {dmg}, {bonus}, {heal}... come from the rank. */
+  text: string;
+  cooldown: number;
+  target: TreeTarget;
+  ranks: TreeRank[];
+  /** Tier 2 exclusive pair of the tree: learning one locks the other. */
+  exclusive?: boolean;
+  /** When `bonus` applies. */
+  bonusIf?: 'aims-ally' | 'has-status' | 'burning' | 'low-hp';
+  /** Statuses put on each enemy hit. */
+  inflict?: StatusKind[];
+  /** Statuses given to the allies of `target`. */
+  grant?: StatusKind[];
+  /** The allies of `target` also defend until their next turn. */
+  guard?: boolean;
+  /** Takes the bad statuses off the allies of `target`. */
+  cleanse?: boolean;
+  /** Winning the gamble also raises the Suerte streak. */
+  streak?: boolean;
+}
+
+export const TREE_PATHS: Partial<Record<SubclassId, [string, string, string]>> = {
+  knight: ['Espada', 'Escudo', 'Mando'],
+  rogue: ['Sombra', 'Veneno', 'Fortuna'],
+  mage: ['Fuego', 'Hielo', 'Arcano'],
+};
+
+/** Talent points: 1 every 2 levels from level 2, never more than the cap (about 60% of a tree). */
+export const TALENT = {
+  levelStep: 2,
+  cap: 16,
+  /** Respec: free below this level, then gold in the shop. */
+  freeRespecBelow: 10,
+  respecBase: 50,
+  respecPerLevel: 10,
+  /** Aturdido / Congelado chance on bosses and PvP rivals is multiplied by this. */
+  controlOnBoss: 0.4,
+  /** HP % under which `low-hp` skills hit harder. */
+  lowHp: 0.3,
+  /** Turns of the Escudo given by skills. */
+  shieldTurns: 2,
+};
+
+/** Skill scrolls: chance per player after a win, and which rarity it is. */
+export const SCROLL_DROP: Record<'boss' | 'captain' | 'hunt', number> = { boss: 0.35, captain: 0.2, hunt: 0.35 };
+export const SCROLL_RARITY_WEIGHTS: Array<[ItemRarity, number]> = [['raro', 60], ['epico', 30], ['legendario', 10]];
+
+/** Loadout before each fight. */
+export const LOADOUT_MAX = 4;
+export const LOADOUT_MS = 10_000;
+
+const three = (a: TreeRank, b: TreeRank, c: TreeRank): TreeRank[] => [a, b, c];
+
+export const TREE_SKILLS: TreeSkill[] = [
+  // ------------------------------------------------------------------ Caballero
+  {
+    id: 'knight_slash', subclass: 'knight', path: 0, tier: 1, name: 'Tajo del Rey', emoji: '⚔️', rarity: 'comun',
+    text: 'Tajo que nunca falla: {dmg} de daño.', cooldown: 3, target: 'enemy',
+    ranks: three({ dmg: 1.3 }, { dmg: 1.4 }, { dmg: 1.5 }),
+  },
+  {
+    id: 'knight_punish', subclass: 'knight', path: 0, tier: 2, name: 'Castigo', emoji: '🔨', rarity: 'raro',
+    text: '{dmg} de daño. +{bonus} si el enemigo apunta a un aliado.', cooldown: 4, target: 'enemy', bonusIf: 'aims-ally',
+    ranks: three({ dmg: 1.5, bonus: 0.2 }, { dmg: 1.6, bonus: 0.25 }, { dmg: 1.7, bonus: 0.25 }),
+  },
+  {
+    id: 'knight_judgement', subclass: 'knight', path: 0, tier: 3, name: 'Juicio Real', emoji: '👑', rarity: 'legendario',
+    text: '{dmg} de daño y {chance} de dejarlo Aturdido.', cooldown: 7, target: 'enemy', inflict: ['stun'],
+    ranks: three({ dmg: 2.3, chance: 0.3 }, { dmg: 2.5, chance: 0.4 }, { dmg: 2.7, chance: 0.5 }),
+  },
+  {
+    id: 'knight_guard', subclass: 'knight', path: 1, tier: 1, name: 'Guardia Firme', emoji: '🛡️', rarity: 'comun',
+    text: 'Ganas un Escudo del {shield} de tu vida y te defiendes.', cooldown: 4, target: 'self', grant: ['shield'], guard: true,
+    ranks: three({ shield: 0.1 }, { shield: 0.13 }, { shield: 0.16 }),
+  },
+  {
+    id: 'knight_wall', subclass: 'knight', path: 1, tier: 2, name: 'Muro de Escudos', emoji: '🏰', rarity: 'epico', exclusive: true,
+    text: 'Todo el grupo gana un Escudo del {shield} de su vida.', cooldown: 5, target: 'party', grant: ['shield'],
+    ranks: three({ shield: 0.08 }, { shield: 0.1 }, { shield: 0.12 }),
+  },
+  {
+    id: 'knight_bastion', subclass: 'knight', path: 1, tier: 3, name: 'Último Bastión', emoji: '🏛️', rarity: 'legendario',
+    text: 'El grupo se defiende y gana un Escudo del {shield}.', cooldown: 8, target: 'party', grant: ['shield'], guard: true,
+    ranks: three({ shield: 0.14 }, { shield: 0.17 }, { shield: 0.2 }),
+  },
+  {
+    id: 'knight_rally', subclass: 'knight', path: 2, tier: 1, name: '¡A Formar!', emoji: '📯', rarity: 'comun',
+    text: 'Cura un {heal} al grupo y llena +{duo} de la barra Dúo.', cooldown: 4, target: 'party',
+    ranks: three({ heal: 0.07, duo: 8 }, { heal: 0.09, duo: 10 }, { heal: 0.11, duo: 12 }),
+  },
+  {
+    id: 'knight_charge', subclass: 'knight', path: 2, tier: 2, name: 'Grito de Carga', emoji: '🚩', rarity: 'raro', exclusive: true,
+    text: 'Furia al grupo ({turns}) y +{duo} a la barra Dúo.', cooldown: 6, target: 'party', grant: ['fury'],
+    ranks: three({ turns: 1, duo: 5 }, { turns: 1, duo: 12 }, { turns: 2, duo: 12 }),
+  },
+  {
+    id: 'knight_banner', subclass: 'knight', path: 2, tier: 3, name: 'Estandarte del Rey', emoji: '🏴', rarity: 'legendario',
+    text: 'Furia al grupo ({turns}) y cura un {heal} de vida.', cooldown: 8, target: 'party', grant: ['fury'],
+    ranks: three({ turns: 2, heal: 0.12 }, { turns: 2, heal: 0.17 }, { turns: 2, heal: 0.22 }),
+  },
+  // ------------------------------------------------------------------ Pícaro
+  {
+    id: 'rogue_stab', subclass: 'rogue', path: 0, tier: 1, name: 'Puñalada', emoji: '🗡️', rarity: 'comun',
+    text: 'Golpe rápido que nunca falla: {dmg} de daño.', cooldown: 3, target: 'enemy',
+    ranks: three({ dmg: 1.35 }, { dmg: 1.45 }, { dmg: 1.55 }),
+  },
+  {
+    id: 'rogue_backstab', subclass: 'rogue', path: 0, tier: 2, name: 'Por la Espalda', emoji: '🌑', rarity: 'raro', exclusive: true,
+    text: '{dmg} de daño. +{bonus} si el enemigo tiene algún estado.', cooldown: 4, target: 'enemy', bonusIf: 'has-status',
+    ranks: three({ dmg: 1.5, bonus: 0.2 }, { dmg: 1.6, bonus: 0.25 }, { dmg: 1.7, bonus: 0.25 }),
+  },
+  {
+    id: 'rogue_execute', subclass: 'rogue', path: 0, tier: 3, name: 'Ejecución', emoji: '💀', rarity: 'legendario',
+    text: '{dmg} de daño. +{bonus} si le queda menos del 30% de vida.', cooldown: 7, target: 'enemy', bonusIf: 'low-hp',
+    ranks: three({ dmg: 2.05, bonus: 0.2 }, { dmg: 2.2, bonus: 0.25 }, { dmg: 2.3, bonus: 0.25 }),
+  },
+  {
+    id: 'rogue_venom', subclass: 'rogue', path: 1, tier: 1, name: 'Daga Venenosa', emoji: '🧪', rarity: 'comun',
+    text: '{dmg} de daño y Veneno ({turns}).', cooldown: 4, target: 'enemy', inflict: ['poison'],
+    ranks: three({ dmg: 1, turns: 2 }, { dmg: 1.15, turns: 2 }, { dmg: 1.2, turns: 3 }),
+  },
+  {
+    id: 'rogue_cloud', subclass: 'rogue', path: 1, tier: 2, name: 'Nube Tóxica', emoji: '☁️', rarity: 'epico', exclusive: true,
+    text: '{dmg} de daño y Veneno ({turns}) a todos.', cooldown: 5, target: 'enemies', inflict: ['poison'],
+    ranks: three({ dmg: 0.45, turns: 2 }, { dmg: 0.6, turns: 2 }, { dmg: 0.7, turns: 2 }),
+  },
+  {
+    id: 'rogue_plague', subclass: 'rogue', path: 1, tier: 3, name: 'Plaga Final', emoji: '☠️', rarity: 'legendario',
+    text: '{dmg} de daño, Veneno y Débil ({turns}) a todos.', cooldown: 8, target: 'enemies', inflict: ['poison', 'weak'],
+    ranks: three({ dmg: 0.8, turns: 2 }, { dmg: 0.9, turns: 2 }, { dmg: 0.95, turns: 3 }),
+  },
+  {
+    id: 'rogue_coin', subclass: 'rogue', path: 2, tier: 1, name: 'Moneda Trucada', emoji: '🪙', rarity: 'comun',
+    text: '{win}: {dmg} de daño. Si no, {lose}.', cooldown: 3, target: 'enemy',
+    ranks: three({ win: 0.55, dmg: 1.8, lose: 0.7 }, { win: 0.6, dmg: 1.85, lose: 0.75 }, { win: 0.65, dmg: 1.9, lose: 0.8 }),
+  },
+  {
+    id: 'rogue_double', subclass: 'rogue', path: 2, tier: 2, name: 'Doble o Nada', emoji: '🎲', rarity: 'raro',
+    text: '{win}: {dmg} de daño y sube tu racha de Suerte. Si no, {lose}.', cooldown: 4, target: 'enemy', streak: true,
+    ranks: three({ win: 0.6, dmg: 2.05, lose: 0.5 }, { win: 0.65, dmg: 2.1, lose: 0.5 }, { win: 0.7, dmg: 2.15, lose: 0.6 }),
+  },
+  {
+    id: 'rogue_jackpot', subclass: 'rogue', path: 2, tier: 3, name: 'Premio Gordo', emoji: '🎰', rarity: 'legendario',
+    text: '{win}: {dmg} de daño y sube tu racha de Suerte. Si no, {lose}.', cooldown: 8, target: 'enemy', streak: true,
+    ranks: three({ win: 0.6, dmg: 2.7, lose: 1 }, { win: 0.68, dmg: 2.8, lose: 1.1 }, { win: 0.75, dmg: 2.9, lose: 1.2 }),
+  },
+  // ------------------------------------------------------------------ Mago
+  {
+    id: 'mage_spark', subclass: 'mage', path: 0, tier: 1, name: 'Chispa', emoji: '🔥', rarity: 'comun',
+    text: '{dmg} de daño y Quemadura.', cooldown: 3, target: 'enemy', inflict: ['burn'],
+    ranks: three({ dmg: 1 }, { dmg: 1.1 }, { dmg: 1.2 }),
+  },
+  {
+    id: 'mage_detonate', subclass: 'mage', path: 0, tier: 2, name: 'Detonar', emoji: '💥', rarity: 'raro', exclusive: true,
+    text: '{dmg} de daño. +{bonus} si el enemigo está ardiendo.', cooldown: 4, target: 'enemy', bonusIf: 'burning',
+    ranks: three({ dmg: 1.4, bonus: 0.25 }, { dmg: 1.5, bonus: 0.3 }, { dmg: 1.6, bonus: 0.3 }),
+  },
+  {
+    id: 'mage_meteor', subclass: 'mage', path: 0, tier: 3, name: 'Meteorito', emoji: '☄️', rarity: 'legendario',
+    text: '{dmg} de daño y Quemadura a todos los enemigos.', cooldown: 8, target: 'enemies', inflict: ['burn'],
+    ranks: three({ dmg: 0.8 }, { dmg: 0.88 }, { dmg: 0.95 }),
+  },
+  {
+    id: 'mage_shard', subclass: 'mage', path: 1, tier: 1, name: 'Esquirla', emoji: '🔹', rarity: 'comun',
+    text: '{dmg} de daño y Lento ({turns}).', cooldown: 3, target: 'enemy', inflict: ['slow'],
+    ranks: three({ dmg: 1.2, turns: 1 }, { dmg: 1.3, turns: 2 }, { dmg: 1.4, turns: 2 }),
+  },
+  {
+    id: 'mage_prison', subclass: 'mage', path: 1, tier: 2, name: 'Prisión de Hielo', emoji: '🧊', rarity: 'epico', exclusive: true,
+    text: '{dmg} de daño y {chance} de dejarlo Congelado.', cooldown: 6, target: 'enemy', inflict: ['frozen'],
+    ranks: three({ dmg: 0.8, chance: 0.5 }, { dmg: 0.9, chance: 0.6 }, { dmg: 1, chance: 0.7 }),
+  },
+  {
+    id: 'mage_iceage', subclass: 'mage', path: 1, tier: 3, name: 'Era Glacial', emoji: '🌨️', rarity: 'legendario',
+    text: '{dmg} de daño a todos y {chance} de Congelar a cada uno.', cooldown: 9, target: 'enemies', inflict: ['frozen'],
+    ranks: three({ dmg: 0.6, chance: 0.3 }, { dmg: 0.7, chance: 0.4 }, { dmg: 0.8, chance: 0.5 }),
+  },
+  {
+    id: 'mage_barrier', subclass: 'mage', path: 2, tier: 1, name: 'Barrera Arcana', emoji: '🔮', rarity: 'comun',
+    text: 'Escudo del {shield} al aliado con menos vida (o a ti).', cooldown: 4, target: 'weakest', grant: ['shield'],
+    ranks: three({ shield: 0.12 }, { shield: 0.15 }, { shield: 0.18 }),
+  },
+  {
+    id: 'mage_light', subclass: 'mage', path: 2, tier: 2, name: 'Luz Sanadora', emoji: '✨', rarity: 'raro',
+    text: 'Cura un {heal} al más herido y le quita los estados malos.', cooldown: 5, target: 'weakest', cleanse: true,
+    ranks: three({ heal: 0.22 }, { heal: 0.27 }, { heal: 0.32 }),
+  },
+  {
+    id: 'mage_time', subclass: 'mage', path: 2, tier: 3, name: 'Tiempo Robado', emoji: '⏳', rarity: 'legendario',
+    text: 'Recargas del grupo -{cdCut} y cura un {heal} de vida.', cooldown: 8, target: 'party',
+    ranks: three({ cdCut: 1, heal: 0.1 }, { cdCut: 2, heal: 0.1 }, { cdCut: 2, heal: 0.16 }),
+  },
+];
+
+/** Skill scrolls: one rank, any class, no talent points. */
+export const SCROLL_SKILLS: TreeSkill[] = [
+  {
+    id: 'scroll_gust', subclass: null, path: 0, tier: 1, name: 'Vendaval', emoji: '🌪️', rarity: 'raro',
+    text: '{dmg} de daño a todos los enemigos.', cooldown: 4, target: 'enemies', ranks: [{ dmg: 0.65 }],
+  },
+  {
+    id: 'scroll_oak', subclass: null, path: 0, tier: 1, name: 'Piel de Roble', emoji: '🌳', rarity: 'raro',
+    text: 'Ganas Escudo del {shield} y Regeneración ({turns}).', cooldown: 5, target: 'self', grant: ['shield', 'regen'],
+    ranks: [{ shield: 0.1, turns: 2 }],
+  },
+  {
+    id: 'scroll_bolt', subclass: null, path: 0, tier: 1, name: 'Rayo Certero', emoji: '⚡', rarity: 'epico',
+    text: '{dmg} de daño y {chance} de dejarlo Aturdido.', cooldown: 5, target: 'enemy', inflict: ['stun'],
+    ranks: [{ dmg: 1.7, chance: 0.25 }],
+  },
+  {
+    id: 'scroll_song', subclass: null, path: 0, tier: 1, name: 'Canto de Vida', emoji: '🎶', rarity: 'epico',
+    text: 'Cura un {heal} de vida a todo el grupo.', cooldown: 6, target: 'party', ranks: [{ heal: 0.18 }],
+  },
+  {
+    id: 'scroll_dragon', subclass: null, path: 0, tier: 1, name: 'Filo del Dragón', emoji: '🐉', rarity: 'legendario',
+    text: '{dmg} de daño y Quemadura.', cooldown: 8, target: 'enemy', inflict: ['burn'], ranks: [{ dmg: 2.6 }],
+  },
+  {
+    id: 'scroll_eclipse', subclass: null, path: 0, tier: 1, name: 'Eclipse', emoji: '🌘', rarity: 'legendario',
+    text: '{dmg} de daño y Débil ({turns}) a todos.', cooldown: 8, target: 'enemies', inflict: ['weak'],
+    ranks: [{ dmg: 0.9, turns: 2 }],
+  },
+];
+
+export const TREE_SKILLS_BY_ID: Record<string, TreeSkill> = Object.fromEntries(
+  [...TREE_SKILLS, ...SCROLL_SKILLS].map((s) => [s.id, s])
+);
+
+export function treeOf(subclass: SubclassId | null | undefined): TreeSkill[] {
+  return subclass ? TREE_SKILLS.filter((s) => s.subclass === subclass) : [];
+}
+
+/** Text of a skill with the numbers of a rank (1-3). */
+export function skillText(skill: TreeSkill, rank = 1): string {
+  const r = skill.ranks[Math.max(0, Math.min(skill.ranks.length, rank) - 1)];
+  return skill.text.replace(/\{(\w+)\}/g, (_m, key: string) => {
+    const v = r[key as keyof TreeRank] ?? 0;
+    if (key === 'dmg' || key === 'lose') return `x${v}`;
+    if (key === 'turns') return `${v} turno${v === 1 ? '' : 's'}`;
+    if (key === 'duo' || key === 'cdCut') return String(v);
+    return `${Math.round(v * 100)}%`;
+  });
+}
+
+/** Scrolls are bag items: using one teaches its skill. */
+export const SCROLL_ITEMS: Record<string, ItemDef> = Object.fromEntries(
+  SCROLL_SKILLS.map((s) => [
+    s.id,
+    {
+      id: s.id,
+      name: `Pergamino: ${s.name}`,
+      kind: 'consumable',
+      rarity: s.rarity,
+      description: `Úsalo para aprender ${s.emoji} ${s.name}: ${skillText(s)}`,
+    } satisfies ItemDef,
+  ])
+);
+
+// ---------------------------------------------------------------------------
+// Rules shared by the server (checks) and the client (what to show)
+// ---------------------------------------------------------------------------
+
+/** The part of a player the talent rules need. */
+export interface TalentOwner {
+  level?: number;
+  subclass?: SubclassId | null;
+  talents?: Record<string, number>;
+  scrolls?: string[];
+}
+
+export function talentPointsTotal(level: number): number {
+  return Math.min(TALENT.cap, Math.floor(Math.max(1, level) / TALENT.levelStep));
+}
+export function talentPointsSpent(p: TalentOwner): number {
+  return Object.values(p.talents ?? {}).reduce((a, n) => a + n, 0);
+}
+export function talentPointsLeft(p: TalentOwner): number {
+  return Math.max(0, talentPointsTotal(p.level ?? 1) - talentPointsSpent(p));
+}
+
+/** 0 = free. */
+export function respecCost(level: number): number {
+  return level < TALENT.freeRespecBelow ? 0 : TALENT.respecBase + TALENT.respecPerLevel * level;
+}
+
+/** Learned skill that locks this one (exclusive pair or another Legendario), if any. */
+export function lockedBy(p: TalentOwner, skill: TreeSkill): TreeSkill | null {
+  const mine = p.talents ?? {};
+  return (
+    treeOf(skill.subclass).find(
+      (o) =>
+        o.id !== skill.id &&
+        (mine[o.id] ?? 0) > 0 &&
+        ((skill.tier === 3 && o.tier === 3) || Boolean(skill.exclusive && o.exclusive))
+    ) ?? null
+  );
+}
+
+/** Why the next rank cannot be bought, or null when it can. */
+export function talentError(p: TalentOwner, skill: TreeSkill): string | null {
+  if (!skill.subclass || skill.subclass !== p.subclass) return 'Ese talento no es de tu subclase.';
+  const mine = p.talents ?? {};
+  if ((mine[skill.id] ?? 0) >= skill.ranks.length) return 'Ya está al rango máximo.';
+  const lock = lockedBy(p, skill);
+  if (lock) return `Bloqueado: ya tienes ${lock.name}.`;
+  if (skill.tier > 1) {
+    const prev = treeOf(skill.subclass).find((o) => o.path === skill.path && o.tier === skill.tier - 1);
+    if (prev && !mine[prev.id]) return `Primero aprende ${prev.name}.`;
+  }
+  if (talentPointsLeft(p) <= 0) return 'No te quedan puntos de talento.';
+  return null;
+}
+
+/** Rank the player has of a tree or scroll skill (0 = not learned). */
+export function skillRank(p: TalentOwner, skillId: string): number {
+  const skill = TREE_SKILLS_BY_ID[skillId];
+  if (!skill) return 0;
+  if (!skill.subclass) return (p.scrolls ?? []).includes(skillId) ? 1 : 0;
+  return skill.subclass === p.subclass ? Math.min(skill.ranks.length, p.talents?.[skillId] ?? 0) : 0;
+}
+
+/** Keeps only a legal set of talents (saves, subclass changes): learns them again one by one. */
+export function cleanTalents(p: TalentOwner, raw: unknown): Record<string, number> {
+  const wanted = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const owner: TalentOwner = { level: p.level, subclass: p.subclass, talents: {} };
+  for (const skill of [...treeOf(p.subclass)].sort((a, b) => a.tier - b.tier)) {
+    const want = Math.floor(Number(wanted[skill.id]) || 0);
+    for (let i = 0; i < want && !talentError(owner, skill); i++) {
+      owner.talents = { ...owner.talents, [skill.id]: (owner.talents?.[skill.id] ?? 0) + 1 };
+    }
+  }
+  return owner.talents ?? {};
+}
+
+export function cleanScrolls(raw: unknown): string[] {
+  return Array.isArray(raw) ? SCROLL_SKILLS.map((s) => s.id).filter((id) => raw.includes(id)) : [];
+}

@@ -4593,3 +4593,90 @@ body {
 /* The title grows upwards, so it never covers the character */
 .map-player-label { transform: translate(-50%, calc(-100% + 11px)); }
 .party-cards.compact .player-title { display: inline; margin-left: 5px; }
+
+/* ---------------------------------------------------------------------------
+   Phase 22: Talentos (3 columns, also on a phone) and the skill choice before a fight
+   --------------------------------------------------------------------------- */
+.tal-card { display: flex; flex-direction: column; gap: 10px; max-height: 94vh; }
+.tal-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px; }
+.tal-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tal-path { display: flex; flex-direction: column; align-items: stretch; }
+.tal-path-title { text-align: center; font-size: 0.78rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 6px; }
+.tal-link { width: 2px; height: 12px; margin: 0 auto; background: var(--border); }
+.tal-node {
+  --rar: #9ca3af;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 84px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  border: 2px solid var(--rar);
+  background: var(--panel-alt);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.tal-node.learned { background: color-mix(in srgb, var(--rar) 28%, var(--panel-alt)); }
+.tal-node.closed { border-style: dashed; color: var(--muted); }
+.tal-node.blocked { border-style: dashed; opacity: 0.45; }
+.tal-node.can { box-shadow: 0 0 10px color-mix(in srgb, var(--rar) 60%, transparent); }
+.tal-node.selected { outline: 3px solid #fff; outline-offset: 1px; }
+.tal-emoji { font-size: 1.5rem; line-height: 1.2; }
+.tal-name { font-size: 0.8rem; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
+.tal-pips { font-size: 0.72rem; letter-spacing: 2px; color: var(--rar); }
+.tal-excl { position: absolute; top: 3px; right: 5px; font-size: 0.8rem; }
+.tal-scrolls { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.tal-scroll .tal-grid + .tal-path-title,
+.tal-scroll .tal-empty + .tal-path-title { margin-top: 14px; }
+.tal-empty { padding: 18px; text-align: center; color: var(--muted); }
+.tal-detail { flex: 0 0 auto; padding: 10px 12px; border-radius: 10px; border-left: 4px solid var(--border); background: var(--bg); font-size: 0.92rem; display: flex; flex-direction: column; gap: 5px; }
+.tal-detail-head, .tal-detail-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tal-next { font-size: 0.84rem; color: #7ee0a8; }
+.tal-note { font-size: 0.8rem; color: var(--muted); }
+.tal-note.warn { color: #fbbf24; }
+.tal-footer { justify-content: space-between; flex-wrap: wrap; align-items: center; margin-top: 0; }
+
+.bt-prep { display: flex; flex-direction: column; }
+.bt-prep-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bt-prep-head strong { font-size: 1.02rem; }
+.bt-prep-count { font-size: 0.85rem; color: var(--muted); }
+.bt-prep-time { margin-left: auto; min-width: 38px; text-align: center; font-weight: 900; font-size: 1.1rem; color: #ffd76a; }
+.bt-prep-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; padding: 2px; }
+.bt-prep-card {
+  --rar: #64748b;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+  align-content: center;
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 2px solid var(--rar);
+  background: #1c2333;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  opacity: 0.62;
+}
+.bt-prep-card.on { opacity: 1; background: color-mix(in srgb, var(--rar) 30%, #1c2333); box-shadow: 0 0 0 2px #fff; }
+.bt-prep-icon { grid-row: span 2; font-size: 1.35rem; }
+.bt-prep-name { font-weight: 800; font-size: 0.9rem; }
+.bt-prep-text { font-size: 0.74rem; color: #cbd5e1; line-height: 1.25; }
+/* Hints wait: the choice only lasts 10 s */
+body:has(.bt-prep) .hint-card { display: none; }
+.bt-prep-wait { padding: 14px; text-align: center; color: var(--muted); }
+.bt-sub-tree { background: color-mix(in srgb, var(--rar, #2459c4) 45%, #1c2333); border-color: var(--rar, transparent); }
+
+@media (max-width: 760px) {
+  .tal-grid { gap: 6px; }
+  .tal-node { min-height: 74px; padding: 6px 2px; }
+  .tal-name { font-size: 0.72rem; }
+  .tal-emoji { font-size: 1.25rem; }
+  .bt-prep-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .bt-prep-card { padding: 6px 7px; column-gap: 6px; }
+  .bt-prep-text { font-size: 0.68rem; }
+}

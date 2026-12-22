@@ -110,7 +110,26 @@ const gmSockets = new Set<string>();
 const gmTries = new Map<string, number[]>();
 const enemyTurnTimers = new Map<string, NodeJS.Timeout>();
 
+/** Phase 22: the skill choice ends by itself after 10 s (one timer per fight). */
+const prepTimers = new Set<string>();
+function schedulePrepEnd(roomCode: string): boolean {
+  const prep = roomManager.prepLeft(roomCode);
+  if (!prep) return false;
+  if (!prepTimers.has(prep.combatId)) {
+    prepTimers.add(prep.combatId);
+    setTimeout(() => {
+      prepTimers.delete(prep.combatId);
+      const room = roomManager.endPrep(roomCode, prep.combatId);
+      if (!room) return;
+      io.to(roomCode).emit('room_state', roomManager.toPublicRoom(room));
+      scheduleEnemyTurnIfNeeded(roomCode);
+    }, prep.ms + 300);
+  }
+  return true;
+}
+
 function scheduleEnemyTurnIfNeeded(roomCode: string, chained = false): void {
+  if (schedulePrepEnd(roomCode)) return;
   if (!roomManager.isEnemyTurnActive(roomCode)) return;
   if (enemyTurnTimers.has(roomCode)) return;
 
@@ -570,12 +589,13 @@ io.on('connection', (socket) => {
     io.to(publicRoom.code).emit('system_notice', {
       message: '¡Duelo PvP iniciado! Tirando iniciativa...',
     });
+    schedulePrepEnd(publicRoom.code);
   });
 
   socket.on('combat_action', (payload) => {
     if (
       !payload ||
-      ![
+      (!/^tree:\w+$/.test(String(payload.action)) && ![
         'attack',
         'luck',
         'special',
@@ -590,7 +610,7 @@ io.on('connection', (socket) => {
         'mythic_raphael',
         'relay',
         'rescue',
-      ].includes(payload.action)
+      ].includes(payload.action))
     ) {
       return;
     }
@@ -918,6 +938,34 @@ io.on('connection', (socket) => {
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
     io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+  });
+
+  // Phase 22: talents and loadout
+  const sendTalentResult = (result: ReturnType<RoomManager['learnTalent']>): void => {
+    if ('error' in result) {
+      socket.emit('room_error', { message: result.error });
+      return;
+    }
+    const publicRoom = roomManager.toPublicRoom(result.room);
+    io.to(publicRoom.code).emit('room_state', publicRoom);
+    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+  };
+  socket.on('learn_talent', (payload) => {
+    if (!payload || typeof payload.skillId !== 'string') return;
+    sendTalentResult(roomManager.learnTalent(socket.id, payload.skillId));
+  });
+  socket.on('respec_talents', () => {
+    sendTalentResult(roomManager.respecTalents(socket.id));
+  });
+  socket.on('set_loadout', (payload) => {
+    if (!payload || !Array.isArray(payload.skills)) return;
+    const result = roomManager.setLoadout(socket.id, payload.skills.filter((x): x is string => typeof x === 'string'));
+    if ('error' in result) {
+      socket.emit('room_error', { message: result.error });
+      return;
+    }
+    io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
+    scheduleEnemyTurnIfNeeded(result.room.code);
   });
 
   socket.on('unlock_skill', (payload) => {

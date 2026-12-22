@@ -1,8 +1,6 @@
 import {
   MYTHICS,
-  RACE_SKILL,
   PLAYER_CLASSES,
-  SKILL_TREE,
   DUO_BAR_MAX,
   DUO_PROMPT_MS,
   ITEMS_BY_ID,
@@ -33,6 +31,14 @@ import {
   trapOfAction,
   ELF_DODGE_BANDS,
   ELF_DODGE_PCT,
+  LOADOUT_MAX,
+  LOADOUT_MS,
+  defaultLoadout,
+  isTreeAction,
+  learnedActions,
+  needsSlot,
+  skillActionInfo,
+  type TreeAction,
   type ActionPreview,
   type CombatGroup,
   type CombatGuide,
@@ -54,7 +60,7 @@ import { actionEffect, dazeInner, floatNumber, lostTurnEffect, fxReduced, lunge,
 /** Phase 7: the 4 big + 2 small buttons (same place and color every turn). */
 const GROUP_INFO: Record<CombatGroup, { label: string; icon: string; tip: string }> = {
   attack: { label: 'Atacar', icon: ICON_SWORD, tip: 'Golpe con tu arma. 2d6: con 3 o menos fallas, con 11 o más es crítico.' },
-  skills: { label: 'Habilidades', icon: '✦', tip: 'Tu especial de clase, las habilidades del árbol y las míticas.' },
+  skills: { label: 'Habilidades', icon: '✦', tip: 'Las que elegiste para este combate y las míticas.' },
   luck: { label: 'Suerte', icon: ICON_LUCK, tip: '50%: daño multiplicado por tu racha; si fallas pierdes un poco de vida.' },
   defend: { label: 'Defender', icon: ICON_SHIELD, tip: 'Recibes un 20% menos de daño hasta tu próximo turno.' },
   items: { label: 'Objetos', icon: ICON_POTION, tip: 'Pociones y bombas.' },
@@ -75,10 +81,14 @@ interface SubItem {
   targeted: boolean;
   label: string;
   icon: string;
+  /** Phase 22: skill buttons. Rarity colour ('' = none), text and why it cannot be used now. */
+  color?: string;
+  tip?: string;
+  wait?: string;
 }
 
-/** Phase 14: sub-menus. Luchar holds Atacar, Habilidades and Suerte. */
-type MenuId = 'fight' | 'skills' | 'items' | 'team';
+/** Phase 14: sub-menus. Luchar holds Atacar, Suerte and the skills of this fight. */
+type MenuId = 'fight' | 'items' | 'team';
 
 function groupOf(action: string): CombatGroup | null {
   if (action === 'attack' || action === 'luck' || action === 'defend') return action;
@@ -95,6 +105,7 @@ export type CombatActionType =
   | 'skill_shield'
   | 'skill_pierce'
   | 'skill_race'
+  | TreeAction
   | 'defend'
   | 'potion'
   | 'bomb'
@@ -112,6 +123,8 @@ export interface CombatModalCallbacks {
   /** Phase 15: Elfo triple dodge result (perfect bars, 0-3). */
   onElfDodge: (perfects: number) => void;
   onSkipTurn: () => void;
+  /** Phase 22: skills chosen for this fight. */
+  onLoadout: (skills: string[]) => void;
   onOutcomeClosed: () => void;
   /** Phase 11: "i" button opens the Grimorio on this map or boss. */
   onOpenGuide?: () => void;
@@ -162,6 +175,12 @@ export class CombatModal {
   // Phase 14: battle screen
   private turnBannerKey: string | null = null;
   private logExpanded = false;
+  // Phase 22: skill choice before the fight
+  private prepCombatId: string | null = null;
+  private prepPick: string[] = [];
+  private prepUntil = 0;
+  private prepSent = false;
+  private prepTimer: number | null = null;
 
   constructor(private readonly callbacks: CombatModalCallbacks) {}
 
@@ -266,7 +285,7 @@ export class CombatModal {
     const relay = combat.relay && activeTurn?.id === combat.relay.giverId ? combat.relay : null;
     const actingId = activeTurn?.kind === 'player' ? (relay ? relay.receiverId : activeTurn.id) : null;
     const duoPending = Boolean(combat.duoRequest);
-    const isMyTurn = Boolean(actingId) && actingId === myPlayerId && !duoPending;
+    const isMyTurn = Boolean(actingId) && actingId === myPlayerId && !duoPending && !combat.prep;
     const isHost = room.hostId === myPlayerId;
     const me = room.players.find((p) => p.id === myPlayerId);
     const actingName = relay
@@ -485,7 +504,9 @@ export class CombatModal {
     const feedback = roll ? roll.plain ?? roll.headline ?? roll.summary : '';
     const feedbackCls = roll?.weakBonus ? 'cc-feedback weak' : roll?.actorKind === 'enemy' ? 'cc-feedback enemy' : 'cc-feedback';
 
-    const statusText = isMyTurn
+    const statusText = combat.prep
+      ? 'Elige tus habilidades'
+      : isMyTurn
       ? relay
         ? '¡Relevo! +30% de daño'
         : 'Tu turno'
@@ -525,11 +546,12 @@ export class CombatModal {
           }
         </div>
 
-        ${this.renderActionsHtml(room, combat, me ?? null, guide, isMyTurn, unlocked, Boolean(relay), logHtml, isHost && activeTurn?.kind === 'player' && !isMyTurn, feedback ? `<div class="bt-feedback-inline ${feedbackCls}">${this.escapeHtml(feedback)}</div>` : '')}
+        ${combat.prep && me ? this.renderPrepHtml(room, combat, me) : this.renderActionsHtml(room, combat, me ?? null, guide, isMyTurn, unlocked, Boolean(relay), logHtml, isHost && activeTurn?.kind === 'player' && !isMyTurn, feedback ? `<div class="bt-feedback-inline ${feedbackCls}">${this.escapeHtml(feedback)}</div>` : '')}
       </div>
     `;
 
     this.lastCombatRoom = room;
+    this.bindPrep(overlay, combat);
     this.playHitFx(room, combat);
 
     overlay.querySelector<HTMLButtonElement>('.bt-dr-badge')?.addEventListener('click', (e) => {
@@ -682,14 +704,21 @@ export class CombatModal {
       return m === 'defend' ? g === 'defend' : false;
     };
     const fightGroups: CombatGroup[] = ['attack', 'skills', 'luck'];
-    const skillsReady = items.skills.length;
-    const skillsSub = (): string => {
-      if (skillsReady > 0) return `${skillsReady} lista${skillsReady === 1 ? '' : 's'}`;
-      const left = Object.entries(cds)
-        .filter(([k]) => k !== 'relay')
-        .map(([, v]) => v)
-        .filter((v) => v > 0);
-      return left.length > 0 ? `Listo en ${Math.min(...left)} turno${Math.min(...left) === 1 ? '' : 's'}` : 'Sin habilidades';
+    const skillsReady = items.skills.filter((it) => !it.wait).length;
+    const subBtn = (it: SubItem, i: number): string => {
+      const p =
+        it.targeted || it.action === 'duo' || it.action === 'trio' ? pv(it.action, target) : pv(it.action, it.key);
+      const sel = this.pending && this.pending.action === it.action && this.pending.key === (it.targeted ? target : it.key) ? ' cc-selected' : '';
+      const adv =
+        advice && advice.action === it.action && (!advice.targetId || it.targeted || advice.targetId === it.key) ? ' cc-advice' : '';
+      const subTrap = trap && trapOfAction(it.action) === trap;
+      const tip = `${subTrap ? '🪤 Trampa: cuesta un 10% de tu vida máxima. ' : ''}${p?.detail ?? it.tip ?? it.label}`;
+      const sub = it.wait ?? p?.short;
+      return `<button type="button" class="cc-sub-btn${it.color !== undefined ? ' bt-sub-tree' : ''}${sel}${adv}${subTrap ? ' cc-trapped' : ''}" ${it.color ? `style="--rar:${it.color}"` : ''} data-act="${it.action}" data-key="${it.targeted ? target : it.key}" data-targeted="${it.targeted ? 1 : 0}" title="${this.escapeHtml(tip)}" data-tip="${this.escapeHtml(tip)}" ${it.wait ? 'disabled' : ''}>
+        <span class="cc-key">${i + 1}</span>
+        <span class="cc-sub-title">${subTrap ? '🪤 ' : ''}${it.icon} ${this.escapeHtml(it.label)}</span>
+        ${sub ? `<span class="cc-big-sub">${this.escapeHtml(sub)}</span>` : ''}
+      </button>`;
     };
 
     // Main 2x2 buttons: one icon, one word
@@ -726,63 +755,29 @@ export class CombatModal {
 
     let cmdHtml = '';
     if (isMyTurn && this.openGroup === 'fight') {
-      // Luchar sub-menu: Atacar, Habilidades, Suerte
-      const btns = fightGroups
+      // Luchar sub-menu: Atacar, Suerte and the skills of this fight (Phase 22), plus the míticas
+      const btns = (['attack', 'luck'] as const)
         .filter((g) => unlocked(g))
         .map((g, i) => {
           const info = GROUP_INFO[g];
           const trapped = trappedGroup(g);
           const fresh = this.newGroups.has(g);
           const adv = Boolean(advice && advice.group === g);
-          let tip = info.tip;
-          let disabled = false;
-          let sub = '';
-          let attrs = '';
-          if (g === 'skills') {
-            disabled = skillsReady === 0;
-            sub = skillsSub();
-            attrs = 'data-group="skills"';
-          } else {
-            const p = pv(g, target);
-            if (p) tip = p.detail;
-            disabled = !target;
-            attrs = `data-act="${g}" data-key="${target}" data-targeted="1"`;
-          }
+          const p = pv(g, target);
+          let tip = p?.detail ?? info.tip;
           if (trapped && trap) tip = `🪤 Trampa en ${TRAP_LABELS[trap]}: usarla cuesta un 10% de tu vida máxima. ${tip}`;
-          const sel =
-            (this.pending && this.pending.action === g) ? ' cc-selected' : '';
-          return `<button type="button" class="cc-sub-btn bt-sub-${g}${sel}${adv ? ' cc-advice' : ''}${fresh ? ' cc-new' : ''}${trapped ? ' cc-trapped' : ''}" ${attrs} title="${this.escapeHtml(tip)}" data-tip="${this.escapeHtml(tip)}" ${disabled ? 'disabled' : ''}>
-            <span class="cc-key">${i + 1}</span>${g === 'skills' && skillsReady > 0 ? `<span class="cc-badge">${skillsReady}</span>` : ''}
+          const sel = this.pending && this.pending.action === g ? ' cc-selected' : '';
+          return `<button type="button" class="cc-sub-btn bt-sub-${g}${sel}${adv ? ' cc-advice' : ''}${fresh ? ' cc-new' : ''}${trapped ? ' cc-trapped' : ''}" data-act="${g}" data-key="${target}" data-targeted="1" title="${this.escapeHtml(tip)}" data-tip="${this.escapeHtml(tip)}" ${target ? '' : 'disabled'}>
+            <span class="cc-key">${i + 1}</span>
             ${fresh ? '<span class="cc-new-tag">¡Nuevo!</span>' : ''}
             <span class="cc-sub-title">${trapped ? '🪤 ' : ''}${info.icon} ${info.label}</span>
-            ${g === 'skills' ? `<span class="cc-big-sub">${this.escapeHtml(sub)}</span>` : ''}
           </button>`;
-        })
-        .join('');
-      cmdHtml = this.subMenuHtml('Luchar', btns);
-    } else if (isMyTurn && this.openGroup && this.openGroup !== 'fight') {
-      const list =
-        this.openGroup === 'skills' ? items.skills : this.openGroup === 'items' ? items.items : items.team;
-      const btns = list
-        .map((it, i) => {
-          const p = it.targeted
-            ? pv(it.action, target)
-            : it.action === 'duo' || it.action === 'trio'
-              ? pv(it.action, target)
-              : pv(it.action, it.key);
-          const sel = this.pending && this.pending.action === it.action && this.pending.key === (it.targeted ? target : it.key) ? ' cc-selected' : '';
-          const adv =
-            advice && advice.action === it.action && (!advice.targetId || it.targeted || advice.targetId === it.key) ? ' cc-advice' : '';
-          const subTrap = trap && trapOfAction(it.action) === trap;
-          const tip = `${subTrap ? '🪤 Trampa: cuesta un 10% de tu vida máxima. ' : ''}${p?.detail ?? it.label}`;
-          return `<button type="button" class="cc-sub-btn${sel}${adv}${subTrap ? ' cc-trapped' : ''}" data-act="${it.action}" data-key="${it.targeted ? target : it.key}" data-targeted="${it.targeted ? 1 : 0}" title="${this.escapeHtml(tip)}" data-tip="${this.escapeHtml(tip)}">
-            <span class="cc-key">${i + 1}</span>
-            <span class="cc-sub-title">${subTrap ? '🪤 ' : ''}${it.icon} ${this.escapeHtml(it.label)}</span>
-            ${p ? `<span class="cc-big-sub">${this.escapeHtml(p.short)}</span>` : ''}
-          </button>`;
-        })
-        .join('');
-      const title = this.openGroup === 'skills' ? 'Habilidades' : this.openGroup === 'items' ? 'Objetos' : 'Equipo';
+        });
+      for (const it of items.skills) btns.push(subBtn(it, btns.length));
+      cmdHtml = this.subMenuHtml('Luchar', btns.join(''));
+    } else if (isMyTurn && this.openGroup) {
+      const btns = (this.openGroup === 'items' ? items.items : items.team).map(subBtn).join('');
+      const title = this.openGroup === 'items' ? 'Objetos' : 'Equipo';
       cmdHtml = this.subMenuHtml(title, btns || '<div class="bt-sub-empty">Nada que usar ahora.</div>');
     } else {
       const fightOpen = fightGroups.filter((g) => unlocked(g));
@@ -869,6 +864,81 @@ export class CombatModal {
       </div>`;
   }
 
+  /** Phase 22: before the first turn, up to 4 of the learned skills. The last loadout comes marked. */
+  private renderPrepHtml(room: PublicRoomState, combat: CombatState, me: PublicPlayerState): string {
+    const pvp = combat.mode === 'pvp';
+    if (this.prepCombatId !== combat.id) {
+      this.prepCombatId = combat.id;
+      this.prepPick = combat.loadouts?.[me.id] ?? defaultLoadout(me, pvp);
+      this.prepUntil = Date.now() + (combat.prep?.leftMs ?? LOADOUT_MS);
+      this.prepSent = false;
+    }
+    const secs = Math.max(0, Math.ceil((this.prepUntil - Date.now()) / 1000));
+    const time = `<span id="bt-prep-time" class="bt-prep-time">${secs} s</span>`;
+    if (this.prepSent || combat.prep?.readyIds.includes(me.id)) {
+      const waiting = room.players.filter((p) => p.connected && p.id !== me.id && !combat.prep?.readyIds.includes(p.id)).map((p) => p.name);
+      return `<div class="bt-menu bt-prep"><div class="bt-prep-head"><strong>¡Listo!</strong>${time}</div>
+        <div class="bt-prep-wait">${waiting.length > 0 ? `Esperando a ${this.escapeHtml(waiting.join(', '))}...` : 'Empieza el combate...'}</div></div>`;
+    }
+    const cards = learnedActions(me, pvp)
+      .map((act) => {
+        const info = skillActionInfo(act, me);
+        const on = this.prepPick.includes(act);
+        return `<button type="button" class="bt-prep-card${on ? ' on' : ''}" data-prep="${act}" aria-pressed="${on}" ${info.rarity ? `style="--rar:${RARITY_COLORS[info.rarity]}"` : ''}>
+          <span class="bt-prep-icon">${info.icon}</span>
+          <span class="bt-prep-name">${this.escapeHtml(info.name)}</span>
+          <span class="bt-prep-text">${this.escapeHtml(info.text.replace(/\.$/, ''))} · Recarga ${info.cooldown}</span>
+        </button>`;
+      })
+      .join('');
+    return `
+      <div class="bt-menu bt-prep">
+        <div class="bt-prep-head">
+          <strong>Elige tus habilidades</strong>
+          <span class="bt-prep-count">${this.prepPick.length}/${LOADOUT_MAX}</span>
+          ${time}
+          <button type="button" id="bt-prep-ready" class="btn" ${this.prepPick.length === 0 ? 'disabled' : ''}>Listo</button>
+        </div>
+        <div class="bt-prep-grid">${cards}</div>
+      </div>`;
+  }
+
+  private bindPrep(root: HTMLElement, combat: CombatState): void {
+    if (!combat.prep) {
+      this.stopPrepTimer();
+      return;
+    }
+    root.querySelectorAll<HTMLButtonElement>('[data-prep]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.prep ?? '';
+        const scroll = root.querySelector('.bt-prep-grid')?.scrollTop ?? 0;
+        if (this.prepPick.includes(act)) this.prepPick = this.prepPick.filter((a) => a !== act);
+        else if (this.prepPick.length < LOADOUT_MAX) this.prepPick = [...this.prepPick, act];
+        else return;
+        this.rerender();
+        const grid = this.overlayEl?.querySelector('.bt-prep-grid');
+        if (grid) grid.scrollTop = scroll;
+      });
+    });
+    root.querySelector('#bt-prep-ready')?.addEventListener('click', () => {
+      this.prepSent = true;
+      this.callbacks.onLoadout(this.prepPick);
+      this.rerender();
+    });
+    if (this.prepTimer === null) {
+      this.prepTimer = window.setInterval(() => {
+        const el = document.querySelector('#bt-prep-time');
+        if (!el) this.stopPrepTimer();
+        else el.textContent = `${Math.max(0, Math.ceil((this.prepUntil - Date.now()) / 1000))} s`;
+      }, 250);
+    }
+  }
+
+  private stopPrepTimer(): void {
+    if (this.prepTimer !== null) window.clearInterval(this.prepTimer);
+    this.prepTimer = null;
+  }
+
   private subMenuHtml(title: string, btns: string): string {
     const back = this.pending ? 'data-back="1"' : 'id="cc-back-btn"';
     return `<div class="cc-sub-panel bt-sub-panel">
@@ -906,17 +976,21 @@ export class CombatModal {
     if (!guide) return out;
     const has = (a: string): boolean => Boolean(guide.previews[a] && Object.keys(guide.previews[a]).length > 0);
     const targeted = (a: string): boolean => has(a) && !guide.previews[a]._;
-    const cls = PLAYER_CLASSES[me.playerClass];
-    if (has('special')) {
-      out.skills.push({ action: 'special', key: '_', targeted: targeted('special'), label: cls.specialName, icon: '✦' });
-    }
-    for (const node of SKILL_TREE) {
-      const act = node.combatAction;
-      if (act && has(act)) out.skills.push({ action: act, key: '_', targeted: targeted(act), label: node.name, icon: '✦' });
-    }
-    // Phase 9: race skill
-    if (has('skill_race')) {
-      out.skills.push({ action: 'skill_race', key: '_', targeted: targeted('skill_race'), label: RACE_SKILL[me.race ?? 'Human'].name, icon: '★' });
+    // Phase 22: the skills chosen for this fight; the ones on cooldown stay visible
+    const cds = combat.cooldownsByPlayer?.[me.id] ?? {};
+    for (const act of combat.loadouts?.[me.id] ?? []) {
+      const info = skillActionInfo(act, me);
+      const cd = cds[act] ?? 0;
+      out.skills.push({
+        action: act as PendingAction['action'],
+        key: '_',
+        targeted: targeted(act),
+        label: info.name,
+        icon: info.icon,
+        color: info.rarity ? RARITY_COLORS[info.rarity] : '',
+        tip: info.text,
+        ...(cd > 0 ? { wait: `En ${cd} turno${cd === 1 ? '' : 's'}` } : has(act) ? {} : { wait: 'Ahora no' }),
+      });
     }
     for (const id of ['uriel', 'raphael'] as MythicId[]) {
       const act = `mythic_${id}` as PendingAction['action'];
@@ -973,11 +1047,10 @@ export class CombatModal {
     if (action === 'trio') return 'Trío';
     if (action === 'relay') return 'Relevo';
     if (action === 'rescue') return 'Rescatar';
-    if (action === 'special') return PLAYER_CLASSES[me.playerClass].specialName;
-    if (action === 'skill_race') return RACE_SKILL[me.race ?? 'Human'].name;
+    if (needsSlot(action)) return skillActionInfo(action, me).name;
     if (action === 'mythic_uriel') return MYTHICS.uriel.name;
     if (action === 'mythic_raphael') return MYTHICS.raphael.name;
-    return SKILL_TREE.find((n) => n.combatAction === action)?.name ?? action;
+    return action;
   }
 
   private nameOf(room: PublicRoomState, combat: CombatState, id: string): string {
@@ -1000,8 +1073,7 @@ export class CombatModal {
       return;
     }
     this.pending = null;
-    if (g === 'skills') this.openGroup = 'skills';
-    else this.openGroup = this.openGroup === g ? null : g;
+    this.openGroup = this.openGroup === g ? null : g;
     this.rerender();
   }
 
@@ -1040,7 +1112,6 @@ export class CombatModal {
 
   private goBack(): void {
     if (this.pending) this.pending = null;
-    else if (this.openGroup === 'skills') this.openGroup = 'fight';
     else if (this.openGroup) this.openGroup = null;
     else return;
     this.rerender();
@@ -1300,7 +1371,8 @@ export class CombatModal {
       roll.actionType === 'special' ||
       roll.actionType === 'skill_safe' ||
       roll.actionType === 'skill_shield' ||
-      roll.actionType === 'skill_pierce'
+      roll.actionType === 'skill_pierce' ||
+      roll.actionType === 'tree'
     ) {
       const badgeText =
         roll.actionType === 'bomb'
@@ -1316,8 +1388,10 @@ export class CombatModal {
       const boxVal =
         roll.actionType === 'skill_shield'
           ? `+${roll.healAmount ?? 8}`
-          : roll.hit
-            ? String(roll.damageTotal ?? '?')
+          : roll.damageTotal === undefined && roll.healAmount
+            ? `+${roll.healAmount}`
+            : roll.hit
+            ? String(roll.damageTotal ?? '✦')
             : '—';
       return `
         <div class="dice-visual-row">
@@ -1580,7 +1654,8 @@ export class CombatModal {
       target && target !== actor
         ? portrait(target)
         : overlay.querySelector<HTMLElement>(roll.actorKind === 'enemy' ? '.bt-party' : '.bt-foes');
-    const lunges = offensive && aim && !(target && target === actor);
+    const treeHit = t === 'tree' && roll.damageTotal !== undefined;
+    const lunges = (offensive || treeHit) && aim && !(target && target === actor);
     if (lunges) {
       lunge(stage(actor), aim);
       if (t === 'duo' || t === 'trio') {
@@ -1592,7 +1667,7 @@ export class CombatModal {
     let kind: ActionFx | null = null;
     let at: HTMLElement | null = null;
     const healing = (roll.healAmount ?? 0) > 0 && !(roll.damageTotal ?? 0);
-    if (t === 'defend' || t === 'skill_shield') {
+    if (t === 'defend' || t === 'skill_shield' || (t === 'tree' && !treeHit && !healing)) {
       kind = 'shield';
       at = actor;
     } else if (t === 'potion' || t === 'rescue' || healing) {
@@ -1601,9 +1676,9 @@ export class CombatModal {
     } else if (t === 'luck') {
       kind = 'coin';
       at = target ?? actor;
-    } else if (t === 'special' || t === 'skill_safe' || t === 'skill_pierce' || t === 'skill_race' || t === 'spirit') {
+    } else if (t === 'special' || t === 'skill_safe' || t === 'skill_pierce' || t === 'skill_race' || t === 'spirit' || t === 'tree') {
       kind = 'flash';
-      at = target ?? actor;
+      at = target ?? (treeHit ? overlay.querySelector<HTMLElement>('.bt-foe:not(.dead)') : null) ?? actor;
     } else if (roll.hit !== false) {
       kind = 'slash';
       at = target;
@@ -1676,7 +1751,7 @@ export class CombatModal {
             <div class="loot-name" style="color:${color}">${this.escapeHtml(drop.itemName)}</div>
             ${def ? `<div class="item-stats-line">${this.escapeHtml(statsLine(def))}</div>` : ''}
             ${def?.trait ? `<div class="shop-item-desc">${this.escapeHtml(def.trait)}</div>` : ''}
-            ${drop.lost ? '<div class="item-curse-warn">Tu mochila está llena: el objeto se perdió.</div>' : '<div class="loot-note">Guardado en tu mochila.</div>'}
+            ${drop.lost ? '<div class="item-curse-warn">Tu mochila está llena: el objeto se perdió.</div>' : drop.learned ? '<div class="loot-note">Mochila llena: ya aprendiste su habilidad.</div>' : '<div class="loot-note">Guardado en tu mochila.</div>'}
           </div>`;
       })
       .join('');
