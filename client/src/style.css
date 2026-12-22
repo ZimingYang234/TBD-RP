@@ -4991,3 +4991,55 @@ body:has(.bt-prep) .hint-card { display: none; }
   .chest-item-box .art-img.art-fill,
   .loot-card .art-img.art-fill { width: 64px; height: 64px; }
 }
+
+/* Phase 31: main story, quest log and chapter card */
+#hud-quests-btn { width: 100%; }
+.story-line { margin: 2px 0; }
+.quest-log { width: min(620px, 94vw); max-height: 88vh; overflow-y: auto; }
+.quest-tabs { display: flex; gap: 8px; margin: 4px 0 14px; }
+.quest-tab {
+  flex: 1; padding: 9px 12px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04); color: var(--muted); font: inherit; font-weight: 700; cursor: pointer;
+}
+.quest-tab.on { color: var(--accent-hover); border-color: var(--accent); background: rgba(242, 183, 73, 0.12); }
+.quest-chapter { color: var(--muted); font-weight: 700; margin-bottom: 6px; }
+.quest-past { color: #7ee0a8; font-size: 0.9rem; margin-bottom: 4px; }
+.quest-now { padding: 14px 16px; border-radius: 10px; border: 1px solid rgba(242, 183, 73, 0.45); background: rgba(242, 183, 73, 0.1); }
+.quest-now.locked { border-color: rgba(148, 163, 184, 0.4); background: rgba(148, 163, 184, 0.08); }
+.quest-now-step { font-size: clamp(1.15rem, 3.4vw, 1.5rem); font-weight: 800; line-height: 1.25; }
+.quest-now-next { margin-top: 6px; color: var(--accent-hover); font-weight: 600; }
+.quest-now-reward { margin-top: 10px; font-size: 0.88rem; color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.quest-now-reward span { color: var(--text); white-space: nowrap; }
+.quest-steps { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 6px; color: #7ee0a8; }
+.quest-left { margin-top: 12px; color: var(--muted); font-size: 0.9rem; }
+.quest-item { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); font-size: 0.9rem; }
+.quest-side { display: flex; gap: 12px; padding: 11px 12px; margin-bottom: 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); }
+.quest-side-icon { font-size: 1.5rem; line-height: 1.2; }
+.quest-side-body { flex: 1; min-width: 0; }
+.quest-bar { height: 6px; margin-top: 7px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.quest-bar > div { height: 100%; background: var(--accent); }
+.chapter-card {
+  position: fixed; inset: 0; z-index: 1200; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; padding: 24px; text-align: center; background: radial-gradient(circle at center, #1a1420, #07060a 75%);
+  animation: chapter-in 3s ease both; cursor: pointer;
+}
+.chapter-card-static { animation: none; }
+.chapter-number { letter-spacing: 0.3em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+.chapter-title { font-size: clamp(2.2rem, 9vw, 4.6rem); font-weight: 900; line-height: 1.05; color: var(--accent-hover); text-shadow: 0 4px 30px rgba(242, 183, 73, 0.35); }
+.chapter-teaser { font-size: clamp(1rem, 3.4vw, 1.3rem); max-width: 34em; color: var(--text); }
+@keyframes chapter-in { 0% { opacity: 0; } 14%, 86% { opacity: 1; } 100% { opacity: 0; } }
+.story-done {
+  position: fixed; left: 50%; top: 9vh; transform: translateX(-50%); z-index: 1150; width: max-content; max-width: min(560px, 92vw);
+  padding: 12px 20px; border-radius: 12px; text-align: center; pointer-events: none;
+  background: rgba(23, 27, 38, 0.96); border: 2px solid var(--accent); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
+}
+.story-done-title { font-weight: 800; color: #7ee0a8; }
+.story-done-gains { font-weight: 700; color: var(--accent-hover); margin-top: 3px; }
+.story-done-next { font-size: 0.88rem; color: var(--muted); margin-top: 3px; }
+.map-npc-label.quest { border-color: var(--accent); }
+.map-npc-label.quest::before {
+  content: '❗'; position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%);
+  font-size: 1.7em; line-height: 1.15; animation: npc-mark 1s ease-in-out infinite alternate;
+}
+@keyframes npc-mark { to { transform: translate(-50%, -4px); } }
+@media (prefers-reduced-motion: reduce) { .map-npc-label.quest::before, .chapter-card { animation: none; } }

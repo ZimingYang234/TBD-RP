@@ -6,7 +6,7 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 The `ground` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
-`[x]` = the file exists. Done: 283/287.
+`[x]` = the file exists. Done: 283/289.
 
 ## Sheets
 
@@ -51,6 +51,8 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **ground-2** (2 columns x 2 rows): water, wall, bridge, stairs
 - **npcs-2** (3 columns x 3 rows): herrero, sanador, tabernero, maestro, aldeano, aldeana, anciano, anciana, nino
 - **critters-1** (3 columns x 1 rows): bird, butterfly, rabbit
+- **npcs-3** (1 columns x 1 rows): sir_aldric
+- **items-9** (1 columns x 1 rows): black_knight_seal
 
 ## Characters (class_race)
 
@@ -76,6 +78,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `npcs/sanador.png` — Sanador — kind healer in white and green robes, holding a glowing herb staff
 - [x] `npcs/tabernero.png` — Tabernero — cheerful tavern keeper with rolled-up sleeves, holding a beer mug
 - [x] `npcs/maestro.png` — Maestro — wise old master in a blue robe with a long white beard, holding a book
+- [ ] `npcs/sir_aldric.png` — Sir Aldric — fallen knight in black full plate armor with a torn dark red cape, glowing red eyes behind the helmet, cracked oak emblem on the chest
 - [ ] `npcs/cartel.png` — Cartel — fantasy villager
 
 ## Enemies
@@ -174,6 +177,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `items/weapon_giant_pincer.png` — Pinza Gigante — weapon made of a giant orange crab claw on a handle
 - [x] `items/amulet_quartz_core.png` — Núcleo de Cuarzo — glowing pink quartz core crystal
 - [x] `items/sanctum_key.png` — Llave del Eclipse — black key with an engraved eclipse ring
+- [ ] `items/black_knight_seal.png` — Sello del Caballero Negro — round black iron seal engraved with an oak tree split in two, faint red glow
 
 ## Skills
 

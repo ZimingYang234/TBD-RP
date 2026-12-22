@@ -356,6 +356,14 @@ import {
   type GmEventPublic,
   type GmStartEventPayload,
   decodeFog,
+  STORY,
+  STORY_ITEMS,
+  STORY_STEP_IDS,
+  storyNow,
+  storyStepDone,
+  type StoryBeat,
+  type StoryState,
+  type StoryStep,
   encodeFog,
   revealFog,
 } from '@tbd/shared';
@@ -463,6 +471,8 @@ export interface InternalRoom {
   bossReadyAt?: Record<string, number>;
   /** Phase 21B: boss regions the room has beaten (the first win guarantees the legendary). */
   bossesBeaten?: string[];
+  /** Phase 31: main story progress (missing = not started). */
+  story?: StoryState;
 }
 
 /** Phase 10: a spin waiting for Retener (never saved). */
@@ -487,6 +497,11 @@ function ringAround(x: number, y: number, r: number): Array<{ x: number; y: numb
   const out: Array<{ x: number; y: number }> = [];
   for (let i = 0; i < r; i++) out.push({ x: x + i, y: y - r + i }, { x: x + r - i, y: y + i }, { x: x - i, y: y + r - i }, { x: x - r + i, y: y - i });
   return out;
+}
+
+/** Phase 31: only steps that exist. */
+function cleanStoryIds(raw: unknown): string[] {
+  return Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === 'string' && STORY_STEP_IDS.has(x)))] : [];
 }
 
 interface SocketBinding {
@@ -779,6 +794,7 @@ export class RoomManager {
             hpPenalty: typeof p.hpPenalty === 'number' ? p.hpPenalty : 0,
             legendaryClaimed: Array.isArray(p.legendaryClaimed) ? [...p.legendaryClaimed] : [],
             redeemedCodes: Array.isArray(p.redeemedCodes) ? [...p.redeemedCodes] : [],
+            storyDone: cleanStoryIds(p.storyDone),
             tavernPlays: Array.isArray(p.tavernPlays) ? p.tavernPlays.filter((t) => typeof t === 'number') : [],
             connected: false,
           };
@@ -851,6 +867,14 @@ export class RoomManager {
           room.quest = createQuestByIndex(Math.max(0, QUEST_ROTATION.findIndex((q) => q.id === room.quest?.id)));
         }
         room.eventPaidAt = room.eventPaidAt && typeof room.eventPaidAt === 'object' ? room.eventPaidAt : {};
+        if (room.story) {
+          const { started, fights } = room.story;
+          room.story = {
+            started: Array.isArray(started) ? started.filter((x) => typeof x === 'string') : [],
+            done: cleanStoryIds(room.story.done),
+            fights: Math.max(0, Math.floor(Number(fights) || 0)),
+          };
+        }
         room.bossReadyAt = room.bossReadyAt && typeof room.bossReadyAt === 'object' ? room.bossReadyAt : {};
         // Rooms from before Phase 21B: a boss key or a claimed legendary means that boss was beaten
         room.bossesBeaten = Array.isArray(room.bossesBeaten)
@@ -965,6 +989,7 @@ export class RoomManager {
       legendaryClaimed: [],
       redeemedCodes: [],
       tavernPlays: [],
+      storyDone: [],
       subclassHpBonus: 0,
       subclassV: 2,
       balanceV: BALANCE_VERSION,
@@ -1041,6 +1066,7 @@ export class RoomManager {
       explored: this.exploreAround(room),
       ...(npcs.length ? { npcs } : {}),
       ...(patrols.length ? { patrols } : {}),
+      ...(room.story ? { story: { ...room.story, xp: XP_REWARD.mainQuest(this.worldLevel(room)) } } : {}),
       secretCounts: SECRET_COUNTS,
       mapEnemies: MAP_ENEMY_NAMES,
       ...this.gmPublic(room),
@@ -2160,13 +2186,13 @@ export class RoomManager {
     return [...room.players].sort((a, b) => (a.level ?? 1) - (b.level ?? 1));
   }
 
-  /** `cut`: overlevel factor from before a shared reward (default: the one of the room's map now). */
-  private grantXp(player: PlayerState, amount: number, roomHint?: InternalRoom, cut?: number): { levels: number; gained: number } {
+  /** `cut` and `catchup`: from before a shared reward (default: the ones of the room now). */
+  private grantXp(player: PlayerState, amount: number, roomHint?: InternalRoom, cut?: number, catchup?: number): { levels: number; gained: number } {
     if (amount <= 0) return { levels: 0, gained: 0 };
     player.level = player.level ?? 1;
     // Phase 8: players behind the highest one get x2/x3/x4
     const room = roomHint ?? this.roomOfPlayer(player);
-    const mult = (room ? party.catchupMult(player, room.players) : 1) * (player.race === 'Human' ? HUMAN_XP_MULT : 1);
+    const mult = (catchup ?? (room ? party.catchupMult(player, room.players) : 1)) * (player.race === 'Human' ? HUMAN_XP_MULT : 1);
     // Phase 21B: the overlevel cut is on all EXP (an Aprendiz ignores it)
     const over = !room || party.isAprendiz(player, room.players) ? 1 : cut ?? this.overlevelFactor(room);
     const gained = Math.max(1, Math.round(amount * over * mult));
@@ -6281,6 +6307,7 @@ export class RoomManager {
       }
       this.advanceQuest(room);
       this.noteBoardProgress(room, 'combat');
+      this.noteStoryFight(room);
     } else {
       const map = getRegion(room.regionId);
       room.players.forEach((p, idx) => {
@@ -7621,13 +7648,23 @@ export class RoomManager {
     return { ...bound, npc, spot };
   }
 
-  public talkToNpc(socketId: string, npcId: string): { payload: NpcDialoguePayload } | { error: string } {
+  public talkToNpc(socketId: string, npcId: string): { payload: NpcDialoguePayload } | { story: true } | { error: string } {
     const found = this.npcFor(socketId, npcId, 1);
     if ('error' in found) return found;
     const { room, player, npc, spot } = found;
     spot.waitUntil = Date.now() + NPC_WAIT_TALK_MS;
     const emoji = npcEmoji(npc);
-    const lines = npc.lines.map((l) => ({ ...l, speaker: l.speaker ?? npc.name, emoji: l.emoji ?? emoji }));
+    const now = storyNow(room);
+    const o = now?.step.objective;
+    // Phase 31: the current step of the main story is this conversation: its scene is for the whole group
+    if (now && o?.type === 'talk' && o.npc === npc.id && o.map === room.regionId) {
+      this.finishStoryStep(room, now.step);
+      this.advanceStory(room);
+      return { story: true };
+    }
+    // The guide of the chapter says what comes next
+    const said = now && now.chapter.guide === npc.id && room.story?.done.length ? [{ text: now.step.guide }] : npc.lines;
+    const lines: DialogueLine[] = said.map((l) => ({ ...l, speaker: l.speaker ?? npc.name, emoji: l.emoji ?? emoji }));
     const payload: NpcDialoguePayload = { npcId, name: npc.name, pic: npc.pic, lines, ...(npc.role ? { role: npc.role } : {}) };
     if (npc.role === 'tabernero') {
       lines.push({ speaker: npc.name, emoji, text: this.rumour(room) });
@@ -7644,6 +7681,8 @@ export class RoomManager {
 
   /** Tabernero: where the main quest goes next. */
   private rumour(room: InternalRoom): string {
+    const story = storyNow(room);
+    if (story) return story.locked ? `Dicen que el camino a ${REGIONS[story.map]?.name ?? 'otro reino'} aún está cerrado.` : `Yo que vosotros... ${story.line}. Mirad en: ${REGIONS[story.map]?.name ?? ''}.`;
     const hub = areaHub(room.regionId);
     const key = AREA_KEYS[hub];
     const bossKey = BOSS_KEY_BY_REGION[hub];
@@ -7656,6 +7695,97 @@ export class RoomManager {
     }
     if (bossKey && !beaten) return 'Dicen que con 2 llaves de monstruo se puede retar al jefe de este reino.';
     return bossKey ? `Dicen que la ${bossKey.label} abre un lugar escondido.` : 'Hoy no hay rumores nuevos.';
+  }
+
+  // Phase 31: main story -----------------------------------------------------
+
+  /** Beats waiting to be sent to each room. */
+  private readonly storyBeats = new Map<string, StoryBeat[]>();
+
+  private pushBeat(room: InternalRoom, beat: StoryBeat): void {
+    this.storyBeats.set(room.code, [...(this.storyBeats.get(room.code) ?? []), beat]);
+  }
+
+  /** Title card and first scene of a chapter, once per room. */
+  private startChapter(room: InternalRoom): void {
+    room.story = room.story ?? { started: [], done: [], fights: 0 };
+    const chapter = storyNow(room)?.chapter;
+    if (!chapter || room.story.started.includes(chapter.id)) return;
+    room.story.started.push(chapter.id);
+    this.pushBeat(room, { kind: 'chapter', number: chapter.number, title: chapter.title, teaser: chapter.teaser });
+    this.pushBeat(room, { kind: 'scene', lines: chapter.intro });
+    this.scheduleSave();
+  }
+
+  /** Pays a step to every player (each character only once, even in another room) and queues its scene. */
+  private finishStoryStep(room: InternalRoom, step: StoryStep): void {
+    const story = room.story ?? { started: [], done: [], fights: 0 };
+    room.story = story;
+    if (story.done.includes(step.id)) return;
+    const cut = this.overlevelFactor(room);
+    const xp = XP_REWARD.mainQuest(this.worldLevel(room));
+    const gains: Record<string, string> = {};
+    // A step can be several levels: nobody is behind just because a friend was paid first
+    const catchup = new Map(room.players.map((p) => [p.id, party.catchupMult(p, room.players)]));
+    for (const p of room.players) {
+      p.storyDone = p.storyDone ?? [];
+      if (p.storyDone.includes(step.id)) continue;
+      p.storyDone.push(step.id);
+      const got = [`+${this.grantXp(p, xp, room, cut, catchup.get(p.id)).gained} EXP`];
+      let gold = step.reward?.gold ? this.cutGold(room, step.reward.gold) : 0;
+      if (step.reward?.item) {
+        const name = ITEMS_BY_ID[step.reward.item]?.name ?? step.reward.item;
+        if (this.addItemToInventory(p, step.reward.item)) got.push(name);
+        else gold += this.cutGold(room, 25);
+      }
+      if (gold > 0) {
+        p.gold = (p.gold ?? 0) + gold;
+        got.push(`+${gold} oro`);
+      }
+      gains[p.id] = got.join(' · ');
+    }
+    story.done.push(step.id);
+    story.fights = 0;
+    const seal = step.gives ? STORY_ITEMS[step.gives] : undefined;
+    if (step.scene) this.pushBeat(room, { kind: 'scene', lines: step.scene });
+    this.pushBeat(room, { kind: 'done', text: `${step.text}${seal ? `. Conseguís: ${seal.name}` : ''}`, gains });
+    this.roomNotices.push({ code: room.code, message: `📜 Misión principal: ${step.text}. ¡Hecho!` });
+    this.scheduleSave();
+  }
+
+  /** Closes the steps that are already done (captains and pieces count in any order) and opens the next chapter. */
+  private advanceStory(room: InternalRoom): void {
+    this.startChapter(room);
+    const story = room.story!;
+    for (let now = storyNow(room); now; now = storyNow(room)) {
+      const done = storyStepDone(now.step, {
+        story,
+        keyPieces: room.keyPieces ?? [],
+        bossKeys: room.bossKeys ?? [],
+        secretSpotsFound: room.secretSpotsFound ?? [],
+        visitedRegions: room.visitedRegions ?? [],
+        hasItem: (id) => room.players.some((p) => (p.inventory?.[id] ?? 0) > 0),
+      });
+      if (!done) break;
+      this.finishStoryStep(room, now.step);
+      this.startChapter(room);
+    }
+  }
+
+  /** A won fight for a step that asks for some of them. */
+  private noteStoryFight(room: InternalRoom): void {
+    const o = storyNow(room)?.step.objective;
+    if (room.story && o?.type === 'fight' && o.map === room.regionId) room.story.fights += 1;
+  }
+
+  /** Checks the story of every room that is exploring. Returns what has to be shown now. */
+  public tickStory(): Array<{ code: string; beats: StoryBeat[] }> {
+    for (const room of this.rooms.values()) {
+      if (room.phase === 'playing' && room.players.some((p) => p.connected)) this.advanceStory(room);
+    }
+    const out = [...this.storyBeats].map(([code, beats]) => ({ code, beats }));
+    this.storyBeats.clear();
+    return out;
   }
 
   /** Sanador: full heal for gold, only for who pays. */
@@ -8034,6 +8164,7 @@ export class RoomManager {
       sfd: player.goldenTokens ?? 0,
       dc: player.discovered ?? [],
       ccl: player.collectionClaimed ?? 0,
+      sd: player.storyDone ?? [],
     };
     const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
     const sig = this.signSavePayload(encoded);
@@ -8153,6 +8284,8 @@ export class RoomManager {
         ? (parsed.dc as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 500)
         : [];
       player.collectionClaimed = Math.max(0, Math.min(COLLECTION_REWARDS.length, Math.floor(Number(parsed.ccl) || 0)));
+      // Phase 31: story steps this character was already paid for (old codes: none)
+      player.storyDone = cleanStoryIds(parsed.sd);
       this.migrateSubclass(player);
       this.syncSubclassHp(player);
       // Phase 21B: codes without bv are from before the pacing fix
@@ -8212,6 +8345,7 @@ export class RoomManager {
     player.legendaryClaimed = [];
     player.redeemedCodes = [];
     player.tavernPlays = [];
+    player.storyDone = [];
     player.subclassHpBonus = 0;
     player.subclassV = 2;
     player.balanceV = BALANCE_VERSION;

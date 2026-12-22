@@ -1,6 +1,6 @@
 // Phase 28: villagers of the map (picture or emoji, name on top).
 import Phaser from 'phaser';
-import { ART_SIZE, TILE_SIZE, isNextTo, npcEmoji, type MapNpcDef, type NpcSpot, type PublicRoomState } from '@tbd/shared';
+import { ART_SIZE, TILE_SIZE, isNextTo, markedNpcs, npcEmoji, type MapNpcDef, type NpcSpot, type PublicRoomState } from '@tbd/shared';
 import { artUrl, hasArt } from '../ui/art';
 import { SORT_ORDER, sortDepth } from './decorLayer';
 
@@ -33,6 +33,8 @@ const centre = (tile: number): number => tile * TILE_SIZE + TILE_SIZE / 2;
 export class NpcLayer {
   private readonly sprites = new Map<string, NpcSprite>();
   private me: { x: number; y: number } | null = null;
+  /** Phase 31: villagers with something for the group. */
+  private marked = new Set<string>();
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -51,6 +53,7 @@ export class NpcLayer {
       this.remove(s);
       this.sprites.delete(id);
     }
+    this.marked = new Set(markedNpcs(room));
     for (const def of room.map.npcs ?? []) {
       const spot = spots.get(def.id);
       if (!spot) continue;
@@ -173,6 +176,7 @@ export class NpcLayer {
       if (!s.label) continue;
       const near = this.isNear(id);
       s.label.classList.toggle('near', near);
+      s.label.classList.toggle('quest', this.marked.has(id));
       const text = near ? `💬 ${s.def.name}` : s.def.name;
       const name = s.label.firstElementChild!;
       if (name.textContent !== text) name.textContent = text;

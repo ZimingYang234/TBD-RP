@@ -97,6 +97,9 @@ export function countdown(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+/** Phase 31: the title card of a chapter stays this long, and the "step done" notice. */
+export const CHAPTER_CARD_MS = 3000;
+export const STORY_DONE_MS = 5000;
 /** Phase 21B: fights per HUD mission. */
 export const QUEST_FIGHTS = 5;
 export const CHEST_RESPAWN_MS = 45_000;

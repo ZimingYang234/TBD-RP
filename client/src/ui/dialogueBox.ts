@@ -70,6 +70,11 @@ export class DialogueBox {
     this.render();
   }
 
+  /** The lines not read yet, with the one on screen. */
+  public rest(): DialogueLine[] {
+    return this.isOpen() ? this.lines.slice(this.index) : [];
+  }
+
   public hide(): void {
     if (!this.el) return;
     this.el.remove();
@@ -123,7 +128,7 @@ export class DialogueBox {
     const line = this.lines[this.index];
     this.el.replaceChildren();
     const emoji = escapeHtml(line.emoji ?? '');
-    const faceHtml = line.speaker ? artHtml(this.faceOf(line.speaker), emoji, 'art-lg') : emoji;
+    const faceHtml = line.speaker ? artHtml(line.art ?? this.faceOf(line.speaker), emoji, 'art-lg') : emoji;
     if (faceHtml) {
       const face = document.createElement('div');
       face.className = 'dialogue-face';
