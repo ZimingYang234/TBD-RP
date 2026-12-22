@@ -5,6 +5,7 @@
 import {
   DEFEND_DAMAGE_MULT,
   DODGE_PERFECT_PCT,
+  ELF_DODGE_PCT,
   RACE_TUNING,
   WEAKNESS_DMG_BONUS,
   damageReduction,
@@ -13,6 +14,7 @@ import {
   FORGE_WEAPON_DMG_PER_LEVEL,
   ITEMS_BY_ID,
   STATUS_TURNS,
+  TALENT,
   TRAIT,
   type CombatEnemy,
   type CombatState,
@@ -658,6 +660,47 @@ export function onPerfectDodge(world: TraitWorld, p: PlayerState): number {
   st(world, p.id).danceReady = 1;
   feed(world, `Bailarín: ${p.name} prepara +40%`);
   return coop(world) ? RACE_TUNING.dancerDuo : 0;
+}
+
+// Phase 23: triple dodge talents (Elfo)
+
+/** The next triple dodge counts `perfects` more, and a perfect one hits back for `riposte`. Does not stack. */
+export function readyDodge(world: TraitWorld, p: PlayerState, perfects: number, riposte: number): void {
+  const s = st(world, p.id);
+  s.dodgePlus = Math.max(s.dodgePlus ?? 0, perfects);
+  s.riposte = Math.max(s.riposte ?? 0, riposte);
+}
+
+/** Perfects the talents add to this player's next triple dodge. */
+export function dodgePlus(combat: CombatState | null | undefined, id: string): number {
+  return combat?.traitState?.[id]?.dodgePlus ?? 0;
+}
+
+/** Uses the added perfects and remembers the best dodge since the player's last turn. Returns the final perfects. */
+export function countTripleDodge(world: TraitWorld, p: PlayerState, made: number): number {
+  const s = st(world, p.id);
+  const total = Math.min(ELF_DODGE_PCT.length - 1, made + (s.dodgePlus ?? 0));
+  s.dodgePlus = 0;
+  s.lastPerfects = Math.max(s.lastPerfects ?? 0, total);
+  return total;
+}
+
+/** For `dodged` skills. */
+export function dodgedWell(combat: CombatState, id: string): boolean {
+  return (combat.traitState?.[id]?.lastPerfects ?? 0) >= TALENT.dodgedMin;
+}
+
+/** End of the player's own action: the last dodge no longer counts. */
+export function forgetDodge(world: TraitWorld, p: PlayerState): void {
+  st(world, p.id).lastPerfects = 0;
+}
+
+/** Takes the counter readied by Contragolpe and Danza Perfecta (0 = none). */
+export function takeRiposte(world: TraitWorld, p: PlayerState): number {
+  const s = st(world, p.id);
+  const mult = s.riposte ?? 0;
+  s.riposte = 0;
+  return mult;
 }
 
 /**

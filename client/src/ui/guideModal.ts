@@ -388,13 +388,13 @@ export class GuideModal {
     add('combate', 'estados-origen', 'Quién pone cada estado', table(['Estado', 'Origen'], [
       ['🔥 Quemadura', 'Bola de Fuego, talentos de Fuego, ataques en área de jefes, algunos golpes pesados y objetos.'],
       ['☠️ Veneno', 'Talentos de Veneno, mordisco del Lobo Huargo, otros golpes pesados y objetos.'],
-      ['💫 Aturdido', `Explosivo del Trasgo Minero. Descarga Certera (${pct(STATUS_TUNING.pierceStunChance)}, jefes ${pct(STATUS_TUNING.pierceStunChanceBoss)}). Juicio Real y Rayo Certero.`],
+      ['💫 Aturdido', `Explosivo del Trasgo Minero. Descarga Certera (${pct(STATUS_TUNING.pierceStunChance)}, jefes ${pct(STATUS_TUNING.pierceStunChanceBoss)}). Juicio Real, Luna Llena y Rayo Certero.`],
       ['❄️ Congelado', 'Señor de la Escarcha, Manto Helado y talentos de Hielo.'],
-      ['😡 Furia', 'El cuerno de Gruk, a sus trasgos. Talentos de Mando.'],
-      ['💔 Débil', 'Golpe Furtivo, Plaga Final, Eclipse y golpes pesados de hielo, sirenas y brujas.'],
-      ['🐌 Lento', 'Tajo Sísmico, Esquirla y golpe pesado del Yeti.'],
-      ['🛡️ Escudo', `Escudo de Grupo (${pct(STATUS_TUNING.groupShieldHp)} de vida), talentos de Escudo, Barrera Arcana, Piel de Roble y enemigos que se escudan (${pct(STATUS_TUNING.enemyShieldHp)}).`],
-      ['💚 Regeneración', `Rescate: el aliado vuelve con ${STATUS_TUNING.rescueRegenTurns} turnos. Piel de Roble.`],
+      ['😡 Furia', 'El cuerno de Gruk, a sus trasgos. Talentos de Mando y Gran Función.'],
+      ['💔 Débil', 'Golpe Furtivo, Plaga Final, Raíces, Abanico Cegador, Eclipse y golpes pesados de hielo, sirenas y brujas.'],
+      ['🐌 Lento', 'Tajo Sísmico, Esquirla, Lazo de Caza y golpe pesado del Yeti.'],
+      ['🛡️ Escudo', `Escudo de Grupo (${pct(STATUS_TUNING.groupShieldHp)} de vida), talentos de Escudo, Barrera Arcana, Camuflaje, Velo Lunar, Piel de Roble y enemigos que se escudan (${pct(STATUS_TUNING.enemyShieldHp)}).`],
+      ['💚 Regeneración', `Rescate: el aliado vuelve con ${STATUS_TUNING.rescueRegenTurns} turnos. Manantial y Piel de Roble.`],
     ]));
 
     // ---------------- Razas
@@ -422,6 +422,7 @@ export class GuideModal {
       'Solo un Legendario por árbol. Las marcadas con ⚔️ son exclusivas: eliges una de las dos.',
       `Reiniciar es gratis antes del nivel ${TALENT.freeRespecBelow}. Después se paga en la Tienda.`,
       `Antes de cada combate eliges ${LOADOUT_MAX} habilidades. Tienes ${LOADOUT_MS / 1000} segundos; si no eliges, llevas las últimas.`,
+      'Elfo: algunos talentos suman perfectas a tu próxima triple esquiva (máximo 3). No se acumulan entre sí.',
       `Aturdir o congelar funciona menos en jefes y rivales (x${TALENT.controlOnBoss}).`,
     ]));
     for (const id of Object.keys(TREE_PATHS) as SubclassId[]) {

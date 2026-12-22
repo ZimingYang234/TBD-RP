@@ -1168,7 +1168,7 @@ export class RoomManager {
       parts,
       dodgePerfect: traits.perfectDodgePct(player),
       dodgeMedium: DODGE_MEDIUM_PCT,
-      ...(player.race === 'Elf' ? { elfDodge: [...ELF_DODGE_PCT] } : {}),
+      ...(player.race === 'Elf' ? { elfDodge: ELF_DODGE_PCT.map((_, n) => ELF_DODGE_PCT[Math.min(ELF_DODGE_PCT.length - 1, n + traits.dodgePlus(combat, player.id))]) } : {}),
     };
   }
 
@@ -3583,6 +3583,8 @@ export class RoomManager {
     };
 
     let roll: DiceRollBreakdown;
+    /** Phase 23: extra spirit hits asked by a talent. */
+    let spiritCalls = 0;
 
     if (action === 'attack') {
       const target = resolveTarget();
@@ -3982,6 +3984,7 @@ export class RoomManager {
       let healSum = 0;
 
       if (foes.length > 0) {
+        if (treeSkill.sureWeak) hitCtx.forceWeak = true;
         const won = rank.win === undefined || Math.random() < rank.win;
         if (rank.win !== undefined) parts.push(won ? '¡Sale bien!' : 'Sale mal');
         const tb = preAttack('tree', foes.length === 1 ? foes[0].info : null);
@@ -3991,10 +3994,10 @@ export class RoomManager {
           const mult = treeSkills.damageMult(
             treeSkill,
             rank,
-            { hp: t.info.hp, maxHp: t.info.maxHp, statuses: statuses.listOf(combat, t.id), aimsAlly: Boolean(t.info.intentAlly) },
+            { hp: t.info.hp, maxHp: t.info.maxHp, statuses: statuses.listOf(combat, t.id), aimsAlly: Boolean(t.info.intentAlly), dodged: traits.dodgedWell(combat, player.id) },
             won
           );
-          sum += t.applyDamage(hitFor(dmg.raw * tb.mult * mult, t));
+          sum += t.applyDamage(hitFor(dmg.raw * tb.mult * mult, t, treeSkill.pierce));
           const alive = (t.enemy ?? t.rival)?.hp ?? 0;
           if (alive <= 0) continue;
           for (const kind of treeSkill.inflict ?? []) {
@@ -4057,6 +4060,16 @@ export class RoomManager {
         this.addDuo(room, rank.duo, false);
         parts.push(`barra Dúo +${rank.duo}`);
       }
+
+      // Phase 23: the user's next triple dodge
+      if (rank.dodge || rank.riposte) {
+        traits.readyDodge(world, player, rank.dodge ?? 0, rank.riposte ?? 0);
+        if (rank.dodge) parts.push(`triple esquiva +${rank.dodge}`);
+        if (rank.riposte) parts.push('contragolpe listo');
+        // The plain line of a hit only tells the damage
+        if (rank.dodge && foes.length > 0) traits.feed(world, `Próxima triple esquiva +${rank.dodge}`);
+      }
+      spiritCalls = rank.spirits ?? 0;
 
       const single = foes.length === 1 ? foes[0] : null;
       const helped = treeSkill.target === 'weakest' ? allies[0] : null;
@@ -4372,7 +4385,9 @@ export class RoomManager {
     }
 
     // Phase 9: Invocador, the spirit hits a random enemy on every 3rd own turn
-    if (!inRelay && action !== 'relay' && traits.spiritReady(world, player)) {
+    // Phase 23: and as many times as the talent used this turn says
+    const spiritHits = spiritCalls + (!inRelay && action !== 'relay' && traits.spiritReady(world, player) ? 1 : 0);
+    for (let i = 0; i < spiritHits; i++) {
       const spiritDmg = this.rollPlayerDamage(player, 0).raw * RACE_TUNING.summonerPct;
       if (coop) {
         const pool = combat.enemies.filter((e) => e.hp > 0);
@@ -4391,6 +4406,8 @@ export class RoomManager {
         }
       }
     }
+
+    if (!inRelay && action !== 'relay') traits.forgetDodge(world, player);
 
     if (hitCtx.weakBonus > 0) {
       roll.weakBonus = hitCtx.weakBonus;
@@ -4913,8 +4930,10 @@ export class RoomManager {
     let perfect: boolean;
     if ('perfects' in dodge) {
       if (!isElf) return false;
-      const n = dodge.perfects;
-      if (!Number.isInteger(n) || n < 0 || n > 3) return false;
+      const made = dodge.perfects;
+      if (!Number.isInteger(made) || made < 0 || made > 3) return false;
+      // Phase 23: talents can add perfects
+      const n = room.combat ? traits.countTripleDodge(this.traitWorld(room), dodger, made) : made;
       pending.dodgeReduction = ELF_DODGE_PCT[n] ?? 0;
       pending.elfPerfects = n;
       perfect = n === 3;
@@ -5296,6 +5315,7 @@ export class RoomManager {
           }
         }
         this.onEnemyHitPlayer(room, enemy, target, finalDmg, hitNotes);
+        if (dodge.perfect && target.hp > 0 && enemy.hp > 0) this.riposte(room, target, enemy, hitNotes);
         let statusNote = '';
         if (Math.random() < 0.25) {
           const applied = Math.random() < 0.5 ? ('poison' as const) : ('burn' as const);
@@ -5597,6 +5617,24 @@ export class RoomManager {
     if (!ctx.regionNoted && ctx.regionNotes.length > 0) ctx.notes.push(...ctx.regionNotes);
     ctx.regionNoted = true;
     return ctx.regionMult;
+  }
+
+  /** Phase 23: Contragolpe and Danza Perfecta, a perfect dodge hits the attacker back. */
+  private riposte(room: InternalRoom, player: PlayerState, enemy: CombatEnemy, notes: string[]): void {
+    const combat = room.combat as CombatState;
+    const world = this.traitWorld(room);
+    const mult = traits.takeRiposte(world, player);
+    if (mult <= 0) return;
+    const raw = this.rollPlayerDamage(player, 0).raw * mult * (1 - damageReduction(enemy.ac));
+    const regionNote = regionTraits.globalDamageNote(combat);
+    const dealt = this.damageEnemy(room, player, enemy, Math.max(1, Math.round(raw)), 'riposte', {
+      notes,
+      regionMult: regionTraits.globalDamageMult(combat),
+      regionNoted: false,
+      regionNotes: regionNote ? [regionNote] : [],
+    });
+    notes.push(`Contragolpe ${dealt}`);
+    traits.feed(world, `Contragolpe: ${player.name} devuelve ${dealt}`);
   }
 
   /** An enemy hit a player: Vampírico, Maldito and the Rey Trasgo's gold theft. */
