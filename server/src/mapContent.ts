@@ -14,15 +14,19 @@ import {
   MAX_PATROL_ROUTE,
   NPC_ROLES,
   REGION_ENEMIES,
+  MAX_WEATHERS,
   SECRET_SPOTS,
+  WEATHERS,
   decorSquares,
   type ChestDef,
+  type DayHalf,
   type DecorPiece,
   type DialogueLine,
   type EnemyTemplateDef,
   type ItemRarity,
   type MapNpcDef,
   type MapSecretDef,
+  type WeatherId,
 } from '@tbd/shared';
 import { loadFallbackEvents, validateDmEventPayload, type DmEvent } from './aiDm.js';
 
@@ -42,6 +46,8 @@ export interface MapTrigger {
   visible?: 'none' | 'sign' | 'npc';
   icon?: string;
   once: boolean;
+  /** Phase 30: only works by day or by night. */
+  when?: DayHalf;
   actions: TriggerAction[];
 }
 
@@ -80,6 +86,8 @@ export interface MapContent {
   npcs: MapNpc[];
   /** Phase 29: visible enemies (they never leave the server with their route). */
   patrols: MapPatrol[];
+  /** Phase 30: the weather changes between these. */
+  weather: WeatherId[];
   /** Which sections came from the map file (for the editor). */
   fromFile: string[];
 }
@@ -311,6 +319,10 @@ function parseTriggers(raw: unknown, g: Grid, regionId: string, noFights: boolea
     if (noFights && trigger.actions.some((a) => a.type === 'fight')) throw new Error(`trigger "${id}": no fights inside a house`);
     const icon = str(t.icon, 8, 'icon', true);
     if (icon) trigger.icon = icon;
+    if (t.when !== undefined) {
+      if (t.when !== 'day' && t.when !== 'night') throw new Error(`trigger "${id}": when must be day or night`);
+      trigger.when = t.when;
+    }
     out.push(trigger);
   }
   return out;
@@ -380,6 +392,15 @@ function parsePatrols(raw: unknown, g: Grid): MapPatrol[] {
   return out;
 }
 
+/** Phase 30: one kind of weather, or two it changes between. */
+function parseWeather(raw: unknown): WeatherId[] {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_WEATHERS) throw new Error(`needs 1-${MAX_WEATHERS} kinds`);
+  return raw.map((w) => {
+    if (typeof w !== 'string' || !Object.hasOwn(WEATHERS, w)) throw new Error(`unknown weather "${String(w)}"`);
+    return w as WeatherId;
+  });
+}
+
 function parseDecor(raw: unknown, g: Grid): DecorPiece[] {
   if (!Array.isArray(raw)) throw new Error('must be a list');
   if (raw.length > MAX_DECOR) throw new Error(`too many pieces (max ${MAX_DECOR})`);
@@ -410,7 +431,7 @@ export function readMapContent(
   rows: string[],
   codeChests: ChestDef[],
   usedSecretIds: Set<string>,
-  /** Phase 28: inside a house a trigger cannot start a fight. */
+  /** Phase 28: inside a house: no fights, no patrols (Phase 30: and no weather). */
   noFights = false
 ): MapContent {
   const g: Grid = { rows, w: rows[0]?.length ?? 0, h: rows.length };
@@ -422,6 +443,7 @@ export function readMapContent(
     decor: [],
     npcs: [],
     patrols: [],
+    weather: [],
     fromFile: [],
   };
   const section = <T>(key: string, parse: (raw: unknown) => T, apply: (v: T) => void): void => {
@@ -441,6 +463,7 @@ export function readMapContent(
   section('decor', (r) => parseDecor(r, g), (v) => (content.decor = v));
   section('npcs', (r) => parseNpcs(r, g), (v) => (content.npcs = v));
   if (!noFights) section('patrols', (r) => parsePatrols(r, g), (v) => (content.patrols = v));
+  if (!noFights) section('weather', parseWeather, (v) => (content.weather = v));
   for (const s of content.secrets) usedSecretIds.add(s.id);
   return content;
 }

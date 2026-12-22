@@ -13,6 +13,8 @@ import {
   REGION_INFO,
   REGION_TRAITS,
   SPRING_HEAL_PCT,
+  hasSky,
+  isTime,
   registerInterior,
   type NpcDialoguePayload,
   SUBCLASSES,
@@ -47,6 +49,7 @@ import {
   loadSavedSession,
   saveSession,
 } from './network';
+import { noteServerTime, serverNow } from './clock';
 import { LobbyUI } from './ui/lobby';
 import { EventModal } from './ui/eventModal';
 import { CombatModal } from './ui/combatModal';
@@ -1114,6 +1117,9 @@ function checkHints(room: PublicRoomState): void {
   if (room.patrols?.length) {
     hintOnce('patrols', 'Los enemigos del mapa te persiguen si te ven. Corre, o escóndete en la hierba alta.');
   }
+  if (hasSky(room.map) && isTime('night', serverNow())) {
+    hintOnce('night', 'Es de noche: hay luces, luciérnagas y eventos que de día no salen.');
+  }
   if ((me.skillPoints ?? 0) > 0) {
     hintOnce('skill-points', 'Tienes puntos de habilidad. Gástalos en el Árbol de Habilidades.', '#hud-skills-btn');
   }
@@ -1238,6 +1244,7 @@ socket.on('disconnect', () => {
 
 /** Phase 28: the inside of a house belongs to the map outside (quest, boss, levels). */
 function noteInterior(room: PublicRoomState): PublicRoomState {
+  noteServerTime(room.serverNow);
   if (room.map.interior && room.map.parentRegionId) registerInterior(room.map.id, room.map.parentRegionId);
   return room;
 }

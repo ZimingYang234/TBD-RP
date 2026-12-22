@@ -6,7 +6,7 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 The `ground` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
-`[x]` = the file exists. Done: 169/283.
+`[x]` = the file exists. Done: 283/287.
 
 ## Sheets
 
@@ -50,6 +50,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **ground-1** (3 columns x 3 rows): grass, grass_light, grass_dark, grass_dry, path, dirt, sand, stone_floor, wood_floor
 - **ground-2** (2 columns x 2 rows): water, wall, bridge, stairs
 - **npcs-2** (3 columns x 3 rows): herrero, sanador, tabernero, maestro, aldeano, aldeana, anciano, anciana, nino
+- **critters-1** (3 columns x 1 rows): bird, butterfly, rabbit
 
 ## Characters (class_race)
 
@@ -66,15 +67,16 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 ## NPCs
 
 - [x] `npcs/mercader.png` — Mercader del Reino — friendly travelling merchant with a big backpack, moustache and coin purse
-- [ ] `npcs/aldeano.png` — Aldeano — young male farmer with a straw hat and brown vest
-- [ ] `npcs/aldeana.png` — Aldeana — young female farmer with a headscarf, green dress and white apron
-- [ ] `npcs/anciano.png` — Anciano — old man with a grey beard, leaning on a walking stick
-- [ ] `npcs/anciana.png` — Anciana — old woman with grey hair in a bun and a purple shawl
-- [ ] `npcs/nino.png` — Niño — small boy with messy hair, patched trousers and a wooden toy sword
-- [ ] `npcs/herrero.png` — Herrero — strong bearded blacksmith with a leather apron, holding a hammer
-- [ ] `npcs/sanador.png` — Sanador — kind healer in white and green robes, holding a glowing herb staff
-- [ ] `npcs/tabernero.png` — Tabernero — cheerful tavern keeper with rolled-up sleeves, holding a beer mug
-- [ ] `npcs/maestro.png` — Maestro — wise old master in a blue robe with a long white beard, holding a book
+- [x] `npcs/aldeano.png` — Aldeano — young male farmer with a straw hat and brown vest
+- [x] `npcs/aldeana.png` — Aldeana — young female farmer with a headscarf, green dress and white apron
+- [x] `npcs/anciano.png` — Anciano — old man with a grey beard, leaning on a walking stick
+- [x] `npcs/anciana.png` — Anciana — old woman with grey hair in a bun and a purple shawl
+- [x] `npcs/nino.png` — Niño — small boy with messy hair, patched trousers and a wooden toy sword
+- [x] `npcs/herrero.png` — Herrero — strong bearded blacksmith with a leather apron, holding a hammer
+- [x] `npcs/sanador.png` — Sanador — kind healer in white and green robes, holding a glowing herb staff
+- [x] `npcs/tabernero.png` — Tabernero — cheerful tavern keeper with rolled-up sleeves, holding a beer mug
+- [x] `npcs/maestro.png` — Maestro — wise old master in a blue robe with a long white beard, holding a book
+- [ ] `npcs/cartel.png` — Cartel — fantasy villager
 
 ## Enemies
 
@@ -171,7 +173,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `items/armor_gargoyle_wings.png` — Alas de Gárgola — grey stone armor with folded gargoyle wings
 - [x] `items/weapon_giant_pincer.png` — Pinza Gigante — weapon made of a giant orange crab claw on a handle
 - [x] `items/amulet_quartz_core.png` — Núcleo de Cuarzo — glowing pink quartz core crystal
-- [ ] `items/sanctum_key.png` — Llave del Eclipse — black key with an engraved eclipse ring
+- [x] `items/sanctum_key.png` — Llave del Eclipse — black key with an engraved eclipse ring
 
 ## Skills
 
@@ -247,119 +249,125 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `skills/guardian_tremor.png` — Temblor (Guardián) — cracked ground with jumping rocks
 - [x] `skills/guardian_ram.png` — Embestida (Guardián) — charging ram head
 - [x] `skills/guardian_rockfall.png` — Caída de la Montaña (Guardián) — huge boulders falling from a cliff
-- [ ] `skills/forge_hammer.png` — Martillazo (Forjador) — smith hammer strike with sparks
-- [ ] `skills/forge_hotiron.png` — Hierro al Rojo (Forjador) — red-hot iron bar held with tongs
-- [ ] `skills/forge_anvil.png` — Yunque del Cielo (Forjador) — giant anvil falling from storm clouds
-- [ ] `skills/forge_temper.png` — Armadura Templada (Forjador) — freshly tempered steel gauntlet with steam
-- [ ] `skills/forge_spikes.png` — Placas con Púas (Forjador) — armor plate with sharp spikes
-- [ ] `skills/forge_masterwork.png` — Obra Maestra (Forjador) — perfect golden sword and shield trophy
-- [ ] `skills/forge_mend.png` — Runa de Vigor (Forjador) — blue healing rune stone
-- [ ] `skills/forge_blast.png` — Runa Explosiva (Forjador) — red rune stone exploding
-- [ ] `skills/forge_ancient.png` — Runa Ancestral (Forjador) — ancient carved stone with glowing golden runes
-- [ ] `skills/berserker_chop.png` — Hachazo (Berserker) — brutal axe chop
-- [ ] `skills/berserker_whirl.png` — Torbellino de Hachas (Berserker) — spinning axes whirlwind
-- [ ] `skills/berserker_behead.png` — Hacha del Fin (Berserker) — huge dark executioner axe with a red glow
-- [ ] `skills/berserker_bite.png` — Mordisco de Acero (Berserker) — steel jaws biting
-- [ ] `skills/berserker_pact.png` — Pacto de Sangre (Berserker) — bleeding hand squeezing a red drop
-- [ ] `skills/berserker_feast.png` — Festín de Batalla (Berserker) — big roasted meat leg with a battle axe
-- [ ] `skills/berserker_roar.png` — Rugido (Berserker) — roaring lion head with sound waves
-- [ ] `skills/berserker_brother.png` — Hermano de Sangre (Berserker) — two joined forearms with a red blood bond
-- [ ] `skills/berserker_laststand.png` — Última Resistencia (Berserker) — wounded dwarf standing with a flaming red aura
+- [x] `skills/forge_hammer.png` — Martillazo (Forjador) — smith hammer strike with sparks
+- [x] `skills/forge_hotiron.png` — Hierro al Rojo (Forjador) — red-hot iron bar held with tongs
+- [x] `skills/forge_anvil.png` — Yunque del Cielo (Forjador) — giant anvil falling from storm clouds
+- [x] `skills/forge_temper.png` — Armadura Templada (Forjador) — freshly tempered steel gauntlet with steam
+- [x] `skills/forge_spikes.png` — Placas con Púas (Forjador) — armor plate with sharp spikes
+- [x] `skills/forge_masterwork.png` — Obra Maestra (Forjador) — perfect golden sword and shield trophy
+- [x] `skills/forge_mend.png` — Runa de Vigor (Forjador) — blue healing rune stone
+- [x] `skills/forge_blast.png` — Runa Explosiva (Forjador) — red rune stone exploding
+- [x] `skills/forge_ancient.png` — Runa Ancestral (Forjador) — ancient carved stone with glowing golden runes
+- [x] `skills/berserker_chop.png` — Hachazo (Berserker) — brutal axe chop
+- [x] `skills/berserker_whirl.png` — Torbellino de Hachas (Berserker) — spinning axes whirlwind
+- [x] `skills/berserker_behead.png` — Hacha del Fin (Berserker) — huge dark executioner axe with a red glow
+- [x] `skills/berserker_bite.png` — Mordisco de Acero (Berserker) — steel jaws biting
+- [x] `skills/berserker_pact.png` — Pacto de Sangre (Berserker) — bleeding hand squeezing a red drop
+- [x] `skills/berserker_feast.png` — Festín de Batalla (Berserker) — big roasted meat leg with a battle axe
+- [x] `skills/berserker_roar.png` — Rugido (Berserker) — roaring lion head with sound waves
+- [x] `skills/berserker_brother.png` — Hermano de Sangre (Berserker) — two joined forearms with a red blood bond
+- [x] `skills/berserker_laststand.png` — Última Resistencia (Berserker) — wounded dwarf standing with a flaming red aura
 
 ## Statuses
 
-- [ ] `statuses/burn.png` — Quemadura — orange flame icon
-- [ ] `statuses/poison.png` — Veneno — green poison drop with a skull
-- [ ] `statuses/stun.png` — Aturdido — yellow dizzy stars in a circle
-- [ ] `statuses/frozen.png` — Congelado — light blue ice cube with a snowflake
-- [ ] `statuses/fury.png` — Furia — angry red face with steam
-- [ ] `statuses/weak.png` — Débil — broken purple heart
-- [ ] `statuses/slow.png` — Lento — brown snail
-- [ ] `statuses/shield.png` — Escudo — blue glowing shield
-- [ ] `statuses/regen.png` — Regeneración — green heart with a plus sign
-- [ ] `statuses/chilled.png` — Helado — pale blue shivering snowflake
-- [ ] `statuses/cursed.png` — Maldito — purple cursed eye with smoke
+- [x] `statuses/burn.png` — Quemadura — orange flame icon
+- [x] `statuses/poison.png` — Veneno — green poison drop with a skull
+- [x] `statuses/stun.png` — Aturdido — yellow dizzy stars in a circle
+- [x] `statuses/frozen.png` — Congelado — light blue ice cube with a snowflake
+- [x] `statuses/fury.png` — Furia — angry red face with steam
+- [x] `statuses/weak.png` — Débil — broken purple heart
+- [x] `statuses/slow.png` — Lento — brown snail
+- [x] `statuses/shield.png` — Escudo — blue glowing shield
+- [x] `statuses/regen.png` — Regeneración — green heart with a plus sign
+- [x] `statuses/chilled.png` — Helado — pale blue shivering snowflake
+- [x] `statuses/cursed.png` — Maldito — purple cursed eye with smoke
 
 ## Map traits
 
-- [ ] `traits/trampas_trasgas.png` — Trampas Trasgas — goblin bear trap half hidden in leaves
-- [ ] `traits/sol_abrasador.png` — Sol Abrasador — scorching orange sun with heat waves
-- [ ] `traits/viento_helado.png` — Viento Helado — icy wind gust with snowflakes
-- [ ] `traits/inversion_astral.png` — Inversión Astral — two purple star arrows swapping places
-- [ ] `traits/bruma_toxica.png` — Bruma Tóxica — toxic green swamp mist
-- [ ] `traits/ecos_de_las_ruinas.png` — Ecos de las Ruinas — broken stone pillar with a ghost rising
-- [ ] `traits/mareas.png` — Mareas — blue sea wave with up and down arrows
-- [ ] `traits/cristales_del_abismo.png` — Cristales del Abismo — cluster of glowing cyan crystals about to burst
+- [x] `traits/trampas_trasgas.png` — Trampas Trasgas — goblin bear trap half hidden in leaves
+- [x] `traits/sol_abrasador.png` — Sol Abrasador — scorching orange sun with heat waves
+- [x] `traits/viento_helado.png` — Viento Helado — icy wind gust with snowflakes
+- [x] `traits/inversion_astral.png` — Inversión Astral — two purple star arrows swapping places
+- [x] `traits/bruma_toxica.png` — Bruma Tóxica — toxic green swamp mist
+- [x] `traits/ecos_de_las_ruinas.png` — Ecos de las Ruinas — broken stone pillar with a ghost rising
+- [x] `traits/mareas.png` — Mareas — blue sea wave with up and down arrows
+- [x] `traits/cristales_del_abismo.png` — Cristales del Abismo — cluster of glowing cyan crystals about to burst
 
 ## Tiles (map decorations)
 
-- [ ] `tiles/oak.png` — Roble — leafy green oak tree with a thick brown trunk, full tree
-- [ ] `tiles/pine.png` — Pino — tall dark green pine tree, full tree
-- [ ] `tiles/bush.png` — Arbusto — round green bush with a few red berries
-- [ ] `tiles/flowers_red.png` — Flores rojas — small patch of red wild flowers seen from above
-- [ ] `tiles/flowers_yellow.png` — Flores amarillas — small patch of yellow wild flowers seen from above
-- [ ] `tiles/flowers_blue.png` — Flores azules — small patch of blue wild flowers seen from above
-- [ ] `tiles/rock_small.png` — Roca pequeña — small round grey rock
-- [ ] `tiles/rock_big.png` — Roca grande — big wide grey boulder with a smaller one beside it, a bit of moss
-- [ ] `tiles/tall_grass.png` — Hierba alta — thick clump of tall green grass
-- [ ] `tiles/mushrooms.png` — Setas — three small red mushrooms with white dots
-- [ ] `tiles/log.png` — Tronco caído — fallen tree log lying sideways, wider than tall
-- [ ] `tiles/stump.png` — Tocón — cut tree stump with rings on top
-- [ ] `tiles/oak_autumn.png` — Roble otoñal — leafy oak tree in autumn with orange and red leaves, full tree
-- [ ] `tiles/birch.png` — Abedul — tall birch tree with white bark, black marks and light green leaves, full tree
-- [ ] `tiles/birch_autumn.png` — Abedul otoñal — tall birch tree with white bark, black marks and golden yellow leaves, full tree
-- [ ] `tiles/dead_tree.png` — Árbol seco — dead tree with bare twisted grey-brown branches, no leaves, full tree
-- [ ] `tiles/dead_bush.png` — Matorral seco — dry leafless brown bush with thorny twigs
-- [ ] `tiles/fallen_leaves.png` — Hojas caídas — scattered orange and red fallen leaves seen from above
-- [ ] `tiles/leaf_pile.png` — Montón de hojas — low heap of orange, red and yellow autumn leaves
-- [ ] `tiles/pumpkins.png` — Calabazas — three orange pumpkins with green vines
-- [ ] `tiles/haystack.png` — Pajar — big round golden haystack with a pitchfork stuck in it, wider than tall
-- [ ] `tiles/house_small_red.png` — Casa pequeña roja — small medieval cottage, front view, red tiled roof, wooden door in the middle, two windows
-- [ ] `tiles/house_small_blue.png` — Casa pequeña azul — small medieval cottage, front view, blue tiled roof, wooden door in the middle, two windows
-- [ ] `tiles/house_small_straw.png` — Casa pequeña de paja — small medieval cottage, front view, straw thatched roof, wooden door in the middle, two windows
-- [ ] `tiles/house_big_red.png` — Casa grande roja — big two-storey medieval house, front view, red tiled roof, wooden door left of the middle, several windows
-- [ ] `tiles/house_big_blue.png` — Casa grande azul — big two-storey medieval house, front view, blue tiled roof, wooden door left of the middle, several windows
-- [ ] `tiles/house_big_straw.png` — Casa grande de paja — big two-storey medieval house, front view, straw thatched roof, wooden door left of the middle, several windows
-- [ ] `tiles/fence.png` — Valla — straight wooden fence section, front view, rails reach both side edges
-- [ ] `tiles/fence_side.png` — Valla de lado — wooden fence section seen from the side, one vertical line from top to bottom
-- [ ] `tiles/gate.png` — Puerta de valla — open wooden fence gate, front view, one post at each side edge and free space between them
-- [ ] `tiles/well.png` — Pozo — round stone water well with a small red roof and a bucket
-- [ ] `tiles/cart.png` — Carro — wooden hay cart with two wheels, side view, wider than tall
-- [ ] `tiles/market_stall.png` — Puesto de mercado — market stall with a red and white striped awning and fruit on the counter
-- [ ] `tiles/lamp_post.png` — Farola — tall iron street lamp with a warm yellow light
-- [ ] `tiles/barrels.png` — Barriles — three stacked wooden barrels
-- [ ] `tiles/sign.png` — Cartel — wooden sign on a post, no letters
-- [ ] `tiles/tent.png` — Tienda trasga — goblin tent made of patched hides on crossed poles, dark opening in front
-- [ ] `tiles/totem.png` — Tótem — tall carved goblin totem pole with angry faces and horns
-- [ ] `tiles/campfire.png` — Hoguera — burning campfire with logs and a ring of stones
-- [ ] `tiles/rail.png` — Raíl recto — straight mine rail track seen from above, running left to right, reaches both side edges
-- [ ] `tiles/rail_corner.png` — Raíl en curva — curved mine rail track seen from above, joining the right edge and the bottom edge
-- [ ] `tiles/mine_cart.png` — Vagoneta — iron mine cart full of purple crystals, front view
-- [ ] `tiles/crates.png` — Cajas — two stacked wooden crates
-- [ ] `tiles/wall_torch.png` — Antorcha de pared — burning torch on an iron wall holder
-- [ ] `tiles/cave_entrance.png` — Entrada de cueva — cave entrance in a grey rock hill, wooden frame around a dark opening in the middle, front view
-- [ ] `tiles/spikes.png` — Estacas — row of sharpened wooden stakes pointing up, front view, reaches both side edges
-- [ ] `tiles/goblin_banner.png` — Estandarte trasgo — tall ragged red goblin war banner on a crooked pole, painted goblin face
-- [ ] `tiles/cage.png` — Jaula — empty iron and wood prison cage with bars, front view
-- [ ] `tiles/bone_pile.png` — Montón de huesos — small pile of old bones and a skull seen from above
-- [ ] `tiles/skull_pole.png` — Poste de calaveras — wooden pole with three skulls stacked on it and feathers
-- [ ] `tiles/weapon_rack.png` — Armero — wooden weapon rack with goblin axes, spears and swords, front view, wider than tall
-- [ ] `tiles/war_drum.png` — Tambor de guerra — goblin war drum of stretched hide with red paint and two bone drumsticks
-- [ ] `tiles/cooking_pot.png` — Olla trasga — black iron cauldron of bubbling green stew over a small fire
-- [ ] `tiles/palisade.png` — Empalizada — wall of thick vertical wooden logs with sharpened tops tied with rope, front view, reaches both side edges
+- [x] `tiles/oak.png` — Roble — leafy green oak tree with a thick brown trunk, full tree
+- [x] `tiles/pine.png` — Pino — tall dark green pine tree, full tree
+- [x] `tiles/bush.png` — Arbusto — round green bush with a few red berries
+- [x] `tiles/flowers_red.png` — Flores rojas — small patch of red wild flowers seen from above
+- [x] `tiles/flowers_yellow.png` — Flores amarillas — small patch of yellow wild flowers seen from above
+- [x] `tiles/flowers_blue.png` — Flores azules — small patch of blue wild flowers seen from above
+- [x] `tiles/rock_small.png` — Roca pequeña — small round grey rock
+- [x] `tiles/rock_big.png` — Roca grande — big wide grey boulder with a smaller one beside it, a bit of moss
+- [x] `tiles/tall_grass.png` — Hierba alta — thick clump of tall green grass
+- [x] `tiles/mushrooms.png` — Setas — three small red mushrooms with white dots
+- [x] `tiles/log.png` — Tronco caído — fallen tree log lying sideways, wider than tall
+- [x] `tiles/stump.png` — Tocón — cut tree stump with rings on top
+- [x] `tiles/oak_autumn.png` — Roble otoñal — leafy oak tree in autumn with orange and red leaves, full tree
+- [x] `tiles/birch.png` — Abedul — tall birch tree with white bark, black marks and light green leaves, full tree
+- [x] `tiles/birch_autumn.png` — Abedul otoñal — tall birch tree with white bark, black marks and golden yellow leaves, full tree
+- [x] `tiles/dead_tree.png` — Árbol seco — dead tree with bare twisted grey-brown branches, no leaves, full tree
+- [x] `tiles/dead_bush.png` — Matorral seco — dry leafless brown bush with thorny twigs
+- [x] `tiles/fallen_leaves.png` — Hojas caídas — scattered orange and red fallen leaves seen from above
+- [x] `tiles/leaf_pile.png` — Montón de hojas — low heap of orange, red and yellow autumn leaves
+- [x] `tiles/pumpkins.png` — Calabazas — three orange pumpkins with green vines
+- [x] `tiles/haystack.png` — Pajar — big round golden haystack with a pitchfork stuck in it, wider than tall
+- [x] `tiles/house_small_red.png` — Casa pequeña roja — small medieval cottage, front view, red tiled roof, wooden door in the middle, two windows
+- [x] `tiles/house_small_blue.png` — Casa pequeña azul — small medieval cottage, front view, blue tiled roof, wooden door in the middle, two windows
+- [x] `tiles/house_small_straw.png` — Casa pequeña de paja — small medieval cottage, front view, straw thatched roof, wooden door in the middle, two windows
+- [x] `tiles/house_big_red.png` — Casa grande roja — big two-storey medieval house, front view, red tiled roof, wooden door left of the middle, several windows
+- [x] `tiles/house_big_blue.png` — Casa grande azul — big two-storey medieval house, front view, blue tiled roof, wooden door left of the middle, several windows
+- [x] `tiles/house_big_straw.png` — Casa grande de paja — big two-storey medieval house, front view, straw thatched roof, wooden door left of the middle, several windows
+- [x] `tiles/fence.png` — Valla — straight wooden fence section, front view, rails reach both side edges
+- [x] `tiles/fence_side.png` — Valla de lado — wooden fence section seen from the side, one vertical line from top to bottom
+- [x] `tiles/gate.png` — Puerta de valla — open wooden fence gate, front view, one post at each side edge and free space between them
+- [x] `tiles/well.png` — Pozo — round stone water well with a small red roof and a bucket
+- [x] `tiles/cart.png` — Carro — wooden hay cart with two wheels, side view, wider than tall
+- [x] `tiles/market_stall.png` — Puesto de mercado — market stall with a red and white striped awning and fruit on the counter
+- [x] `tiles/lamp_post.png` — Farola — tall iron street lamp with a warm yellow light
+- [x] `tiles/barrels.png` — Barriles — three stacked wooden barrels
+- [x] `tiles/sign.png` — Cartel — wooden sign on a post, no letters
+- [x] `tiles/tent.png` — Tienda trasga — goblin tent made of patched hides on crossed poles, dark opening in front
+- [x] `tiles/totem.png` — Tótem — tall carved goblin totem pole with angry faces and horns
+- [x] `tiles/campfire.png` — Hoguera — burning campfire with logs and a ring of stones
+- [x] `tiles/rail.png` — Raíl recto — straight mine rail track seen from above, running left to right, reaches both side edges
+- [x] `tiles/rail_corner.png` — Raíl en curva — curved mine rail track seen from above, joining the right edge and the bottom edge
+- [x] `tiles/mine_cart.png` — Vagoneta — iron mine cart full of purple crystals, front view
+- [x] `tiles/crates.png` — Cajas — two stacked wooden crates
+- [x] `tiles/wall_torch.png` — Antorcha de pared — burning torch on an iron wall holder
+- [x] `tiles/cave_entrance.png` — Entrada de cueva — cave entrance in a grey rock hill, wooden frame around a dark opening in the middle, front view
+- [x] `tiles/spikes.png` — Estacas — row of sharpened wooden stakes pointing up, front view, reaches both side edges
+- [x] `tiles/goblin_banner.png` — Estandarte trasgo — tall ragged red goblin war banner on a crooked pole, painted goblin face
+- [x] `tiles/cage.png` — Jaula — empty iron and wood prison cage with bars, front view
+- [x] `tiles/bone_pile.png` — Montón de huesos — small pile of old bones and a skull seen from above
+- [x] `tiles/skull_pole.png` — Poste de calaveras — wooden pole with three skulls stacked on it and feathers
+- [x] `tiles/weapon_rack.png` — Armero — wooden weapon rack with goblin axes, spears and swords, front view, wider than tall
+- [x] `tiles/war_drum.png` — Tambor de guerra — goblin war drum of stretched hide with red paint and two bone drumsticks
+- [x] `tiles/cooking_pot.png` — Olla trasga — black iron cauldron of bubbling green stew over a small fire
+- [x] `tiles/palisade.png` — Empalizada — wall of thick vertical wooden logs with sharpened tops tied with rope, front view, reaches both side edges
 
 ## Ground (fills the whole square, no transparent background)
 
-- [ ] `ground/grass.png` — Hierba — seamless texture of medium green grass seen from above
-- [ ] `ground/grass_light.png` — Hierba clara — seamless texture of light green sunny grass seen from above
-- [ ] `ground/grass_dark.png` — Hierba oscura — seamless texture of dark green forest grass seen from above
-- [ ] `ground/grass_dry.png` — Hierba seca — seamless texture of dry yellowish grass seen from above
-- [ ] `ground/path.png` — Camino — seamless texture of a beige cobblestone path seen from above
-- [ ] `ground/dirt.png` — Tierra — seamless texture of brown packed dirt with small pebbles seen from above
-- [ ] `ground/sand.png` — Arena — seamless texture of pale yellow sand with soft ripples seen from above
-- [ ] `ground/stone_floor.png` — Suelo de piedra — seamless texture of grey stone slabs seen from above
-- [ ] `ground/wood_floor.png` — Suelo de madera — seamless texture of horizontal brown floor boards seen from above
-- [ ] `ground/water.png` — Agua — seamless texture of blue water with small light waves seen from above
-- [ ] `ground/wall.png` — Muro — seamless texture of a dark grey stone brick wall
-- [ ] `ground/bridge.png` — Puente — seamless texture of horizontal wooden bridge planks seen from above
-- [ ] `ground/stairs.png` — Escaleras — seamless texture of horizontal grey stone steps going up, seen from above
+- [x] `ground/grass.png` — Hierba — seamless texture of medium green grass seen from above
+- [x] `ground/grass_light.png` — Hierba clara — seamless texture of light green sunny grass seen from above
+- [x] `ground/grass_dark.png` — Hierba oscura — seamless texture of dark green forest grass seen from above
+- [x] `ground/grass_dry.png` — Hierba seca — seamless texture of dry yellowish grass seen from above
+- [x] `ground/path.png` — Camino — seamless texture of a beige cobblestone path seen from above
+- [x] `ground/dirt.png` — Tierra — seamless texture of brown packed dirt with small pebbles seen from above
+- [x] `ground/sand.png` — Arena — seamless texture of pale yellow sand with soft ripples seen from above
+- [x] `ground/stone_floor.png` — Suelo de piedra — seamless texture of grey stone slabs seen from above
+- [x] `ground/wood_floor.png` — Suelo de madera — seamless texture of horizontal brown floor boards seen from above
+- [x] `ground/water.png` — Agua — seamless texture of blue water with small light waves seen from above
+- [x] `ground/wall.png` — Muro — seamless texture of a dark grey stone brick wall
+- [x] `ground/bridge.png` — Puente — seamless texture of horizontal wooden bridge planks seen from above
+- [x] `ground/stairs.png` — Escaleras — seamless texture of horizontal grey stone steps going up, seen from above
+
+## Critters (small, facing left)
+
+- [ ] `critters/bird.png` — Pájaro — small blue and white songbird standing, side view facing left
+- [ ] `critters/butterfly.png` — Mariposa — orange butterfly with open wings, side view facing left
+- [ ] `critters/rabbit.png` — Conejo — small brown wild rabbit sitting, side view facing left

@@ -17,6 +17,7 @@ import {
   RACES,
   RACE_LIST,
   RACE_SKILL,
+  CRITTER_ART,
   REGION_BOSSES,
   REGION_ENEMIES,
   REGION_TRAITS,
@@ -55,6 +56,7 @@ const TYPE_TITLES: Record<ArtType, string> = {
   traits: 'Map traits',
   tiles: 'Tiles (map decorations)',
   ground: 'Ground (fills the whole square, no transparent background)',
+  critters: 'Critters (small, facing left)',
 };
 
 const lists = Object.fromEntries(ART_TYPES.map((t) => [t, new Map<string, string>()])) as Record<ArtType, Map<string, string>>;
@@ -96,6 +98,7 @@ for (const id of Object.keys(REGION_TRAITS)) add(traitArt(id), REGION_TRAITS[id]
 
 for (const d of DECOR_DEFS) add({ type: 'tiles', id: d.id }, d.name);
 for (const [id, g] of Object.entries(GROUND_ART)) add({ type: 'ground', id }, g.name);
+for (const [id, c] of Object.entries(CRITTER_ART)) add({ type: 'critters', id }, c.name);
 
 const missing: string[] = [];
 const sections: string[] = [];

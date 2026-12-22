@@ -306,4 +306,9 @@ export const ART_DESCRIPTIONS: Record<ArtType, Record<string, string>> = {
     bridge: 'seamless texture of horizontal wooden bridge planks seen from above',
     stairs: 'seamless texture of horizontal grey stone steps going up, seen from above',
   },
+  critters: {
+    bird: 'small blue and white songbird standing, side view facing left',
+    butterfly: 'orange butterfly with open wings, side view facing left',
+    rabbit: 'small brown wild rabbit sitting, side view facing left',
+  },
 };

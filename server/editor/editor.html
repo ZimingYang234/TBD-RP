@@ -239,6 +239,10 @@
       <h2>🏠 Sala interior</h2>
       <div id="roomBody"></div>
     </div>
+    <div class="panel" id="skyPanel" style="display:none">
+      <h2>🌦️ Clima</h2>
+      <div id="skyBody"></div>
+    </div>
     <div class="panel" id="portalPanel">
       <h2>Portal</h2>
       <div id="portalBody"><p class="hint">Elige la herramienta Seleccionar y toca un portal 🌀, o pinta uno nuevo con Portal.</p></div>
@@ -548,6 +552,7 @@
     $('portalPanel').style.display = tab === 'tiles' || mode !== 'edit' ? '' : 'none';
     $('contentPanel').style.display = tab !== 'tiles' && mode === 'edit' ? '' : 'none';
     renderRoomPanel();
+    renderSkyPanel();
     renderPortalPanel();
     renderContentPanel();
     renderIssues();
@@ -652,7 +657,7 @@
       edited: false, disabled: false, rows, spawn: { x: mid, y: h - 2 },
       portals: [{ x: mid, y: h - 1, label: '→ Salir', targetRegionId: from.id, targetX: door.x, targetY: Math.min(door.y + 1, draft(cur).rows.length - 1) }],
       bossCorner: null, hasFights: false,
-      content: { tileEvents: {}, secrets: [], chests: [], enemies: null, triggers: [], decor: [], npcs: [], patrols: [], fromFile: [] },
+      content: { tileEvents: {}, secrets: [], chests: [], enemies: null, triggers: [], decor: [], npcs: [], patrols: [], weather: [], fromFile: [] },
       codeSecrets: [], codeEnemies: [], codeEliteChance: 0, codeRoaming: 0,
     });
     pushHistory();
@@ -735,6 +740,27 @@
     $('rmW').addEventListener('change', (e) => resize('x', e.target));
     $('rmH').addEventListener('change', (e) => resize('y', e.target));
     $('rmOut').addEventListener('click', () => openMap(r.outside));
+  }
+
+  // ---------- Phase 30: weather ----------
+  function renderSkyPanel() {
+    const r = region(cur);
+    const show = !r.interior && mode === 'edit';
+    $('skyPanel').style.display = show ? '' : 'none';
+    if (!show) return;
+    const c = draft(cur).content;
+    const [first = 'none', second = ''] = c.weather;
+    const list = (v) => Object.entries(data.weathers).map(([k, name]) => opt(k, name, v)).join('');
+    $('skyBody').innerHTML = `
+      <div class="row"><label>Tiempo</label><select id="skyA">${list(first)}</select></div>
+      <div class="row"><label>Cambia a</label><select id="skyB">${opt('', '— no cambia —', second)}${list(second)}</select></div>
+      <p class="hint">Con dos, va cambiando al azar entre ellos cada pocos minutos.</p>`;
+    const save = () => upd(() => {
+      const a = $('skyA').value, b = $('skyB').value;
+      c.weather = b && b !== a ? [a, b] : a === 'none' ? [] : [a];
+    });
+    $('skyA').addEventListener('change', save);
+    $('skyB').addEventListener('change', save);
   }
 
   // ---------- Phase 28: villagers ----------
@@ -1227,6 +1253,7 @@
       <div class="row"><label>Se ve</label><select id="tgVis">${opt('none', 'Invisible', vis)}${opt('sign', 'Cartel 🪧', vis)}${opt('npc', 'Personaje (emoji)', vis)}</select>
         ${vis !== 'none' ? `<input type="text" id="tgIcon" maxlength="8" value="${esc(t.icon || '')}" placeholder="${vis === 'sign' ? '🪧' : '🧙'}" style="max-width:52px" />` : ''}</div>
       <div class="row"><label style="min-width:0"><input type="checkbox" id="tgOnce" ${t.once ? 'checked' : ''} /> Solo una vez por sala</label></div>
+      <div class="row"><label>Cuándo</label><select id="tgWhen">${opt('', 'Siempre', t.when || '')}${opt('day', '☀️ Solo de día', t.when || '')}${opt('night', '🌙 Solo de noche', t.when || '')}</select></div>
       <p class="hint">Se activa al pisar la casilla. Las acciones van en orden.</p>
       ${t.actions.map((a, i) => `
         <div class="act"><div class="act-head"><span>${i + 1}. ${ACTION_NAMES[a.type] || a.type}</span>
@@ -1240,6 +1267,7 @@
       if (t.visible === 'none') delete t.icon; else t.icon = t.visible === 'sign' ? '🪧' : '🧙';
     }));
     bindText($('tgIcon'), (v) => { if (v.trim()) t.icon = v.trim(); else delete t.icon; });
+    $('tgWhen').addEventListener('change', (e) => upd(() => { if (e.target.value) t.when = e.target.value; else delete t.when; }));
     $('tgOnce').addEventListener('change', (e) => upd(() => { t.once = e.target.checked; }));
     $('tgAdd').addEventListener('change', (e) => { const a = newAction(e.target.value); if (a && t.actions.length < 20) upd(() => t.actions.push(a)); });
     $('tgDel').addEventListener('click', () => upd(() => { c.triggers = c.triggers.filter((i) => i !== t); sel = null; moving = false; pickSwitch = -1; }));
@@ -1908,6 +1936,7 @@
     if (c.triggers.length) out.triggers = c.triggers;
     if (c.decor.length) out.decor = c.decor;
     if (c.patrols.length) out.patrols = c.patrols;
+    if (c.weather.length) out.weather = c.weather;
     if (c.npcs.length) out.npcs = c.npcs.map((n) => ({ ...n, name: n.name.trim() }));
     return JSON.stringify(out, null, 2) + '\n';
   }

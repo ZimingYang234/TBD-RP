@@ -1,3 +1,5 @@
+import type { DayHalf, WeatherId } from './living.js';
+
 export type PlayerClass = 'Fighter' | 'Wizard' | 'Rogue';
 
 export type Race = 'Human' | 'Elf' | 'Dwarf';
@@ -127,6 +129,8 @@ export interface MapSignDef {
   x: number;
   y: number;
   icon: string;
+  /** Phase 30: only there by day or by night. */
+  when?: DayHalf;
 }
 
 /** Phase 18: one line of a trigger dialogue box. */
@@ -317,6 +321,8 @@ export interface RegionMap {
   decor?: DecorPiece[];
   /** Phase 28: villagers of this map. */
   npcs?: MapNpcDef[];
+  /** Phase 30: the weather changes between these (none: always clear). */
+  weather?: WeatherId[];
   /** Phase 28: inside a house (no fights, inside lighting). */
   interior?: boolean;
   /** Phase 18: changes when trigger switches change squares of this map (the client redraws). */
@@ -950,6 +956,8 @@ export interface EventOutcomePayload {
 }
 
 export interface PublicRoomState {
+  /** Phase 30: clock of the server (day, night and weather are the same for the whole room). */
+  serverNow?: number;
   code: string;
   hostId: string;
   phase: RoomPhase;
