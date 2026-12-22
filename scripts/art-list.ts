@@ -24,6 +24,7 @@ import {
   SHOP_ITEMS,
   SKILL_TREE,
   STATUS_DEFS,
+  STORY_ITEMS,
   SUBCLASSES,
   TREE_SKILLS,
   characterArt,
@@ -87,6 +88,7 @@ for (const b of Object.values(REGION_BOSSES)) add(enemyArt(b.name), b.name);
 add({ type: 'bosses', id: CELESTIAL_ART_ID }, 'Criatura Celeste');
 
 for (const i of [...Object.values(ITEMS_BY_ID), ...SHOP_ITEMS]) add(itemArt(i.id), i.name);
+for (const [id, i] of Object.entries(STORY_ITEMS)) add(itemArt(id), i.name);
 
 for (const c of PLAYER_CLASS_LIST) add(skillActionArt('special', { playerClass: c, race: 'Human' }), `${PLAYER_CLASSES[c].specialName} (${PLAYER_CLASSES[c].name})`);
 for (const r of RACE_LIST) add(skillActionArt('skill_race', { playerClass: 'Fighter', race: r }), `${RACE_SKILL[r].name} (${RACES[r].name})`);

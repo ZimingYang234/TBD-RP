@@ -41,6 +41,11 @@ import {
   type LevelUpPayload,
   talentPointsLeft,
   treeOf,
+  STORY,
+  STORY_DONE_MS,
+  mapLabel,
+  storyNow,
+  type StoryBeat,
 } from '@tbd/shared';
 import './style.css';
 import {
@@ -71,6 +76,8 @@ import { RiskPassModal } from './ui/riskPassModal';
 import { SlotModal } from './ui/slotModal';
 import { SubclassModal } from './ui/subclassModal';
 import { QuestBoardModal } from './ui/questBoardModal';
+import { QuestLogModal } from './ui/questLogModal';
+import { ChapterCard } from './ui/chapterCard';
 import { LevelUpBanner } from './ui/levelUpBanner';
 import { Minimap } from './ui/minimap';
 import { DialogueBox, type DialogueAction } from './ui/dialogueBox';
@@ -108,11 +115,21 @@ function renderLogs(): void {
   logEl.scrollTop = logEl.scrollHeight;
 }
 
-/** Phase 13: one quest line with the next step of the area key ("Fragmentos 2/3: derrota al Capataz en la Mina"). */
+/** Phase 31: chapter and next step of the main story. */
+function storyLine(room: PublicRoomState): string {
+  const now = room.story ? storyNow(room) : null;
+  if (!now) return '';
+  return `
+    <div class="quest-meta">Capítulo ${now.chapter.number} · ${escapeHtml(now.chapter.title)}</div>
+    <div class="quest-title story-line">⭐ ${escapeHtml(now.line)}</div>
+    ${now.locked ? '' : `<div class="quest-meta">📍 ${escapeHtml(mapLabel(now.map))}</div>`}`;
+}
+
+/** Phase 13: next step of the area key, for worlds whose key is not part of the main story. */
 function areaQuestLine(room: PublicRoomState): string {
   const hub = areaHub(room.regionId);
   const key = AREA_KEYS[hub];
-  if (!key) return '';
+  if (!key || STORY.some((c) => c.steps.some((s) => s.objective.type === 'keys' && s.objective.hub === hub))) return '';
   const have = new Set(room.keyPieces ?? []);
   const got = key.pieces.filter((p) => have.has(p.id)).length;
   const next = key.pieces.find((p) => !have.has(p.id));
@@ -562,6 +579,7 @@ const secretPortalModal = new SecretPortalModal(() => {
 });
 // Phase 18: signs, NPCs and map triggers
 const dialogueBox = new DialogueBox(() => {
+  inScene = false;
   syncInputLock();
 });
 
@@ -595,6 +613,8 @@ const levelUpBanner = new LevelUpBanner(() => {
 let waitingLevelUps: LevelUpPayload[] = [];
 
 function showLevelUps(): void {
+  // The scene that gave the EXP comes first (the story timer calls this again)
+  if (storyBusy()) return;
   if (currentRoom?.phase === 'combat') return;
   for (const up of waitingLevelUps) levelUpBanner.show(up);
   waitingLevelUps = [];
@@ -649,6 +669,85 @@ const minimap = new Minimap({
   },
 });
 
+// Phase 31: quest log (J key), chapter cards and scenes of the main story
+const questLogModal = new QuestLogModal(() => syncInputLock());
+const chapterCard = new ChapterCard(() => syncInputLock());
+const storyQueue: StoryBeat[] = [];
+/** The box on screen is a scene of the story. */
+let inScene = false;
+/** Until when the "step done" card has the screen for itself. */
+let stepDoneUntil = 0;
+
+function storyBusy(): boolean {
+  return storyQueue.length > 0 || inScene || chapterCard.isOpen() || Date.now() < stepDoneUntil;
+}
+
+function toggleQuestLog(): void {
+  if (questLogModal.isOpen()) {
+    questLogModal.hide();
+    return;
+  }
+  if (!currentRoom || gameCovered() || minimap.isBigMapOpen()) return;
+  questLogModal.show(currentRoom);
+  syncInputLock();
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'j' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target as HTMLElement | null;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  toggleQuestLog();
+});
+
+/** A friend started a fight: what was left of the scene comes back after it. */
+function pauseStory(): void {
+  chapterCard.hide();
+  questLogModal.hide();
+  if (!inScene || !dialogueBox.isOpen()) return;
+  storyQueue.unshift({ kind: 'scene', lines: dialogueBox.rest() });
+  dialogueBox.hide();
+}
+
+function resetStory(): void {
+  storyQueue.length = 0;
+  chapterCard.hide();
+  if (inScene) dialogueBox.hide();
+  document.querySelector('.story-done')?.remove();
+}
+
+/** "Step done" card: it never blocks the game. */
+function showStepDone(text: string, gains: string | undefined): void {
+  document.querySelector('.story-done')?.remove();
+  const next = currentRoom ? storyNow(currentRoom) : null;
+  const el = document.createElement('div');
+  el.className = 'story-done';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `
+    <div class="story-done-title">✓ ${escapeHtml(text)}</div>
+    ${gains ? `<div class="story-done-gains">${escapeHtml(gains)}</div>` : ''}
+    ${next ? `<div class="story-done-next">Siguiente: ${escapeHtml(next.line)}</div>` : ''}`;
+  document.body.appendChild(el);
+  stepDoneUntil = Date.now() + STORY_DONE_MS / 2;
+  window.setTimeout(() => el.remove(), STORY_DONE_MS);
+}
+
+// One thing at a time, and only when nothing else is on screen
+window.setInterval(() => {
+  if (gameCovered() || minimap.isBigMapOpen() || guideModal.isOpen() || subclassModal.isOpen() || Date.now() < stepDoneUntil) return;
+  if (!storyQueue.length) {
+    if (waitingLevelUps.length) showLevelUps();
+    return;
+  }
+  const beat = storyQueue.shift()!;
+  if (beat.kind === 'chapter') chapterCard.show(beat);
+  else if (beat.kind === 'done') showStepDone(beat.text, myPlayerId ? beat.gains[myPlayerId] : undefined);
+  else {
+    inScene = true;
+    dialogueBox.show(beat.lines);
+  }
+  syncInputLock();
+}, 250);
+
 function maybeOfferSubclass(): void {
   if (!currentRoom || currentRoom.phase !== 'playing' || subclassModal.isOpen()) return;
   const me = currentRoom.players.find((p) => p.id === myPlayerId);
@@ -677,6 +776,8 @@ function gameCovered(): boolean {
     riskPassModal.isOpen() ||
     slotModal.isOpen() ||
     questBoardModal.isOpen() ||
+    questLogModal.isOpen() ||
+    chapterCard.isOpen() ||
     dialogueBox.isOpen() ||
     gmPanel.isOpen() ||
     currentRoom?.phase !== 'playing'
@@ -737,6 +838,7 @@ function renderGameShell(room: PublicRoomState): void {
           <div id="phaser-host" class="canvas-host"></div>
           <aside class="sidebar">
             <div id="hud-quest-box" class="quest-box"></div>
+            <button type="button" id="hud-quests-btn" class="btn btn-secondary" title="Misiones (J)">📜 Misiones</button>
             <h3>Grupo</h3>
             <div id="hud-party-cards" class="party-cards"></div>
             <div class="hud-combat-row">
@@ -833,6 +935,8 @@ function renderGameShell(room: PublicRoomState): void {
         syncInputLock();
       }
     });
+
+    document.querySelector('#hud-quests-btn')?.addEventListener('click', toggleQuestLog);
 
     document.querySelector('#hud-talents-btn')?.addEventListener('click', () => {
       if (currentRoom && currentRoom.phase === 'playing') {
@@ -942,6 +1046,7 @@ function renderGameShell(room: PublicRoomState): void {
   inventoryModal.render(room, myPlayerId);
   skillTreeModal.render(room, myPlayerId);
   talentModal.render(room, myPlayerId);
+  questLogModal.render(room);
   syncInputLock();
 }
 
@@ -959,6 +1064,8 @@ function updateGameHud(room: PublicRoomState): void {
     room.map.modifierLabel ?? '',
     room.quest ? `${room.quest.progress}/${room.quest.target}` : '',
     room.bossKeys?.length ?? 0,
+    room.keyPieces?.length ?? 0,
+    `${room.story?.done.length ?? -1}:${room.story?.fights ?? 0}`,
     ...room.players.map(
       (p) =>
         `${p.id}:${p.hp}:${p.maxHp}:${p.ac}:${p.attackMod}:${p.gold}:${p.xp}:${p.level}:${p.connected}:${p.catchupMult ?? 1}:${p.luckBonus ?? 0}:${p.skillPoints ?? 0}:${freeTalentPoints(p)}:${p.equippedWeaponId ?? ''}:${p.equippedArmorId ?? ''}:${p.equippedAmuletId ?? ''}:${Object.keys(p.inventory ?? {}).length}`
@@ -1023,6 +1130,7 @@ function updateGameHud(room: PublicRoomState): void {
       `
       : '';
     questEl.innerHTML = `
+      ${storyLine(room)}
       ${areaQuestLine(room)}
       ${questHtml}
       <div class="quest-keys-row stat-row-inline">${ICON_BOSS_KEY} Llaves de jefe: <strong>${keysCount}/4</strong></div>
@@ -1208,6 +1316,8 @@ function renderApp(): void {
   riskPassModal.hide();
   slotModal.hide();
   questBoardModal.hide();
+  questLogModal.hide();
+  resetStory();
   destroyPhaser();
   lobbyUI.render(currentRoom, myPlayerId, lastError);
 }
@@ -1317,12 +1427,17 @@ socket.on('npcs_moved', ({ regionId, npcs }) => {
   if (currentRoom?.regionId !== regionId) return;
   currentRoom.npcs = npcs;
   overworldScene?.moveNpcs(regionId, npcs);
+  minimap.npcsMoved();
 });
 
 socket.on('npc_dialogue', (payload) => {
   if (!currentRoom || currentRoom.phase !== 'playing' || gameCovered()) return;
   dialogueBox.show(payload.lines, { picture: { speaker: payload.name, pic: payload.pic }, action: npcAction(payload) });
   syncInputLock();
+});
+
+socket.on('story_beats', ({ beats }) => {
+  storyQueue.push(...beats);
 });
 
 socket.on('party_teleported', (payload) => {
@@ -1372,6 +1487,7 @@ socket.on('event_resolved', (payload) => {
 
 socket.on('combat_started', ({ room }) => {
   currentRoom = room;
+  pauseStory();
   combatModal.clearOutcome();
   levelUpBanner.dismiss();
   renderApp();

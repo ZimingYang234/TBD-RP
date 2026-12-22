@@ -235,8 +235,19 @@ function emitToPlayer<E extends keyof import('@tbd/shared').ServerToClientEvents
   }
 }
 
+/** Phase 31: chapter cards, scenes and finished steps of the main story. */
+function sendStory(): void {
+  for (const { code, beats } of roomManager.tickStory()) {
+    const room = roomManager.getRoom(code);
+    if (!room) continue;
+    io.to(code).emit('room_state', roomManager.toPublicRoom(room));
+    io.to(code).emit('story_beats', { beats });
+  }
+}
+
 // Phase 8: room messages ("¡X ha alcanzado al grupo!")
 setInterval(() => {
+  sendStory();
   for (const n of roomManager.drainRoomNotices()) {
     io.to(n.code).emit('system_notice', { message: n.message });
   }
@@ -856,6 +867,7 @@ io.on('connection', (socket) => {
     if (!payload || typeof payload.npcId !== 'string') return;
     const result = roomManager.talkToNpc(socket.id, payload.npcId);
     if ('error' in result) socket.emit('room_error', { message: result.error });
+    else if ('story' in result) sendStory();
     else socket.emit('npc_dialogue', result.payload);
   });
 

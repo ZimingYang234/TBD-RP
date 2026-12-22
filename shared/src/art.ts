@@ -384,6 +384,18 @@ const SHEET_LIST: ArtSheet[] = [
       'bird', 'butterfly', 'rabbit',
     ],
   },
+  {
+    id: 'npcs-3', type: 'npcs', cols: 1, rows: 1,
+    ids: [
+      'sir_aldric',
+    ],
+  },
+  {
+    id: 'items-9', type: 'items', cols: 1, rows: 1,
+    ids: [
+      'black_knight_seal',
+    ],
+  },
 ];
 
 /** Never reorder a sheet: the drawings already made follow this order. New things go to a new sheet. */

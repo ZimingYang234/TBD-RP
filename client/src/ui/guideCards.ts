@@ -26,6 +26,7 @@ import {
   DEFEAT_HP_PCT,
   DEFEND_DAMAGE_MULT,
   DISABLED_REGIONS,
+  STORY,
   DISCOVER_BOSS_PREFIX,
   DISCOVER_ELITE_PREFIX,
   DMG_PER_ATK,
@@ -858,6 +859,7 @@ function addRules(
   const W = 'Mundo';
   rule(W, '🎮', 'Controles', ['Moverse: clic en el mapa, WASD o Flechas.', 'G abre el Grimorio y M el mapa.', 'Si va lento, pon la Calidad en Baja.']);
   rule(W, '💾', 'Guardar', ['Guardar / Reiniciar crea un código TBD2-.', 'Pégalo en otra partida para recuperar tu personaje.']);
+  rule(W, '📜', 'Historia y Misiones', ['J abre Misiones: el capítulo, el paso actual y su recompensa.', 'La historia es de todo el grupo. Cada personaje cobra un paso solo una vez.', 'Un aldeano con ❗ tiene algo que contaros.'], STORY.map((c) => chip('📖', `Capítulo ${c.number}`, c.title)));
   rule(W, '⭐', 'Objetivo y mapa', ['La estrella dorada marca tu próximo objetivo.', 'El mapa se descubre al caminar y se comparte con el grupo.']);
   rule(W, '🔓', 'Botones de combate', [
     `Se abren al subir de nivel. ${COMBAT_GROUP_NAMES.team} sale para todos si alguien tiene nivel ${TEAM_GROUP_EARLY_LEVEL}.`,
@@ -869,6 +871,7 @@ function addRules(
     xp('🎖️', 'Capitán', XP_REWARD.captain),
     xp('👑', 'Jefe', XP_REWARD.boss),
     xp('📖', 'Evento', XP_REWARD.event),
+    xp('📜', 'Paso de la historia', XP_REWARD.mainQuest),
     xp('📌', 'Misión', XP_REWARD.request),
     xp('🔍', 'Lugar secreto', XP_REWARD.secret),
   ]);

@@ -24,6 +24,7 @@ export const ART_DESCRIPTIONS: Record<ArtType, Record<string, string>> = {
     aldeana: 'young female farmer with a headscarf, green dress and white apron',
     anciano: 'old man with a grey beard, leaning on a walking stick',
     anciana: 'old woman with grey hair in a bun and a purple shawl',
+    sir_aldric: 'fallen knight in black full plate armor with a torn dark red cape, glowing red eyes behind the helmet, cracked oak emblem on the chest',
     nino: 'small boy with messy hair, patched trousers and a wooden toy sword',
   },
   enemies: {
@@ -62,6 +63,7 @@ export const ART_DESCRIPTIONS: Record<ArtType, Record<string, string>> = {
     criatura_celeste: 'mysterious sky-blue spirit creature with a glowing question mark aura, big round eyes',
   },
   items: {
+    black_knight_seal: 'round black iron seal engraved with an oak tree split in two, faint red glow',
     potion: 'round glass flask with red healing liquid and a cork',
     bomb: 'round purple arcane bomb with a lit fuse and a rune',
     elixir: 'elegant golden elixir bottle with sparkles',

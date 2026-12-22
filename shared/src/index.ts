@@ -7,6 +7,7 @@ export * from './fog.js';
 export * from './art.js';
 export * from './decor.js';
 export * from './npcs.js';
+export * from './story.js';
 export * from './living.js';
 export * from './decorDraw.js';
 export * from './palettes.js';

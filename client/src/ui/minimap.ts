@@ -6,6 +6,7 @@ import {
   PLAYER_CLASSES,
   THEME_PALETTES,
   areaHub,
+  storyNow,
   decodeFog,
   groundBase,
   isExplored,
@@ -217,9 +218,30 @@ function paintIcon(ctx: CanvasRenderingContext2D, kind: IconKind, s: number): vo
   }
 }
 
-/** Where the Valderroble key quest goes next on this map: the piece, its captain, the boss, or the portal towards them. */
+/** Where the main story goes next on this map: a villager, a captain, a boss, a key piece... or the portal towards them. */
 function objective(room: PublicRoomState): Point | null {
   const { map } = room;
+  const now = room.story ? storyNow(room) : null;
+  if (now?.locked) return null;
+  const o = now?.step.objective;
+  if (now && o && o.type !== 'keys') {
+    if (now.map !== room.regionId) return wayTo(map, now.map);
+    switch (o.type) {
+      case 'talk':
+        return room.npcs?.find((n) => n.id === o.npc) ?? null;
+      case 'captain':
+        return findTile(map, 'captain');
+      case 'boss':
+        return findTile(map, 'boss');
+      case 'secret':
+        return map.secrets?.find((s) => s.id === o.secret) ?? null;
+      case 'fight':
+        return findTile(map, 'combat');
+      default:
+        return null;
+    }
+  }
+  if (room.story && !now) return null;
   const hub = areaHub(room.regionId);
   const key = AREA_KEYS[hub];
   if (!key) return null;
@@ -232,7 +254,13 @@ function objective(room: PublicRoomState): Point | null {
     const spot = piece && map.secrets?.find((s) => s.piece === piece.id);
     return spot ?? findTile(map, piece ? 'captain' : 'boss');
   }
-  return map.portals.find((p) => p.targetRegionId === area) ?? map.portals.find((p) => p.targetRegionId === hub) ?? (map.interior ? map.portals[0] : null) ?? null;
+  return wayTo(map, area);
+}
+
+/** The portal towards a map: straight, through the village, or the door of this house. */
+function wayTo(map: RegionMap, area: string): Point | null {
+  const to = (id: string): Point | undefined => map.portals.find((p) => p.targetRegionId === id);
+  return to(area) ?? to(areaHub(map.id)) ?? (map.interior ? map.portals[0] : null) ?? null;
 }
 
 function findTile(map: RegionMap, tile: TileType): Point | null {
@@ -492,6 +520,12 @@ export class Minimap {
     });
     this.paint(map, opened);
     this.target = objective(room);
+  }
+
+  /** The star follows a villager that walks. */
+  public npcsMoved(): void {
+    const room = this.opts.getRoom();
+    if (this.syncedRoom && room) this.target = objective(room);
   }
 
   private paint(map: RegionMap, squares: Point[]): void {

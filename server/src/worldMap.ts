@@ -18,6 +18,7 @@ import {
   MAX_PATROLS,
   MAX_PATROL_ROUTE,
   NPC_PICS,
+  STORY_NPCS,
   NPC_ROLES,
   WEATHERS,
   areaHub,
@@ -1418,6 +1419,8 @@ const MAP_CONTENT: Record<string, MapContent> = {};
   for (const id of Object.keys(REGIONS)) {
     const content = readMapContent(id, MAP_FILES[id] ?? null, USED_ROWS[id], CODE_CONFIGS[id].chests, usedSecretIds, Boolean(REGIONS[id].interior));
     MAP_CONTENT[id] = content;
+    // Phase 31: a villager the main story needs is always there
+    for (const npc of STORY_NPCS[id] ?? []) if (!content.npcs.some((n) => n.id === npc.id)) content.npcs.push(npc);
     const region = REGIONS[id];
     region.chests = content.chests;
     region.secrets = content.secrets;

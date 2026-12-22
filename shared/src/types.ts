@@ -1,3 +1,5 @@
+import type { ArtRef } from './art.js';
+import type { StoryBeat, StoryState } from './story.js';
 import type { DayHalf, WeatherId } from './living.js';
 
 export type PlayerClass = 'Fighter' | 'Wizard' | 'Rogue';
@@ -137,6 +139,8 @@ export interface MapSignDef {
 export interface DialogueLine {
   speaker?: string;
   emoji?: string;
+  /** Phase 31: picture of who speaks, when it is not the one of its name. */
+  art?: ArtRef;
   text: string;
 }
 
@@ -417,6 +421,8 @@ export interface PlayerState {
   legendaryClaimed?: string[];
   redeemedCodes: string[];
   tavernPlays?: number[];
+  /** Phase 31: main story steps already paid to this player (another room does not pay them again). */
+  storyDone?: string[];
   /** Phase 10: spins since the last jackpot (60 = next one is a jackpot). */
   slotPity?: number;
   /** Phase 10: spins in a row without a prize (Fever after 3). */
@@ -1005,6 +1011,8 @@ export interface PublicRoomState {
   npcs?: NpcSpot[];
   /** Phase 29: visible enemies of the current map. */
   patrols?: PatrolSpot[];
+  /** Phase 31: main story progress. `xp` = EXP of the current step, before each player's multipliers. */
+  story?: StoryState & { xp: number };
 }
 
 /** Phase 20: sent to a player who levelled up (several levels at once come together). */
@@ -1094,6 +1102,8 @@ export interface ServerToClientEvents {
   patrols_moved: (payload: { regionId: string; patrols: PatrolSpot[] }) => void;
   npcs_moved: (payload: { regionId: string; npcs: NpcSpot[] }) => void;
   npc_dialogue: (payload: NpcDialoguePayload) => void;
+  /** Phase 31: chapter cards, scenes and finished steps, to show in order. */
+  story_beats: (payload: { beats: StoryBeat[] }) => void;
   blue_creature_moved: (creature: BlueCreatureState | null) => void;
   party_teleported: (payload: PartyTeleportedPayload) => void;
   event_started: (payload: { room: PublicRoomState }) => void;
