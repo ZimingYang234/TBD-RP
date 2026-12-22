@@ -5,7 +5,7 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 **Style prompt:** Pixel art, 64x64, single character centered, transparent background, 1px dark outline, limited 24-colour palette, soft top-left light, no text, fantasy RPG
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
-`[x]` = the file exists. Done: 0/207.
+`[x]` = the file exists. Done: 65/207.
 
 ## Sheets
 
@@ -20,18 +20,38 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **items-5** (3 columns x 3 rows): armor_leviathan, armor_damned, armor_yeti_hide, armor_gargoyle_wings, amulet_clover, amulet_wolf, amulet_purse, amulet_dice, amulet_flask
 - **items-6** (3 columns x 3 rows): amulet_whistle, amulet_ember, amulet_blackflake, amulet_bond, amulet_goblin_crown, amulet_ash_heart, amulet_emperor_eye, amulet_blood_pact, amulet_witch_cauldron
 - **items-7** (2 columns x 1 rows): amulet_sentinel_lens, amulet_quartz_core
+- **npcs-1** (1 columns x 1 rows): mercader
+- **enemies-1** (3 columns x 3 rows): trasgo_saqueador, lobo_huargo, bandido_del_robledal, trasgo_arquero, trasgo_minero, colmillo_alfa, capataz_trasgo, murcielago_sombrio, escorpion_de_ceniza
+- **enemies-2** (3 columns x 3 rows): salamandra_ignea, espectro_de_escarcha, yeti_de_las_cumbres, centinela_astral, devorador_de_eter, saposaurio, bruja_del_lodo, esqueleto_guardian, gargola_antigua
+- **enemies-3** (3 columns x 1 rows): sirena_abisal, cangrejo_gigante, golem_de_cuarzo
+- **bosses-1** (3 columns x 3 rows): rey_trasgo_gruk, dragon_menor_de_ceniza, senor_de_la_escarcha, titan_del_vacio, hidra_del_pantano, coloso_de_piedra, leviatan_de_coral, dragon_de_cristal, emperador_del_abismo
+- **bosses-2** (1 columns x 1 rows): criatura_celeste
+- **items-8** (1 columns x 1 rows): sanctum_key
+- **skills-1** (3 columns x 3 rows): special_fighter, special_wizard, special_rogue, race_human, race_elf, race_dwarf, skill_safe, skill_shield, skill_pierce
+- **skills-2** (3 columns x 3 rows): knight_slash, knight_punish, knight_judgement, knight_guard, knight_wall, knight_bastion, knight_rally, knight_charge, knight_banner
+- **skills-3** (3 columns x 3 rows): rogue_stab, rogue_backstab, rogue_execute, rogue_venom, rogue_cloud, rogue_plague, rogue_coin, rogue_double, rogue_jackpot
+- **skills-4** (3 columns x 3 rows): mage_spark, mage_detonate, mage_meteor, mage_shard, mage_prison, mage_iceage, mage_barrier, mage_light, mage_time
+- **skills-5** (3 columns x 3 rows): explorer_shot, explorer_hawk, explorer_star, explorer_snare, explorer_rain, explorer_prey, explorer_step, explorer_camo, explorer_gale
+- **skills-6** (3 columns x 3 rows): summoner_call, summoner_pack, summoner_avatar, summoner_roots, summoner_spring, summoner_tree, summoner_moon, summoner_veil, summoner_fullmoon
+- **skills-7** (3 columns x 3 rows): dancer_twirl, dancer_step, dancer_cuts, dancer_beat, dancer_riposte, dancer_perfect, dancer_ovation, dancer_fan, dancer_show
+- **skills-8** (3 columns x 3 rows): guardian_lend, guardian_ironwall, guardian_fortress, guardian_bash, guardian_dare, guardian_king, guardian_tremor, guardian_ram, guardian_rockfall
+- **skills-9** (3 columns x 3 rows): forge_hammer, forge_hotiron, forge_anvil, forge_temper, forge_spikes, forge_masterwork, forge_mend, forge_blast, forge_ancient
+- **skills-10** (3 columns x 3 rows): berserker_chop, berserker_whirl, berserker_behead, berserker_bite, berserker_pact, berserker_feast, berserker_roar, berserker_brother, berserker_laststand
+- **statuses-1** (3 columns x 3 rows): burn, poison, stun, frozen, fury, weak, slow, shield, regen
+- **statuses-2** (2 columns x 1 rows): chilled, cursed
+- **traits-1** (4 columns x 2 rows): trampas_trasgas, sol_abrasador, viento_helado, inversion_astral, bruma_toxica, ecos_de_las_ruinas, mareas, cristales_del_abismo
 
 ## Characters (class_race)
 
-- [ ] `characters/fighter_human.png` — Guerrero Humano — human knight in steel armor with a red plume, sword and shield
-- [ ] `characters/fighter_elf.png` — Guerrero Elfo — elf warrior with long blond hair, light green armor, curved blade
-- [ ] `characters/fighter_dwarf.png` — Guerrero Enano — stout dwarf warrior with a braided red beard, horned helmet, battle axe
-- [ ] `characters/wizard_human.png` — Mago Humano — human mage in a blue robe and pointed hat, staff with a glowing orb
-- [ ] `characters/wizard_elf.png` — Mago Elfo — elf summoner with silver hair, leaf-green robe, wooden staff with a small spirit light
-- [ ] `characters/wizard_dwarf.png` — Mago Enano — dwarf rune mage with a white beard, purple robe, glowing rune stone
-- [ ] `characters/rogue_human.png` — Pícaro Humano — human rogue with a dark hood and mask, two daggers
-- [ ] `characters/rogue_elf.png` — Pícaro Elfo — elf ranger with a green hood, bow and quiver
-- [ ] `characters/rogue_dwarf.png` — Pícaro Enano — dwarf scoundrel with a black beard, leather hood, throwing knives
+- [x] `characters/fighter_human.png` — Guerrero Humano — human knight in steel armor with a red plume, sword and shield
+- [x] `characters/fighter_elf.png` — Guerrero Elfo — elf warrior with long blond hair, light green armor, curved blade
+- [x] `characters/fighter_dwarf.png` — Guerrero Enano — stout dwarf warrior with a braided red beard, horned helmet, battle axe
+- [x] `characters/wizard_human.png` — Mago Humano — human mage in a blue robe and pointed hat, staff with a glowing orb
+- [x] `characters/wizard_elf.png` — Mago Elfo — elf summoner with silver hair, leaf-green robe, wooden staff with a small spirit light
+- [x] `characters/wizard_dwarf.png` — Mago Enano — dwarf rune mage with a white beard, purple robe, glowing rune stone
+- [x] `characters/rogue_human.png` — Pícaro Humano — human rogue with a dark hood and mask, two daggers
+- [x] `characters/rogue_elf.png` — Pícaro Elfo — elf ranger with a green hood, bow and quiver
+- [x] `characters/rogue_dwarf.png` — Pícaro Enano — dwarf scoundrel with a black beard, leather hood, throwing knives
 
 ## NPCs
 
@@ -76,62 +96,62 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 
 ## Items
 
-- [ ] `items/scroll_gust.png` — Pergamino: Vendaval — parchment scroll with a green tornado symbol
-- [ ] `items/scroll_oak.png` — Pergamino: Piel de Roble — parchment scroll with an oak tree symbol, bark handles
-- [ ] `items/scroll_bolt.png` — Pergamino: Rayo Certero — parchment scroll with a yellow lightning symbol
-- [ ] `items/scroll_song.png` — Pergamino: Canto de Vida — parchment scroll with a pink music note symbol
-- [ ] `items/scroll_dragon.png` — Pergamino: Filo del Dragón — parchment scroll with a red dragon symbol, gold handles
-- [ ] `items/scroll_eclipse.png` — Pergamino: Eclipse — dark parchment scroll with an eclipse symbol, gold handles
-- [ ] `items/potion.png` — Poción de vida — round glass flask with red healing liquid and a cork
-- [ ] `items/bomb.png` — Bomba arcana — round purple arcane bomb with a lit fuse and a rune
-- [ ] `items/elixir.png` — Elixir Dorado — elegant golden elixir bottle with sparkles
-- [ ] `items/weapon_rusty.png` — Espada Oxidada — old rusty iron sword
-- [ ] `items/weapon_club.png` — Garrote — heavy wooden club with nails
-- [ ] `items/weapon_chipped.png` — Daga Mellada — small chipped dagger with a cloth grip
-- [ ] `items/armor_leather.png` — Cota de Cuero — simple brown leather armor vest
-- [ ] `items/armor_patched.png` — Chaleco Remendado — patched cloth vest with colorful stitches
-- [ ] `items/armor_woodshield.png` — Escudo de Madera — round wooden shield with an iron rim
-- [ ] `items/amulet_clover.png` — Trébol Seco — dried four-leaf clover on a string
-- [ ] `items/amulet_wolf.png` — Diente de Lobo — wolf tooth pendant on a leather cord
-- [ ] `items/amulet_purse.png` — Bolsa Rota — torn little coin purse with a coin falling out
-- [ ] `items/weapon_elven.png` — Hoja Élfica — slender curved elven blade with a leaf-shaped green guard
-- [ ] `items/weapon_bloody.png` — Daga Sangrienta — crimson dagger dripping blood
-- [ ] `items/weapon_crossbow.png` — Ballesta Pesada — heavy wooden and steel crossbow, loaded
-- [ ] `items/armor_steel.png` — Malla de Acero — shiny steel chainmail shirt
-- [ ] `items/armor_thorns.png` — Cota de Espinas — dark green armor covered in thorns
-- [ ] `items/armor_light.png` — Túnica Ligera — light white tunic with a blue sash
-- [ ] `items/amulet_dice.png` — Dado Cargado — loaded red die pendant on a chain
-- [ ] `items/amulet_flask.png` — Frasco Eterno — tiny endless flask pendant with pink liquid
-- [ ] `items/amulet_whistle.png` — Silbato — silver whistle on a blue cord
-- [ ] `items/weapon_fiery.png` — Mandoble Ígneo — greatsword with a blade of fire
-- [ ] `items/armor_embers.png` — Coraza de Brasas — black breastplate with glowing orange embers
-- [ ] `items/amulet_ember.png` — Ascua Viva — glowing ember stone pendant
-- [ ] `items/weapon_ice.png` — Hacha de Hielo — battle axe with a blue ice blade
-- [ ] `items/armor_glacial.png` — Coraza Glacial — light blue ice breastplate with frost spikes
-- [ ] `items/amulet_blackflake.png` — Copo Negro — black snowflake pendant
-- [ ] `items/weapon_sister.png` — Lanza Hermana — silver spear with two intertwined ribbons, pink and blue
-- [ ] `items/armor_twin.png` — Escudo Gemelo — two linked silver shields with pink and blue gems
-- [ ] `items/amulet_bond.png` — Vínculo — two linked golden rings with a small heart gem
-- [ ] `items/amulet_goblin_crown.png` — Corona Trasga — small crooked golden goblin crown with green gems
-- [ ] `items/amulet_ash_heart.png` — Corazón de Ceniza — heart made of ash with burning cracks
-- [ ] `items/armor_frost_mantle.png` — Manto Helado — white fur mantle covered in frost with an icy clasp
-- [ ] `items/weapon_titan_hammer.png` — Martillo del Titán — giant stone warhammer with glowing purple runes
-- [ ] `items/weapon_hydra_fang.png` — Colmillo de Hidra — twin-pointed green sword made of a hydra fang
-- [ ] `items/armor_eternal.png` — Égida Eterna — golden ancient aegis shield with a glowing sun
-- [ ] `items/armor_leviathan.png` — Escamas del Leviatán — armor made of deep blue sea-serpent scales
-- [ ] `items/weapon_astral.png` — Matadragones — legendary dragon-slaying greatsword with a starry blue blade
-- [ ] `items/amulet_emperor_eye.png` — Ojo del Emperador — violet eye set in a black and gold amulet
-- [ ] `items/weapon_reaper.png` — Segadora — cursed black scythe with a red glowing edge
-- [ ] `items/armor_damned.png` — Piel del Condenado — cursed dark red leather armor with a screaming face
-- [ ] `items/amulet_blood_pact.png` — Pacto de Sangre — cursed blood-drop ruby amulet with black thorns
-- [ ] `items/weapon_warg_fang.png` — Colmillo de Huargo — dagger carved from a huge wolf fang, fur-wrapped grip
-- [ ] `items/weapon_ash_sting.png` — Aguijón de Ceniza — spear tipped with a glowing ash scorpion stinger
-- [ ] `items/armor_yeti_hide.png` — Piel de Yeti — thick white yeti fur armor
-- [ ] `items/amulet_witch_cauldron.png` — Caldero de la Bruja — miniature witch cauldron with bubbling green brew
-- [ ] `items/amulet_sentinel_lens.png` — Lente del Centinela — purple crystal lens in a brass frame
-- [ ] `items/armor_gargoyle_wings.png` — Alas de Gárgola — grey stone armor with folded gargoyle wings
-- [ ] `items/weapon_giant_pincer.png` — Pinza Gigante — weapon made of a giant orange crab claw on a handle
-- [ ] `items/amulet_quartz_core.png` — Núcleo de Cuarzo — glowing pink quartz core crystal
+- [x] `items/scroll_gust.png` — Pergamino: Vendaval — parchment scroll with a green tornado symbol
+- [x] `items/scroll_oak.png` — Pergamino: Piel de Roble — parchment scroll with an oak tree symbol, bark handles
+- [x] `items/scroll_bolt.png` — Pergamino: Rayo Certero — parchment scroll with a yellow lightning symbol
+- [x] `items/scroll_song.png` — Pergamino: Canto de Vida — parchment scroll with a pink music note symbol
+- [x] `items/scroll_dragon.png` — Pergamino: Filo del Dragón — parchment scroll with a red dragon symbol, gold handles
+- [x] `items/scroll_eclipse.png` — Pergamino: Eclipse — dark parchment scroll with an eclipse symbol, gold handles
+- [x] `items/potion.png` — Poción de vida — round glass flask with red healing liquid and a cork
+- [x] `items/bomb.png` — Bomba arcana — round purple arcane bomb with a lit fuse and a rune
+- [x] `items/elixir.png` — Elixir Dorado — elegant golden elixir bottle with sparkles
+- [x] `items/weapon_rusty.png` — Espada Oxidada — old rusty iron sword
+- [x] `items/weapon_club.png` — Garrote — heavy wooden club with nails
+- [x] `items/weapon_chipped.png` — Daga Mellada — small chipped dagger with a cloth grip
+- [x] `items/armor_leather.png` — Cota de Cuero — simple brown leather armor vest
+- [x] `items/armor_patched.png` — Chaleco Remendado — patched cloth vest with colorful stitches
+- [x] `items/armor_woodshield.png` — Escudo de Madera — round wooden shield with an iron rim
+- [x] `items/amulet_clover.png` — Trébol Seco — dried four-leaf clover on a string
+- [x] `items/amulet_wolf.png` — Diente de Lobo — wolf tooth pendant on a leather cord
+- [x] `items/amulet_purse.png` — Bolsa Rota — torn little coin purse with a coin falling out
+- [x] `items/weapon_elven.png` — Hoja Élfica — slender curved elven blade with a leaf-shaped green guard
+- [x] `items/weapon_bloody.png` — Daga Sangrienta — crimson dagger dripping blood
+- [x] `items/weapon_crossbow.png` — Ballesta Pesada — heavy wooden and steel crossbow, loaded
+- [x] `items/armor_steel.png` — Malla de Acero — shiny steel chainmail shirt
+- [x] `items/armor_thorns.png` — Cota de Espinas — dark green armor covered in thorns
+- [x] `items/armor_light.png` — Túnica Ligera — light white tunic with a blue sash
+- [x] `items/amulet_dice.png` — Dado Cargado — loaded red die pendant on a chain
+- [x] `items/amulet_flask.png` — Frasco Eterno — tiny endless flask pendant with pink liquid
+- [x] `items/amulet_whistle.png` — Silbato — silver whistle on a blue cord
+- [x] `items/weapon_fiery.png` — Mandoble Ígneo — greatsword with a blade of fire
+- [x] `items/armor_embers.png` — Coraza de Brasas — black breastplate with glowing orange embers
+- [x] `items/amulet_ember.png` — Ascua Viva — glowing ember stone pendant
+- [x] `items/weapon_ice.png` — Hacha de Hielo — battle axe with a blue ice blade
+- [x] `items/armor_glacial.png` — Coraza Glacial — light blue ice breastplate with frost spikes
+- [x] `items/amulet_blackflake.png` — Copo Negro — black snowflake pendant
+- [x] `items/weapon_sister.png` — Lanza Hermana — silver spear with two intertwined ribbons, pink and blue
+- [x] `items/armor_twin.png` — Escudo Gemelo — two linked silver shields with pink and blue gems
+- [x] `items/amulet_bond.png` — Vínculo — two linked golden rings with a small heart gem
+- [x] `items/amulet_goblin_crown.png` — Corona Trasga — small crooked golden goblin crown with green gems
+- [x] `items/amulet_ash_heart.png` — Corazón de Ceniza — heart made of ash with burning cracks
+- [x] `items/armor_frost_mantle.png` — Manto Helado — white fur mantle covered in frost with an icy clasp
+- [x] `items/weapon_titan_hammer.png` — Martillo del Titán — giant stone warhammer with glowing purple runes
+- [x] `items/weapon_hydra_fang.png` — Colmillo de Hidra — twin-pointed green sword made of a hydra fang
+- [x] `items/armor_eternal.png` — Égida Eterna — golden ancient aegis shield with a glowing sun
+- [x] `items/armor_leviathan.png` — Escamas del Leviatán — armor made of deep blue sea-serpent scales
+- [x] `items/weapon_astral.png` — Matadragones — legendary dragon-slaying greatsword with a starry blue blade
+- [x] `items/amulet_emperor_eye.png` — Ojo del Emperador — violet eye set in a black and gold amulet
+- [x] `items/weapon_reaper.png` — Segadora — cursed black scythe with a red glowing edge
+- [x] `items/armor_damned.png` — Piel del Condenado — cursed dark red leather armor with a screaming face
+- [x] `items/amulet_blood_pact.png` — Pacto de Sangre — cursed blood-drop ruby amulet with black thorns
+- [x] `items/weapon_warg_fang.png` — Colmillo de Huargo — dagger carved from a huge wolf fang, fur-wrapped grip
+- [x] `items/weapon_ash_sting.png` — Aguijón de Ceniza — spear tipped with a glowing ash scorpion stinger
+- [x] `items/armor_yeti_hide.png` — Piel de Yeti — thick white yeti fur armor
+- [x] `items/amulet_witch_cauldron.png` — Caldero de la Bruja — miniature witch cauldron with bubbling green brew
+- [x] `items/amulet_sentinel_lens.png` — Lente del Centinela — purple crystal lens in a brass frame
+- [x] `items/armor_gargoyle_wings.png` — Alas de Gárgola — grey stone armor with folded gargoyle wings
+- [x] `items/weapon_giant_pincer.png` — Pinza Gigante — weapon made of a giant orange crab claw on a handle
+- [x] `items/amulet_quartz_core.png` — Núcleo de Cuarzo — glowing pink quartz core crystal
 - [ ] `items/sanctum_key.png` — Llave del Eclipse — black key with an engraved eclipse ring
 
 ## Skills

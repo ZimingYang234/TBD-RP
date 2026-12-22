@@ -143,4 +143,153 @@ export const ART_SHEETS: ArtSheet[] = [
       'amulet_sentinel_lens', 'amulet_quartz_core',
     ],
   },
+  {
+    id: 'npcs-1', type: 'npcs', cols: 1, rows: 1,
+    ids: [
+      'mercader',
+    ],
+  },
+  {
+    id: 'enemies-1', type: 'enemies', cols: 3, rows: 3,
+    ids: [
+      'trasgo_saqueador', 'lobo_huargo', 'bandido_del_robledal',
+      'trasgo_arquero', 'trasgo_minero', 'colmillo_alfa',
+      'capataz_trasgo', 'murcielago_sombrio', 'escorpion_de_ceniza',
+    ],
+  },
+  {
+    id: 'enemies-2', type: 'enemies', cols: 3, rows: 3,
+    ids: [
+      'salamandra_ignea', 'espectro_de_escarcha', 'yeti_de_las_cumbres',
+      'centinela_astral', 'devorador_de_eter', 'saposaurio',
+      'bruja_del_lodo', 'esqueleto_guardian', 'gargola_antigua',
+    ],
+  },
+  {
+    id: 'enemies-3', type: 'enemies', cols: 3, rows: 1,
+    ids: [
+      'sirena_abisal', 'cangrejo_gigante', 'golem_de_cuarzo',
+    ],
+  },
+  {
+    id: 'bosses-1', type: 'bosses', cols: 3, rows: 3,
+    ids: [
+      'rey_trasgo_gruk', 'dragon_menor_de_ceniza', 'senor_de_la_escarcha',
+      'titan_del_vacio', 'hidra_del_pantano', 'coloso_de_piedra',
+      'leviatan_de_coral', 'dragon_de_cristal', 'emperador_del_abismo',
+    ],
+  },
+  {
+    id: 'bosses-2', type: 'bosses', cols: 1, rows: 1,
+    ids: [
+      'criatura_celeste',
+    ],
+  },
+  {
+    id: 'items-8', type: 'items', cols: 1, rows: 1,
+    ids: [
+      'sanctum_key',
+    ],
+  },
+  {
+    id: 'skills-1', type: 'skills', cols: 3, rows: 3,
+    ids: [
+      'special_fighter', 'special_wizard', 'special_rogue',
+      'race_human', 'race_elf', 'race_dwarf',
+      'skill_safe', 'skill_shield', 'skill_pierce',
+    ],
+  },
+  {
+    id: 'skills-2', type: 'skills', cols: 3, rows: 3,
+    ids: [
+      'knight_slash', 'knight_punish', 'knight_judgement',
+      'knight_guard', 'knight_wall', 'knight_bastion',
+      'knight_rally', 'knight_charge', 'knight_banner',
+    ],
+  },
+  {
+    id: 'skills-3', type: 'skills', cols: 3, rows: 3,
+    ids: [
+      'rogue_stab', 'rogue_backstab', 'rogue_execute',
+      'rogue_venom', 'rogue_cloud', 'rogue_plague',
+      'rogue_coin', 'rogue_double', 'rogue_jackpot',
+    ],
+  },
+  {
+    id: 'skills-4', type: 'skills', cols: 3, rows: 3,
+    ids: [
+      'mage_spark', 'mage_detonate', 'mage_meteor',
+      'mage_shard', 'mage_prison', 'mage_iceage',
+      'mage_barrier', 'mage_light', 'mage_time',
+    ],
+  },
+  {
+    id: 'skills-5', type: 'skills', cols: 3, rows: 3,
+    ids: [
+      'explorer_shot', 'explorer_hawk', 'explorer_star',
+      'explorer_snare', 'explorer_rain', 'explorer_prey',
+      'explorer_step', 'explorer_camo', 'explorer_gale',
+    ],
+  },
+  {
+    id: 'skills-6', type: 'skills', cols: 3, rows: 3,
+    ids: [
+      'summoner_call', 'summoner_pack', 'summoner_avatar',
+      'summoner_roots', 'summoner_spring', 'summoner_tree',
+      'summoner_moon', 'summoner_veil', 'summoner_fullmoon',
+    ],
+  },
+  {
+    id: 'skills-7', type: 'skills', cols: 3, rows: 3,
+    ids: [
+      'dancer_twirl', 'dancer_step', 'dancer_cuts',
+      'dancer_beat', 'dancer_riposte', 'dancer_perfect',
+      'dancer_ovation', 'dancer_fan', 'dancer_show',
+    ],
+  },
+  {
+    id: 'skills-8', type: 'skills', cols: 3, rows: 3,
+    ids: [
+      'guardian_lend', 'guardian_ironwall', 'guardian_fortress',
+      'guardian_bash', 'guardian_dare', 'guardian_king',
+      'guardian_tremor', 'guardian_ram', 'guardian_rockfall',
+    ],
+  },
+  {
+    id: 'skills-9', type: 'skills', cols: 3, rows: 3,
+    ids: [
+      'forge_hammer', 'forge_hotiron', 'forge_anvil',
+      'forge_temper', 'forge_spikes', 'forge_masterwork',
+      'forge_mend', 'forge_blast', 'forge_ancient',
+    ],
+  },
+  {
+    id: 'skills-10', type: 'skills', cols: 3, rows: 3,
+    ids: [
+      'berserker_chop', 'berserker_whirl', 'berserker_behead',
+      'berserker_bite', 'berserker_pact', 'berserker_feast',
+      'berserker_roar', 'berserker_brother', 'berserker_laststand',
+    ],
+  },
+  {
+    id: 'statuses-1', type: 'statuses', cols: 3, rows: 3,
+    ids: [
+      'burn', 'poison', 'stun',
+      'frozen', 'fury', 'weak',
+      'slow', 'shield', 'regen',
+    ],
+  },
+  {
+    id: 'statuses-2', type: 'statuses', cols: 2, rows: 1,
+    ids: [
+      'chilled', 'cursed',
+    ],
+  },
+  {
+    id: 'traits-1', type: 'traits', cols: 4, rows: 2,
+    ids: [
+      'trampas_trasgas', 'sol_abrasador', 'viento_helado', 'inversion_astral',
+      'bruma_toxica', 'ecos_de_las_ruinas', 'mareas', 'cristales_del_abismo',
+    ],
+  },
 ];
