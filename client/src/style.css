@@ -2872,6 +2872,10 @@ body:has(.dialogue-box) .map-npc-hint {
   box-shadow: 0 0 12px rgba(96, 165, 250, 0.35);
   animation: region-banner-in 0.6s ease-out;
 }
+.goal-banner strong { color: #ffd166; }
+.goal-banner .region-banner-live { display: inline; }
+.goal-banner.lost { color: #94a3b8; }
+.bt-villager .villager-tag { color: #ffd166; }
 .region-banner-live {
   display: inline-block;
   margin-left: 6px;

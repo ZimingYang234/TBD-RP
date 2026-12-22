@@ -1350,6 +1350,12 @@ export const ENEMY_EMOJI: Record<string, string> = {
   'Colmillo Alfa': '🐺',
   'Capataz Trasgo': '⛏️',
   Garrarroja: '🐺',
+  'Chamán Trasgo': '🔮',
+  'Jabalí Acorazado': '🐗',
+  'Araña de la Mina': '🕷️',
+  'Trasgo Lanzabombas': '💣',
+  'Murciélago Vampiro': '🦇',
+  'Caballero Hueco': '🛡️',
   Muelapiedra: '👹',
   'Escorpión de Ceniza': '🦂',
   'Salamandra Ígnea': '🦎',
@@ -1426,7 +1432,28 @@ export interface EnemyTemplateDef {
   special?: EnemySpecial;
   /** Phase 13: move it telegraphs one round ahead. */
   tell?: EnemyTellKind;
+  /** Phase 33: how often it comes, next to the others of its area (missing = 1). */
+  weight?: number;
+  /** Phase 33: HP over a normal enemy of its role; only one in each fight. */
+  miniBossHp?: number;
+  /** Phase 33: every hit leaves the target Débil, unless it defends. */
+  hitWeak?: boolean;
 }
+
+/** Phase 33: enemies the Chamán and Gruk's horn put in Furia. */
+const GOBLINS = new Set(['Trasgo', 'Chamán', 'Capataz', 'Muelapiedra']);
+export function isGoblin(name: string): boolean {
+  return GOBLINS.has(name.split(' ')[0]);
+}
+
+// Phase 33: new Valderroble enemies, each with one move and one clear answer (TELL_INFO)
+const CHAMAN: EnemyTemplateDef = { name: 'Chamán Trasgo', initiativeMod: 3, role: 'glass', special: 'weaken', tell: 'chant' };
+const JABALI: EnemyTemplateDef = { name: 'Jabalí Acorazado', initiativeMod: 0, role: 'normal', special: 'plain', tell: 'charge' };
+const ARANA: EnemyTemplateDef = { name: 'Araña de la Mina', initiativeMod: 3, role: 'normal', special: 'poison', tell: 'web' };
+const LANZABOMBAS: EnemyTemplateDef = { name: 'Trasgo Lanzabombas', initiativeMod: 1, role: 'normal', special: 'plain', tell: 'lob' };
+const MURCIELAGO: EnemyTemplateDef = { name: 'Murciélago Vampiro', initiativeMod: 4, role: 'glass', special: 'plain', tell: 'bite' };
+/** Mini-boss: a scout of Sir Aldric. */
+const CABALLERO: EnemyTemplateDef = { name: 'Caballero Hueco', initiativeMod: 2, role: 'normal', special: 'plain', tell: 'shadow', weight: 0.35, miniBossHp: 1.8, hitWeak: true };
 
 export const REGION_ENEMIES: Record<string, EnemyTemplateDef[]> = {
   valderroble: [
@@ -1439,10 +1466,15 @@ export const REGION_ENEMIES: Record<string, EnemyTemplateDef[]> = {
     { name: 'Trasgo Saqueador', initiativeMod: 2, role: 'glass', special: 'plain', tell: 'steal' },
     { name: 'Lobo Huargo', initiativeMod: 3, role: 'normal', special: 'poison', tell: 'howl' },
     { name: 'Trasgo Arquero', initiativeMod: 3, role: 'glass', special: 'plain', tell: 'aim' },
+    CHAMAN,
+    JABALI,
   ],
   'valderroble-mina': [
     { name: 'Bandido del Robledal', initiativeMod: 2, role: 'tank', special: 'plain', tell: 'cover' },
     { name: 'Trasgo Minero', initiativeMod: 1, role: 'normal', special: 'plain', tell: 'bomb' },
+    ARANA,
+    LANZABOMBAS,
+    MURCIELAGO,
   ],
   'valderroble-campamento': [
     { name: 'Trasgo Saqueador', initiativeMod: 2, role: 'glass', special: 'plain', tell: 'steal' },
@@ -1450,6 +1482,10 @@ export const REGION_ENEMIES: Record<string, EnemyTemplateDef[]> = {
     { name: 'Trasgo Arquero', initiativeMod: 3, role: 'glass', special: 'plain', tell: 'aim' },
     { name: 'Bandido del Robledal', initiativeMod: 2, role: 'tank', special: 'plain', tell: 'cover' },
     { name: 'Trasgo Minero', initiativeMod: 1, role: 'normal', special: 'plain', tell: 'bomb' },
+    CHAMAN,
+    JABALI,
+    LANZABOMBAS,
+    CABALLERO,
   ],
   solceniza: [
     { name: 'Escorpión de Ceniza', initiativeMod: 2, role: 'glass', special: 'poison' },
@@ -1649,7 +1685,57 @@ export const TELL_INFO: Record<EnemyTellKind, { icon: string; name: string; warn
   cover: { icon: '🛡️', name: 'Se cubre', warn: 'Se cubre la próxima ronda (-50% de daño)', counter: 'golpea a otro' },
   bomb: { icon: '🧨', name: 'Explosivo', warn: 'Explosivo contra todos: aturde 1 turno', counter: 'mátalo primero' },
   horn: { icon: '📯', name: 'Cuerno', warn: 'Va a tocar el cuerno: llega un Trasgo Saqueador y los trasgos entran en Furia', counter: 'acaba con los refuerzos' },
+  chant: { icon: '🔮', name: 'Cántico', warn: 'Cántico: los trasgos entran en Furia', counter: 'mátalo primero' },
+  charge: { icon: '🐗', name: 'Embestida', warn: 'Se cubre con Escudo y va a embestir muy fuerte', counter: 'rompe su Escudo antes de su turno (Suerte, Especial y habilidades le quitan el doble)' },
+  web: { icon: '🕸️', name: 'Telaraña', warn: 'Telaraña contra todos: Lento 2 turnos', counter: 'Defender para que no te atrape' },
+  lob: { icon: '💣', name: 'Bombazo', warn: 'Va a lanzar una bomba a todos: aturde 1 turno', counter: 'pégale fuerte entre todos y se le caerá encima' },
+  bite: { icon: '🦇', name: 'Mordisco', warn: 'Va a morder y ganar Regeneración', counter: 'haz una esquiva perfecta y no se curará' },
+  shadow: { icon: '🌑', name: 'Tajo Sombrío', warn: 'Tajo muy fuerte a uno y Débil para todo el grupo', counter: 'quien use Defender se libra de Débil' },
 };
+/** Phase 33: moves of the new enemies. */
+export const TELL_FURY_TURNS = 2;
+export const TELL_CHARGE_SHIELD = 0.25;
+export const TELL_CHARGE_MULT = 1.8;
+/** Strong actions (Suerte, Especial, skills) against the Escudo of the Embestida. */
+export const TELL_CHARGE_BREAK = 2;
+export const TELL_WEB_MULT = 0.5;
+export const TELL_WEB_SLOW_TURNS = 2;
+export const TELL_LOB_MULT = 0.9;
+/** Damage after the warning (part of its max HP) that makes it drop the bomb, and what that takes from each enemy. */
+export const TELL_LOB_DROP = 0.25;
+export const TELL_LOB_SELF = 0.2;
+export const TELL_BITE_MULT = 1.2;
+export const TELL_BITE_REGEN_TURNS = 3;
+export const TELL_SHADOW_MULT = 1.5;
+export const TELL_SHADOW_WEAK_TURNS = 2;
+
+/** Phase 33: 1 in 6 fights of these maps has a goal that gives more EXP. */
+export const GOAL_CHANCE = 1 / 6;
+export const GOAL_XP_BONUS = 0.5;
+export const GOAL_SURVIVE_ROUNDS = 4;
+/** The enemies of a fight to survive have more HP. */
+export const GOAL_SURVIVE_HP = 2.2;
+/** Chance that the next attack of an enemy goes to the villager, and how much less it takes while somebody defends. */
+export const GOAL_VILLAGER_AIM = 0.45;
+export const GOAL_VILLAGER_GUARD = 0.5;
+/** HP of the villager, in average enemy hits: this + this for each enemy. */
+export const GOAL_VILLAGER_HITS = { base: 1, perEnemy: 0.8 };
+/** Who needs help in each map. */
+export const GOAL_VILLAGERS: Record<string, Array<{ name: string; pic: string; emoji: string }>> = {
+  'valderroble-bosque': [
+    { name: 'Inés la leñadora', pic: 'aldeana', emoji: '👩‍🌾' },
+    { name: 'Abuela Remedios', pic: 'anciana', emoji: '👵' },
+  ],
+  'valderroble-mina': [
+    { name: 'Minero Luis', pic: 'aldeano', emoji: '🧑‍🌾' },
+    { name: 'Minero Beltrán', pic: 'anciano', emoji: '👴' },
+  ],
+  'valderroble-campamento': [
+    { name: 'Hugo, prisionero', pic: 'aldeano', emoji: '🧑‍🌾' },
+    { name: 'Carmen, prisionera', pic: 'aldeana', emoji: '👩‍🌾' },
+  ],
+};
+export const GOAL_VILLAGER_ID = 'goal-villager';
 /** First telegraph of enemy i comes at round 1 + i; after one, the next comes this many rounds later. */
 export const TELL_COOLDOWN_ROUNDS = 3;
 /** Aimed arrow: x this damage, fully blocked by Defender. */

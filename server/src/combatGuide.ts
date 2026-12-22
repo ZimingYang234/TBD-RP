@@ -172,7 +172,9 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
       if (next === '__area__') area = true;
       else if (next) targetId = taunter ? taunter.id : next;
     }
-    const target = alive.find((p) => p.id === targetId) ?? null;
+    // Phase 33: after the villager (a move that is due now still goes to the players)
+    const villager = !taunter && e.onVillager && !tells.dueTell(combat, e) && combat.goal?.kind === 'protect' && combat.goal.hp > 0 ? combat.goal : null;
+    const target = villager ? null : alive.find((p) => p.id === targetId) ?? null;
     const h = nextHeavy(e);
     // Phase 13: a howl means the next hit is heavy
     if (tells.forcesHeavy(e) && !h.heavy) {
@@ -183,7 +185,7 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
     const raw = e.dmg * (h.heavy ? HEAVY_MULT : 1) * phaseMult * (area ? BOSS_AREA_MULT : 1) * statuses.dealtMult(e.statuses);
     const intent: EnemyIntent = {
       targetId: area ? null : target?.id ?? null,
-      targetName: area ? 'todos' : target?.name ?? '?',
+      targetName: area ? 'todos' : villager?.name ?? target?.name ?? '?',
       heavy: h.heavy,
       area,
       dmg: target

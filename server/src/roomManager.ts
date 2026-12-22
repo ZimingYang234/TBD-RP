@@ -310,6 +310,7 @@ import {
   spawnBossForRegion,
   spawnCaptainFight,
   spawnHuntFight,
+  poolPicker,
   spawnEnemiesForParty,
   spawnFromTemplates,
   spawnGoblinAdd,
@@ -366,12 +367,34 @@ import {
   HUNTS,
   SIDE_IDS,
   VILLAGER_REQUESTS,
+  GOAL_CHANCE,
+  GOAL_SURVIVE_HP,
+  GOAL_SURVIVE_ROUNDS,
+  GOAL_VILLAGERS,
+  GOAL_VILLAGER_AIM,
+  GOAL_VILLAGER_GUARD,
+  GOAL_VILLAGER_HITS,
+  GOAL_VILLAGER_ID,
+  GOAL_XP_BONUS,
+  TELL_BITE_MULT,
+  TELL_BITE_REGEN_TURNS,
+  TELL_CHARGE_BREAK,
+  TELL_CHARGE_MULT,
+  TELL_FURY_TURNS,
+  TELL_LOB_MULT,
+  TELL_LOB_SELF,
+  TELL_SHADOW_MULT,
+  TELL_SHADOW_WEAK_TURNS,
+  TELL_WEB_MULT,
+  TELL_WEB_SLOW_TURNS,
+  isGoblin,
   emptySide,
   enemyArt,
   mapLabel,
   requestEnd,
   requestStatus,
   rewardText,
+  type CombatGoal,
   type HuntDef,
   type PublicSide,
   type SideReward,
@@ -691,6 +714,8 @@ interface EnemyAttackPlan {
   turnStart: boolean;
   /** Phase 4 boss move that replaces this turn's attacks. */
   special?: 'charging' | 'breath' | 'wave';
+  /** Phase 33: against the villager of the goal. */
+  villager?: boolean;
 }
 
 export class RoomManager {
@@ -3169,6 +3194,18 @@ export class RoomManager {
       if (idx > 0) turnEntries.unshift(...turnEntries.splice(idx, 1));
     }
     const phase4Log: string[] = [];
+    // Phase 33: 1 in 6 normal fights of Valderroble has a goal
+    const normalFight = !isBoss && !isBlueCreature && !captainTile && !gm && (!forced || (forced.patrol && !forced.hunt));
+    const goal = normalFight && Math.random() < GOAL_CHANCE ? this.makeGoal(room.regionId, enemies) : null;
+    if (goal?.kind === 'survive') {
+      for (const e of enemies) e.hp = e.maxHp = Math.round(e.maxHp * GOAL_SURVIVE_HP);
+      phase4Log.push(`🎯 Objetivo: aguantad ${goal.rounds} rondas. Si lo lográis: +${Math.round(GOAL_XP_BONUS * 100)}% de EXP.`);
+    } else if (goal) {
+      phase4Log.push(`🎯 Objetivo: que ${goal.name} siga en pie. Si alguien usa Defender, recibe la mitad de daño. Premio: +${Math.round(GOAL_XP_BONUS * 100)}% de EXP.`);
+      for (const e of enemies) e.onVillager = Math.random() < GOAL_VILLAGER_AIM;
+    }
+    const mini = enemies.find((e) => e.miniBoss);
+    if (mini) phase4Log.push(`🌑 ${mini.name}: un explorador de Sir Aldric. Cada golpe suyo deja Débil a quien no use Defender.`);
     // Phase 7: each enemy has a weakness (+25% damage) and +10% HP to compensate; intent planned in advance
     for (const e of enemies) {
       e.weakness = guide.rollWeakness(room.players);
@@ -3231,6 +3268,7 @@ export class RoomManager {
       isBoss,
       isBlueCreature,
       ...(gm ? { gmFight: true } : {}),
+      ...(goal ? { goal } : {}),
       ...(gm?.bossEventId ? { gmBossEventId: gm.bossEventId } : {}),
       round: 1,
       enemies,
@@ -3264,6 +3302,29 @@ export class RoomManager {
     this.startPrep(room);
     this.scheduleSave();
     return room;
+  }
+
+  /** Phase 33: a villager to protect, or some rounds to survive. */
+  private makeGoal(regionId: string, enemies: CombatEnemy[]): CombatGoal | null {
+    const villagers = GOAL_VILLAGERS[regionId];
+    if (!villagers || enemies.length === 0) return null;
+    if (Math.random() < 0.5) return { kind: 'survive', rounds: GOAL_SURVIVE_ROUNDS };
+    const hit = enemies.reduce((sum, e) => sum + e.dmg, 0) / enemies.length;
+    const maxHp = Math.round(hit * (GOAL_VILLAGER_HITS.base + GOAL_VILLAGER_HITS.perEnemy * enemies.length));
+    return { kind: 'protect', ...villagers[Math.floor(Math.random() * villagers.length)], hp: maxHp, maxHp };
+  }
+
+  /** The villager to protect, while it stands. */
+  private goalVillager(combat: CombatState): Extract<CombatGoal, { kind: 'protect' }> | null {
+    return combat.goal?.kind === 'protect' && combat.goal.hp > 0 ? combat.goal : null;
+  }
+
+  /** Phase 7: who this enemy attacks next. Phase 33: the player of an announced move, or the villager. */
+  private aimNext(room: InternalRoom, enemy: CombatEnemy): void {
+    const combat = room.combat as CombatState;
+    const aimed = room.players.find((p) => p.hp > 0 && p.id === enemy.tell?.targetId);
+    enemy.intentTargetId = aimed?.id ?? guide.pickIntentTarget(room.players, combat);
+    enemy.onVillager = this.goalVillager(combat) !== null && Math.random() < GOAL_VILLAGER_AIM;
   }
 
   public startPvpDuel(socketId: string): { room: InternalRoom } | { error: string } {
@@ -3454,6 +3515,8 @@ export class RoomManager {
     // Everybody can lose the same round, so look a few rounds ahead
     for (let tries = 0; tries < 3; tries++) {
       this.startRound(room, combat);
+      // Phase 33: they held on long enough
+      if (combat.goal?.kind === 'survive' && combat.round > combat.goal.rounds) return true;
       for (let idx = 0; idx < combat.turnOrder.length; idx++) {
         if (pick(idx)) return false;
         if (won()) return true;
@@ -5021,12 +5084,12 @@ export class RoomManager {
     const note = enemy ? this.telegraphNote(room, plan, enemy) : undefined;
     return {
       enemyName: enemy?.name ?? 'Enemigo',
-      targetPlayerId: plan.area ? '' : plan.targetId,
-      targetPlayerName: plan.area ? 'todo el grupo' : target?.name ?? '',
+      targetPlayerId: plan.area || plan.villager ? '' : plan.targetId,
+      targetPlayerName: plan.area ? 'todo el grupo' : plan.villager ? this.goalVillager(room.combat)?.name ?? '' : target?.name ?? '',
       heavy: plan.heavy && enemy?.special !== 'shield',
       area: plan.area,
       ...(note ? { note } : {}),
-      ...(!plan.area && target?.race === 'Elf' ? { elfDodge: true } : {}),
+      ...(!plan.area && !plan.villager && target?.race === 'Elf' ? { elfDodge: true } : {}),
     };
   }
 
@@ -5057,6 +5120,8 @@ export class RoomManager {
     const taunter = combat.mode === 'pve' ? traits.tauntOf({ combat, players: room.players }) : null;
     if (taunter) enemy.intentTargetId = taunter.id;
     let targetId = enemy.intentTargetId ?? livingPlayers[Math.floor(Math.random() * livingPlayers.length)].id;
+    // Phase 33: after the villager, unless an announced move is due now
+    const villager = !taunter && !enemy.isBoss && Boolean(enemy.onVillager) && this.goalVillager(combat) !== null && !tells.dueTell(combat, enemy);
 
     if (enemy.isBoss && (combat.bossQueue ?? []).length === 0) {
       special = this.bossPlanSpecial(room, enemy);
@@ -5111,6 +5176,7 @@ export class RoomManager {
       area,
       turnStart,
       ...(special ? { special } : {}),
+      ...(villager ? { villager } : {}),
     };
     this.pendingEnemyTarget.set(room.code, plan);
     return plan;
@@ -5127,7 +5193,7 @@ export class RoomManager {
     const binding = this.socketToBinding.get(socketId);
     if (!binding) return false;
     const pending = this.pendingEnemyTarget.get(binding.roomCode);
-    if (!pending || pending.area || pending.targetId !== binding.playerId || pending.dodgeSent) return false;
+    if (!pending || pending.area || pending.villager || pending.targetId !== binding.playerId || pending.dodgeSent) return false;
     const room = this.rooms.get(binding.roomCode);
     const dodger = room?.players.find((p) => p.id === binding.playerId);
     if (!room || !dodger) return false;
@@ -5299,20 +5365,41 @@ export class RoomManager {
     let tellNoMiss = false;
     let tellNote = '';
     const due = combat.mode === 'pve' && plan.turnStart ? tells.dueTell(combat, enemy) : null;
+    const endCustom = (custom: DiceRollBreakdown): CombatStepOutcome => {
+      custom.plain = custom.plain ?? custom.summary;
+      this.aimNext(room, enemy);
+      combat.lastRoll = custom;
+      combat.log = [...combat.log, custom.summary].slice(-20);
+      this.afterEnemyDamage(room);
+      this.refreshAllAlerts(room);
+      if (!room.players.some((p) => p.hp > 0)) {
+        return { type: 'ended', outcome: this.finishCombat(room, false) };
+      }
+      return endEnemyTurn(custom);
+    };
+    /** The enemy does its move instead of an attack. */
+    const act = (headline: string, summary: string, extra: Partial<DiceRollBreakdown> = {}): CombatStepOutcome =>
+      endCustom({ actorId: enemy.id, actorName: enemy.name, actorKind: 'enemy', actionType: 'skip', headline, summary, ...extra });
+    /** Every living player takes a hit of this size; `after` runs for whoever is still standing. */
+    const hitAll = (mult: number, after: (p: PlayerState) => void): { total: number; blocked: number } => {
+      const sum = { total: 0, blocked: 0 };
+      const notes: string[] = [];
+      for (const lp of livingPlayers) {
+        const raw = enemy.dmg * mult * (ENEMY_HIT_MIN + Math.random() * (ENEMY_HIT_MAX - ENEMY_HIT_MIN));
+        const hit = this.resolveIncomingDamage(room, lp, raw, 0, enemy);
+        sum.blocked += hit.blocked;
+        lp.hp = Math.max(0, lp.hp - hit.damage);
+        sum.total += hit.damage;
+        this.reflectUriel(room, hit.reflected);
+        this.onEnemyHitPlayer(room, enemy, lp, hit.damage, notes);
+        if (lp.hp > 0) after(lp);
+      }
+      traits.onKill(world);
+      return sum;
+    };
+    const defends = (p: PlayerState): boolean => combat.defendingIds.includes(p.id);
     if (due) {
       tells.finishTell(combat, enemy);
-      const endCustom = (custom: DiceRollBreakdown): CombatStepOutcome => {
-        custom.plain = custom.plain ?? custom.summary;
-        enemy.intentTargetId = guide.pickIntentTarget(room.players, combat);
-        combat.lastRoll = custom;
-        combat.log = [...combat.log, custom.summary].slice(-20);
-        this.afterEnemyDamage(room);
-        this.refreshAllAlerts(room);
-        if (!room.players.some((p) => p.hp > 0)) {
-          return { type: 'ended', outcome: this.finishCombat(room, false) };
-        }
-        return endEnemyTurn(custom);
-      };
       if (due.kind === 'horn') {
         this.blowHorn(room, enemy);
       } else if (due.kind === 'howl') {
@@ -5371,22 +5458,62 @@ export class RoomManager {
             ? `👝 ${enemy.name} roba una poción a ${victim.name}. (Golpéalo cuando avise para impedirlo.)`
             : `👝 ${enemy.name} intenta robar una poción, pero nadie tiene ninguna.`,
         });
-      } else if (due.kind === 'bomb') {
-        let total = 0;
-        let blocked = 0;
-        const notes: string[] = [];
-        const stunned: string[] = [];
-        for (const lp of livingPlayers) {
-          const raw = enemy.dmg * TELL_BOMB_MULT * (ENEMY_HIT_MIN + Math.random() * (ENEMY_HIT_MAX - ENEMY_HIT_MIN));
-          const hit = this.resolveIncomingDamage(room, lp, raw, 0, enemy);
-          blocked += hit.blocked;
-          lp.hp = Math.max(0, lp.hp - hit.damage);
-          total += hit.damage;
-          this.reflectUriel(room, hit.reflected);
-          this.onEnemyHitPlayer(room, enemy, lp, hit.damage, notes);
-          if (lp.hp > 0 && statuses.apply(combat, lp.id, { kind: 'stun', turns: STATUS_TUNING.bombStunTurns })) stunned.push(lp.name);
+      } else if (due.kind === 'chant') {
+        const goblins = combat.enemies.filter((e) => e.id !== enemy.id && e.hp > 0 && isGoblin(e.name));
+        const fury = goblins.length > 0 ? goblins : [enemy];
+        for (const g of fury) statuses.apply(combat, g.id, { kind: 'fury', turns: TELL_FURY_TURNS });
+        return act('¡Cántico de Furia!', `🔮 ${enemy.name} termina su cántico. 😡 Furia: ${fury.map((g) => g.name).join(', ')}.`);
+      } else if (due.kind === 'charge') {
+        if (statuses.shieldLeft(enemy.statuses) <= 0) {
+          return act('¡Embestida frenada!', `🐗 Sin su Escudo, ${enemy.name} tropieza y pierde el turno.`);
         }
+        statuses.remove(combat, enemy.id, 'shield');
+        const target = livingPlayers.find((p) => p.id === due.targetId);
+        if (target) plan.targetId = target.id;
+        plan.area = false;
+        tellMult = TELL_CHARGE_MULT;
+        tellNoMiss = true;
+        tellNote = '🐗 Embestida: ';
+      } else if (due.kind === 'web') {
+        const caught: string[] = [];
+        const { total, blocked } = hitAll(TELL_WEB_MULT, (p) => {
+          if (!defends(p) && statuses.apply(combat, p.id, { kind: 'slow', turns: TELL_WEB_SLOW_TURNS })) caught.push(p.name);
+        });
+        const slow = caught.length > 0 ? ` 🐌 Lento: ${caught.join(', ')}.` : ' Nadie queda atrapado.';
+        return act(`¡Telaraña! ${total} en total`, `🕸️ ${enemy.name} lanza su telaraña a todo el grupo (${total} de daño en total).${slow}`, {
+          targetName: 'todo el grupo',
+          actionType: 'attack',
+          hit: true,
+          damageTotal: total,
+          plain: `${blocked > 0 ? `Defender paró ${blocked} de daño · ` : ''}🕸️ Telaraña: ${total} daño.${slow}`,
+        });
+      } else if (due.kind === 'lob' && (due.damage ?? 0) >= tells.lobNeed(enemy)) {
+        const hurt = combat.enemies.filter((e) => e.hp > 0);
+        for (const e of hurt) e.hp = Math.max(0, e.hp - Math.max(1, Math.round(e.maxHp * TELL_LOB_SELF)));
+        this.checkBossPhase(combat);
         traits.onKill(world);
+        return act('¡Se le cae la bomba!', `💣 A ${enemy.name} se le cae la bomba. ¡BUM! Los enemigos pierden un ${Math.round(TELL_LOB_SELF * 100)}% de su vida.`);
+      } else if (due.kind === 'bite') {
+        const target = livingPlayers.find((p) => p.id === due.targetId);
+        if (target) plan.targetId = target.id;
+        plan.area = false;
+        tellMult = TELL_BITE_MULT;
+        tellNoMiss = true;
+        tellNote = '🦇 Mordisco: ';
+      } else if (due.kind === 'shadow') {
+        const target = livingPlayers.find((p) => p.id === due.targetId);
+        if (target) plan.targetId = target.id;
+        plan.area = false;
+        tellMult = TELL_SHADOW_MULT;
+        tellNoMiss = true;
+        tellNote = '🌑 Tajo Sombrío: ';
+        const weak = livingPlayers.filter((p) => !defends(p) && statuses.apply(combat, p.id, { kind: 'weak', turns: TELL_SHADOW_WEAK_TURNS }));
+        if (weak.length > 0) this.pushLog(combat, `💔 Débil: ${weak.map((p) => p.name).join(', ')}.`);
+      } else if (due.kind === 'bomb' || due.kind === 'lob') {
+        const stunned: string[] = [];
+        const { total, blocked } = hitAll(due.kind === 'bomb' ? TELL_BOMB_MULT : TELL_LOB_MULT, (p) => {
+          if (statuses.apply(combat, p.id, { kind: 'stun', turns: STATUS_TUNING.bombStunTurns })) stunned.push(p.name);
+        });
         return endCustom({
           actorId: enemy.id,
           actorName: enemy.name,
@@ -5402,6 +5529,24 @@ export class RoomManager {
         });
       }
       this.refreshAllAlerts(room);
+    }
+
+    // Phase 33: the villager takes the hit
+    const villager = plan.villager ? this.goalVillager(combat) : null;
+    if (villager) {
+      enemy.attacksMade = (enemy.attacksMade ?? 0) + 1;
+      const guarded = livingPlayers.some(defends);
+      const spread = ENEMY_HIT_MIN + Math.random() * (ENEMY_HIT_MAX - ENEMY_HIT_MIN);
+      const dmg = Math.max(1, Math.round(enemy.dmg * spread * statuses.dealtMult(enemy.statuses) * (plan.heavy ? HEAVY_MULT : 1) * (guarded ? 1 - GOAL_VILLAGER_GUARD : 1)));
+      villager.hp = Math.max(0, villager.hp - dmg);
+      const fell = villager.hp <= 0 ? ` ${villager.name} sale huyendo: ya no hay EXP extra.` : '';
+      return act(`${villager.name}: -${dmg}`, `${enemy.name} ataca a ${villager.name}: ${dmg} de daño${guarded ? ' (la defensa del grupo paró la mitad)' : ''}.${fell}`, {
+        targetId: GOAL_VILLAGER_ID,
+        targetName: villager.name,
+        actionType: 'attack',
+        hit: true,
+        damageTotal: dmg,
+      });
     }
 
     if (plan.special === 'charging') {
@@ -5520,6 +5665,13 @@ export class RoomManager {
           }
         }
         this.onEnemyHitPlayer(room, enemy, target, finalDmg, hitNotes);
+        if (due?.kind === 'bite' && enemy.hp > 0) {
+          if (dodge.perfect) hitNotes.push('Esquivado: no se cura');
+          else {
+            statuses.apply(combat, enemy.id, { kind: 'regen', turns: TELL_BITE_REGEN_TURNS });
+            hitNotes.push(`${enemy.name} gana Regeneración`);
+          }
+        }
         if (dodge.perfect && target.hp > 0 && enemy.hp > 0) this.riposte(room, target, enemy, hitNotes);
         let statusNote = '';
         if (Math.random() < 0.25) {
@@ -5593,9 +5745,7 @@ export class RoomManager {
     const raceLinesE = traits.takeFeed(combat);
     if (raceLinesE.length > 0) roll.plain = `${roll.plain} · ${raceLinesE.join(' · ')}`;
     // Phase 7: plan this enemy's next target now, so it shows on its card
-    if (!enemy.isBoss || (combat.bossQueue ?? []).length === 0) {
-      enemy.intentTargetId = guide.pickIntentTarget(room.players, combat);
-    }
+    if (!enemy.isBoss || (combat.bossQueue ?? []).length === 0) this.aimNext(room, enemy);
     combat.lastRoll = roll;
     combat.log = [...combat.log, roll.summary].slice(-20);
     this.afterEnemyDamage(room);
@@ -5718,7 +5868,7 @@ export class RoomManager {
 
   /** Phase 21: the horn puts Gruk's goblins (not Gruk) in Furia. */
   private hornFury(combat: CombatState, blower: CombatEnemy): void {
-    const goblins = combat.enemies.filter((e) => e.id !== blower.id && e.hp > 0 && e.name.startsWith('Trasgo'));
+    const goblins = combat.enemies.filter((e) => e.id !== blower.id && e.hp > 0 && isGoblin(e.name));
     for (const g of goblins) statuses.apply(combat, g.id, { kind: 'fury', turns: STATUS_TUNING.hornFuryTurns });
     if (goblins.length > 0) this.pushLog(combat, `😡 Furia: ${goblins.map((g) => g.name).join(', ')}.`);
   }
@@ -5790,17 +5940,20 @@ export class RoomManager {
       st.lastHitType = actionType;
       st.lastHitRound = combat.round;
     }
-    const guarded = statuses.absorb(combat, enemy.id, Math.max(1, Math.round(d)));
+    const strong = actionType === 'luck' || actionType === 'special' || actionType === 'skill_safe' || actionType === 'skill_pierce' || isTreeAction(actionType);
+    // Phase 33: strong actions break the Escudo of an Embestida twice as fast
+    const bite = strong && enemy.tell?.kind === 'charge' && statuses.shieldLeft(enemy.statuses) > 0 ? TELL_CHARGE_BREAK : 1;
+    const guarded = statuses.absorb(combat, enemy.id, Math.max(1, Math.round(d * bite)));
     if (guarded.absorbed > 0) ctx.notes.push(`Escudo de ${enemy.name} absorbe ${guarded.absorbed}`);
-    const dealt = guarded.damage;
+    const dealt = Math.round(guarded.damage / bite);
     const before = enemy.hp;
     enemy.hp = Math.max(0, enemy.hp - dealt);
     const real = before - enemy.hp;
     regionTraits.storeDamage(combat, real);
+    tells.onEnemyHurt(enemy, real);
     if (enemy.hp <= 0) regionTraits.tryRevive(this.traitWorld(room), enemy, actionType);
 
-    const reflectable = actionType === 'luck' || actionType === 'special' || actionType === 'skill_safe' || actionType === 'skill_pierce' || isTreeAction(actionType);
-    if (mech === 'mirror' && reflectable && this.mirrorActive(combat) && real > 0) {
+    if (mech === 'mirror' && strong && this.mirrorActive(combat) && real > 0) {
       const back = this.hurtPlayerSoft(player, real * BOSS_MIRROR_PCT);
       if (back > 0) ctx.notes.push(`Espejo: te devuelve ${back}`);
     }
@@ -5853,6 +6006,10 @@ export class RoomManager {
   ): void {
     const combat = room.combat as CombatState;
     if (dealt <= 0) return;
+    if (enemy.hitWeak && target.hp > 0 && !combat.defendingIds.includes(target.id) && !statuses.has(statuses.listOf(combat, target.id), 'weak')) {
+      statuses.apply(combat, target.id, { kind: 'weak', turns: STATUS_TUNING.weakTurns });
+      notes.push('Débil');
+    }
     if (hasElite(enemy, 'vampirico') && enemy.hp > 0) {
       const heal = Math.min(enemy.maxHp - enemy.hp, Math.max(1, Math.round(dealt * ELITE_VAMP_PCT)));
       if (heal > 0) {
@@ -6199,7 +6356,7 @@ export class RoomManager {
     bossRegionId: string | null = null,
     eliteFight = false,
     celestial = false,
-    fight: { captain?: boolean; enemyLevel?: number } = {}
+    fight: { captain?: boolean; enemyLevel?: number; xpMult?: number } = {}
   ): {
     xpByPlayer: Record<string, number>;
     goldByPlayer: Record<string, number>;
@@ -6227,7 +6384,7 @@ export class RoomManager {
           cut *
           gmMult.gold
       );
-      xpByPlayer[p.id] = this.grantXp(p, baseXp * gmMult.xp, room, cut).gained;
+      xpByPlayer[p.id] = this.grantXp(p, baseXp * gmMult.xp * (fight.xpMult ?? 1), room, cut).gained;
       goldByPlayer[p.id] = gold;
       p.gold = (p.gold ?? 0) + gold;
       if (bossFight) {
@@ -6255,17 +6412,24 @@ export class RoomManager {
 
     let stolenPart = '';
     let captainPart = '';
+    let goalPart = '';
     if (victory && combat) {
       const captain = combat.enemies.find((e) => e.captainOf);
       // Phase 13: a captain gives a guaranteed raro item instead of the elite roll
-      const eliteFight = !captain && combat.enemies.some((e) => Boolean(e.elite));
+      const eliteFight = !captain && combat.enemies.some((e) => Boolean(e.elite || e.miniBoss));
+      const goalMet = Boolean(combat.goal && (combat.goal.kind === 'survive' || combat.goal.hp > 0));
+      if (combat.goal) {
+        goalPart = goalMet ? ` 🎯 ¡Objetivo cumplido! +${Math.round(GOAL_XP_BONUS * 100)}% de EXP.` : ' 🎯 El aldeano no aguantó: sin EXP extra.';
+      }
+      // Whoever ran away when the time was up was not beaten
+      const beatenFoes = combat.goal?.kind === 'survive' ? combat.enemies.filter((e) => e.hp <= 0) : combat.enemies;
       const rewards = this.grantFightRewards(
         room,
         bossFight,
         combat.isBoss ? areaHub(room.regionId) : null,
         eliteFight,
         Boolean(combat.isBlueCreature),
-        { captain: Boolean(captain), enemyLevel: Math.max(1, ...combat.enemies.map((e) => e.level ?? 1)) }
+        { captain: Boolean(captain), enemyLevel: Math.max(1, ...combat.enemies.map((e) => e.level ?? 1)), ...(goalMet ? { xpMult: 1 + GOAL_XP_BONUS } : {}) }
       );
       // Phase 22: skill scrolls (the monsters of the hunt board always give one: see finishHunt)
       const source = combat.isBlueCreature ? 'hunt' : combat.isBoss ? 'boss' : captain ? 'captain' : null;
@@ -6311,7 +6475,7 @@ export class RoomManager {
       xpGained = rewards.xpGained;
       goldGained = rewards.goldGained;
       if (!combat.isBoss && !combat.isBlueCreature) {
-        const slain = combat.enemies.filter((enemy) => !enemy.isBoss && !enemy.summoned).length;
+        const slain = beatenFoes.filter((enemy) => !enemy.isBoss && !enemy.summoned).length;
         if (slain > 0) {
           room.monsterKeys = room.monsterKeys ?? {};
           room.monsterKeys[room.regionId] = (room.monsterKeys[room.regionId] ?? 0) + slain;
@@ -6355,7 +6519,7 @@ export class RoomManager {
       this.advanceQuest(room);
       this.noteBoardProgress(room, 'combat');
       this.noteStoryFight(room);
-      this.noteSideFight(room, combat.enemies);
+      this.noteSideFight(room, beatenFoes);
     } else {
       const map = getRegion(room.regionId);
       room.players.forEach((p, idx) => {
@@ -6383,7 +6547,7 @@ export class RoomManager {
       lastRoll: finalRoll,
       statusEvents: combat?.statusEvents ?? [],
       summary: victory
-        ? `¡Victoria! El grupo derrotó a los enemigos (EXP y oro para cada uno; quien va por detrás gana EXP x2-x4).${keyPart}${healPart}${stolenPart}${captainPart}`
+        ? `¡Victoria! El grupo derrotó a los enemigos (EXP y oro para cada uno; quien va por detrás gana EXP x2-x4).${keyPart}${healPart}${stolenPart}${captainPart}${goalPart}`
         : 'El grupo cayó en combate y despertó a salvo en la entrada del reino con 50% de PV.',
       room: this.toPublicRoom(room),
     };
@@ -7494,12 +7658,14 @@ export class RoomManager {
   /** The 3 enemies of a roaming group (as many as the party needs will fight) and if one is an elite. */
   private autoGroup(room: InternalRoom): [enemies: string[], elite: boolean] {
     const own = getMapContent(room.regionId).enemies;
-    const pool = own?.pool.length
-      ? own.pool
-      : (REGION_ENEMIES[room.regionId] ?? REGION_ENEMIES[enemyRegionFor(room.regionId)] ?? REGION_ENEMIES.valderroble).map((e) => ({ name: e.name, weight: 1 }));
     const tier = Math.max(1, Math.min(ELITE_CHANCE_BY_TIER.length, worldInfo(room.regionId)?.tier ?? 1));
     const elitePct = own?.pool.length && own.eliteChance !== undefined ? own.eliteChance / 100 : ELITE_CHANCE_BY_TIER[tier - 1];
-    return [[pickWeighted(pool), pickWeighted(pool), pickWeighted(pool)], Math.random() < elitePct];
+    const elite = Math.random() < elitePct;
+    if (own?.pool.length) return [[pickWeighted(own.pool), pickWeighted(own.pool), pickWeighted(own.pool)], elite];
+    const pick = poolPicker(REGION_ENEMIES[room.regionId] ?? REGION_ENEMIES[enemyRegionFor(room.regionId)] ?? REGION_ENEMIES.valderroble);
+    // A mini-boss leads its patrol
+    const group = [pick(), pick(), pick()].sort((a, b) => (b.miniBossHp ?? 0) - (a.miniBossHp ?? 0));
+    return [group.map((e) => e.name), elite];
   }
 
   /** The closest square to (x, y) where a creature can stand. */

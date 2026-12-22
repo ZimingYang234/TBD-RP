@@ -128,6 +128,9 @@ import {
   TAVERN_WIN_MIN,
   TAVERN_WIN_MULT,
   TEAM_GROUP_EARLY_LEVEL,
+  GOAL_SURVIVE_ROUNDS,
+  GOAL_VILLAGER_GUARD,
+  GOAL_XP_BONUS,
   TELL_INFO,
   TRAP_HP_PCT,
   TREE_PATHS,
@@ -393,6 +396,8 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       lines: [
         ...(tell ? [`${tell.icon} ${tell.warn}. Qué hacer: ${tell.counter}.`] : []),
         `💢 ${heavy}.`,
+        ...(e.hitWeak ? ['💔 Cada golpe suyo deja Débil a quien no use Defender.'] : []),
+        ...(e.miniBossHp ? ['🛡️ Mini-jefe: mucha más vida y mejor botín. Aparece poco.'] : []),
         ...(maps.length > 0 ? [`📍 ${maps.map(mapName).join(', ')}.`] : []),
       ],
       chips: [...fightChips(home, { role: e.role }), chip('🎭', ROLE_LABEL[e.role], 'Tipo')],
@@ -819,13 +824,21 @@ function addRules(
     chip('⚔️', `+${pct(WEAKNESS_DMG_BONUS)}`, 'Daño'),
     chip('🧝', `+${pct(RACE_TUNING.elfWeaknessBonus)}`, 'Daño (Elfo)'),
   ]);
-  for (const t of ['steal', 'howl', 'aim', 'cover', 'bomb'] as const) {
+  for (const t of ['steal', 'howl', 'aim', 'cover', 'bomb', 'chant', 'charge', 'web', 'lob', 'bite', 'shadow'] as const) {
     const info = TELL_INFO[t];
     rule(C, info.icon, `Aviso: ${info.name}`, [
       t === 'aim' ? 'Apunta a un jugador con un disparo muy fuerte.' : `${info.warn}.`,
       `Qué hacer: ${info.counter}.`,
     ]);
   }
+  rule(C, '🎯', 'Peleas con objetivo', [
+    'En Valderroble, 1 de cada 6 peleas pide algo más: proteger a un aldeano o aguantar unas rondas.',
+    'Si el aldeano cae, la pelea sigue, pero sin el premio.',
+  ], [
+    chip('⏱️', GOAL_SURVIVE_ROUNDS, 'Rondas que aguantar'),
+    chip('🛡️', `-${pct(GOAL_VILLAGER_GUARD)}`, 'Daño al aldeano si alguien usa Defender'),
+    chip('✨', `+${pct(GOAL_XP_BONUS)}`, 'EXP'),
+  ]);
   for (const r of Object.values(FORMATION_ROLES)) rule(C, r.icon, `Formación: ${r.name}`, [r.desc]);
   rule(C, '🌟', 'Élites', ['Nombre dorado y un rasgo extra. Dan mejor botín.', 'La probabilidad sube con la dificultad del mundo.'], [
     chip('🎲', `${ELITE_CHANCE_BY_TIER.map((c) => pct(c)).join(' / ')}`, 'Probabilidad por dificultad del mundo'),
