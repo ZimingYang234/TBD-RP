@@ -20,4 +20,4 @@ RPG cooperativo por navegador para 1 a 4 amigos.
 - **Guardar / Reiniciar** crea un código `TBD2-...`. Pégalo en otra partida para recuperar tu personaje.
 
 ## Todo lo demás está en el Grimorio
-Combate, razas y subclases, objetos, sets y Forja, juego en equipo, enemigos y jefes, mapas, slot machine, Taberna y glosario. Los objetos, élites y jefes aparecen como **???** hasta que el grupo los encuentra o los vence. Completar la colección de objetos da premios.
+Todo son cartas con su imagen: reglas, enemigos, jefes, objetos, habilidades, estados, razas y mapas. Toca una para ver sus números. Hay buscador y filtros por tipo, rareza y mundo. Los enemigos, jefes y objetos salen como una silueta **???** hasta que el grupo los encuentra. Completar la colección de objetos da premios.

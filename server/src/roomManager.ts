@@ -164,6 +164,7 @@ import {
   TRAP_HP_PCT,
   TRAP_LABELS,
   areaHub,
+  enemyDiscoverId,
   grukAddCap,
   trapOfAction,
   CHEST_RESPAWN_MS,
@@ -3103,6 +3104,8 @@ export class RoomManager {
     for (const e of enemies) {
       if (e.mechanic === 'shifting') this.switchEmperor(room.combat, e);
     }
+    // Phase 26: enemies met appear in the Grimorio
+    this.discover(room, enemies.map((e) => enemyDiscoverId(e.name)));
     // Phase 13: telegraphs (first ones are announced now, for round 1)
     tells.initTells(room.combat);
     this.announceTells(room);
@@ -5556,6 +5559,7 @@ export class RoomManager {
     add.intentTargetId = guide.pickIntentTarget(room.players, combat);
     add.nextTellRound = combat.round + 1;
     combat.enemies.push(add);
+    this.discover(room, [enemyDiscoverId(add.name)]);
     // Acts at the end of the round
     combat.turnOrder.push({ id: add.id, kind: 'enemy', name: add.name, initiative: 0, initiativeRoll: 0 });
     this.pushLog(combat, `📯 ¡${enemy.name} toca el cuerno! Llega ${add.name} (${add.hp} PV).`);

@@ -1,5 +1,5 @@
 // Phase 25: which picture each thing of the game uses. Files live in client/public/art/<type>/<id>.png (64x64).
-import { CELESTIAL_NAME_PREFIX, ITEMS_BY_ID, REGION_BOSSES, REGION_TRAITS } from './constants.js';
+import { CELESTIAL_NAME_PREFIX, DISCOVER_ENEMY_PREFIX, ITEMS_BY_ID, REGION_BOSSES, REGION_TRAITS } from './constants.js';
 import { isTreeAction, treeActionId } from './loadout.js';
 import type { PlayerClass, PublicPlayerState, Race, StatusKind } from './types.js';
 
@@ -31,6 +31,11 @@ export function enemyArt(name: string): ArtRef {
   if (name.startsWith(CELESTIAL_NAME_PREFIX)) return { type: 'bosses', id: CELESTIAL_ART_ID };
   const base = name.replace(/ (I|II|III|IV|V|VI|VII|VIII|IX|\d+)$/, '');
   return { type: BOSS_NAMES.has(base) ? 'bosses' : 'enemies', id: artSlug(base) };
+}
+
+/** Phase 26: Grimorio id of an enemy, captain or boss the group has met. */
+export function enemyDiscoverId(name: string): string {
+  return `${DISCOVER_ENEMY_PREFIX}${enemyArt(name).id}`;
 }
 
 /** class_race, e.g. fighter_elf. */
