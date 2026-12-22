@@ -22,6 +22,10 @@ import {
   PLAYER_EMOJI,
   RACE_EMOJI,
   FX_BOSS_BANNER_MS,
+  FX_LOST_TURN_MS,
+  FX_STATUS_STEP_MS,
+  STATUS_DEFS,
+  losesTurn,
   FX_LEVEL_BANNER_MS,
   titleForLevel,
   FX_TURN_BANNER_MS,
@@ -38,13 +42,14 @@ import {
   type CombatEndedPayload,
   type CombatState,
   type CombatStatus,
+  type StatusEvent,
   type DiceRollBreakdown,
   type PublicRoomState,
   type DamageReductionInfo,
 } from '@tbd/shared';
 import { ICON_HEART, ICON_LUCK, ICON_POTION, ICON_RAPHAEL, ICON_SHIELD, ICON_SWORD, ICON_URIEL } from './icons';
 import { statsLine } from './itemText';
-import { actionEffect, floatNumber, fxReduced, lunge, shakePortrait, showBanner, type ActionFx, type FloatKind } from './combatFx';
+import { actionEffect, dazeInner, floatNumber, lostTurnEffect, fxReduced, lunge, shakePortrait, showBanner, type ActionFx, type FloatKind } from './combatFx';
 
 /** Phase 7: the 4 big + 2 small buttons (same place and color every turn). */
 const GROUP_INFO: Record<CombatGroup, { label: string; icon: string; tip: string }> = {
@@ -149,6 +154,9 @@ export class CombatModal {
   private fxHp = new Map<string, number>();
   private fxGold = new Map<string, number>();
   private fxRollSig: string | null = null;
+  // Phase 21: last status event played, and whose turn was just lost (crossed out in the bar)
+  private fxStatusSeq = 0;
+  private lostUntil = new Map<string, number>();
   private lastCombatRoom: PublicRoomState | null = null;
   private bossBannerUntil = 0;
   // Phase 14: battle screen
@@ -289,11 +297,13 @@ export class CombatModal {
         const alive = (player?.hp ?? enemy?.hp ?? 0) > 0;
         const emoji = player ? PLAYER_EMOJI[player.playerClass] ?? '🙂' : enemyEmoji(entry.name);
         const isMe = entry.id === myPlayerId;
-        const cls = ['bt-turn-chip', k === 0 ? 'current' : '', entry.kind, alive ? '' : 'ko', isMe ? 'me' : '']
+        const lost =
+          alive && k > 0 && (losesTurn(player ? combat.playerStatuses?.[entry.id] : enemy?.statuses) || (this.lostUntil.get(entry.id) ?? 0) > Date.now());
+        const cls = ['bt-turn-chip', k === 0 ? 'current' : '', entry.kind, alive ? '' : 'ko', isMe ? 'me' : '', lost ? 'lost' : '']
           .filter(Boolean)
           .join(' ');
         const label = k === 0 ? `<span class="bt-turn-name">${this.escapeHtml(isMe ? 'Tú' : entry.name)}</span>` : '';
-        return `<span class="${cls}" title="${this.escapeHtml(`${entry.name} (iniciativa ${entry.initiative})`)}"><span class="bt-turn-emoji">${emoji}</span>${label}</span>`;
+        return `<span class="${cls}" data-turn-id="${entry.id}" title="${this.escapeHtml(lost ? `${entry.name} pierde el turno` : `${entry.name} (iniciativa ${entry.initiative})`)}"><span class="bt-turn-emoji">${emoji}</span>${label}</span>`;
       })
       .join('');
 
@@ -309,7 +319,7 @@ export class CombatModal {
       const isMe = p.id === myPlayerId;
       const isSelected = foe && p.id === this.selectedTargetId && !isDead;
       const isDefending = combat.defendingIds.includes(p.id);
-      const pStatuses = isPvp ? '' : this.renderStatusPills(combat.playerStatuses?.[p.id] ?? []);
+      const statuses = isDead ? [] : combat.playerStatuses?.[p.id] ?? [];
       const cls = [
         'bt-unit',
         foe ? 'bt-foe' : 'bt-ally',
@@ -330,14 +340,15 @@ export class CombatModal {
           </div>
           ${titleForLevel(p.level ?? 1) ? `<div class="player-title">${titleForLevel(p.level ?? 1)}</div>` : ''}
           <div class="hp-bar"><div class="hp-fill${foe ? ' enemy-hp' : ''}${hpCls(pct)}" style="width:${pct}%"></div></div>
+          ${this.statusIconsHtml(statuses)}
           <div class="bt-hp-text">${ICON_HEART} ${p.hp}/${p.maxHp} · <span title="${this.escapeHtml(this.defenseLabel(p.ac))}">${ICON_SHIELD} ${p.ac}</span>${foe ? ` · ${ICON_SWORD} ${p.attackMod}` : ''}${isDefending ? ' · 🛡️ Defiende' : ''}</div>
-          ${pStatuses ? `<div class="status-tags-row">${pStatuses}</div>` : ''}
           ${isDead ? '<div class="target-tag dead-tag">Derrotado</div>' : ''}
         </div>`;
       const stage = `
         <div class="bt-stage">
           <span class="bt-ground" aria-hidden="true"></span>
-          ${this.playerPortraitHtml(p)}
+          ${this.playerPortraitHtml(p, statuses)}
+          ${this.dazeHtml(statuses)}
           ${isMe && !foe ? '<span class="bt-me-tag">Tú</span>' : ''}
           ${isMe && !foe && !isDead ? this.reductionBadgeHtml(combat.reductions?.[p.id]) : ''}
           ${isSelected ? '<span class="bt-target-mark" aria-hidden="true">▼</span>' : ''}
@@ -360,7 +371,7 @@ export class CombatModal {
           const pct = hpPct(enemy.hp, enemy.maxHp);
           const isSelected = enemy.id === this.selectedTargetId && enemy.hp > 0;
           const isDead = enemy.hp <= 0;
-          const statusPills = this.renderStatusPills(enemy.statuses ?? []);
+          const statuses = isDead ? [] : enemy.statuses ?? [];
           const phaseBadge = enemy.bossPhase === 2 ? '<span class="status-tag tag-fury">FASE 2</span>' : '';
           const elite = enemy.elite ? ELITE_TRAITS[enemy.elite] : null;
           const elite2 = enemy.elite2 ? ELITE_TRAITS[enemy.elite2] : null;
@@ -390,7 +401,7 @@ export class CombatModal {
             enemy.weakness && !isDead
               ? `<span class="enemy-weak" title="Punto débil: ${WEAKNESS_LABELS[enemy.weakness]} hace +25% de daño">${WEAKNESS_ICONS[enemy.weakness]} Débil a ${WEAKNESS_LABELS[enemy.weakness]}</span>`
               : '';
-          const tags = `${weakLine}${captainBadge}${addBadge}${eliteBadge}${mechBadge}${statusPills}`;
+          const tags = `${weakLine}${captainBadge}${addBadge}${eliteBadge}${mechBadge}`;
           const cls = [
             'bt-unit',
             'bt-foe',
@@ -412,6 +423,7 @@ export class CombatModal {
                   <span class="bt-lv">Nv.${enemy.level}</span>
                 </div>
                 <div class="hp-bar"><div class="hp-fill enemy-hp${hpCls(pct)}" style="width:${pct}%"></div></div>
+                ${this.statusIconsHtml(statuses)}
                 <div class="bt-hp-text">${ICON_HEART} ${enemy.hp}/${enemy.maxHp} · <span title="${this.escapeHtml(this.defenseLabel(enemy.ac))}">${ICON_SHIELD} ${enemy.ac}</span></div>
                 ${tags ? `<div class="status-tags-row">${tags}</div>` : ''}
                 ${enemy.intent ? '' : alertLine}
@@ -419,7 +431,8 @@ export class CombatModal {
               </div>
               <div class="bt-stage">
                 <span class="bt-ground" aria-hidden="true"></span>
-                ${this.enemyPortraitHtml(enemy)}
+                ${this.enemyPortraitHtml(enemy, statuses)}
+                ${this.dazeHtml(statuses)}
                 ${isSelected ? '<span class="bt-target-mark" aria-hidden="true">▼</span>' : ''}
               </div>
             </button>
@@ -576,6 +589,7 @@ export class CombatModal {
     });
     this.bindPreviewHover(overlay);
     this.bindHoldTips(overlay);
+    this.bindStatusTips(overlay);
     this.installKeys();
     this.syncDuoPrompt(combat, myPlayerId);
 
@@ -1436,7 +1450,9 @@ export class CombatModal {
       `;
       this.animateDice(roll);
     }
-    window.setTimeout(() => this.commitOutcome(), hasDice ? 7 * 55 + 700 : 500);
+    // Phase 21: a burn or poison won the fight, show its number before the result
+    const statusMs = hasDice ? 0 : this.playStatusEvents(this.takeStatusEvents(this.pendingOutcome.statusEvents), 0);
+    window.setTimeout(() => this.commitOutcome(), hasDice ? 7 * 55 + 700 : Math.max(500, statusMs + 500));
   }
 
   private commitOutcome(): void {
@@ -1455,23 +1471,24 @@ export class CombatModal {
   // Phase 12: portraits, floating numbers and big moments
   // ---------------------------------------------------------------------------
 
-  private portraitHtml(emoji: string, frame: string, dead: boolean, badge = '', color = ''): string {
-    return `<span class="cc-portrait frame-${frame}${dead ? ' is-dead' : ''}" data-portrait${
-      color ? ` style="--frame-color:${color}"` : ''
+  private portraitHtml(emoji: string, frame: string, dead: boolean, badge = '', color = '', glow = ''): string {
+    const vars = `${color ? `--frame-color:${color};` : ''}${glow ? `--sg:${glow};` : ''}`;
+    return `<span class="cc-portrait frame-${frame}${dead ? ' is-dead' : ''}${glow ? ' has-status' : ''}" data-portrait${
+      vars ? ` style="${vars}"` : ''
     }><span class="cc-portrait-emoji">${emoji}</span>${dead ? '<span class="cc-portrait-skull">💀</span>' : ''}${
       badge ? `<span class="cc-portrait-badge">${badge}</span>` : ''
     }</span>`;
   }
 
-  private enemyPortraitHtml(enemy: CombatEnemy): string {
+  private enemyPortraitHtml(enemy: CombatEnemy, statuses: CombatStatus[]): string {
     const frame = enemy.isBoss || enemy.elite ? 'gold' : (enemy.role ?? 'normal');
-    return this.portraitHtml(enemyEmoji(enemy.name), frame, enemy.hp <= 0);
+    return this.portraitHtml(enemyEmoji(enemy.name), frame, enemy.hp <= 0, '', '', this.glowOf(statuses));
   }
 
-  private playerPortraitHtml(p: PublicPlayerState): string {
+  private playerPortraitHtml(p: PublicPlayerState, statuses: CombatStatus[]): string {
     const color = PLAYER_CLASSES[p.playerClass]?.colorHex ?? '';
     const badge = p.race ? RACE_EMOJI[p.race] ?? '' : '';
-    return this.portraitHtml(PLAYER_EMOJI[p.playerClass] ?? '🙂', 'player', p.hp <= 0, badge, color);
+    return this.portraitHtml(PLAYER_EMOJI[p.playerClass] ?? '🙂', 'player', p.hp <= 0, badge, color, this.glowOf(statuses));
   }
 
   /** Compare HP and gold with the last render: float numbers over whoever changed. */
@@ -1487,21 +1504,32 @@ export class CombatModal {
       ...room.players.map((p) => ({ id: p.id, hp: p.hp })),
     ];
 
-    if (!fresh) {
+    if (fresh) {
+      const seen = combat.statusEvents ?? [];
+      this.fxStatusSeq = seen[seen.length - 1]?.seq ?? 0;
+      this.lostUntil.clear();
+    } else {
       const stack = new Map<string, number>();
-      const card = (id: string): HTMLElement | null =>
-        Array.from(overlay.querySelectorAll<HTMLElement>('[data-fx-id]')).find((el) => el.dataset.fxId === id) ?? null;
-      const pop = (id: string, text: string, kind: FloatKind): HTMLElement | null => {
-        const el = card(id);
+      // Phase 21: what the statuses did gets its own number, so it is taken out of the hit
+      const events = this.takeStatusEvents(combat.statusEvents);
+      const byStatus = new Map<string, number>();
+      for (const e of events) {
+        if (e.type !== 'damage' && e.type !== 'heal') continue;
+        byStatus.set(e.targetId, (byStatus.get(e.targetId) ?? 0) + (e.type === 'heal' ? e.amount : -e.amount));
+      }
+      let hitShown = false;
+      const pop = (id: string, text: string, kind: FloatKind, color = ''): HTMLElement | null => {
+        hitShown = true;
+        const el = this.unitCard(id);
         const n = stack.get(id) ?? 0;
         stack.set(id, n + 1);
-        floatNumber(el?.querySelector('[data-portrait]') ?? el, text, kind, n);
+        floatNumber(el?.querySelector('[data-portrait]') ?? el, text, kind, n, color);
         return el;
       };
       for (const u of units) {
         const prev = this.fxHp.get(u.id);
         if (prev === undefined) continue;
-        const d = u.hp - prev;
+        const d = u.hp - prev - (byStatus.get(u.id) ?? 0);
         if (d < 0) {
           const crit = Boolean(newRoll && roll?.critical && roll.targetId === u.id);
           const el = pop(u.id, crit ? `-${-d} ¡CRÍTICO!` : `-${-d}`, crit ? 'crit' : 'hit');
@@ -1509,6 +1537,9 @@ export class CombatModal {
         } else if (d > 0) {
           pop(u.id, `+${d}`, 'heal');
         }
+      }
+      for (const e of events) {
+        if (e.type === 'absorb') pop(e.targetId, `-${e.amount} ${STATUS_DEFS.shield.emoji}`, 'status', STATUS_DEFS.shield.color);
       }
       if (newRoll && roll?.targetId && (roll.hit === false || roll.fumble)) {
         const t = units.find((u) => u.id === roll.targetId);
@@ -1518,6 +1549,7 @@ export class CombatModal {
         const prev = this.fxGold.get(p.id);
         if (prev !== undefined && (p.gold ?? 0) < prev) pop(p.id, `-${prev - (p.gold ?? 0)} oro`, 'gold-loss');
       }
+      this.playStatusEvents(events, hitShown ? FX_STATUS_STEP_MS : 0);
     }
 
     if (fresh) {
@@ -2055,6 +2087,8 @@ export class CombatModal {
   /** Phase 7: what this enemy will do next, above its card. */
   private renderIntent(enemy: CombatEnemy, myPlayerId: string | null): string {
     const it = enemy.intent;
+    const lost = it ? null : losesTurn(enemy.statuses);
+    if (lost) return `<div class="enemy-intent lost">${STATUS_DEFS[lost].emoji} Pierde el turno</div>`;
     if (!it) return '';
     const who = it.area ? 'todos' : it.targetId === myPlayerId ? 'Tú' : it.targetName;
     const parts = [`→ ${this.escapeHtml(who)} ~${it.dmg}`];
@@ -2069,24 +2103,106 @@ export class CombatModal {
     }</div>`;
   }
 
-  private renderStatusPills(statuses: CombatStatus[]): string {
-    const labels: Record<CombatStatus['kind'], { text: string; cls: string }> = {
-      burn: { text: 'Quemado', cls: 'tag-burn' },
-      poison: { text: 'Veneno', cls: 'tag-poison' },
-      marked: { text: 'Marcado (Combo)', cls: 'tag-marked' },
-      weak: { text: 'Débil (próx. golpe -30%)', cls: 'tag-burn' },
-      chilled: { text: 'Helado', cls: 'tag-marked' },
-      frozen: { text: 'Congelado', cls: 'tag-marked' },
-      cursed: { text: 'Maldito (curas -50%)', cls: 'tag-fury' },
-      shielded: { text: 'Escudo (-40%)', cls: 'tag-marked' },
-    };
-    return statuses
+  // ---------------------------------------------------------------------------
+  // Phase 21: status effects
+  // ---------------------------------------------------------------------------
+
+  /** Small icons under the HP bar with the turns left (Escudo: its points too). Tap or hover for the text. */
+  private statusIconsHtml(statuses: CombatStatus[]): string {
+    const known = statuses.filter((s) => STATUS_DEFS[s.kind]);
+    if (known.length === 0) return '';
+    const icons = [...known]
+      .sort((a, b) => STATUS_DEFS[b.kind].strength - STATUS_DEFS[a.kind].strength)
       .map((s) => {
-        const meta = labels[s.kind];
+        const def = STATUS_DEFS[s.kind];
         const stacks = (s.stacks ?? 1) > 1 ? ` x${s.stacks}` : '';
-        return `<span class="status-tag ${meta.cls}">${meta.text}${stacks} (${s.turns})</span>`;
+        const points = s.kind === 'shield' ? `<b class="bt-st-points">${s.amount ?? 0}</b>` : '';
+        const tip = `${def.emoji} ${def.name}${stacks}: ${s.kind === 'shield' ? `absorbe ${s.amount ?? 0} de daño.` : def.text} (${s.turns} turno${s.turns === 1 ? '' : 's'})`;
+        return `<span class="bt-st" style="--sg:${def.color}" data-status-tip="${this.escapeHtml(tip)}" role="img" aria-label="${this.escapeHtml(tip)}">${def.emoji}${stacks ? `<b class="bt-st-points">${stacks.trim()}</b>` : ''}${points}<b class="bt-st-turns">${s.turns}</b></span>`;
       })
       .join('');
+    return `<div class="bt-statuses">${icons}</div>`;
+  }
+
+  /** Colour of the strongest status, for the portrait glow. */
+  private glowOf(statuses: CombatStatus[]): string {
+    const defs = statuses.map((s) => STATUS_DEFS[s.kind]).filter(Boolean);
+    if (defs.length === 0) return '';
+    return defs.reduce((top, d) => (d.strength > top.strength ? d : top)).color;
+  }
+
+  /** Stars or ice while the next turn is going to be lost. */
+  private dazeHtml(statuses: CombatStatus[]): string {
+    const lost = losesTurn(statuses);
+    return lost === 'stun' || lost === 'frozen' ? `<span class="bt-daze fx-lost-${lost}" aria-hidden="true">${dazeInner(lost)}</span>` : '';
+  }
+
+  private bindStatusTips(root: HTMLElement): void {
+    root.querySelectorAll<HTMLElement>('[data-status-tip]').forEach((el) => {
+      const show = (): void => {
+        this.showTip(el, el.dataset.statusTip ?? '');
+        const tip = this.tipEl;
+        window.setTimeout(() => {
+          if (this.tipEl === tip) this.hideTip();
+        }, 2600);
+      };
+      el.addEventListener('mouseenter', show);
+      el.addEventListener('mouseleave', () => this.hideTip());
+      // The icon sits inside the enemy button: reading it does not change the target
+      el.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        show();
+      });
+    });
+  }
+
+  private unitCard(id: string): HTMLElement | null {
+    return Array.from(this.overlayEl?.querySelectorAll<HTMLElement>('[data-fx-id]') ?? []).find((el) => el.dataset.fxId === id) ?? null;
+  }
+
+  /** Status events not shown yet. Marks them as seen. */
+  private takeStatusEvents(all: StatusEvent[] | undefined): StatusEvent[] {
+    const fresh = (all ?? []).filter((e) => e.seq > this.fxStatusSeq);
+    if (fresh.length > 0) this.fxStatusSeq = fresh[fresh.length - 1].seq;
+    return fresh;
+  }
+
+  /** Burn, poison, regeneration and lost turns, one after another and never mixed with the hit. Returns the ms they take. */
+  private playStatusEvents(events: StatusEvent[], startMs: number): number {
+    const own = events.filter((e) => e.type !== 'absorb');
+    own.forEach((e, i) => {
+      window.setTimeout(() => {
+        const card = this.unitCard(e.targetId);
+        const portrait = card?.querySelector('[data-portrait]') ?? card;
+        const def = STATUS_DEFS[e.kind];
+        if (!portrait) return;
+        if (e.type === 'lost-turn') {
+          floatNumber(portrait, 'Pierde el turno', 'status', 0, def.color);
+          shakePortrait(portrait, false);
+          lostTurnEffect(portrait, e.kind === 'frozen' ? 'frozen' : 'stun', FX_LOST_TURN_MS);
+          return;
+        }
+        floatNumber(portrait, `${e.type === 'heal' ? '+' : '-'}${e.amount} ${def.emoji}`, 'status', 0, def.color);
+        if (e.type === 'damage') shakePortrait(portrait, false);
+      }, startMs + i * FX_STATUS_STEP_MS);
+      if (e.type === 'lost-turn') this.crossOutTurn(e.targetId, startMs + i * FX_STATUS_STEP_MS + FX_LOST_TURN_MS);
+    });
+    return own.length === 0 ? 0 : startMs + own.length * FX_STATUS_STEP_MS;
+  }
+
+  /** The lost turn stays crossed out in the turn bar for a moment. */
+  private crossOutTurn(id: string, ms: number): void {
+    this.lostUntil.set(id, Date.now() + ms);
+    const chip = (): HTMLElement | null =>
+      Array.from(this.overlayEl?.querySelectorAll<HTMLElement>('[data-turn-id]') ?? []).find((el) => el.dataset.turnId === id) ?? null;
+    chip()?.classList.add('lost');
+    window.setTimeout(() => {
+      if ((this.lostUntil.get(id) ?? 0) > Date.now()) return;
+      this.lostUntil.delete(id);
+      const c = this.lastRoom?.combat;
+      const list = c?.enemies.find((e) => e.id === id)?.statuses ?? c?.playerStatuses?.[id];
+      if (!losesTurn(list)) chip()?.classList.remove('lost');
+    }, ms + 30);
   }
 
   private escapeHtml(str: string): string {

@@ -81,7 +81,8 @@ import {
   SPRING_COOLDOWN_MS,
   SPRING_HEAL_PCT,
   STATUS_DOT_PCT,
-  STATUS_TURNS,
+  STATUS_DEFS,
+  STATUS_TUNING,
   SUBCLASSES,
   SUBCLASS_MIN_LEVEL,
   SUPPORT_ANIMAR_PCT,
@@ -348,12 +349,30 @@ export class GuideModal {
       `Punto débil (${Object.values(WEAKNESS_LABELS).join(', ')}): +${pct(WEAKNESS_DMG_BONUS)} de daño.`,
     ]));
     add('combate', 'pesados', 'Golpes pesados de enemigos', table(['Efecto', 'Qué hace'], Object.entries(ENEMY_SPECIAL_LABELS).map(([k, v]) => [esc(k), esc(v)])));
-    add('combate', 'estados', 'Estados', table(['Estado', 'Efecto'], [
-      ['Quemadura', `${pct(STATUS_DOT_PCT.burn.normal)} de vida por turno (jefes ${pct(STATUS_DOT_PCT.burn.boss)}), ${STATUS_TURNS} turnos.`],
-      ['Veneno', `${pct(STATUS_DOT_PCT.poison.normal)} de vida por turno (jefes ${pct(STATUS_DOT_PCT.poison.boss)}), ${STATUS_TURNS} turnos.`],
-      ['Débil', 'Tu próximo golpe hace menos daño.'],
-      ['Maldito', 'Curas menos durante unos turnos.'],
-      ['Congelado', 'Pierdes un turno.'],
+    add('combate', 'estados', 'Estados', table(['Estado', 'Efecto', 'Turnos'], Object.values(STATUS_DEFS).map((d) => [
+      `${d.emoji} ${esc(d.name)}`,
+      `${esc(d.text)}${
+        d.id === 'burn' || d.id === 'poison'
+          ? ` Jefes: ${Math.round(STATUS_DOT_PCT[d.id].boss * 1000) / 10}%.`
+          : d.id === 'regen'
+            ? ` Jefes: ${Math.round(STATUS_TUNING.regenHp.boss * 1000) / 10}%.`
+            : ''
+      }${d.stacks ? ' En el Pantano de Bruma se acumula.' : ''}`,
+      d.maxTurns > 1 ? `1-${d.maxTurns}` : '1',
+    ])) + lines([
+      'Los iconos bajo la barra de vida dicen los turnos que quedan. Tócalos para leer qué hacen.',
+      'Nadie pierde dos turnos seguidos.',
+    ]));
+    add('combate', 'estados-origen', 'Quién pone cada estado', table(['Estado', 'Origen'], [
+      ['🔥 Quemadura', 'Bola de Fuego, ataques en área de jefes, algunos golpes pesados y objetos.'],
+      ['☠️ Veneno', 'Mordisco del Lobo Huargo, otros golpes pesados y objetos.'],
+      ['💫 Aturdido', `Explosivo del Trasgo Minero. Descarga Certera (${pct(STATUS_TUNING.pierceStunChance)}, jefes ${pct(STATUS_TUNING.pierceStunChanceBoss)}).`],
+      ['❄️ Congelado', 'Señor de la Escarcha y Manto Helado.'],
+      ['😡 Furia', 'El cuerno de Gruk, a sus trasgos.'],
+      ['💔 Débil', 'Golpe Furtivo y golpes pesados de hielo, sirenas y brujas.'],
+      ['🐌 Lento', 'Tajo Sísmico y golpe pesado del Yeti.'],
+      ['🛡️ Escudo', `Escudo de Grupo (${pct(STATUS_TUNING.groupShieldHp)} de vida) y enemigos que se escudan (${pct(STATUS_TUNING.enemyShieldHp)}).`],
+      ['💚 Regeneración', `Rescate: el aliado vuelve con ${STATUS_TUNING.rescueRegenTurns} turnos.`],
     ]));
 
     // ---------------- Razas
@@ -472,7 +491,7 @@ export class GuideModal {
         `<strong>Mecánica:</strong> ${mech ? `${esc(mech.name)}: ${esc(mech.desc)}` : '—'}`,
         ...(bossTell === 'horn'
           ? [
-              `<strong>Cuerno:</strong> cada ${GRUK_HORN_EVERY} rondas avisa y llama a un Trasgo Saqueador (${pct(GRUK_ADD_HP_PCT)} de vida, sin botín), con un máximo de 1 + la mitad del grupo a la vez.`,
+              `<strong>Cuerno:</strong> cada ${GRUK_HORN_EVERY} rondas avisa y llama a un Trasgo Saqueador (${pct(GRUK_ADD_HP_PCT)} de vida, sin botín), con un máximo de 1 + la mitad del grupo a la vez. Sus trasgos entran en Furia.`,
             ]
           : []),
         `<strong>Legendario:</strong> ${esc(legendary ? this.itemName(legendary, found) : '—')}`,

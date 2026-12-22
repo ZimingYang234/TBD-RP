@@ -26,6 +26,7 @@ import {
   RARITY_LABELS,
   isGear,
   damageReduction,
+  losesTurn,
   worldLevelLabel,
   xpForNextLevel,
   titleForLevel,
@@ -1081,6 +1082,9 @@ function checkHints(room: PublicRoomState): void {
   ];
   if (statuses.some((st) => st.kind === 'burn' || st.kind === 'poison')) {
     hintOnce('dot', 'Quemadura y veneno quitan vida al empezar cada turno durante unos turnos.');
+  }
+  if (losesTurn(combat.playerStatuses?.[me.id])) {
+    hintOnce('lost-turn', 'Aturdido o Congelado: pierdes tu próximo turno. Después no te pueden quitar otro seguido.');
   }
   if ((combat.duoBar ?? 0) >= DUO_BAR_MAX && combat.mode === 'pve' && room.players.length >= 2) {
     hintOnce('duo-full', '¡Barra Dúo llena! En Equipo, invita a un aliado a un ataque Dúo.');

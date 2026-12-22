@@ -17,9 +17,7 @@ import {
   TRIO_MIN_PLAYERS,
   TRIO_MULT,
   ELITE_PROTECT_PCT,
-  ENEMY_SHIELD_PCT,
   ENEMY_SPECIAL_LABELS,
-  ENEMY_WEAKEN_PCT,
   FORGE_WEAPON_DMG_PER_LEVEL,
   HEAVY_EVERY,
   HEAVY_MULT,
@@ -41,8 +39,10 @@ import {
   WEAKNESS_DMG_BONUS,
   WEAKNESS_KINDS,
   WEAKNESS_LABELS,
+  STATUS_TUNING,
   combatGroupUnlocked,
   damageReduction,
+  losesTurn,
   luckStreakMultiplier,
   potionHeal,
   weaknessOfAction,
@@ -57,11 +57,13 @@ import {
   type MythicId,
   type PlayerState,
   type WeaknessKind,
+  type CombatStatus,
 } from '@tbd/shared';
 import * as traits from './traits.js';
 import * as regionTraits from './regionTraits.js';
 import * as party from './party.js';
 import * as tells from './goblinTells.js';
+import * as statuses from './statuses.js';
 
 // ---------------------------------------------------------------------------
 // Weakness
@@ -106,11 +108,14 @@ export function pickIntentTarget(players: PlayerState[], combat?: CombatState): 
   return alive[Math.floor(Math.random() * alive.length)].id;
 }
 
-/** Estimated damage of an enemy hit on a player, after Defense / Defender / map rule. */
+/** Estimated damage of an enemy hit on a player, after Defense / Defender / map rule / statuses (Escudo not taken off). */
 function estimateIncoming(combat: CombatState, target: PlayerState, raw: number, defending?: boolean, players: PlayerState[] = []): number {
   const dr = damageReduction(target.ac);
   const def = defending ?? combat.defendingIds.includes(target.id);
-  let mult = regionTraits.globalDamageMult(combat) * party.incomingMult(combat, players, target).mult;
+  let mult =
+    regionTraits.globalDamageMult(combat) *
+    party.incomingMult(combat, players, target).mult *
+    statuses.takenMult(combat.playerStatuses?.[target.id]);
   // Phase 9: Provocar -30% for the dwarf, Guardián -15% for allies
   const taunter = combat.mode === 'pve' ? traits.tauntOf({ combat, players }) : null;
   if (taunter && taunter.id === target.id) mult *= 1 - RACE_TUNING.tauntCut;
@@ -130,7 +135,7 @@ function nextHeavy(enemy: CombatEnemy): { heavy: boolean; effect?: string; shiel
   }
   if (special === 'shield') return { heavy: false, effect: 'Se escuda', shield: true };
   const effect =
-    special === 'poison' ? 'Veneno' : special === 'burn' ? 'Quemadura' : special === 'weaken' ? 'Debilita' : undefined;
+    special === 'poison' ? 'Veneno' : special === 'burn' ? 'Quemadura' : special === 'weaken' ? 'Débil' : special === 'slow' ? 'Lento' : undefined;
   return { heavy: true, effect, shield: false };
 }
 
@@ -143,7 +148,9 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
   const alive = living(players);
   const taunter = traits.tauntOf({ combat, players });
   for (const e of combat.enemies) {
-    if (e.hp <= 0 || alive.length === 0) {
+    // Phase 21: whoever is Aturdido or Congelado will not attack (a boss in the middle of its turn still does)
+    const midTurn = e.id === activeEnemyId;
+    if (e.hp <= 0 || alive.length === 0 || (losesTurn(e.statuses) && !midTurn)) {
       e.intent = null;
       continue;
     }
@@ -167,13 +174,15 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
       h.shield = false;
     }
     const phaseMult = e.isBoss && e.bossPhase === 2 ? BOSS_PHASE2_DMG_MULT : 1;
-    const raw = e.dmg * (h.heavy ? HEAVY_MULT : 1) * phaseMult * (area ? BOSS_AREA_MULT : 1);
+    const raw = e.dmg * (h.heavy ? HEAVY_MULT : 1) * phaseMult * (area ? BOSS_AREA_MULT : 1) * statuses.dealtMult(e.statuses);
     const intent: EnemyIntent = {
       targetId: area ? null : target?.id ?? null,
       targetName: area ? 'todos' : target?.name ?? '?',
       heavy: h.heavy,
       area,
-      dmg: target ? estimateIncoming(combat, target, raw, undefined, players) : Math.round(raw),
+      dmg: target
+        ? Math.max(0, estimateIncoming(combat, target, raw, undefined, players) - statuses.shieldLeft(combat.playerStatuses?.[target.id]))
+        : Math.round(raw),
       ...(h.effect ? { effect: h.effect } : {}),
       ...(e.alert ? { mechanic: e.alert } : {}),
     };
@@ -221,7 +230,6 @@ interface PreviewCtx {
   players: PlayerState[];
   player: PlayerState;
   bonus: number;
-  weak: boolean;
 }
 
 /** Same steps as hitFor + damageEnemy, without rolling or changing anything. */
@@ -231,7 +239,8 @@ function estimateHit(ctx: PreviewCtx, raw: number, t: HitTarget, action: string,
   const rival = t.enemy ? null : ctx.players.find((p) => p.id === t.id);
   let d = raw * (1 - dr) * (t.defending ? (rival ? traits.defendMultFor(rival) : DEFEND_DAMAGE_MULT) : 1);
   d *= regionTraits.globalDamageMult(combat) * (1 - regionTraits.repeatPenalty(combat, player.id, action));
-  if (ctx.weak) d *= 1 - ENEMY_WEAKEN_PCT;
+  const victim: CombatStatus[] | undefined = t.enemy ? t.enemy.statuses : combat.playerStatuses?.[t.id];
+  d *= statuses.dealtMult(combat.playerStatuses?.[player.id]) * statuses.takenMult(victim);
   let weak = false;
   const e = t.enemy;
   if (e) {
@@ -245,7 +254,6 @@ function estimateHit(ctx: PreviewCtx, raw: number, t: HitTarget, action: string,
       d *= 1 + traits.weaknessBonus(player);
       weak = true;
     }
-    if ((e.statuses ?? []).some((s) => s.kind === 'shielded')) d *= 1 - ENEMY_SHIELD_PCT;
     if (combat.enemies.some((o) => o.id !== e.id && o.hp > 0 && o.elite && (o.elite === 'protector' || o.elite2 === 'protector'))) {
       d *= 1 - ELITE_PROTECT_PCT;
     }
@@ -255,7 +263,7 @@ function estimateHit(ctx: PreviewCtx, raw: number, t: HitTarget, action: string,
       if (!breaks) d *= 1 - BOSS_ARMOR_CUT;
     }
   }
-  return { dmg: Math.max(1, Math.round(d)), weak };
+  return { dmg: Math.max(0, Math.max(1, Math.round(d)) - statuses.shieldLeft(victim)), weak };
 }
 
 /** Phase 9: weakness bonus of the acting player (Elfo +50%), set by buildGuide. */
@@ -320,7 +328,6 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     players,
     player: me,
     bonus: (inRelay ? RELAY_DMG_BONUS : 0) + raceBonus,
-    weak: coop && (combat.playerStatuses?.[me.id] ?? []).some((s) => s.kind === 'weak'),
   };
   const targets = targetsFor(combat, players, me);
   previewWeakPct = Math.round(traits.weaknessBonus(me) * 100);
@@ -372,10 +379,14 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     let withDef = 0;
     for (const e of aimed) {
       const phaseMult = e.isBoss && e.bossPhase === 2 ? BOSS_PHASE2_DMG_MULT : 1;
-      const raw = e.dmg * (e.intent?.heavy ? HEAVY_MULT : 1) * phaseMult * (e.intent?.area ? BOSS_AREA_MULT : 1);
+      const raw =
+        e.dmg * (e.intent?.heavy ? HEAVY_MULT : 1) * phaseMult * (e.intent?.area ? BOSS_AREA_MULT : 1) * statuses.dealtMult(e.statuses);
       without += estimateIncoming(combat, me, raw, false, players);
       withDef += estimateIncoming(combat, me, raw, true, players);
     }
+    const myShield = statuses.shieldLeft(combat.playerStatuses?.[me.id]);
+    without = Math.max(0, without - myShield);
+    withDef = Math.max(0, withDef - myShield);
     put('defend', '_', {
       short: withDef < without ? `Recibes ~${withDef} en vez de ~${without}` : `Recibes ~${withDef} (-${defPct}%)`,
       detail: `Hasta tu próximo turno recibes un ${defPct}% menos de daño${muralla}. Te van a atacar: ~${without} sin defender, ~${withDef} defendiendo.`,
@@ -404,12 +415,12 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     if (me.playerClass === 'Fighter' && coop && targets.length > 1) {
       let sum = 0;
       for (const t of targets) sum += estimateHit(ctx, base * SPECIAL_MULT.fighterAll, t, 'special').dmg;
-      put('special', '_', { short: `~${sum} a todos`, detail: `${cls.specialName}: golpea a todos los enemigos (~${sum} en total). Más daño con el minijuego 1-2-3.` });
+      put('special', '_', { short: `~${sum} a todos`, detail: `${cls.specialName}: golpea a todos los enemigos (~${sum} en total) y los deja Lentos. Más daño con el minijuego 1-2-3.` });
     } else {
       const mult = me.playerClass === 'Fighter' ? SPECIAL_MULT.fighterSingle : me.playerClass === 'Wizard' ? SPECIAL_MULT.wizard : SPECIAL_MULT.rogue;
       for (const t of targets) {
         const h = estimateHit(ctx, base * mult, t, 'special');
-        put('special', t.id, dmgPreview(h.dmg, t, h.weak, `${cls.specialName}: x${mult} de daño, nunca falla${me.playerClass === 'Wizard' ? ' y quema' : ''}. Más daño con el minijuego 1-2-3.`));
+        put('special', t.id, dmgPreview(h.dmg, t, h.weak, `${cls.specialName}: x${mult} de daño, nunca falla y ${me.playerClass === 'Wizard' ? 'quema' : me.playerClass === 'Rogue' ? 'deja Débil' : 'deja Lento'}. Más daño con el minijuego 1-2-3.`));
       }
     }
   }
@@ -419,13 +430,13 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     if (!act || !unlocked.includes(node.id) || (cds[act] ?? 0) > 0) continue;
     if (act === 'skill_shield') {
       const heal = 8 + Math.round(me.maxHp * 0.2);
-      put(act, '_', { short: `Cura ~${heal} al grupo`, detail: `${node.name}: cura ~${heal} a cada aliado vivo y todos reciben -20% de daño hasta su turno.` });
+      put(act, '_', { short: `Cura ~${heal} al grupo`, detail: `${node.name}: cura ~${heal} a cada aliado vivo y todos reciben -20% de daño hasta su turno, con un Escudo del ${Math.round(STATUS_TUNING.groupShieldHp * 100)}% de su vida.` });
     } else {
       const pierce = act === 'skill_pierce';
       const mult = pierce ? SKILL_PIERCE_MULT : SKILL_SAFE_MULT;
       for (const t of targets) {
         const h = estimateHit(ctx, base * mult, t, act, pierce);
-        put(act, t.id, dmgPreview(h.dmg, t, h.weak, `${node.name}: x${mult} de daño, nunca falla${pierce ? ', ignora la Defensa' : ''}.`));
+        put(act, t.id, dmgPreview(h.dmg, t, h.weak, `${node.name}: x${mult} de daño, nunca falla${pierce ? `, ignora la Defensa y aturde el ${Math.round((t.enemy?.isBoss ? STATUS_TUNING.pierceStunChanceBoss : STATUS_TUNING.pierceStunChance) * 100)}% de las veces` : ''}.`));
       }
     }
   }
@@ -490,7 +501,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     for (const a of allies.filter((x) => x.hp <= 0 && !rescued.includes(x.id))) {
       const pct = (me.race ?? 'Human') === 'Human' ? RACE_TUNING.humanRescueHpPct : RESCUE_HP_PCT;
       const back = Math.max(1, Math.round(a.maxHp * pct));
-      put('rescue', a.id, { short: `Vuelve con ~${back} vida`, detail: `Rescate: usas tu turno para levantar a ${a.name} con el ${Math.round(pct * 100)}% de su vida (una vez por combate).` });
+      put('rescue', a.id, { short: `Vuelve con ~${back} vida`, detail: `Rescate: usas tu turno para levantar a ${a.name} con el ${Math.round(pct * 100)}% de su vida y Regeneración (una vez por combate).` });
     }
   }
 

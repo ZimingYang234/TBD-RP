@@ -17,6 +17,9 @@ import type {
   EnemyTellKind,
   TrapKind,
   GmEventKind,
+  CombatStatus,
+  StatusDef,
+  StatusKind,
 } from './types.js';
 
 export const GAME_TITLE = 'TBD';
@@ -613,7 +616,7 @@ export const SKILL_TREE: SkillNodeDef[] = [
     cost: 2,
     requires: 'guard_1',
     combatAction: 'skill_shield',
-    description: 'Activa (recarga 5 turnos): Cura al grupo según tu Vida y reduce un 20% el daño que recibe hasta su próximo turno.',
+    description: 'Activa (recarga 5 turnos): Cura al grupo según tu Vida y reduce un 20% el daño que recibe hasta su próximo turno. Da un Escudo del 5% de la vida.',
   },
   {
     id: 'focus_1',
@@ -633,7 +636,7 @@ export const SKILL_TREE: SkillNodeDef[] = [
     cost: 2,
     requires: 'focus_1',
     combatAction: 'skill_pierce',
-    description: 'Activa (recarga 4 turnos): Nunca falla. Inflige x1.4 de tu daño e ignora la Defensa.',
+    description: 'Activa (recarga 4 turnos): Nunca falla. Inflige x1.4 de tu daño e ignora la Defensa. 25% de Aturdir (jefes 10%).',
   },
   {
     id: 'martial_3',
@@ -686,7 +689,7 @@ export const PLAYER_CLASSES: Record<PlayerClass, ClassTemplate> = {
     initial: 'G',
     initiativeMod: 1,
     specialName: 'Tajo Sísmico',
-    specialDesc: 'x1.0 a todos (x1.6 si queda uno)',
+    specialDesc: 'x1.0 a todos (x1.6 si queda uno) + Lento',
     colorHex: '#e05a47',
     colorNum: 0xe05a47,
     shortDesc: 'Golpea a todo el grupo enemigo',
@@ -708,7 +711,7 @@ export const PLAYER_CLASSES: Record<PlayerClass, ClassTemplate> = {
     initial: 'P',
     initiativeMod: 3,
     specialName: 'Golpe Furtivo',
-    specialDesc: 'x1.8 de daño a un objetivo',
+    specialDesc: 'x1.8 de daño a un objetivo + Débil',
     colorHex: '#48b878',
     colorNum: 0x48b878,
     shortDesc: 'Atacante ágil (+1 daño base)',
@@ -802,12 +805,59 @@ export const ELF_DODGE_BANDS = [11, 8, 5];
 /** Phase 15: the enemy telegraph window is this many times longer for an Elfo target. */
 export const ELF_DODGE_WINDOW_MULT = 3;
 
-/** Status damage per turn as a share of the victim's max HP. */
+/** Burn/poison length and damage per turn as a share of the victim's max HP. */
 export const STATUS_TURNS = 2;
 export const STATUS_DOT_PCT: Record<'burn' | 'poison', { normal: number; boss: number }> = {
   burn: { normal: 0.04, boss: 0.015 },
   poison: { normal: 0.03, boss: 0.01 },
 };
+/** Phase 21: status numbers. Shares of max HP where it says HP. */
+export const STATUS_TUNING = {
+  furyDealt: 0.3,
+  furyTaken: 0.15,
+  weakDealt: 0.25,
+  frozenTaken: 0.2,
+  regenHp: { normal: 0.05, boss: 0.015 },
+  /** Enemy "Se escuda". */
+  enemyShieldHp: 0.1,
+  enemyShieldTurns: 2,
+  /** Escudo de Grupo, on top of its -20%. */
+  groupShieldHp: 0.05,
+  groupShieldTurns: 1,
+  /** Heavy hits of ice, siren and witch enemies. */
+  weakTurns: 1,
+  slowTurns: 1,
+  /** Gruk's horn on his goblins. */
+  hornFuryTurns: 2,
+  /** Trasgo Minero explosion. */
+  bombStunTurns: 1,
+  /** Descarga Certera. */
+  pierceStunChance: 0.25,
+  pierceStunChanceBoss: 0.1,
+  /** Rescate: the ally comes back with Regeneración. */
+  rescueRegenTurns: 2,
+};
+const sPct = (n: number): string => `${Math.round(n * 1000) / 10}%`;
+/** Phase 21: the one table of statuses (order = Grimorio order). */
+export const STATUS_DEFS: Record<StatusKind, StatusDef> = {
+  burn: { id: 'burn', name: 'Quemadura', emoji: '🔥', color: '#ff8a3d', text: `Pierde un ${sPct(STATUS_DOT_PCT.burn.normal)} de vida al empezar su turno.`, maxTurns: 3, counts: 'start', strength: 7 },
+  poison: { id: 'poison', name: 'Veneno', emoji: '☠️', color: '#5fd35f', text: `Pierde un ${sPct(STATUS_DOT_PCT.poison.normal)} de vida al empezar su turno.`, stacks: true, maxTurns: 3, counts: 'start', strength: 6 },
+  stun: { id: 'stun', name: 'Aturdido', emoji: '💫', color: '#ffe14d', text: 'Pierde su próximo turno.', maxTurns: 1, counts: 'start', strength: 11 },
+  frozen: { id: 'frozen', name: 'Congelado', emoji: '❄️', color: '#8fe3ff', text: `Pierde su próximo turno. El próximo golpe le hace +${sPct(STATUS_TUNING.frozenTaken)}.`, maxTurns: 1, counts: 'start', strength: 10 },
+  fury: { id: 'fury', name: 'Furia', emoji: '😡', color: '#ff4d4d', text: `Hace +${sPct(STATUS_TUNING.furyDealt)} de daño y recibe +${sPct(STATUS_TUNING.furyTaken)}.`, maxTurns: 3, counts: 'end', strength: 9 },
+  weak: { id: 'weak', name: 'Débil', emoji: '💔', color: '#c39bff', text: `Hace -${sPct(STATUS_TUNING.weakDealt)} de daño.`, maxTurns: 3, counts: 'end', strength: 5 },
+  slow: { id: 'slow', name: 'Lento', emoji: '🐌', color: '#d0a16b', text: 'Actúa el último de la ronda.', maxTurns: 3, counts: 'end', strength: 4 },
+  shield: { id: 'shield', name: 'Escudo', emoji: '🛡️', color: '#5aa9ff', text: 'Absorbe daño hasta gastar sus puntos.', maxTurns: 3, counts: 'start', strength: 8 },
+  regen: { id: 'regen', name: 'Regeneración', emoji: '💚', color: '#4be08a', text: `Recupera un ${sPct(STATUS_TUNING.regenHp.normal)} de vida al empezar su turno.`, maxTurns: 3, counts: 'start', strength: 3 },
+  chilled: { id: 'chilled', name: 'Helado', emoji: '🧊', color: '#b9ecff', text: 'Su próximo golpe hace -30%.', maxTurns: 3, counts: 'start', strength: 2 },
+  cursed: { id: 'cursed', name: 'Maldito', emoji: '💜', color: '#b05cff', text: 'Recibe la mitad de curación.', maxTurns: 3, counts: 'start', strength: 1 },
+};
+/** Statuses that make the owner lose the next turn. */
+export function losesTurn(statuses: CombatStatus[] | undefined): StatusKind | null {
+  const list = statuses ?? [];
+  if (list.some((s) => s.kind === 'frozen')) return 'frozen';
+  return list.some((s) => s.kind === 'stun') ? 'stun' : null;
+}
 
 /** Enemies. x = average party level - 1. */
 export function enemyDefense(level: number): number {
@@ -1011,15 +1061,12 @@ export const BOSS_KEY_BY_REGION: Record<string, { id: string; label: string }> =
 };
 
 /** Phase 4: enemies and bosses. */
-/** Ice/siren/witch heavy attack: the target's next hit deals this much less. */
-export const ENEMY_WEAKEN_PCT = 0.3;
-/** Stone/crab/golem/skeleton heavy attack: no x1.6, the enemy shields its next hit taken. */
-export const ENEMY_SHIELD_PCT = 0.4;
 export const ENEMY_SPECIAL_LABELS: Record<EnemySpecial, string> = {
   poison: 'Golpe pesado + Veneno',
   burn: 'Golpe pesado + Quemadura',
-  weaken: 'Golpe pesado: tu próximo golpe -30%',
-  shield: 'Se escuda (-40% al próximo golpe que reciba)',
+  weaken: 'Golpe pesado + Débil',
+  slow: 'Golpe pesado + Lento',
+  shield: `Gana Escudo (absorbe un ${sPct(STATUS_TUNING.enemyShieldHp)} de su vida)`,
   plain: 'Golpe pesado (x1.6)',
 };
 
@@ -1286,6 +1333,9 @@ export const FX_LEVEL_UP_MS = 4500;
 export const FX_LEVEL_UP_CHEST_MS = 9000;
 /** Phase 14: battle screen. "¡Tu turno!" banner, attacker lunge, one effect per action. */
 export const FX_TURN_BANNER_MS = 1000;
+/** Phase 21: gap between status numbers, and how long the stars or ice of a lost turn stay. */
+export const FX_STATUS_STEP_MS = 550;
+export const FX_LOST_TURN_MS = 1500;
 export const FX_LUNGE_MS = 300;
 export const FX_EFFECT_MS = 650;
 
@@ -1332,7 +1382,7 @@ export const REGION_ENEMIES: Record<string, EnemyTemplateDef[]> = {
   ],
   ventisca: [
     { name: 'Espectro de Escarcha', initiativeMod: 3, role: 'glass', special: 'weaken' },
-    { name: 'Yeti de las Cumbres', initiativeMod: 2, role: 'tank', special: 'weaken' },
+    { name: 'Yeti de las Cumbres', initiativeMod: 2, role: 'tank', special: 'slow' },
   ],
   'plano-astral': [
     { name: 'Centinela Astral', initiativeMod: 3, role: 'glass', special: 'plain' },
@@ -1500,8 +1550,8 @@ export const TELL_INFO: Record<EnemyTellKind, { icon: string; name: string; warn
   howl: { icon: '🐺', name: 'Aullido', warn: 'Aullido: golpe pesado', counter: 'Defender' },
   aim: { icon: '🏹', name: 'Apunta', warn: 'Apunta a', counter: 'que se defienda con Defender' },
   cover: { icon: '🛡️', name: 'Se cubre', warn: 'Se cubre la próxima ronda (-50% de daño)', counter: 'golpea a otro' },
-  bomb: { icon: '🧨', name: 'Explosivo', warn: 'Explosivo', counter: 'mátalo primero' },
-  horn: { icon: '📯', name: 'Cuerno', warn: 'Va a tocar el cuerno: llega un Trasgo Saqueador', counter: 'acaba con los refuerzos' },
+  bomb: { icon: '🧨', name: 'Explosivo', warn: 'Explosivo contra todos: aturde 1 turno', counter: 'mátalo primero' },
+  horn: { icon: '📯', name: 'Cuerno', warn: 'Va a tocar el cuerno: llega un Trasgo Saqueador y los trasgos entran en Furia', counter: 'acaba con los refuerzos' },
 };
 /** First telegraph of enemy i comes at round 1 + i; after one, the next comes this many rounds later. */
 export const TELL_COOLDOWN_ROUNDS = 3;

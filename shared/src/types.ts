@@ -351,11 +351,48 @@ export type PublicPlayerState = Omit<PlayerState, 'token'> & {
 
 export type RoomPhase = 'lobby' | 'playing' | 'event' | 'combat';
 
-/** weak: the player's next hit deals -30%. cursed: healing halved. shielded (enemy): next hit taken -40%. */
-export type StatusKind = 'burn' | 'poison' | 'marked' | 'weak' | 'chilled' | 'frozen' | 'cursed' | 'shielded';
+/** Phase 21: every status. Players and enemies can have any of them. Names, texts and limits in STATUS_DEFS. */
+export type StatusKind =
+  | 'burn'
+  | 'poison'
+  | 'stun'
+  | 'frozen'
+  | 'fury'
+  | 'weak'
+  | 'slow'
+  | 'shield'
+  | 'regen'
+  | 'chilled'
+  | 'cursed';
+
+export interface StatusDef {
+  id: StatusKind;
+  name: string;
+  emoji: string;
+  color: string;
+  /** One line for the tap/hover text and the Grimorio. */
+  text: string;
+  /** Can stack (Veneno in Pantano de Bruma). */
+  stacks?: boolean;
+  maxTurns: number;
+  /** When a turn is counted: at the start or at the end of the owner's turn. */
+  counts: 'start' | 'end';
+  /** The portrait glows with the colour of the highest one. */
+  strength: number;
+}
+
+/** Phase 21: something a status did, so the screen can show it on its own (never mixed into a hit). */
+export interface StatusEvent {
+  seq: number;
+  /** Player or enemy id. */
+  targetId: string;
+  kind: StatusKind;
+  type: 'damage' | 'heal' | 'absorb' | 'lost-turn';
+  amount: number;
+}
 
 /** Phase 4: effect of an enemy's every-3rd heavy attack. */
-export type EnemySpecial = 'poison' | 'burn' | 'weaken' | 'shield' | 'plain';
+export type EnemySpecial = 'poison' | 'burn' | 'weaken' | 'slow' | 'shield' | 'plain';
 /** Phase 8: Formación role of one of 3 enemies. */
 export type FormationRole = 'guardian' | 'tirador' | 'sanador';
 export type EliteTrait = 'vampirico' | 'espinoso' | 'explosivo' | 'veloz' | 'protector' | 'maldito';
@@ -395,6 +432,12 @@ export interface CombatStatus {
   mult?: number;
   /** Phase 5: poison stacks (Pantano de Bruma, max 3). */
   stacks?: number;
+  /** Phase 21: Escudo points left. */
+  amount?: number;
+  /** Phase 21: Congelado already gave its extra damage to one hit. */
+  cracked?: boolean;
+  /** Phase 21: put on during the owner's own turn, so the end of that turn does not count. */
+  fresh?: boolean;
 }
 
 export interface CombatEnemy {
@@ -625,6 +668,12 @@ export interface CombatState {
   perfectDodgesByPlayer?: Record<string, number>;
   godlyCurse?: boolean;
   playerStatuses?: Record<string, CombatStatus[]>;
+  /** Phase 21: last things the statuses did, oldest first. */
+  statusEvents?: StatusEvent[];
+  /** Phase 21: who lost their last turn (nobody loses two in a row). */
+  lostTurnIds?: string[];
+  /** Phase 21: ids in normal turn order while someone is Lento. */
+  slowBaseOrder?: string[];
   /** Per-player item trait state for this fight (see server/src/traits.ts). */
   traitState?: Record<string, Record<string, number>>;
   /** Phase 3: shared Duo bar (0-100). Resets each fight. */
@@ -733,6 +782,8 @@ export interface CombatEndedPayload {
   /** Items dropped per player after a win. */
   lootByPlayer?: Record<string, LootDrop[]>;
   lastRoll?: DiceRollBreakdown | null;
+  /** Phase 21: last status events of the fight (a burn can win it). */
+  statusEvents?: StatusEvent[];
   room: PublicRoomState;
 }
 
