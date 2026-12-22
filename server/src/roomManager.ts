@@ -3905,13 +3905,13 @@ export class RoomManager {
       const race = player.race ?? 'Human';
       const skillName = RACE_SKILL[race].name;
       if (race === 'Elf') {
-        // Disparo Certero: guaranteed crit, always counts as the weakness, never misses
+        // Disparo Certero: always counts as the weakness, never misses
         const target = resolveTarget();
         if ('error' in target) return target;
         hitCtx.forceWeak = true;
         const tb = preAttack('skill_safe', target.info);
         const dmg = this.rollPlayerDamage(player, tb.bonus);
-        const total = target.applyDamage(hitFor(dmg.raw * tb.mult * CRIT_MULTIPLIER, target));
+        const total = target.applyDamage(hitFor(dmg.raw * tb.mult * RACE_TUNING.elfShotMult, target));
         landed('skill_safe', total, target.enemy ?? null, target.rival ?? null);
         const headline = `¡${skillName}! ${total} de daño`;
         roll = {
@@ -3923,7 +3923,7 @@ export class RoomManager {
           actionType: 'skill_race',
           headline,
           hit: true,
-          critical: true,
+          critical: false,
           damageDice: dmg.expr,
           damageRolls: dmg.rolls,
           damageMod: dmg.flat,
@@ -5569,7 +5569,7 @@ export class RoomManager {
       for (const n of p8.notes) if (!ctx.notes.includes(n)) ctx.notes.push(n);
     }
     // Phase 7: hitting the weakness = +25%, then the weakness changes (never the same twice)
-    // Phase 9: Ojo Certero (+50%), Disparo Certero always counts as the weakness
+    // Phase 9: Ojo Certero (+35%), Disparo Certero always counts as the weakness
     if (combat.mode === 'pve' && (ctx.forceWeak || guide.hitsWeakness(enemy, actionType))) {
       const before = d;
       d *= 1 + traits.weaknessBonus(player);

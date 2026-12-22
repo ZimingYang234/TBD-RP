@@ -613,7 +613,7 @@ export function raceCritPct(p: PlayerState): number {
   return raceOf(p) === 'Elf' ? RACE_TUNING.elfCritPct : 0;
 }
 
-/** Ojo Certero: hitting a weakness gives +50% instead of +25%. */
+/** Ojo Certero: hitting a weakness gives +35% instead of +25%. */
 export function weaknessBonus(p: PlayerState): number {
   return raceOf(p) === 'Elf' ? RACE_TUNING.elfWeaknessBonus : WEAKNESS_DMG_BONUS;
 }
