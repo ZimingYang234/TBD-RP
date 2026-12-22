@@ -3,7 +3,7 @@ import { getSavedQuality } from './quality';
 
 /** Phase 12: combat effects. Numbers live in a fixed layer on document.body so renderCombat() can rebuild freely. */
 
-export type FloatKind = 'hit' | 'crit' | 'miss' | 'heal' | 'gold-loss' | 'gold-gain';
+export type FloatKind = 'hit' | 'crit' | 'miss' | 'heal' | 'gold-loss' | 'gold-gain' | 'status';
 
 const LAYER_ID = 'combat-fx-layer';
 
@@ -29,13 +29,14 @@ function layer(): HTMLElement {
 }
 
 /** Float a number over `target`. `stack` offsets numbers that land on the same target at once. */
-export function floatNumber(target: Element | null, text: string, kind: FloatKind, stack = 0): void {
+export function floatNumber(target: Element | null, text: string, kind: FloatKind, stack = 0, color = ''): void {
   if (!target) return;
   const rect = target.getBoundingClientRect();
   if (rect.width === 0 && rect.height === 0) return;
   const el = document.createElement('div');
   el.className = `fx-float fx-${kind}`;
   el.textContent = text;
+  if (color) el.style.color = color;
   el.style.left = `${rect.left + rect.width / 2}px`;
   el.style.top = `${rect.top + Math.min(rect.height / 2, 40) - stack * 26}px`;
   el.style.animationDuration = `${FX_FLOAT_MS}ms`;
@@ -50,6 +51,28 @@ export function shakePortrait(portrait: Element | null, crit: boolean): void {
   portrait.classList.remove('fx-shake', 'fx-shake-crit');
   void (portrait as HTMLElement).offsetWidth;
   portrait.classList.add(cls);
+}
+
+/** Phase 21: stars or ice over a portrait that just lost its turn. */
+export function lostTurnEffect(portrait: Element | null, kind: 'stun' | 'frozen', ms: number): void {
+  const c = portrait ? centerOf(portrait) : null;
+  if (!portrait || !c) return;
+  const size = Math.max(48, portrait.getBoundingClientRect().width * 1.15);
+  const el = document.createElement('div');
+  el.className = `fx-lost fx-lost-${kind}${fxReduced() ? ' fx-static' : ''}`;
+  el.style.left = `${c.x}px`;
+  el.style.top = `${c.y}px`;
+  el.style.width = `${size}px`;
+  el.style.height = `${size}px`;
+  el.style.fontSize = `${size * 0.34}px`;
+  el.innerHTML = dazeInner(kind);
+  layer().appendChild(el);
+  window.setTimeout(() => el.remove(), ms);
+}
+
+/** Stars turning over the head, or ice over the face. */
+export function dazeInner(kind: 'stun' | 'frozen'): string {
+  return kind === 'stun' ? '<span class="daze-ring"><i>⭐</i><i>⭐</i><i>⭐</i></span>' : '<span class="daze-ice">❄️</span>';
 }
 
 /** Big banner in the middle of the screen. `flash` adds a white screen flash (not on low quality). */

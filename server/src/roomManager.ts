@@ -61,9 +61,7 @@ import {
   WEAKNESS_DMG_BONUS,
   WEAKNESS_HP_BONUS,
   ELITE_VAMP_PCT,
-  ENEMY_SHIELD_PCT,
   ENEMY_SPECIAL_LABELS,
-  ENEMY_WEAKEN_PCT,
   HP_PER_LEVEL,
   HUMAN_XP_MULT,
   LEVEL_DICE_STEP,
@@ -87,7 +85,9 @@ import {
   SPECIAL_MULT,
   SPRING_COOLDOWN_MS,
   SPRING_HEAL_PCT,
-  STATUS_DOT_PCT,
+  STATUS_DEFS,
+  STATUS_TUNING,
+  losesTurn,
   STATUS_TURNS,
   TAVERN_JACKPOT_MULT,
   TAVERN_WIN_MIN,
@@ -213,7 +213,6 @@ import {
   type EliteTrait,
   type CombatState,
   type DuoRequestState,
-  type CombatStatus,
   type CombatTurnEntry,
   type DiceRollBreakdown,
   type Direction,
@@ -236,7 +235,6 @@ import {
   type RoomPhase,
   type SecretQuestionState,
   type SkillNodeId,
-  type StatusKind,
   type TavernResultPayload,
   type DamageReductionInfo,
 } from '@tbd/shared';
@@ -247,6 +245,7 @@ import * as regionTraits from './regionTraits.js';
 import * as guide from './combatGuide.js';
 import * as party from './party.js';
 import * as tells from './goblinTells.js';
+import * as statuses from './statuses.js';
 import {
   spawnBlueCreatureEnemy,
   spawnBossForRegion,
@@ -692,6 +691,7 @@ export class RoomManager {
           room.combat.luckStreakByPlayer = room.combat.luckStreakByPlayer ?? {};
           room.combat.bossQueue = [];
           room.combat.duoRequest = null;
+          statuses.cleanSaved(room.combat);
         }
 
         if (
@@ -1087,6 +1087,7 @@ export class RoomManager {
     if (p8.mult !== 1) add(p8.notes.map((n) => n.split(/ [x-]/)[0]).join(' + ') || 'Equipo', p8.mult);
     if ((combat?.raphaelChargeByPlayer?.[player.id] ?? 0) > 0) add('Raphael', 0.7);
     if (combat?.godlyCurse) add('Maldición', 0.1);
+    add('Estados', statuses.takenMult(combat?.playerStatuses?.[player.id]));
     if ((combat?.urielRoundsByPlayer?.[player.id] ?? 0) > 0) add('Uriel', 0);
     return {
       total: Math.round((1 - mult) * 100),
@@ -2979,32 +2980,130 @@ export class RoomManager {
     return Boolean(e && e.hp > 0);
   }
 
-  private advanceTurnIndex(room: InternalRoom): void {
-    const combat = room.combat;
-    if (!combat || combat.turnOrder.length === 0) return;
+  /**
+   * Phase 21: a combatant's turn starts. Burn, poison and regeneration act now, on their own, then
+   * Aturdido/Congelado take the turn away. Returns false when there is no turn to play.
+   */
+  private beginTurn(room: InternalRoom, entry: CombatTurnEntry): boolean {
+    const combat = room.combat as CombatState;
+    const world = this.traitWorld(room);
+    const enemy = entry.kind === 'enemy' ? combat.enemies.find((e) => e.id === entry.id) : undefined;
+    const player = entry.kind === 'player' ? room.players.find((p) => p.id === entry.id) : undefined;
+    const unit = enemy ?? player;
+    if (!unit) return false;
 
-    const total = combat.turnOrder.length;
+    let hurt = false;
+    let fatal: string | null = null;
+    for (const st of statuses.listOf(combat, entry.id)) {
+      const amount = statuses.tickAmount(st, unit.maxHp, Boolean(enemy?.isBoss));
+      if (amount <= 0) continue;
+      const def = STATUS_DEFS[st.kind];
+      const before = unit.hp;
+      if (st.kind === 'regen') {
+        if (player) traits.onHeal(world, player, amount, false);
+        else unit.hp = Math.min(unit.maxHp, unit.hp + amount);
+        const gained = unit.hp - before;
+        if (gained <= 0) continue;
+        statuses.pushEvent(combat, entry.id, st.kind, 'heal', gained);
+        this.pushLog(combat, `${def.emoji} ${def.name}: +${gained} (${unit.name})`);
+        continue;
+      }
+      // Never kills a player
+      unit.hp = Math.max(player ? 1 : 0, unit.hp - amount);
+      const lost = before - unit.hp;
+      if (lost > 0) {
+        hurt = true;
+        statuses.pushEvent(combat, entry.id, st.kind, 'damage', lost);
+        this.pushLog(combat, `${def.emoji} ${def.name}: -${lost} (${unit.name})`);
+      }
+      if (st.kind === 'poison' && st.sourceId && st.sourceId !== entry.id) traits.onPoisonTick(world, [st.sourceId]);
+      if (unit.hp <= 0) {
+        fatal = def.name;
+        break;
+      }
+    }
+    statuses.countDown(combat, entry.id, 'start');
+
+    if (enemy && hurt) {
+      if (enemy.hp <= 0) regionTraits.tryRevive(world, enemy, 'dot');
+      this.checkBossPhase(combat);
+      this.afterEnemyDamage(room);
+      traits.onKill(world);
+      if (enemy.hp <= 0) {
+        const summary = `${enemy.name} cae por ${fatal ?? 'sus heridas'}.`;
+        this.pushLog(combat, summary);
+        if (!combat.enemies.some((e) => e.hp > 0)) {
+          combat.lastRoll = {
+            actorId: enemy.id,
+            actorName: enemy.name,
+            actorKind: 'enemy',
+            actionType: 'skip',
+            headline: `¡Cae por ${fatal ?? 'sus heridas'}!`,
+            summary,
+          };
+        }
+        return false;
+      }
+    }
+
+    const lostBy = losesTurn(statuses.listOf(combat, entry.id));
+    if (!lostBy) {
+      combat.lostTurnIds = (combat.lostTurnIds ?? []).filter((id) => id !== entry.id);
+      return true;
+    }
+    statuses.remove(combat, entry.id, 'stun');
+    statuses.remove(combat, entry.id, 'frozen');
+    combat.lostTurnIds = [...(combat.lostTurnIds ?? []).filter((id) => id !== entry.id), entry.id];
+    combat.defendingIds = combat.defendingIds.filter((id) => id !== entry.id);
+    statuses.pushEvent(combat, entry.id, lostBy, 'lost-turn');
+    this.pushLog(combat, `${STATUS_DEFS[lostBy].emoji} ${STATUS_DEFS[lostBy].name}: ${unit.name} pierde el turno.`);
+    statuses.countDown(combat, entry.id, 'end');
+    return false;
+  }
+
+  /** Ends the current turn and starts the next one. Returns true when no enemy is left (a burn or poison won the fight). */
+  private advanceTurnIndex(room: InternalRoom): boolean {
+    const combat = room.combat;
+    if (!combat || combat.turnOrder.length === 0) return false;
+    const won = (): boolean => combat.mode === 'pve' && !combat.enemies.some((e) => e.hp > 0);
+    if (won()) return true;
+
+    const ending = combat.turnOrder[combat.turnIndex];
+    if (ending) statuses.countDown(combat, ending.id, 'end');
+
     const pick = (idx: number): boolean => {
       const candidate = combat.turnOrder[idx];
       if (!candidate || !this.isCombatantAlive(room, candidate)) return false;
-      // Phase 4: a frozen player loses this turn
-      if (candidate.kind === 'player' && this.hasPlayerStatus(combat, candidate.id, 'frozen')) {
-        this.removePlayerStatus(combat, candidate.id, 'frozen');
-        combat.defendingIds = combat.defendingIds.filter((id) => id !== candidate.id);
-        this.pushLog(combat, `${candidate.name} está congelado y pierde su turno.`);
-        return false;
-      }
       combat.turnIndex = idx;
+      if (!this.beginTurn(room, candidate)) return false;
       if (candidate.kind === 'enemy') this.refreshAllAlerts(room);
       return true;
     };
 
     // Rest of the current round
-    for (let idx = combat.turnIndex + 1; idx < total; idx++) {
-      if (pick(idx)) return;
+    for (let idx = combat.turnIndex + 1; idx < combat.turnOrder.length; idx++) {
+      if (pick(idx)) return false;
+      if (won()) return true;
     }
+    // Everybody can lose the same round, so look a few rounds ahead
+    for (let tries = 0; tries < 3; tries++) {
+      this.startRound(room, combat);
+      for (let idx = 0; idx < combat.turnOrder.length; idx++) {
+        if (pick(idx)) return false;
+        if (won()) return true;
+      }
+    }
+    return false;
+  }
 
-    // New round
+  /** Next turn, then the result for the clients: the fight goes on, or a status just ended it. */
+  private nextTurn(room: InternalRoom, roll: DiceRollBreakdown): CombatStepOutcome {
+    if (this.advanceTurnIndex(room)) return { type: 'ended', outcome: this.finishCombat(room, true) };
+    this.scheduleSave();
+    return { type: 'updated', room, roll };
+  }
+
+  private startRound(room: InternalRoom, combat: CombatState): void {
     combat.round += 1;
     combat.support = null;
     // Phase 8: Sanador heals the weakest enemy every 2 rounds
@@ -3024,12 +3123,12 @@ export class RoomManager {
       if (uriel[id] > 0) uriel[id] -= 1;
     }
     combat.urielRoundsByPlayer = uriel;
-    // Phase 5: map rule at round start (may reverse the turn order, so search the new order from the top)
+    // Phase 5: map rule at round start (may reverse the turn order)
+    statuses.restoreOrder(combat);
     regionTraits.onRoundStart(this.regionWorld(room));
+    // Phase 21: Lento acts last
+    statuses.sendSlowLast(combat);
     this.announceTells(room);
-    for (let idx = 0; idx < total; idx++) {
-      if (pick(idx)) return;
-    }
   }
 
   public performCombatAction(
@@ -3169,25 +3268,6 @@ export class RoomManager {
     combat.defendingIds = combat.defendingIds.filter((id) => id !== player.id);
     // Phase 9: Provocar ends, the Invocador counts own turns
     traits.onOwnTurnStart(world, player);
-
-    // Tick player status effects (burn/poison) at start of turn
-    const myStatuses = combat.playerStatuses[player.id] ?? [];
-    if (myStatuses.length > 0) {
-      let dotTotal = 0;
-      const nextStatuses: CombatStatus[] = [];
-      const poisoners: string[] = [];
-      for (const st of myStatuses) {
-        dotTotal += this.statusDot(st.kind, player.maxHp, false, (st.mult ?? 1) * (st.stacks ?? 1));
-        if (st.kind === 'poison' && st.sourceId && st.sourceId !== player.id) poisoners.push(st.sourceId);
-        if (st.turns - 1 > 0) nextStatuses.push({ ...st, turns: st.turns - 1 });
-      }
-      combat.playerStatuses[player.id] = nextStatuses;
-      traits.onPoisonTick(this.traitWorld(room), poisoners);
-      if (dotTotal > 0) {
-        player.hp = Math.max(1, player.hp - dotTotal);
-        combat.log = [...combat.log, `${player.name} sufre ${dotTotal} de daño por estado.`].slice(-20);
-      }
-    }
     }
 
     // Phase 13: Trampas Trasgas, the trapped action still works but costs 10% max HP (never kills)
@@ -3201,13 +3281,10 @@ export class RoomManager {
       }
     }
 
-    // Phase 4: a weakened player's next hit deals -30%
     // Phase 5: map rules on this player's damage (Ventisca repeat penalty, Sol, Mareas)
     const frostPenalty = regionTraits.repeatPenalty(combat, player.id, action);
     const regionNote = regionTraits.globalDamageNote(combat);
     const hitCtx = {
-      weak: coop && this.hasPlayerStatus(combat, player.id, 'weak'),
-      weakUsed: false,
       weakBonus: 0,
       forceWeak: false,
       notes: traitNotes,
@@ -3261,12 +3338,7 @@ export class RoomManager {
           },
           rival: target,
           applyDamage: (dmg: number) => {
-            dmg = Math.max(1, Math.round(dmg * this.regionHitMult(hitCtx)));
-            const hit = traits.onHitTaken(world, target, dmg, { player });
-            regionTraits.storeDamage(combat, hit.damage);
-            traitNotes.push(...hit.notes);
-            target.hp = Math.max(0, target.hp - hit.damage);
-            return hit.damage;
+            return this.hitRival(room, player, target, dmg * this.regionHitMult(hitCtx), traitNotes);
           },
         };
       }
@@ -3580,7 +3652,10 @@ export class RoomManager {
             }
           }
         }
-        const headline = `¡Escudo de Grupo! +${healVal} Vida y -20% daño recibido`;
+        for (const ally of coop ? room.players.filter((p) => p.hp > 0) : [player]) {
+          statuses.apply(combat, ally.id, statuses.shieldStatus(ally.maxHp, STATUS_TUNING.groupShieldHp, STATUS_TUNING.groupShieldTurns));
+        }
+        const headline = `¡Escudo de Grupo! +${healVal} Vida, Escudo y -20% daño recibido`;
         roll = {
           actorId: player.id,
           actorName: player.name,
@@ -3763,7 +3838,7 @@ export class RoomManager {
         for (const e of living) {
           const hit = hitFor(dmg.raw * tb.mult * DUO_MULT_FIGHTER_WIZARD_ALL, { def: e.ac, defending: false });
           total += this.damageEnemy(room, player, e, hit, action, hitCtx);
-          e.statuses = [...(e.statuses ?? []).filter((x) => x.kind !== 'burn'), traits.makeStatus(player, 'burn')];
+          if (e.hp > 0) statuses.apply(combat, e.id, traits.makeStatus(player, 'burn'));
         }
         targetName = `${living.length} enemigo(s)`;
         targetIdOut = undefined;
@@ -3868,6 +3943,7 @@ export class RoomManager {
       const rescuePct = traits.rescueHpPct(world, player, RESCUE_HP_PCT);
       ally.hp = Math.max(1, Math.round(ally.maxHp * rescuePct));
       combat.playerStatuses[ally.id] = [];
+      statuses.apply(combat, ally.id, { kind: 'regen', turns: STATUS_TUNING.rescueRegenTurns });
       combat.rescuedIds = [...(combat.rescuedIds ?? []), ally.id];
       roll = {
         actorId: player.id,
@@ -3948,18 +4024,29 @@ export class RoomManager {
     // Phase 9: Mago (subclass), the special burns every enemy
     if (coop && roll.hit && player.subclass === 'mage' && roll.actionType === 'special') {
       for (const e of combat.enemies.filter((x) => x.hp > 0)) {
-        e.statuses = [...(e.statuses ?? []).filter((st) => st.kind !== 'burn'), traits.makeStatus(player, 'burn')];
+        statuses.apply(combat, e.id, traits.makeStatus(player, 'burn'));
       }
       traits.feed(world, 'Mago: todos los enemigos arden');
     } else if (coop && roll.hit && roll.targetId && player.playerClass === 'Wizard' && roll.actionType === 'special') {
       // Class statuses on hit: Mago's special burns the target
       const hitEnemy = combat.enemies.find((e) => e.id === roll.targetId);
       if (hitEnemy && hitEnemy.hp > 0) {
-        hitEnemy.statuses = [
-          ...(hitEnemy.statuses ?? []).filter((st) => st.kind !== 'burn'),
-          traits.makeStatus(player, 'burn'),
-        ];
+        statuses.apply(combat, hitEnemy.id, traits.makeStatus(player, 'burn'));
       }
+    }
+    // Phase 21: Tajo Sísmico = Lento, Golpe Furtivo = Débil, Descarga Certera = Aturdido (chance)
+    if (coop && action === 'special' && player.playerClass === 'Fighter') {
+      for (const e of combat.enemies.filter((x) => x.hp > 0)) statuses.apply(combat, e.id, { kind: 'slow', turns: STATUS_TUNING.slowTurns });
+      traitNotes.push('+Lento');
+    }
+    const struck = coop ? combat.enemies.find((e) => e.id === roll.targetId && e.hp > 0) : undefined;
+    if (struck && action === 'special' && player.playerClass === 'Rogue') {
+      statuses.apply(combat, struck.id, { kind: 'weak', turns: STATUS_TUNING.weakTurns });
+      traitNotes.push('+Débil');
+    }
+    if (struck && action === 'skill_pierce') {
+      const odds = struck.isBoss ? STATUS_TUNING.pierceStunChanceBoss : STATUS_TUNING.pierceStunChance;
+      if (Math.random() < odds && statuses.apply(combat, struck.id, { kind: 'stun', turns: 1 })) traitNotes.push('¡Aturdido!');
     }
 
     // Phase 9: Invocador, the spirit hits a random enemy on every 3rd own turn
@@ -3969,7 +4056,7 @@ export class RoomManager {
         const pool = combat.enemies.filter((e) => e.hp > 0);
         const victim = pool[Math.floor(Math.random() * pool.length)];
         if (victim) {
-          const spiritCtx = { ...hitCtx, weak: false, forceWeak: false, weakBonus: 0, notes: [] as string[], regionNoted: true };
+          const spiritCtx = { ...hitCtx, forceWeak: false, weakBonus: 0, notes: [] as string[], regionNoted: true };
           const dealt = this.damageEnemy(room, player, victim, hitFor(spiritDmg, { def: victim.ac, defending: false }), 'spirit', spiritCtx);
           traits.feed(world, `Espíritu: ${dealt} a ${victim.name}`);
           traitNotes.push(`Espíritu ${dealt}`);
@@ -3977,14 +4064,12 @@ export class RoomManager {
       } else {
         const rival = room.players.find((p) => p.id !== player.id && p.hp > 0);
         if (rival) {
-          const hit = traits.onHitTaken(world, rival, hitFor(spiritDmg, { def: rival.ac, defending: combat.defendingIds.includes(rival.id), defMult: traits.defendMultFor(rival) }), { player });
-          rival.hp = Math.max(0, rival.hp - hit.damage);
-          traits.feed(world, `Espíritu: ${hit.damage} a ${rival.name}`);
+          const raw = hitFor(spiritDmg, { def: rival.ac, defending: combat.defendingIds.includes(rival.id), defMult: traits.defendMultFor(rival) });
+          traits.feed(world, `Espíritu: ${this.hitRival(room, player, rival, raw, [])} a ${rival.name}`);
         }
       }
     }
 
-    if (hitCtx.weakUsed) this.removePlayerStatus(combat, player.id, 'weak');
     if (hitCtx.weakBonus > 0) {
       roll.weakBonus = hitCtx.weakBonus;
       traitNotes.push(`¡Punto débil! +${hitCtx.weakBonus}`);
@@ -4020,7 +4105,7 @@ export class RoomManager {
     // Relevo: the receiver acts next, inside the giver's turn. After the receiver acts, the turn moves on.
     if (action !== 'relay') {
       if (inRelay) combat.relay = null;
-      this.advanceTurnIndex(room);
+      return this.nextTurn(room, roll);
     }
     this.scheduleSave();
     return { type: 'updated', room, roll };
@@ -4274,10 +4359,20 @@ export class RoomManager {
     return next;
   }
 
-  private statusDot(kind: StatusKind, maxHp: number, isBoss: boolean, mult = 1): number {
-    if (kind !== 'burn' && kind !== 'poison') return 0;
-    const pct = isBoss ? STATUS_DOT_PCT[kind].boss : STATUS_DOT_PCT[kind].normal;
-    return Math.max(1, Math.round(maxHp * pct * mult));
+  /** A player hit lands on a rival (PvP): map rule already in `raw`, then statuses, items and Escudo. */
+  private hitRival(room: InternalRoom, player: PlayerState, rival: PlayerState, raw: number, notes: string[]): number {
+    const combat = room.combat as CombatState;
+    const mine = statuses.listOf(combat, player.id);
+    const theirs = statuses.listOf(combat, rival.id);
+    notes.push(...statuses.hitNotes(mine, theirs));
+    const dmg = Math.max(1, Math.round(raw * statuses.dealtMult(mine) * statuses.takenMult(theirs)));
+    statuses.crackIce(combat, rival.id);
+    const hit = traits.onHitTaken(this.traitWorld(room), rival, dmg, { player });
+    notes.push(...hit.notes);
+    const dealt = statuses.absorb(combat, rival.id, hit.damage).damage;
+    regionTraits.storeDamage(combat, dealt);
+    rival.hp = Math.max(0, rival.hp - dealt);
+    return dealt;
   }
 
   private traitWorld(room: InternalRoom): traits.TraitWorld {
@@ -4303,7 +4398,7 @@ export class RoomManager {
         e.bossPhase = 2;
         combat.log = [
           ...combat.log,
-          `¡FASE 2! ${e.name} entra en furia (daño x${BOSS_PHASE2_DMG_MULT} y un ataque en área cada ronda).`,
+          `¡FASE 2! ${e.name} se desata (daño x${BOSS_PHASE2_DMG_MULT} y un ataque en área cada ronda).`,
         ].slice(-20);
       }
     }
@@ -4342,9 +4437,7 @@ export class RoomManager {
       };
       combat.lastRoll = relayRoll;
       combat.log = [...combat.log, relayRoll.summary].slice(-20);
-      this.advanceTurnIndex(room);
-      this.scheduleSave();
-      return { type: 'updated', room, roll: relayRoll };
+      return this.nextTurn(room, relayRoll);
     }
     const roll: DiceRollBreakdown = {
       actorId: activeTurn.id,
@@ -4360,9 +4453,7 @@ export class RoomManager {
     combat.defendingIds = combat.defendingIds.filter((id) => id !== activeTurn.id);
     combat.lastRoll = roll;
     combat.log = [...combat.log, roll.summary].slice(-20);
-    this.advanceTurnIndex(room);
-    this.scheduleSave();
-    return { type: 'updated', room, roll };
+    return this.nextTurn(room, roll);
   }
 
   public prepareEnemyTelegraph(roomCode: string): {
@@ -4614,9 +4705,13 @@ export class RoomManager {
     if (!enemy) {
       this.pendingEnemyTarget.delete(roomCode);
       combat.bossQueue = [];
-      this.advanceTurnIndex(room);
-      this.scheduleSave();
-      return null;
+      return this.nextTurn(room, {
+        actorId: activeTurn.id,
+        actorName: activeTurn.name,
+        actorKind: 'enemy',
+        actionType: 'skip',
+        summary: `${activeTurn.name} ya no puede actuar.`,
+      });
     }
 
     const livingAtStart = room.players.filter((p) => p.hp > 0);
@@ -4628,80 +4723,18 @@ export class RoomManager {
     this.pendingEnemyTarget.delete(roomCode);
     if (!plan) return null;
 
-    const endEnemyTurn = (): void => {
+    const endEnemyTurn = (done: DiceRollBreakdown): CombatStepOutcome => {
       if (!enemy.isBoss || (combat.bossQueue ?? []).length === 0) {
         combat.bossQueue = [];
-        this.advanceTurnIndex(room);
+        return this.nextTurn(room, done);
       }
+      this.scheduleSave();
+      return { type: 'updated', room, roll: done };
     };
 
     const world = this.traitWorld(room);
-    if (plan.turnStart) {
-      this.healRaphaelCharges(room);
-
-      // Manto Helado: a frozen enemy loses this turn
-      if (traits.onTurnStart(world, enemy)) {
-        combat.bossQueue = [];
-        this.advanceTurnIndex(room);
-        this.scheduleSave();
-        return {
-          type: 'updated',
-          room,
-          roll: {
-            actorId: enemy.id,
-            actorName: enemy.name,
-            actorKind: 'enemy',
-            actionType: 'skip',
-            headline: '¡Congelado!',
-            summary: `${enemy.name} está congelado y pierde su turno.`,
-          },
-        };
-      }
-
-      // Tick enemy status effects (burn/poison) at start of enemy turn
-      if (enemy.statuses && enemy.statuses.length > 0) {
-        let dot = 0;
-        const next: CombatStatus[] = [];
-        const poisoners: string[] = [];
-        for (const st of enemy.statuses) {
-          dot += this.statusDot(st.kind, enemy.maxHp, Boolean(enemy.isBoss), (st.mult ?? 1) * (st.stacks ?? 1));
-          if (st.kind === 'poison' && st.sourceId) poisoners.push(st.sourceId);
-          if (st.turns - 1 > 0) next.push({ ...st, turns: st.turns - 1 });
-        }
-        enemy.statuses = next;
-        traits.onPoisonTick(world, poisoners);
-        if (dot > 0) {
-          enemy.hp = Math.max(0, enemy.hp - dot);
-          combat.log = [...combat.log, `${enemy.name} sufre ${dot} de daño por quemadura/veneno.`].slice(-20);
-          if (enemy.hp <= 0) regionTraits.tryRevive(world, enemy, 'dot');
-          this.checkBossPhase(combat);
-          this.afterEnemyDamage(room);
-          traits.onKill(world);
-          if (enemy.hp <= 0) {
-            const anyAlive = combat.enemies.some((e) => e.hp > 0);
-            if (!anyAlive) {
-              return { type: 'ended', outcome: this.finishCombat(room, true) };
-            }
-            combat.bossQueue = [];
-            this.advanceTurnIndex(room);
-            this.scheduleSave();
-            return {
-              type: 'updated',
-              room,
-              roll: {
-                actorId: enemy.id,
-                actorName: enemy.name,
-                actorKind: 'enemy',
-                actionType: 'skip',
-                headline: `¡Derrotado por estado!`,
-                summary: `${enemy.name} cae por quemadura/veneno.`,
-              },
-            };
-          }
-        }
-      }
-    }
-
+    // Burn, poison and lost turns already happened when this turn started (beginTurn)
+    if (plan.turnStart) this.healRaphaelCharges(room);
     if (plan.turnStart && enemy.isBoss) this.bossTurnStart(room, enemy);
 
     const livingPlayers = room.players.filter((p) => p.hp > 0);
@@ -4726,9 +4759,7 @@ export class RoomManager {
         if (!room.players.some((p) => p.hp > 0)) {
           return { type: 'ended', outcome: this.finishCombat(room, false) };
         }
-        endEnemyTurn();
-        this.scheduleSave();
-        return { type: 'updated', room, roll: custom };
+        return endEnemyTurn(custom);
       };
       if (due.kind === 'horn') {
         this.blowHorn(room, enemy);
@@ -4792,6 +4823,7 @@ export class RoomManager {
         let total = 0;
         let blocked = 0;
         const notes: string[] = [];
+        const stunned: string[] = [];
         for (const lp of livingPlayers) {
           const raw = enemy.dmg * TELL_BOMB_MULT * (ENEMY_HIT_MIN + Math.random() * (ENEMY_HIT_MAX - ENEMY_HIT_MIN));
           const hit = this.resolveIncomingDamage(room, lp, raw, 0, enemy);
@@ -4800,6 +4832,7 @@ export class RoomManager {
           total += hit.damage;
           this.reflectUriel(room, hit.reflected);
           this.onEnemyHitPlayer(room, enemy, lp, hit.damage, notes);
+          if (lp.hp > 0 && statuses.apply(combat, lp.id, { kind: 'stun', turns: STATUS_TUNING.bombStunTurns })) stunned.push(lp.name);
         }
         traits.onKill(world);
         return endCustom({
@@ -4812,8 +4845,8 @@ export class RoomManager {
           hit: true,
           critical: true,
           damageTotal: total,
-          summary: `🧨 ¡BUM! El explosivo de ${enemy.name} alcanza a todo el grupo (${total} de daño en total).`,
-          plain: `${blocked > 0 ? `Defender paró ${blocked} de daño · ` : ''}🧨 ${enemy.name} explota contra todos: ${total} daño`,
+          summary: `🧨 ¡BUM! El explosivo de ${enemy.name} alcanza a todo el grupo (${total} de daño en total).${stunned.length > 0 ? ` 💫 Aturdidos: ${stunned.join(', ')}.` : ''}`,
+          plain: `${blocked > 0 ? `Defender paró ${blocked} de daño · ` : ''}🧨 ${enemy.name} explota contra todos: ${total} daño${stunned.length > 0 ? ' y Aturdido' : ''}`,
         });
       }
       this.refreshAllAlerts(room);
@@ -4834,9 +4867,7 @@ export class RoomManager {
       combat.lastRoll = chargeRoll;
       combat.log = [...combat.log, chargeRoll.summary].slice(-20);
       combat.bossQueue = [];
-      this.advanceTurnIndex(room);
-      this.scheduleSave();
-      return { type: 'updated', room, roll: chargeRoll };
+      return this.nextTurn(room, chargeRoll);
     }
 
     enemy.attacksMade = (enemy.attacksMade ?? 0) + 1;
@@ -4854,11 +4885,9 @@ export class RoomManager {
     let blockedByDefend = 0;
 
     if (shieldMove) {
-      enemy.statuses = [
-        ...(enemy.statuses ?? []).filter((st) => st.kind !== 'shielded'),
-        { kind: 'shielded', turns: 2 },
-      ];
-      hitNotes.push(`${enemy.name} se escuda (-40% al próximo golpe)`);
+      const guard = statuses.shieldStatus(enemy.maxHp, STATUS_TUNING.enemyShieldHp, STATUS_TUNING.enemyShieldTurns);
+      statuses.apply(combat, enemy.id, guard);
+      hitNotes.push(`${enemy.name} gana Escudo (${guard.amount})`);
     }
 
     let roll: DiceRollBreakdown;
@@ -4878,12 +4907,7 @@ export class RoomManager {
           this.reflectUriel(room, hit.reflected);
           this.onEnemyHitPlayer(room, enemy, lp, hit.damage, hitNotes);
           if (plan.special !== 'wave') {
-            combat.playerStatuses = combat.playerStatuses ?? {};
-            const cur = combat.playerStatuses[lp.id] ?? [];
-            combat.playerStatuses[lp.id] = [
-              ...cur.filter((s) => s.kind !== 'burn'),
-              { kind: 'burn', turns: STATUS_TURNS },
-            ];
+            statuses.apply(combat, lp.id, { kind: 'burn', turns: STATUS_TURNS });
           }
         }
       }
@@ -4933,18 +4957,21 @@ export class RoomManager {
         this.reflectUriel(room, resolved.reflected);
         if (plan.heavy && target.hp > 0) {
           if (enemy.special === 'poison' || enemy.special === 'burn') {
-            this.addPlayerStatus(combat, target.id, { kind: enemy.special, turns: STATUS_TURNS });
+            statuses.apply(combat, target.id, { kind: enemy.special, turns: STATUS_TURNS });
             hitNotes.push(enemy.special === 'poison' ? 'Veneno' : 'Quemadura');
           } else if (enemy.special === 'weaken') {
-            this.addPlayerStatus(combat, target.id, { kind: 'weak', turns: 2 });
-            hitNotes.push('tu próximo golpe -30%');
+            statuses.apply(combat, target.id, { kind: 'weak', turns: STATUS_TUNING.weakTurns });
+            hitNotes.push('Débil');
+          } else if (enemy.special === 'slow') {
+            statuses.apply(combat, target.id, { kind: 'slow', turns: STATUS_TUNING.slowTurns });
+            hitNotes.push('Lento');
           }
         }
         this.onEnemyHitPlayer(room, enemy, target, finalDmg, hitNotes);
         let statusNote = '';
         if (Math.random() < 0.25) {
-          const applied: StatusKind = Math.random() < 0.5 ? 'poison' : 'burn';
-          this.addPlayerStatus(combat, target.id, { kind: applied, turns: STATUS_TURNS });
+          const applied = Math.random() < 0.5 ? ('poison' as const) : ('burn' as const);
+          statuses.apply(combat, target.id, { kind: applied, turns: STATUS_TURNS });
           statusNote = applied === 'poison' ? ' (+Veneno)' : ' (+Quemadura)';
         }
         if (hitNotes.length > 0) statusNote += ` (${hitNotes.join(', ')})`;
@@ -5006,7 +5033,7 @@ export class RoomManager {
 
     traits.onKill(world);
     this.checkBossPhase(combat);
-    roll.plain = (shieldMove ? `${enemy.name} se escuda (-40% al próximo golpe) · ` : '') + (plan.area && roll.hit
+    roll.plain = (shieldMove ? `${enemy.name} gana Escudo (${statuses.shieldLeft(enemy.statuses)}) · ` : '') + (plan.area && roll.hit
         ? `${blockedByDefend > 0 ? `Defender paró ${blockedByDefend} de daño · ` : ''}${enemy.name} golpea a todos: ${roll.damageTotal ?? 0} daño`
         : guide.plainLine(roll, blockedByDefend));
     // Phase 9: Muralla / Provocar / Bailarín lines
@@ -5039,29 +5066,12 @@ export class RoomManager {
       return { type: 'ended', outcome };
     }
 
-    endEnemyTurn();
-    this.scheduleSave();
-    return { type: 'updated', room, roll };
+    return endEnemyTurn(roll);
   }
 
   // ---------------------------------------------------------------------------
   // Phase 4: enemies and bosses
   // ---------------------------------------------------------------------------
-
-  private hasPlayerStatus(combat: CombatState, playerId: string, kind: StatusKind): boolean {
-    return (combat.playerStatuses?.[playerId] ?? []).some((s) => s.kind === kind);
-  }
-
-  private addPlayerStatus(combat: CombatState, playerId: string, status: CombatStatus): void {
-    combat.playerStatuses = combat.playerStatuses ?? {};
-    const cur = combat.playerStatuses[playerId] ?? [];
-    combat.playerStatuses[playerId] = regionTraits.addStatus(combat, cur, status);
-  }
-
-  private removePlayerStatus(combat: CombatState, playerId: string, kind: StatusKind): void {
-    if (!combat.playerStatuses?.[playerId]) return;
-    combat.playerStatuses[playerId] = combat.playerStatuses[playerId].filter((s) => s.kind !== kind);
-  }
 
   private pushLog(combat: CombatState, msg: string): void {
     combat.log = [...combat.log, msg].slice(-20);
@@ -5137,6 +5147,7 @@ export class RoomManager {
     const combat = room.combat as CombatState;
     if (tells.addsAlive(combat) >= grukAddCap(room.players.length)) {
       this.pushLog(combat, `📯 ${enemy.name} toca el cuerno, pero no acude nadie más.`);
+      this.hornFury(combat, enemy);
       return;
     }
     const index = combat.enemies.filter((e) => e.summoned).length;
@@ -5148,6 +5159,14 @@ export class RoomManager {
     // Acts at the end of the round
     combat.turnOrder.push({ id: add.id, kind: 'enemy', name: add.name, initiative: 0, initiativeRoll: 0 });
     this.pushLog(combat, `📯 ¡${enemy.name} toca el cuerno! Llega ${add.name} (${add.hp} PV).`);
+    this.hornFury(combat, enemy);
+  }
+
+  /** Phase 21: the horn puts Gruk's goblins (not Gruk) in Furia. */
+  private hornFury(combat: CombatState, blower: CombatEnemy): void {
+    const goblins = combat.enemies.filter((e) => e.id !== blower.id && e.hp > 0 && e.name.startsWith('Trasgo'));
+    for (const g of goblins) statuses.apply(combat, g.id, { kind: 'fury', turns: STATUS_TUNING.hornFuryTurns });
+    if (goblins.length > 0) this.pushLog(combat, `😡 Furia: ${goblins.map((g) => g.name).join(', ')}.`);
   }
 
   private refreshAllAlerts(room: InternalRoom): void {
@@ -5157,7 +5176,7 @@ export class RoomManager {
   }
 
   /**
-   * A player hit lands on an enemy: applies weak, shields, Protector, Coloso armor,
+   * A player hit lands on an enemy: applies statuses, Protector, Coloso armor,
    * the crystal mirror and Espinoso. Returns the damage really dealt.
    */
   private damageEnemy(
@@ -5166,7 +5185,7 @@ export class RoomManager {
     enemy: CombatEnemy,
     dmg: number,
     actionType: string,
-    ctx: { weak: boolean; weakUsed: boolean; weakBonus?: number; forceWeak?: boolean; notes: string[]; regionMult: number; regionNoted: boolean; regionNotes: string[] }
+    ctx: { weakBonus?: number; forceWeak?: boolean; notes: string[]; regionMult: number; regionNoted: boolean; regionNotes: string[] }
   ): number {
     const combat = room.combat as CombatState;
     let d = dmg * this.regionHitMult(ctx);
@@ -5184,17 +5203,11 @@ export class RoomManager {
       ctx.weakBonus = (ctx.weakBonus ?? 0) + Math.max(1, Math.round(d - before));
       enemy.weakness = guide.rollWeakness(room.players, enemy.weakness);
     }
-    if (ctx.weak) {
-      d *= 1 - ENEMY_WEAKEN_PCT;
-      if (!ctx.weakUsed) ctx.notes.push('Debilitado -30%');
-      ctx.weakUsed = true;
-    }
-    const shield = (enemy.statuses ?? []).some((s) => s.kind === 'shielded');
-    if (shield) {
-      d *= 1 - ENEMY_SHIELD_PCT;
-      enemy.statuses = (enemy.statuses ?? []).filter((s) => s.kind !== 'shielded');
-      ctx.notes.push(`${enemy.name} se escudó, -40%`);
-    }
+    // Phase 21: Furia, Débil, Congelado
+    const mine = combat.playerStatuses?.[player.id];
+    for (const n of statuses.hitNotes(mine, enemy.statuses)) if (!ctx.notes.includes(n)) ctx.notes.push(n);
+    d *= statuses.dealtMult(mine) * statuses.takenMult(enemy.statuses);
+    statuses.crackIce(combat, enemy.id);
     // Phase 13: a covered Bandido takes -50%; a Saqueador that is hit drops its theft
     const cover = tells.damageTakenMult(combat, enemy);
     if (cover !== 1) {
@@ -5223,7 +5236,9 @@ export class RoomManager {
       st.lastHitType = actionType;
       st.lastHitRound = combat.round;
     }
-    const dealt = Math.max(1, Math.round(d));
+    const guarded = statuses.absorb(combat, enemy.id, Math.max(1, Math.round(d)));
+    if (guarded.absorbed > 0) ctx.notes.push(`Escudo de ${enemy.name} absorbe ${guarded.absorbed}`);
+    const dealt = guarded.damage;
     const before = enemy.hp;
     enemy.hp = Math.max(0, enemy.hp - dealt);
     const real = before - enemy.hp;
@@ -5274,7 +5289,7 @@ export class RoomManager {
       }
     }
     if (hasElite(enemy, 'maldito') && target.hp > 0) {
-      this.addPlayerStatus(combat, target.id, { kind: 'cursed', turns: ELITE_CURSE_TURNS });
+      statuses.apply(combat, target.id, { kind: 'cursed', turns: ELITE_CURSE_TURNS });
       if (!notes.includes('Maldición: curación a la mitad')) notes.push('Maldición: curación a la mitad');
     }
     if (this.activeMechanic(enemy) === 'gold_thief') {
@@ -5391,8 +5406,13 @@ export class RoomManager {
         const others = room.players.filter((p) => p.hp > 0 && p.connected && p.id !== st.freezeTargetId);
         const defended = others.length === 0 && Boolean(target && combat.defendingIds.includes(target.id));
         if (target && target.hp > 0 && !st.freezeCancelled && !defended) {
-          this.addPlayerStatus(combat, target.id, { kind: 'frozen', turns: 2 });
-          this.pushLog(combat, `¡${enemy.name} congela a ${target.name}! Pierde su próximo turno.`);
+          const stuck = statuses.apply(combat, target.id, { kind: 'frozen', turns: 1 });
+          this.pushLog(
+            combat,
+            stuck
+              ? `❄️ ¡${enemy.name} congela a ${target.name}! Pierde su próximo turno.`
+              : `${target.name} acaba de perder un turno y resiste la congelación.`
+          );
         } else if (target && defended) {
           this.pushLog(combat, `${target.name} se defiende y evita la congelación.`);
         }
@@ -5488,7 +5508,10 @@ export class RoomManager {
     // Phase 8: Aprendiz takes less, Cubrir
     const p8 = party.incomingMult(combat, room.players, player);
     let damage = raw * (1 - dr) * (defending ? defendMult : 1) * regionMult * p8.mult;
-    const notes: string[] = [...p8.notes];
+    // Phase 21: Furia, Débil, Congelado
+    const mine = combat?.playerStatuses?.[player.id];
+    damage *= statuses.dealtMult(attacker?.statuses) * statuses.takenMult(mine);
+    const notes: string[] = [...p8.notes, ...statuses.hitNotes(attacker?.statuses, mine)];
     const regionNote = regionTraits.globalDamageNote(combat);
     if (regionNote) notes.push(regionNote);
     if (defending) notes.push(`Defendiendo, -${Math.round((1 - defendMult) * 100)}%`);
@@ -5535,9 +5558,15 @@ export class RoomManager {
       damage = hit.damage;
       notes.push(...hit.notes);
     }
-    regionTraits.storeDamage(combat, damage);
     // Phase 7: damage that Defender stopped (for the feedback line)
     const blocked = defending && damage > 0 ? Math.max(0, Math.round(damage / defendMult - damage)) : 0;
+    if (combat && damage > 0) {
+      statuses.crackIce(combat, player.id);
+      const guarded = statuses.absorb(combat, player.id, damage);
+      damage = guarded.damage;
+      if (guarded.absorbed > 0) notes.push(`Escudo absorbe ${guarded.absorbed}`);
+    }
+    regionTraits.storeDamage(combat, damage);
     return { damage, notes: notes.join('. '), reflected, blocked };
   }
 
@@ -5781,6 +5810,7 @@ export class RoomManager {
       goldByPlayer,
       lootByPlayer,
       lastRoll: finalRoll,
+      statusEvents: combat?.statusEvents ?? [],
       summary: victory
         ? `¡Victoria! El grupo derrotó a los enemigos (EXP y oro para cada uno; quien va por detrás gana EXP x2-x4).${keyPart}${healPart}${stolenPart}${captainPart}`
         : 'El grupo cayó en combate y despertó a salvo en la entrada del reino con 50% de PV.',

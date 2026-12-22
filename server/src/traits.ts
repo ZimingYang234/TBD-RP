@@ -21,7 +21,7 @@ import {
   type PlayerState,
   type StatusKind,
 } from '@tbd/shared';
-import * as regionTraits from './regionTraits.js';
+import * as statuses from './statuses.js';
 
 export interface TraitWorld {
   combat: CombatState;
@@ -64,10 +64,6 @@ function chance(p: number): boolean {
   return Math.random() < p;
 }
 
-function addStatus(combat: CombatState | undefined, list: CombatStatus[] | undefined, status: CombatStatus): CombatStatus[] {
-  return regionTraits.addStatus(combat, list, status);
-}
-
 /** A burn/poison applied by this player (Corazón de Ceniza doubles their burns). */
 export function makeStatus(p: PlayerState | null, kind: StatusKind): CombatStatus {
   const turns = p && kind === 'burn' && p.subclass === 'mage' ? RACE_TUNING.mageBurnTurns : STATUS_TURNS;
@@ -78,12 +74,11 @@ export function makeStatus(p: PlayerState | null, kind: StatusKind): CombatStatu
 }
 
 function applyToEnemy(world: TraitWorld, enemy: CombatEnemy, status: CombatStatus): void {
-  enemy.statuses = addStatus(world.combat, enemy.statuses, status);
+  statuses.apply(world.combat, enemy.id, status);
 }
 
 function applyToPlayer(world: TraitWorld, target: PlayerState, status: CombatStatus): void {
-  world.combat.playerStatuses = world.combat.playerStatuses ?? {};
-  world.combat.playerStatuses[target.id] = addStatus(world.combat, world.combat.playerStatuses[target.id], status);
+  statuses.apply(world.combat, target.id, status);
 }
 
 // ---------------------------------------------------------------------------
@@ -158,17 +153,8 @@ export function onHeal(world: TraitWorld, p: PlayerState, amount: number, share 
 }
 
 // ---------------------------------------------------------------------------
-// onTurnStart
+// onDefend
 // ---------------------------------------------------------------------------
-
-/** Enemy turn start: Manto Helado freezes. Returns true when the enemy loses its turn. */
-export function onTurnStart(world: TraitWorld, enemy: CombatEnemy): boolean {
-  const frozen = (enemy.statuses ?? []).some((s) => s.kind === 'frozen');
-  if (!frozen) return false;
-  enemy.statuses = (enemy.statuses ?? []).filter((s) => s.kind !== 'frozen');
-  world.log(`${enemy.name} está congelado y pierde su turno.`);
-  return true;
-}
 
 /** Player chose Defender. Returns extra ally ids covered (Glacial set). */
 export function onDefend(world: TraitWorld, p: PlayerState): string[] {
@@ -517,8 +503,7 @@ export function onHitTaken(
     if (has(victim, 'armor_frost_mantle') && attacker.enemy) {
       const p = attacker.enemy.isBoss ? TRAIT.frostFreezeBoss : TRAIT.frostFreeze;
       if (chance(p)) {
-        applyToEnemy(world, attacker.enemy, { kind: 'frozen', turns: STATUS_TURNS });
-        notes.push('¡Congelado!');
+        if (statuses.apply(world.combat, attacker.enemy.id, { kind: 'frozen', turns: 1 })) notes.push('¡Congelado!');
       }
     }
     if (has(victim, 'armor_leviathan')) {

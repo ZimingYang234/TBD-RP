@@ -50,7 +50,7 @@ export function onRoundStart(combat: CombatState, players: PlayerState[], pickTa
     if (e.tellMove === 'horn') {
       if (round % GRUK_HORN_EVERY === GRUK_HORN_EVERY - 1 && addsAlive(combat) < grukAddCap(players.length)) {
         e.tell = { kind: 'horn', announcedRound: round, dueRound: round + 1 };
-        lines.push(`📯 Aviso: ${e.name} va a tocar el cuerno en su próximo turno y llamará a un Trasgo Saqueador.`);
+        lines.push(`📯 Aviso: ${e.name} va a tocar el cuerno en su próximo turno y llamará a un Trasgo Saqueador. Los trasgos entrarán en Furia.`);
       }
       continue;
     }
@@ -133,10 +133,10 @@ export function refreshTellTexts(combat: CombatState, players: PlayerState[]): v
     } else if (t.kind === 'bomb') {
       text =
         left > 0
-          ? `${info.icon} Explosivo en ${left} ronda${left === 1 ? '' : 's'} (a todos) · mátalo primero`
+          ? `${info.icon} Explosivo en ${left} ronda${left === 1 ? '' : 's'} (a todos, aturde) · mátalo primero`
           : `${info.icon} ¡Explota en su turno! · mátalo ya`;
     } else {
-      text = `${info.icon} Va a tocar el cuerno: llega un Trasgo Saqueador`;
+      text = `${info.icon} Va a tocar el cuerno: refuerzo y Furia para los trasgos`;
     }
     e.tellText = text;
   }

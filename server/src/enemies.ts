@@ -47,7 +47,7 @@ function tierIdx(tier: number): number {
   return Math.max(0, Math.min(4, Math.round(tier) - 1));
 }
 
-const EFFECT_GROUPS: EnemySpecial[][] = [['poison', 'burn'], ['weaken'], ['shield']];
+const EFFECT_GROUPS: EnemySpecial[][] = [['poison', 'burn'], ['weaken', 'slow'], ['shield']];
 
 /** Phase 6: from tier 3 an enemy alternates its effect with one from another group. */
 function dualSpecials(primary: EnemySpecial): EnemySpecial[] {
