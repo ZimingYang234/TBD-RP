@@ -1,4 +1,4 @@
-// Phase 22-23: checks the skill trees and scrolls. Not part of the build.
+// Phase 22-24: checks the skill trees and scrolls. Not part of the build.
 // Run: npm run build --workspace=shared && npx tsx scripts/skills-check.ts
 import { RACE_TUNING, SCROLL_SKILLS, TREE_PATHS, TREE_SKILLS, skillText, treeOf, type SubclassId, type TreeRank, type TreeSkill } from '../shared/dist/index.js';
 

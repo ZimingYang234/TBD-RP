@@ -3982,6 +3982,7 @@ export class RoomManager {
       const parts: string[] = [];
       let sum = 0;
       let healSum = 0;
+      const user = treeSkills.userState(combat, player);
 
       if (foes.length > 0) {
         if (treeSkill.sureWeak) hitCtx.forceWeak = true;
@@ -3994,7 +3995,7 @@ export class RoomManager {
           const mult = treeSkills.damageMult(
             treeSkill,
             rank,
-            { hp: t.info.hp, maxHp: t.info.maxHp, statuses: statuses.listOf(combat, t.id), aimsAlly: Boolean(t.info.intentAlly), dodged: traits.dodgedWell(combat, player.id) },
+            { hp: t.info.hp, maxHp: t.info.maxHp, statuses: statuses.listOf(combat, t.id), aimsAlly: Boolean(t.info.intentAlly), ...user },
             won
           );
           sum += t.applyDamage(hitFor(dmg.raw * tb.mult * mult, t, treeSkill.pierce));
@@ -4014,6 +4015,20 @@ export class RoomManager {
         if (won && treeSkill.streak) combat.luckStreakByPlayer[player.id] = (combat.luckStreakByPlayer[player.id] ?? 0) + 1;
       }
 
+      // Phase 24: the user pays with HP, then heals from the damage dealt
+      /** Extra lines for the plain feedback of a hit, which only tells the damage. */
+      const extras: string[] = [];
+      if (rank.cost) {
+        const paid = Math.min(player.hp - 1, Math.max(1, Math.round(player.maxHp * rank.cost)));
+        player.hp -= paid;
+        if (paid > 0) extras.push(`-${paid} Vida`);
+      }
+      if (rank.steal && sum > 0 && player.hp > 0) {
+        const got = traits.onHeal(world, player, Math.max(1, Math.round(sum * rank.steal)));
+        if (got > 0) extras.push(`te curas ${got}`);
+      }
+      parts.push(...extras);
+
       // Allies (alone or in PvP: only the player)
       const team = coop ? room.players.filter((p) => p.hp > 0) : [player];
       const allies =
@@ -4021,7 +4036,7 @@ export class RoomManager {
           ? team
           : treeSkill.target === 'weakest'
             ? [[...team].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]]
-            : treeSkill.target === 'self'
+            : treeSkill.target === 'self' || treeSkill.self
               ? [player]
               : [];
       for (const ally of allies) {
@@ -4041,6 +4056,7 @@ export class RoomManager {
           );
         }
         if (treeSkill.guard && !combat.defendingIds.includes(ally.id)) combat.defendingIds.push(ally.id);
+        if (rank.reflect) traits.readyReflect(world, ally, rank.reflect);
         if (rank.cdCut) {
           const cds = ally.id === player.id ? myCooldowns : { ...(combat.cooldownsByPlayer[ally.id] ?? {}) };
           for (const key of Object.keys(cds)) {
@@ -4055,7 +4071,16 @@ export class RoomManager {
         for (const kind of treeSkill.grant ?? []) if (kind !== 'shield') parts.push(STATUS_DEFS[kind].name);
         if (treeSkill.guard) parts.push('en guardia');
         if (rank.cdCut) parts.push(`recargas -${rank.cdCut}`);
+        if (rank.reflect) parts.push(`devuelve ${Math.round(rank.reflect * 100)}%`);
+        if (treeSkill.self && rank.shield) extras.push(`Escudo ${Math.round(rank.shield * 100)}%`);
+        if (treeSkill.self && treeSkill.guard) extras.push('en guardia');
       }
+      if (treeSkill.taunt) {
+        traits.useTaunt(world, player);
+        if (coop) guide.refreshIntents(combat, room.players, null);
+        if (coop && room.players.length > 1) parts.push(`todos atacan a ${player.name}`);
+      }
+      if (foes.length > 0 && extras.length > 0) traits.feed(world, extras.join(' · '));
       if (rank.duo && room.players.length > 1 && coop) {
         this.addDuo(room, rank.duo, false);
         parts.push(`barra Dúo +${rank.duo}`);
