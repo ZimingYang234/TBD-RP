@@ -340,6 +340,10 @@ export interface PlayerState {
   subclassHpBonus?: number;
   /** Phase 9: 2 = subclass already uses the Phase 9 effects (old flat perks removed). */
   subclassV?: number;
+  /** Phase 21B: 1 = this save already went through the pacing rebalance. */
+  balanceV?: number;
+  /** Phase 21B: rebalance message the player has not seen yet. */
+  rebalanceNotice?: string;
   /** Phase 11: Grimorio ids found or beaten by the group (item ids, boss:<region>, elite:<trait>). */
   discovered?: string[];
   /** Phase 22: rank (1-3) of each learned skill of the subclass tree. */
@@ -888,6 +892,8 @@ export interface PublicRoomState {
   riskPasses?: string[];
   /** Phase 10: shared slot machine jackpot. */
   slotBote?: number;
+  /** Phase 21B: when this map's boss can be fought again (ms timestamp, 0 = now). */
+  bossReadyAt?: number;
   /** Phase 13: key pieces found by the room (e.g. "valderroble:aldea"). */
   keyPieces?: string[];
   /** Phase 13: hidden secret spots already found (ids). */

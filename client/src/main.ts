@@ -5,6 +5,7 @@ import {
   AREA_KEYS,
   BOSS_AREA_BY_HUB,
   areaHub,
+  countdown,
   COMBAT_GROUP_UNLOCK,
   DUO_BAR_MAX,
   RACE_SKILL,
@@ -305,6 +306,26 @@ function gmEventsText(room: PublicRoomState): string {
   }
   return lines.join('\n');
 }
+
+/** Phase 21B: the boss button counts down while a beaten boss rests. */
+function updateBossButton(room: PublicRoomState): void {
+  const bossBtn = document.querySelector<HTMLButtonElement>('#hud-boss-btn');
+  if (!bossBtn) return;
+  const bossArea = BOSS_AREA_BY_HUB[areaHub(room.regionId)];
+  const away = Boolean(bossArea && room.regionId !== bossArea);
+  const rest = away ? 0 : (room.bossReadyAt ?? 0) - Date.now();
+  bossBtn.disabled = room.phase !== 'playing' || away || rest > 0;
+  bossBtn.textContent = rest > 0 ? `Jefe ${countdown(rest)}` : 'Jefe';
+  bossBtn.title = away
+    ? `El jefe está en el ${REGION_INFO[bossArea]?.name ?? ''}`
+    : rest > 0
+      ? 'El jefe se está recuperando.'
+      : '';
+}
+
+window.setInterval(() => {
+  if (currentRoom && currentRoom.phase !== 'lobby') updateBossButton(currentRoom);
+}, 1000);
 
 function updateGmBadge(room: PublicRoomState): void {
   const badge = document.querySelector<HTMLElement>('#hud-gm-events');
@@ -942,13 +963,7 @@ function updateGameHud(room: PublicRoomState): void {
     combatBtn.disabled = room.phase !== 'playing';
   }
 
-  const bossBtn = document.querySelector<HTMLButtonElement>('#hud-boss-btn');
-  if (bossBtn) {
-    const bossArea = BOSS_AREA_BY_HUB[areaHub(room.regionId)];
-    const away = Boolean(bossArea && room.regionId !== bossArea);
-    bossBtn.disabled = room.phase !== 'playing' || away;
-    bossBtn.title = away ? `El jefe está en el ${REGION_INFO[bossArea]?.name ?? ''}` : '';
-  }
+  updateBossButton(room);
 
   const tavernBtn = document.querySelector<HTMLButtonElement>('#hud-tavern-btn');
   if (tavernBtn) {
@@ -992,7 +1007,7 @@ function updateGameHud(room: PublicRoomState): void {
     const questHtml = room.quest
       ? `
         <div class="quest-title">Misión: ${escapeHtml(room.quest.title)}</div>
-        <div class="quest-meta">Progreso ${room.quest.progress}/${room.quest.target} • +${room.quest.rewardGold} monedas</div>
+        <div class="quest-meta">Progreso ${room.quest.progress}/${room.quest.target} combates • +${room.quest.rewardGold} monedas</div>
       `
       : '';
     questEl.innerHTML = `
