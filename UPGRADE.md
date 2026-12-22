@@ -242,3 +242,83 @@ Goal: the user (only with `EDITOR_PASSWORD`) runs his game like a game master.
   - Asalto de jefe: a boss (any region) appears on a walkable square as a boss marker; stepping on it starts that boss fight (no monster keys needed); it vanishes when beaten or time ends.
 **Timed events.** Configured in the editor (new tab "Eventos programados"), saved to `server/maps/schedule.json` on GitHub (validated like maps, ignored if bad). Each entry: type (Doble oro, Doble EXP, ambos, Invasión, Búsqueda del tesoro), its settings, and either a date range (start/end date-time) or weekly (days + from/to time). Times are Europe/Madrid. While active they apply to every room automatically (invasion and treasure on the map each room is on, renewed when it changes map), with the same banners. Show active and next timed events in the HUD tooltip.
 Live and timed effects never stack the same multiplier twice (Doble oro twice = still x2). Nothing from this phase is saved in save codes.
+
+# ROADMAP 2 (Phases 20-33). Do them in order, one per run.
+Shared rules for this roadmap: Spanish player text, short (one line where possible). Every new thing that has a picture uses the art system from Phase 25 with an emoji fallback until the PNG exists. Keep saves working (new fields default when missing). After each phase, update the Grimorio data it touches.
+
+## PHASE 20: EXP AND LEVEL-UPS
+The EXP need grows exponentially (`xpForNextLevel` = 120 x 1.16^(L-1): 232k at level 52). Replace it and give fixed EXP amounts instead of shares.
+**Need per level** (`shared/src/constants.ts`): `xpForNextLevel(L) = round5((2.5 + 0.07*(L-1)) * (20 + 6*L))` → L1 65, L5 140, L10 250, L20 535, L30 905, L52 2015, L60 2520. Saves: if a player's `xp` is above the new need, keep `need - 1`.
+**Fixed EXP by source** (E = enemy level, L = player level), all in one constant table `XP_REWARD`:
+- Normal fight: 20 + 6E (each player). Elite: x1.5. Captain: 60 + 12E. Boss: 150 + 20E.
+- Story event: 30 + 3L. Main quest step: 200 + 10L. Villager request: 50 + 8L. Hunt: 100 + 10L. Collectible set complete: 150 + 10L.
+- Chest: común 15, raro 30, épico 60, legendario 100 (+2L each). Secret spot: 20 + 2L.
+Delete `XP_SHARE`, `normalFightXpShare`, `XP_SHARE_BY_RARITY` and the share maths; keep the catch-up multipliers (Aprendiz), the overlevel cut and Doble EXP. Write a small simulation script (`scripts/xp-sim.ts`, not shipped) that prints fights per level 1-60 (target: ~2.5 at L1 rising slowly to ~6 at L52) and tune only if it is off.
+**Level-ups that feel good:** full-screen gold banner "¡Nivel X!" with the stat gains listed (+Vida, +Ataque...) and what unlocked (talent point, new skill slot...). Every 5 levels a milestone: a chest of the next rarity tier (5 común, 10 raro, 15 raro, 20 épico, 25 épico, 30+ legendario) and a title shown under the name ("Novato", "Veterano"... list of 8 in constants).
+
+## PHASE 21: STATUS EFFECTS YOU CAN SEE
+Add statuses and make every status obvious. One table `STATUS_DEFS` (id, name, emoji, colour, short text, stacks?, max turns).
+**Statuses:** existing Quemadura and Veneno, plus: Aturdido (loses next turn), Congelado (loses next turn, takes +20% from the next hit, then thaws), Furia (+30% damage dealt, +15% taken), Débil (-25% damage dealt), Lento (acts last in the round), Escudo (absorbs X damage, shown as a number), Regeneración (heals X% at turn start). Players and enemies can have them. Turn length 1-3, numbers in constants.
+**Showing them:**
+- Portraits: small icons under the HP bar with turns left (tap/hover for the one-line text), and the portrait glows the colour of its strongest status. Escudo shows its remaining points.
+- Lost turn (Aturdido/Congelado): stars or ice over the portrait, the portrait shakes, a floating "Pierde el turno" over it, and that turn shows crossed out in the turn order bar.
+- Damage over time is applied on its own at the START of the victim's turn (never added into a hit), with its own floating number in the status colour and emoji (🔥 orange burn, ☠️ green poison) and its own log line "🔥 Quemadura: -12".
+- Escudo absorbing shows a blue "-X 🛡️" number; Regeneración a green "+X 💚".
+Give some existing enemy specials and skills these statuses where it fits (Gruk's horn = Furia on goblins, Lobo Huargo bite = Veneno as now, Trasgo Minero explosion = Aturdido 1 turn).
+
+## PHASE 22: SKILL TREES (engine, menus, loadout) + HUMANO TREES
+**Model.** Each of the 9 subclasses has its own tree: 3 paths x 3 skills (tier 1 Común, tier 2 Raro or Épico, tier 3 Legendario). Each skill has ranks 1-3 (1 talent point per rank); rank changes numbers only. Exclusive: only ONE tier-3 Legendario per tree (taking one locks the other two), and each tree has one exclusive pair at tier 2 (marked ⚔️). Talent points: 1 every 2 levels from level 2 (17 by level 34), point cap 16 (about 60% of a tree). Respec: free below level 10, then gold at the trainer/shop. Separate from the existing skill points; do not break them.
+**Every skill:** id, name, emoji, rarity, one-line description (max 70 chars), cooldown, target type, effect using existing combat maths and Phase 21 statuses, rank numbers. Data in `shared/src/skills.ts`.
+**Scrolls.** Rare skill scrolls (Raro to Legendario) drop from bosses, captains and hunts; any class can learn them; they do not use talent points.
+**Menus.** HUD button "Talentos": the tree as 3 columns with nodes coloured by rarity, locked/exclusive states clear, tap a node for its line and rank cost. **Loadout before each fight:** when a fight starts, a quick screen shows your learned skills (tree skills, scrolls, class special, race skill all compete) and you pick max 4 (last loadout preselected; "Listo" button; auto-confirms after 10 s with the last loadout). The Luchar menu then shows Atacar, Suerte and those 4. Cooldowns as now.
+**Content now:** write the 3 Humano trees (Caballero, Pícaro, Mago), fitting their perks and Humano = leader. 27 skills. Balance against current damage numbers; no skill over 2.2x an Atacar except Legendarios (max 3x with a long cooldown).
+
+## PHASE 23: ELFO TREES
+Write the 3 Elfo trees (Explorador, Invocador, Bailarín) with the Phase 22 system: Elfo = precision and the triple dodge. 27 skills, same balance rules.
+
+## PHASE 24: ENANO TREES
+Write the 3 Enano trees (Guardián, Forjador, Berserker): Enano = protecting allies. 27 skills, same balance rules. Then simulate 2-player fights at levels 5, 15, 30 with random legal builds and nerf anything that wins fights alone.
+
+## PHASE 25: ART SYSTEM (pixel art pfps from Nano Banana)
+**Files.** `client/public/art/<type>/<id>.png`, types: `characters` (class_race, e.g. `fighter_elf`), `npcs`, `enemies`, `bosses`, `items`, `skills`, `statuses`, `traits` (map traits), `tiles` (Phase 27). Portraits/icons 64x64 PNG with transparent background, drawn with `image-rendering: pixelated` at 2x or 3x. One helper `artUrl(type, id)` + `<img>` with `onerror` → the current emoji. Preload what the current screen needs only.
+**Use it everywhere a thing has a face or icon:** combat portraits, turn bar, HUD, inventory, shop, loot popups, skill tree, loadout, Grimorio cards, status icons.
+**ART_LIST.md** (repo root, generated by a script from the game data): one line per needed file: path, name, and a short visual description in English for the prompt (e.g. `enemies/trasgo_saqueador.png — small green goblin thief with a sack, dagger`). Group by type, mark which exist. Add at the top the style prompt: "Pixel art, 64x64, single character centered, transparent background, 1px dark outline, limited 24-colour palette, soft top-left light, no text, fantasy RPG".
+
+## PHASE 26: GRIMORIO REWORK
+The Grimorio is too much text. Rebuild it as cards: every enemy, boss, item, skill, status, map and rule is a card with its picture (Phase 25), name, rarity colour and ONE line; tap opens a detail panel with at most 3 short lines and key numbers as chips (⚔️ 12, 🛡️ 20%). Search box and filters (type, rarity, world). Rules pages: max 3 lines per rule with an icon, grouped (Combate, Esquiva, Estados, Talentos, Mundo). Undiscovered enemies/items show as a dark silhouette "???". Keep the collection counter and its reward.
+
+## PHASE 27: DECORATION TILES, BLOCKING, STAMPS AND DEPTH
+**Tile layer model.** A map has: ground (current chars) + a decoration layer (`decor` in the map file: list of `{ id, x, y }`) so decorations sit on top of any ground. Every decoration has `blocks` default (trees, houses, rocks, fences, tents, crates block; flowers, tall grass, mushrooms, rails, lamps do not) and the editor can override it per placed piece (toggle).
+**Ground variety** (new ground chars): grass in 4 shades (light, normal, dark, dry), dirt, sand, stone floor, wooden floor, bridge (walkable over water), stairs. Drawn in code with small per-square variation (seeded noise) so big areas do not look flat.
+**Decorations** (images from Phase 25, `tiles/`; code-drawn fallback): nature (oak, pine, bush, flowers x3, rocks x2, tall grass, mushrooms, log, stump), village (house small 3x3, house big 4x4, roof variants, fence, gate, well 2x2, cart 2x1, market stall 2x2, lamp post, barrels, sign), goblin/dungeon (tent 2x2, totem, campfire, mine rail straight/corner, mine cart, crates, torch wall, cave entrance 3x2). Multi-square pieces are placed as one stamp with an anchor (bottom-left) and a footprint.
+**Depth.** Tall pieces (trees, houses, tents, totems, lamp posts) have a top part drawn above players: walking behind a tree or house hides the player's lower body behind it; the top becomes 50% transparent while a player is behind it. Sort sprites by their bottom y.
+**Editor:** new "Decoración" palette with thumbnails, stamp preview showing the footprint, blocking toggle, delete tool, layers toggle (ground / decor). Checks warn if a blocking piece covers a portal, event or the spawn.
+
+## PHASE 28: VILLAGES (enterable houses, walking villagers, services)
+- **Interiors:** a house's door square is a portal to a small interior map (e.g. 16x12) made in the editor like any map (new map type "interior": no fights, inside lighting, back door returns you to the door square + 1 down). Editor: "Nueva sala interior" button creates one and links the door.
+- **Villagers:** NPCs placed in the editor (`npcs` in the map file): name, picture id, wander area (rectangle) or fixed, dialogue lines (Phase 18 text format), optional role. They walk slowly inside their area, never through blocking squares or players; stepping next to one and pressing E/tapping talks.
+- **Services inside buildings** as NPC roles: Herrero (the Forja), Sanador (full heal for gold), Tabernero (tavern/rumours: gives a hint for the main quest), Maestro (talent respec, Phase 22), Tienda (current shop). The old outdoor shop/spring squares keep working.
+
+## PHASE 29: VISIBLE ENEMIES THAT PATROL AND CHASE
+Roaming monsters become visible enemies with their picture (Phase 25) and type shown on hover/tap. Editor (`patrols` in the map file): place an enemy group (1-3 names, elite?) and draw its route (list of squares, loops back and forth). Behaviour: walk the route at ~2 squares/s; if a player comes within 4 squares and has line of sight (no blocking decor), chase at 3 squares/s for up to 8 squares, then return to the route. Touching it starts that fight. Avoidable: players walk faster (8/s) and can sneak past; tall grass hides a player (no chase). After the fight it respawns after 3 minutes. The old random C-square fights stay.
+
+## PHASE 30: LIVING MAPS (animation, critters, day/night, weather)
+- **Animated ground:** water ripples, swaying tall grass/flowers, flickering torches and campfires (cheap: a few frames or tweens, paused off-screen; off on low quality).
+- **Critters:** birds, butterflies, rabbits, fireflies at night, per map theme; they flee when a player comes within 2 squares. Max 8 per map, none on low quality.
+- **Day/night:** full cycle every 20 minutes of real time, same for everyone in the room (server clock): dawn, day, dusk, night tint; lamps, torches and campfires glow at night. Interiors ignore it. Some events/critters only at night.
+- **Weather per map** (set in the editor: none, rain, fog, falling leaves, snow, sparks): particles over the camera, light, off on low quality. Weather may change randomly between 2 options set in the editor.
+
+## PHASE 31: MAIN STORY, QUEST LOG AND CHAPTERS
+**Story.** Arc 1 (worlds tier 1-3): a fallen knight, **Sir Aldric el Caído**, former champion of Valderroble, now leads the monster armies to claim the power sealed under the old oak. Each world is a chapter that reveals more of his past. Arc 2 (tier 4+): defeating Aldric cracks the seals and wakes an ancient curse across the worlds (written later). Put the story data in `shared/src/story.ts`: chapters → steps (id, text, objective type: talk to NPC, beat fight/captain/boss, find item/secret, reach map; target; reward EXP from Phase 20 + gold/item), so new chapters are just data.
+**Chapter 1 "La Invasión" (Valderroble), steps:** talk to the village elder (new NPC) → clear the Bosque and beat Colmillo Alfa → beat the Capataz in the Mina → find the 3 key pieces (existing) → beat Gruk → Gruk drops "Sello del Caballero Negro" → the elder recognises Aldric's seal (story scene) → open the next world (Solceniza: locked with "Próximamente" while disabled). Short story scenes (Phase 18 text format, with NPC pictures) at the start, after each captain and after Gruk.
+**Quest log:** HUD button "Misiones": current chapter and step in big text, the next objective in one line with its map name, finished steps ticked, rewards shown. Side quests (Phase 32) in a second tab.
+**Chapter screens:** when a chapter starts, a full-screen title card "Capítulo 1 · La Invasión" for 3 s with a one-line teaser.
+
+## PHASE 32: SIDE QUESTS
+All defined in the editor or as data (`shared/src/sidequests.ts`), shown in the quest log's second tab, shared by the room.
+- **Villager requests:** from NPCs with a ❗ over their head: kill X of an enemy, bring an item, find a lost thing on a square, talk to another NPC. Reward gold + EXP (Phase 20) + sometimes an item. 6 for Valderroble (village, forest, mine).
+- **Hunts:** a named rare monster (e.g. "Garrarroja, el huargo tuerto") on a hunt board in the village; it appears as a visible patrolling enemy (Phase 29) in one area with a stronger version and its own drop (a skill scroll, Phase 22). 2 for Valderroble.
+- **Collectibles:** per map a set of hidden things (e.g. 6 "Bellotas doradas" in the Bosque) placed in the editor; counter in the quest log; full set gives a reward. One set per Valderroble area.
+
+## PHASE 33: NEW VALDERROBLE ENEMIES AND BATTLES
+Add 6 new enemy types for Valderroble using Phase 21 statuses and telegraphs (each with one clear "what to do"): e.g. Chamán Trasgo (gives Furia to goblins; kill first), Jabalí Acorazado (Escudo, break it with heavy hits), Araña de la Mina (Lento), Trasgo Lanzabombas (Aturdido area), Murciélago (Regeneración by biting), Caballero Hueco (Aldric's scout, Débil on hit, mini-boss). Put them in the area pools and give each a picture line in ART_LIST.md. Add battle variety: 1 in 6 fights in Valderroble has a goal (protect a villager NPC with its own HP bar, or survive 4 rounds) with bonus EXP.
