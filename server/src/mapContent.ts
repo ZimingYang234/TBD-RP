@@ -10,6 +10,8 @@ import {
   ITEMS_BY_ID,
   MAX_DECOR,
   MAX_NPCS,
+  MAX_PATROLS,
+  MAX_PATROL_ROUTE,
   NPC_ROLES,
   REGION_ENEMIES,
   SECRET_SPOTS,
@@ -56,6 +58,15 @@ export interface MapNpc extends MapNpcDef {
   lines: DialogueLine[];
 }
 
+/** Phase 29: a group of enemies that walks a route back and forth. */
+export interface MapPatrol {
+  id: string;
+  enemies: string[];
+  elite?: boolean;
+  /** [x, y] of each square, in order, each one next to the one before. */
+  route: Array<[number, number]>;
+}
+
 export interface MapContent {
   tileEvents: Record<string, DmEvent>;
   secrets: MapSecretDef[];
@@ -67,6 +78,8 @@ export interface MapContent {
   decor: DecorPiece[];
   /** Phase 28: villagers, with what they say. */
   npcs: MapNpc[];
+  /** Phase 29: visible enemies (they never leave the server with their route). */
+  patrols: MapPatrol[];
   /** Which sections came from the map file (for the editor). */
   fromFile: string[];
 }
@@ -339,6 +352,34 @@ function parseNpcs(raw: unknown, g: Grid): MapNpc[] {
   return out;
 }
 
+/** Phase 29: visible enemies with a route. */
+function parsePatrols(raw: unknown, g: Grid): MapPatrol[] {
+  if (!Array.isArray(raw)) throw new Error('must be a list');
+  if (raw.length > MAX_PATROLS) throw new Error(`too many patrols (max ${MAX_PATROLS})`);
+  const out: MapPatrol[] = [];
+  for (const p of raw) {
+    if (!isObj(p)) throw new Error('each patrol must be an object');
+    const id = str(p.id, 40, 'patrol id')!;
+    const where = `patrol "${id}"`;
+    if (out.some((o) => o.id === id)) throw new Error(`${where} is repeated`);
+    if (!Array.isArray(p.enemies) || p.enemies.length < 1 || p.enemies.length > 3) throw new Error(`${where} needs 1-3 enemies`);
+    if (!Array.isArray(p.route) || p.route.length < 1 || p.route.length > MAX_PATROL_ROUTE) {
+      throw new Error(`${where} needs a route of 1-${MAX_PATROL_ROUTE} squares`);
+    }
+    const route = p.route.map((sq, i): [number, number] => {
+      if (!Array.isArray(sq) || !isInt(sq[0], 0, g.w - 1) || !isInt(sq[1], 0, g.h - 1) || !walkable(g, sq[0], sq[1]) || g.rows[sq[1]][sq[0]] === 'P') {
+        throw new Error(`${where}: square ${i + 1} of its route is not walkable`);
+      }
+      return [sq[0], sq[1]];
+    });
+    if (route.some(([x, y], i) => i > 0 && Math.abs(x - route[i - 1][0]) + Math.abs(y - route[i - 1][1]) !== 1)) {
+      throw new Error(`${where}: its route has a jump`);
+    }
+    out.push({ id, enemies: p.enemies.map(enemyName), ...(p.elite === true ? { elite: true } : {}), route });
+  }
+  return out;
+}
+
 function parseDecor(raw: unknown, g: Grid): DecorPiece[] {
   if (!Array.isArray(raw)) throw new Error('must be a list');
   if (raw.length > MAX_DECOR) throw new Error(`too many pieces (max ${MAX_DECOR})`);
@@ -380,6 +421,7 @@ export function readMapContent(
     triggers: [],
     decor: [],
     npcs: [],
+    patrols: [],
     fromFile: [],
   };
   const section = <T>(key: string, parse: (raw: unknown) => T, apply: (v: T) => void): void => {
@@ -398,6 +440,7 @@ export function readMapContent(
   section('triggers', (r) => parseTriggers(r, g, regionId, noFights), (v) => (content.triggers = v));
   section('decor', (r) => parseDecor(r, g), (v) => (content.decor = v));
   section('npcs', (r) => parseNpcs(r, g), (v) => (content.npcs = v));
+  if (!noFights) section('patrols', (r) => parsePatrols(r, g), (v) => (content.patrols = v));
   for (const s of content.secrets) usedSecretIds.add(s.id);
   return content;
 }

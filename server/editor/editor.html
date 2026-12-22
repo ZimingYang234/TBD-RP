@@ -64,6 +64,8 @@
   .cell .mark.tr { top: 1px; right: 1px; }
   .cell .mark.bl { bottom: 1px; left: 1px; }
   .cell.swt { box-shadow: inset 0 0 0 3px #f472b6; }
+  .cell.way { box-shadow: inset 0 0 0 2px #fca5a5; }
+  .cell.way.on { box-shadow: inset 0 0 0 3px #ef4444; }
   .cell.zone { box-shadow: inset 0 0 0 2px #7dd3fc; }
   .cell .npc { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell, 32px) * 0.8); line-height: 1; }
   .cell.csel { outline: 3px solid #a78bfa; outline-offset: -3px; z-index: 1; }
@@ -155,7 +157,7 @@
     <div id="tabEnemies" style="display:none">
       <div class="panel">
         <h2>Enemigos</h2>
-        <p class="hint">Quién sale en las peleas de las casillas ⚔️ y cuántos monstruos pasean por el mapa. Se edita en el panel de la derecha.</p>
+        <p class="hint">Quién sale en las peleas de las casillas ⚔️ y cuántos enemigos salen con ruta al azar. Se edita en el panel de la derecha.</p>
       </div>
     </div>
     <div id="tabTiles">
@@ -323,11 +325,12 @@
   const ZOOM_STEPS = [8, 10, 12, 14, 16, 20, 24, 28, 32];
   // Phase 18: map content (events, secrets, chests, enemies, triggers)
   let tab = 'tiles';        // tiles | content | enemies
-  let ctool = 'event';      // event | secret | chest | trigger | npc
-  let sel = null;           // { kind: 'event'|'chest', x, y } or { kind: 'secret'|'trigger'|'npc', id }
+  let ctool = 'event';      // event | secret | chest | trigger | npc | patrol
+  let sel = null;           // { kind: 'event'|'chest', x, y } or { kind: 'secret'|'trigger'|'npc'|'patrol', id }
   let moving = false;       // the next click moves the selected secret / trigger / villager
   let pickSwitch = -1;      // action index whose switch squares are picked on the map
   let areaPick = null;      // Phase 28: corners of a villager's area picked so far ([] | [{x,y}]), null = not picking
+  let routing = false;      // Phase 29: the next clicks draw the route of the selected patrol
   let walkState = null;     // { switched: { "x,y": ch }, fired: Set } while walking
   // Phase 27: decorations (list and drawings come from the game: /editor/decor.js and decorDraw.js)
   let DECOR = null;         // module: DECOR_DEFS, DECOR_BY_ID, decorSquares, decorBlocked...
@@ -391,12 +394,12 @@
     $('palette').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { brush = b.dataset.ch; tool = 'paint'; refreshButtons(); }));
     $('brushSizes').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { brushSize = Number(b.dataset.size); tool = 'paint'; refreshButtons(); }));
     $('tabs').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
-      tab = b.dataset.tab; sel = null; moving = false; pickSwitch = -1; areaPick = null; selPortal = -1; selDecor = null; refreshButtons(); render();
+      tab = b.dataset.tab; sel = null; moving = false; routing = false; pickSwitch = -1; areaPick = null; selPortal = -1; selDecor = null; refreshButtons(); render();
     }));
-    const ctools = [['event', '❗ Evento de casilla'], ['secret', '🔸 Lugar secreto'], ['chest', '📦 Cofre'], ['trigger', '⚡ Disparador'], ['npc', '🧑‍🌾 Aldeano']];
+    const ctools = [['event', '❗ Evento de casilla'], ['secret', '🔸 Lugar secreto'], ['chest', '📦 Cofre'], ['trigger', '⚡ Disparador'], ['npc', '🧑‍🌾 Aldeano'], ['patrol', '🐺 Patrulla']];
     $('ctools').innerHTML = ctools.map(([k, l]) => `<button data-ctool="${k}">${l}</button>`).join('');
     $('ctools').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
-      ctool = b.dataset.ctool; sel = null; moving = false; pickSwitch = -1; areaPick = null; refreshButtons(); render();
+      ctool = b.dataset.ctool; sel = null; moving = false; routing = false; pickSwitch = -1; areaPick = null; refreshButtons(); render();
     }));
     buildDecorTools();
     $('zoomOut').addEventListener('click', () => stepZoom(-1));
@@ -440,6 +443,7 @@
       chest: 'Toca una casilla de cofre 📦 para elegir su rareza.',
       trigger: 'Toca una casilla libre para poner un disparador ⚡ (cartel, PNJ, trampa, puerta...), o toca uno para editarlo.',
       npc: 'Toca una casilla libre para poner un aldeano, o toca uno para editarlo. Puede pasear, hablar y dar un servicio.',
+      patrol: 'Toca una casilla libre para poner enemigos y sigue tocando para dibujar su ruta. Toca el inicio de una para editarla.',
     };
     $('ctoolHint').textContent = hints[ctool] || '';
   }
@@ -460,6 +464,12 @@
     const swSet = new Set();
     if (selTrig) selTrig.actions.forEach((a) => { if (a.type === 'switch') a.squares.forEach(([sx, sy]) => swSet.add(`${sx},${sy}`)); });
     const zone = mode === 'edit' && tab === 'content' && sel && sel.kind === 'npc' ? (ct.npcs.find((n) => n.id === sel.id) || {}).area : null;
+    // Phase 29: routes of the patrols (the selected one stands out)
+    const ways = new Map();
+    if (mode === 'edit' && tab === 'content') for (const p of ct.patrols) for (const [px, py] of p.route) {
+      const on = Boolean(sel && sel.kind === 'patrol' && sel.id === p.id);
+      if (on || ctool === 'patrol') ways.set(`${px},${py}`, on || ways.get(`${px},${py}`) || false);
+    }
     let html = '';
     for (let y = 0; y < d.rows.length; y++) {
       for (let x = 0; x < d.rows[y].length; x++) {
@@ -468,6 +478,7 @@
         const cls = ['cell'];
         if (swSet.has(`${x},${y}`)) cls.push('swt');
         if (zone && x >= zone.x && y >= zone.y && x < zone.x + zone.w && y < zone.y + zone.h) cls.push('zone');
+        if (ways.has(`${x},${y}`)) cls.push('way', ...(ways.get(`${x},${y}`) ? ['on'] : []));
         if (mode === 'edit' && tab === 'content' && isSelectedAt(x, y)) cls.push('csel');
         const pi = d.portals.findIndex((p) => p.x === x && p.y === y);
         if (mode === 'edit' && pi >= 0 && pi === selPortal) cls.push('sel');
@@ -483,6 +494,8 @@
         if (trg) marks += `<span class="mark tr" title="Disparador ${esc(trg.id)}">${trg.visible === 'sign' || trg.visible === 'npc' ? esc(trg.icon || (trg.visible === 'sign' ? '🪧' : '🧙')) : '⚡'}</span>`;
         const npc = ct.npcs.find((n) => n.x === x && n.y === y);
         if (npc) marks += `<span class="npc" title="${esc(npc.name)}">${esc(npcIcon(npc))}</span>`;
+        const pat = ct.patrols.find((p) => p.route[0][0] === x && p.route[0][1] === y);
+        if (pat) marks += `<span class="npc" title="${esc(patrolName(pat))}">${esc(data.enemyEmojis[pat.enemies[0]] || '👹')}</span>`;
         if (ch === 'E' && ct.tileEvents[`${x},${y}`]) marks += '<span class="mark bl" title="Evento fijo">📜</span>';
         if (ch === 'H') {
           const chest = ct.chests.find((c) => c.x === x && c.y === y);
@@ -545,6 +558,7 @@
     if (!sel) return false;
     const c = draft(cur).content;
     if (sel.kind === 'event' || sel.kind === 'chest') return sel.x === x && sel.y === y;
+    if (sel.kind === 'patrol') return c.patrols.some((p) => p.id === sel.id && p.route[0][0] === x && p.route[0][1] === y);
     const list = listOf(c, sel.kind);
     const it = list.find((i) => i.id === sel.id);
     return Boolean(it && it.x === x && it.y === y);
@@ -606,7 +620,7 @@
 
   // ---------- Phase 28: insides of houses ----------
   function openMap(id) {
-    cur = id; viewId = id; mode = 'edit'; hero = null; walkState = null; selPortal = -1; sel = null; moving = false; pickSwitch = -1; areaPick = null; selDecor = null;
+    cur = id; viewId = id; mode = 'edit'; hero = null; walkState = null; selPortal = -1; sel = null; moving = false; routing = false; pickSwitch = -1; areaPick = null; selDecor = null;
     fillRegionSelect(); render();
   }
   /** A new room linked with a door: the door leads inside, the way out leaves one square below it. */
@@ -627,7 +641,7 @@
       edited: false, disabled: false, rows, spawn: { x: mid, y: h - 2 },
       portals: [{ x: mid, y: h - 1, label: '→ Salir', targetRegionId: from.id, targetX: door.x, targetY: Math.min(door.y + 1, draft(cur).rows.length - 1) }],
       bossCorner: null, hasFights: false,
-      content: { tileEvents: {}, secrets: [], chests: [], enemies: null, triggers: [], decor: [], npcs: [], fromFile: [] },
+      content: { tileEvents: {}, secrets: [], chests: [], enemies: null, triggers: [], decor: [], npcs: [], patrols: [], fromFile: [] },
       codeSecrets: [], codeEnemies: [], codeEliteChance: 0, codeRoaming: 0,
     });
     pushHistory();
@@ -785,6 +799,109 @@
       if (door && !n.area) warns.push(`${who} está quieto delante de "${door.label}" y puede cerrar el paso.`);
     }
   }
+  // ---------- Phase 29: patrols ----------
+  const patrolName = (p) => `${p.enemies.join(', ')}${p.elite ? ' (élite)' : ''}`;
+  /** Plain ground with nothing on it: the only squares a patrol walks on. */
+  function patrolGround(d) {
+    const blocked = blockedIn(d);
+    const triggers = new Set(d.content.triggers.map((t) => `${t.x},${t.y}`));
+    return (x, y) => {
+      const ch = d.rows[y]?.[x];
+      return ch !== undefined && WALKABLE(ch) && data.switchTiles.includes(ch) && !blocked.has(`${x},${y}`) && !triggers.has(`${x},${y}`);
+    };
+  }
+  /** Squares from one to another without the first one; null when there is no way. */
+  function wayBetween(ok, [fx, fy], [tx, ty]) {
+    const prev = new Map([[`${fx},${fy}`, null]]);
+    const q = [[fx, fy]];
+    for (let i = 0; i < q.length; i++) {
+      const [x, y] = q[i];
+      if (x === tx && y === ty) {
+        const way = [];
+        for (let s = q[i]; prev.get(s.join(',')); s = prev.get(s.join(','))) way.push(s);
+        return way.reverse();
+      }
+      // The longer side first, so the way looks straight
+      const dirs = [[Math.sign(tx - x), 0], [0, Math.sign(ty - y)], [1, 0], [-1, 0], [0, 1], [0, -1]];
+      if (Math.abs(ty - y) > Math.abs(tx - x)) dirs.unshift(dirs.splice(1, 1)[0]);
+      for (const [dx, dy] of dirs) {
+        const n = [x + dx, y + dy];
+        if (prev.has(n.join(',')) || !ok(n[0], n[1])) continue;
+        prev.set(n.join(','), q[i]);
+        q.push(n);
+      }
+    }
+    return null;
+  }
+  function patrolClick(d, c, x, y) {
+    const ok = patrolGround(d);
+    const p = routing && sel && sel.kind === 'patrol' ? c.patrols.find((i) => i.id === sel.id) : null;
+    if (p) {
+      const last = p.route[p.route.length - 1];
+      if (last[0] === x && last[1] === y) { routing = false; return; }
+      const way = ok(x, y) ? wayBetween(ok, last, [x, y]) : null;
+      if (!way) { info('Ahí no puede ir: hace falta suelo libre, sin decoraciones que bloqueen, casillas especiales ni disparadores.'); return; }
+      if (p.route.length + way.length > data.limits.maxPatrolRoute) { info(`Ruta demasiado larga (máximo ${data.limits.maxPatrolRoute} casillas).`); return; }
+      pushHistory();
+      p.route.push(...way);
+      return;
+    }
+    const ex = c.patrols.find((i) => i.route[0][0] === x && i.route[0][1] === y);
+    if (ex) { sel = { kind: 'patrol', id: ex.id }; return; }
+    sel = null;
+    if (!region(cur).hasFights) info('En este mapa no hay combates: aquí no puede haber patrullas.');
+    else if (!ok(x, y)) info('Una patrulla empieza en suelo libre, sin decoraciones que bloqueen, casillas especiales ni disparadores.');
+    else if (c.patrols.length >= data.limits.maxPatrols) info(`Máximo ${data.limits.maxPatrols} patrullas por mapa.`);
+    else {
+      pushHistory();
+      const id = newId('p', new Set(c.patrols.map((i) => i.id)));
+      const first = (c.enemies && c.enemies.pool[0] && c.enemies.pool[0].name) || region(cur).codeEnemies[0] || data.enemyNames[0];
+      c.patrols.push({ id, enemies: [first], route: [[x, y]] });
+      sel = { kind: 'patrol', id };
+      routing = true;
+    }
+  }
+  function renderPatrolForm(body, c) {
+    const p = c.patrols.find((i) => i.id === sel.id);
+    if (!p) { sel = null; routing = false; body.innerHTML = ''; return; }
+    $('contentTitle').textContent = `Patrulla ${data.enemyEmojis[p.enemies[0]] || '👹'}`;
+    body.innerHTML = `
+      <fieldset><legend>Enemigos (1 a 3, el primero va delante)</legend>
+        ${p.enemies.map((e, i) => `<div class="row"><select data-pe="${i}" style="flex:1">${data.enemyNames.map((n) => opt(n, `${data.enemyEmojis[n] || ''} ${n}`, e)).join('')}</select><button class="mini" data-pdel="${i}" ${p.enemies.length <= 1 ? 'disabled' : ''}>✕</button></div>`).join('')}
+        <div class="row"><button class="mini" id="paAdd" ${p.enemies.length >= 3 ? 'disabled' : ''}>+ enemigo</button></div>
+      </fieldset>
+      <label class="check"><input type="checkbox" id="paElite" ${p.elite ? 'checked' : ''} /> Uno es élite ⭐</label>
+      <div class="row"><label>Ruta</label><span>${p.route.length} casilla(s)</span></div>
+      <div class="row"><button id="paRoute" class="${routing ? 'on' : ''}">${routing ? 'Terminar ruta' : 'Seguir la ruta'}</button><button id="paBack" ${p.route.length <= 1 ? 'disabled' : ''}>Quitar la última</button><button id="paClear" ${p.route.length <= 1 ? 'disabled' : ''}>Borrar ruta</button></div>
+      <p class="hint">${routing ? 'Toca el mapa: la ruta sigue hasta ahí rodeando obstáculos. Toca su última casilla para terminar.' : 'Va y vuelve por la ruta. Con una sola casilla se queda quieta, de guardia.'}</p>
+      <p class="hint">Ve a 4 casillas, persigue hasta 8 y vuelve. Reaparece 3 minutos después del combate.</p>
+      <div class="row"><button class="danger" id="paDel">Borrar patrulla</button></div>`;
+    body.querySelectorAll('[data-pe]').forEach((el) => el.addEventListener('change', () => upd(() => { p.enemies[Number(el.dataset.pe)] = el.value; })));
+    body.querySelectorAll('[data-pdel]').forEach((el) => el.addEventListener('click', () => upd(() => { p.enemies.splice(Number(el.dataset.pdel), 1); })));
+    $('paAdd').addEventListener('click', () => upd(() => { p.enemies.push(p.enemies[p.enemies.length - 1]); }));
+    $('paElite').addEventListener('change', (e) => upd(() => { if (e.target.checked) p.elite = true; else delete p.elite; }));
+    $('paRoute').addEventListener('click', () => { routing = !routing; render(); });
+    $('paBack').addEventListener('click', () => upd(() => { p.route.pop(); }));
+    $('paClear').addEventListener('click', () => upd(() => { p.route.length = 1; routing = true; }));
+    $('paDel').addEventListener('click', () => upd(() => { c.patrols = c.patrols.filter((i) => i !== p); sel = null; routing = false; }));
+  }
+  function checkPatrols(id, d, errors, warns) {
+    const list = d.content.patrols;
+    if (!list.length) return;
+    if (!region(id).hasFights) warns.push('En este mapa no hay combates: sus patrullas no saldrán.');
+    if (list.length > data.limits.maxPatrols) errors.push(`Demasiadas patrullas: ${list.length} de ${data.limits.maxPatrols}.`);
+    const ok = patrolGround(d);
+    for (const p of list) {
+      const who = `La patrulla ${patrolName(p)} (${p.route[0].join(',')})`;
+      // The game does not load a route over walls, water or portals; the rest only makes it turn round
+      const wall = p.route.find(([x, y]) => !WALKABLE(d.rows[y]?.[x]) || d.rows[y][x] === 'P');
+      const stop = p.route.find(([x, y]) => !ok(x, y));
+      if (wall) errors.push(`${who} pasa por muro, agua o portal en ${wall.join(',')}.`);
+      else if (stop && stop === p.route[0]) warns.push(`${who} no saldrá: su primera casilla está ocupada.`);
+      else if (stop) warns.push(`${who} dará la vuelta en ${stop.join(',')}: la casilla está ocupada.`);
+      if (Math.hypot(p.route[0][0] - d.spawn.x, p.route[0][1] - d.spawn.y) <= 4) warns.push(`${who} empieza al lado del punto de salida 🧍.`);
+    }
+  }
   /** Rules only for the insides of houses. */
   function checkInterior(id, d, errors, warns) {
     if (!region(id).interior) return;
@@ -882,7 +999,9 @@
       return;
     }
     moving = false; pickSwitch = -1; areaPick = null;
-    if (ctool === 'npc') {
+    if (ctool === 'patrol') {
+      patrolClick(d, c, x, y);
+    } else if (ctool === 'npc') {
       const ex = c.npcs.find((i) => i.x === x && i.y === y);
       if (ex) sel = { kind: 'npc', id: ex.id };
       else if (!free || blockedIn(d).has(`${x},${y}`)) { sel = null; info('Un aldeano tiene que estar en una casilla por la que se pueda caminar (y no un portal).'); }
@@ -938,7 +1057,7 @@
       $('contentTitle').textContent = 'Contenido';
       const fixed = Object.keys(c.tileEvents).length;
       body.innerHTML = `<p class="hint">Elige una herramienta a la izquierda y toca el mapa.</p>
-        <p class="hint">En este mapa: ${fixed} evento(s) fijo(s), ${c.secrets.length} lugar(es) secreto(s), ${c.chests.length} cofre(s) con rareza, ${c.triggers.length} disparador(es), ${c.npcs.length} aldeano(s).</p>`;
+        <p class="hint">En este mapa: ${fixed} evento(s) fijo(s), ${c.secrets.length} lugar(es) secreto(s), ${c.chests.length} cofre(s) con rareza, ${c.triggers.length} disparador(es), ${c.npcs.length} aldeano(s), ${c.patrols.length} patrulla(s).</p>`;
       return;
     }
     if (sel.kind === 'event') return renderEventForm(body, c);
@@ -946,6 +1065,7 @@
     if (sel.kind === 'secret') return renderSecretForm(body, c);
     if (sel.kind === 'trigger') return renderTriggerForm(body, c);
     if (sel.kind === 'npc') return renderNpcForm(body, c);
+    if (sel.kind === 'patrol') return renderPatrolForm(body, c);
   }
 
   function eventFields(ev, prefix) {
@@ -1139,9 +1259,9 @@
     const r = region(cur);
     const c = draft(cur).content;
     const e = c.enemies;
-    const fightsNote = r.hasFights ? '' : '<p class="hint">⚠️ Este mapa no tiene combates (Aldea): los monstruos no pasean aquí.</p>';
+    const fightsNote = r.hasFights ? '' : '<p class="hint">⚠️ Este mapa no tiene combates (Aldea): aquí no salen enemigos.</p>';
     if (!e) {
-      body.innerHTML = `${fightsNote}<p class="hint">Usa la lista del código: <b>${r.codeEnemies.map(esc).join(', ') || '—'}</b>. Élite ${r.codeEliteChance}% · ${r.codeRoaming} monstruos paseando.</p>
+      body.innerHTML = `${fightsNote}<p class="hint">Usa la lista del código: <b>${r.codeEnemies.map(esc).join(', ') || '—'}</b>. Élite ${r.codeEliteChance}% · ${r.codeRoaming} enemigos con ruta al azar, además de las patrullas que pongas tú.</p>
         <div class="row"><button id="enCustom">Personalizar</button></div>`;
       $('enCustom').addEventListener('click', () => upd(() => {
         c.enemies = { pool: (r.codeEnemies.length ? r.codeEnemies : [data.enemyNames[0]]).map((name) => ({ name, weight: 1 })), eliteChance: Math.min(data.limits.maxElitePct, r.codeEliteChance), roaming: r.codeRoaming };
@@ -1150,13 +1270,13 @@
     }
     const total = e.pool.reduce((s2, p) => s2 + p.weight, 0) || 1;
     body.innerHTML = `${fightsNote}
-      <p class="hint">Las peleas de las casillas ⚔️ y de los monstruos que pasean eligen de esta lista por peso. Capitanes y jefes no van aquí.</p>
+      <p class="hint">Las peleas de las casillas ⚔️ y de los enemigos con ruta al azar eligen de esta lista por peso. Capitanes y jefes no van aquí.</p>
       ${e.pool.map((p, i) => `<div class="row"><select data-en="${i}" style="flex:1">${data.enemyNames.map((n) => opt(n, n, p.name)).join('')}</select>
         <input type="number" data-ew="${i}" min="1" max="100" value="${p.weight}" title="Peso" /><span class="hint" style="min-width:34px">${Math.round((p.weight / total) * 100)}%</span>
         <button class="mini" data-edel="${i}">✕</button></div>`).join('')}
       <div class="row"><button class="mini" id="enAdd">+ enemigo</button></div>
       <div class="row"><label>Élite %</label><input type="number" id="enElite" min="0" max="${data.limits.maxElitePct}" value="${e.eliteChance ?? ''}" placeholder="${r.codeEliteChance}" /><span class="hint">0-${data.limits.maxElitePct}</span></div>
-      <div class="row"><label>Paseando</label><input type="number" id="enRoam" min="0" max="${data.limits.maxRoaming}" value="${e.roaming ?? ''}" placeholder="${r.codeRoaming}" /><span class="hint">monstruos (0-${data.limits.maxRoaming})</span></div>
+      <div class="row"><label>Al azar</label><input type="number" id="enRoam" min="0" max="${data.limits.maxRoaming}" value="${e.roaming ?? ''}" placeholder="${r.codeRoaming}" /><span class="hint">con ruta al azar (0-${data.limits.maxRoaming})</span></div>
       <div class="row"><button class="danger" id="enReset">Volver a la lista del código</button></div>`;
     body.querySelectorAll('[data-en]').forEach((el) => el.addEventListener('change', () => upd(() => { e.pool[Number(el.dataset.en)].name = el.value; })));
     body.querySelectorAll('[data-ew]').forEach((el) => el.addEventListener('change', () => upd(() => { e.pool[Number(el.dataset.ew)].weight = num(el.value, 1, 100); })));
@@ -1495,6 +1615,7 @@
     checkContent(id, d, errors, warns, infos);
     checkDecor(d, errors, warns);
     checkNpcs(d, errors, warns);
+    checkPatrols(id, d, errors, warns);
     checkInterior(id, d, errors, warns);
     const r = region(id);
     if (r.bossCorner && at(r.bossCorner.x, r.bossCorner.y) !== 'P' && !WALKABLE(at(r.bossCorner.x, r.bossCorner.y))) {
@@ -1704,6 +1825,7 @@
     if (c.enemies) out.enemies = c.enemies;
     if (c.triggers.length) out.triggers = c.triggers;
     if (c.decor.length) out.decor = c.decor;
+    if (c.patrols.length) out.patrols = c.patrols;
     if (c.npcs.length) out.npcs = c.npcs.map((n) => ({ ...n, name: n.name.trim() }));
     return JSON.stringify(out, null, 2) + '\n';
   }

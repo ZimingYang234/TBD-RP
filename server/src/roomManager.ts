@@ -134,6 +134,16 @@ import {
   NPC_WAIT_TALK_MS,
   type NpcDialoguePayload,
   type NpcSpot,
+  type PatrolSpot,
+  PATROL_AUTO_ROUTE,
+  PATROL_CALM_MS,
+  PATROL_IDLE_MS,
+  PATROL_RESPAWN_MS,
+  PATROL_SIGHT,
+  HIDING_DECOR,
+  ELITE_CHANCE_BY_TIER,
+  ENEMY_COUNT_BY_PARTY,
+  partyFactor,
   forgeCap,
   highestTier,
   RISK_PASS_BLOCKED_REGIONS,
@@ -315,11 +325,12 @@ import {
   isTileWalkable,
   regionHasFights,
   spawnBlueCreature,
-  spawnRoamingMonstersForRegion,
+  roamingCount,
   getMapContent,
   SECRET_COUNTS,
   MAP_ENEMY_NAMES,
 } from './worldMap.js';
+import { randomRoute, resetPatrol, tickPatrol, type Patrol, type Prey, type Square } from './patrols.js';
 import { ENEMY_TEMPLATES, findEventById, pickWeighted, type MapNpc, type MapTrigger } from './mapContent.js';
 import { activeWindow, entryLabel, loadSchedule, nextStart, type TimedEntry } from './gmSchedule.js';
 import {
@@ -418,7 +429,6 @@ export interface InternalRoom {
   quest: QuestState | null;
   bossKeys: string[];
   monsterKeys: Record<string, number>;
-  roamingMonsters?: RoamingMonster[];
   blueCreature?: BlueCreatureState | null;
   secretRoomUnlocked?: boolean;
   sanctumKey?: boolean;
@@ -523,6 +533,8 @@ export type MoveOutcome =
       stateChanged?: boolean;
       /** Phase 19: an invasion monster or the boss assault marker under the player. */
       gmFight?: { eliteChance?: number; bossRegion?: string; bossEventId?: string };
+      /** Phase 29: a visible enemy under the player. */
+      patrolId?: string;
     }
   | {
       type: 'teleported';
@@ -804,9 +816,8 @@ export class RoomManager {
         room.bossKeys = Array.isArray(room.bossKeys) ? [...room.bossKeys] : [];
         room.monsterKeys =
           room.monsterKeys && typeof room.monsterKeys === 'object' ? { ...room.monsterKeys } : {};
-        room.roamingMonsters = Array.isArray(room.roamingMonsters)
-          ? room.roamingMonsters
-          : spawnRoamingMonstersForRegion(map);
+        // Phase 29: roaming monsters are patrols now, and those are never saved
+        delete (room as { roamingMonsters?: unknown }).roamingMonsters;
         room.blueCreature = room.blueCreature ?? spawnBlueCreature();
         room.secretRoomUnlocked = Boolean(room.secretRoomUnlocked);
         room.sanctumKey = Boolean(room.sanctumKey);
@@ -993,6 +1004,7 @@ export class RoomManager {
     });
     this.checkCaughtUp(room);
     const npcs = this.npcSpots(room);
+    const patrols = this.patrolSpots(room);
     return {
       code: room.code,
       hostId: room.hostId,
@@ -1005,7 +1017,7 @@ export class RoomManager {
       quest: room.quest ?? null,
       bossKeys: [...(room.bossKeys ?? [])],
       monsterKeys: { ...(room.monsterKeys ?? {}) },
-      roamingMonsters: this.roamingWithInvaders(room),
+      roamingMonsters: this.invadersHere(room),
       blueCreature: room.blueCreature ?? null,
       secretRoomUnlocked: Boolean(room.secretRoomUnlocked),
       sanctumKey: Boolean(room.sanctumKey),
@@ -1020,6 +1032,7 @@ export class RoomManager {
       secretSpotsFound: [...(room.secretSpotsFound ?? [])],
       explored: this.exploreAround(room),
       ...(npcs.length ? { npcs } : {}),
+      ...(patrols.length ? { patrols } : {}),
       secretCounts: SECRET_COUNTS,
       mapEnemies: MAP_ENEMY_NAMES,
       ...this.gmPublic(room),
@@ -1039,7 +1052,6 @@ export class RoomManager {
         for (const piece of key.pieces) if (!room.keyPieces.includes(piece.id)) room.keyPieces.push(piece.id);
       }
     }
-    if (!regionHasFights(room.regionId)) room.roamingMonsters = [];
     if (room.blueCreature && !regionHasFights(room.blueCreature.regionId)) {
       room.blueCreature = spawnBlueCreature(room.blueCreature.regionId, room.blueCreature.tier ?? 1);
     }
@@ -1067,7 +1079,6 @@ export class RoomManager {
     };
     if (big.has(room.regionId)) {
       for (const p of room.players) fix(room.regionId, p);
-      for (const m of room.roamingMonsters ?? []) fix(room.regionId, m);
     }
     if (room.blueCreature && big.has(room.blueCreature.regionId)) fix(room.blueCreature.regionId, room.blueCreature);
     const scaleKey = (key: string): string => {
@@ -1269,7 +1280,6 @@ export class RoomManager {
       quest: createQuestByIndex(0),
       bossKeys: [],
       monsterKeys: {},
-      roamingMonsters: spawnRoamingMonstersForRegion(getRegion(STARTING_REGION_ID)),
       blueCreature: spawnBlueCreature(undefined, 1),
       secretRoomUnlocked: false,
       sanctumKey: false,
@@ -1656,7 +1666,6 @@ export class RoomManager {
         p.y = pos.y;
       });
 
-      room.roamingMonsters = spawnRoamingMonstersForRegion(targetMap);
       room.visitedRegions = room.visitedRegions ?? ['valderroble'];
       if (!targetMap.interior && !room.visitedRegions.includes(targetMap.id)) room.visitedRegions.push(targetMap.id);
       this.npcs.delete(room.code);
@@ -1828,23 +1837,14 @@ export class RoomManager {
       }
     }
 
-    // Check roaming monster collision
-    let hitRoamingMonster = false;
-    const roamingIdx = (room.roamingMonsters ?? []).findIndex(
-      (m) => m.x === nextX && m.y === nextY
-    );
-    if (roamingIdx !== -1) {
-      hitRoamingMonster = true;
-      room.roamingMonsters!.splice(roamingIdx, 1);
-      const fresh = spawnRoamingMonstersForRegion(currentMap, 1);
-      if (fresh[0]) room.roamingMonsters!.push(fresh[0]);
-    }
+    // Phase 29: walked into a visible enemy
+    const patrol = this.patrolState(room).list.find((p) => p.out && p.x === nextX && p.y === nextY);
 
     // Phase 19: invasion monsters, treasure chests and the boss assault marker
     let gmFight: Extract<MoveOutcome, { type: 'moved' }>['gmFight'];
     let gmTouched = false;
     const g = this.gm.get(room.code);
-    if (g && !hitRoamingMonster) {
+    if (g && !patrol) {
       const here = (o: { x: number; y: number; regionId: string }) => o.x === nextX && o.y === nextY && o.regionId === room.regionId;
       const invIdx = g.invaders.findIndex(here);
       const chestIdx = g.chests.findIndex(here);
@@ -1886,7 +1886,7 @@ export class RoomManager {
             ? `Fuente Curativa: ${player.name} cura al grupo un 20% de su Vida máxima.`
             : `Fuente Curativa: el grupo ya tiene la Vida al máximo.`;
       }
-    } else if (isOpenGround(landedTile) && !hitRoamingMonster && !currentMap.interior) {
+    } else if (isOpenGround(landedTile) && !patrol && !currentMap.interior) {
       const surpriseReadyAt = this.surpriseCooldowns.get(room.code) ?? 0;
       if (now >= surpriseReadyAt && Math.random() < 0.06) {
         this.surpriseCooldowns.set(room.code, now + 35_000);
@@ -1934,7 +1934,7 @@ export class RoomManager {
     // Phase 21B: a fight or event square still resting says so and starts nothing
     let tileResting = false;
     const finalBossTile = currentMap.id === 'camara-final' && landedTile === 'combat';
-    if (!hitRoamingMonster && !hitBlueCreature && (landedTile === 'combat' || landedTile === 'captain' || landedTile === 'event')) {
+    if (!patrol && !hitBlueCreature && (landedTile === 'combat' || landedTile === 'captain' || landedTile === 'event')) {
       const tileKey = `${room.code}:${room.regionId}:${nextX},${nextY}`;
       const readyAt = (landedTile === 'event' ? this.eventTileCooldowns : this.combatTileCooldowns).get(tileKey) ?? 0;
       const bossLeft = finalBossTile ? this.bossCooldownText(room) : null;
@@ -1961,11 +1961,12 @@ export class RoomManager {
       ...(trig?.event ? { triggerEvent: trig.event } : {}),
       ...(trig?.changed || gmTouched ? { stateChanged: true } : {}),
       ...(gmFight && !trigTakesOver ? { gmFight } : {}),
+      ...(patrol && !trigTakesOver ? { patrolId: patrol.id } : {}),
       steppedOnEventTile: landedTile === 'event' && !tileResting && !trigTakesOver,
       steppedOnCombatTile:
         !trigTakesOver &&
         !tileResting &&
-        (landedTile === 'combat' || landedTile === 'captain' || hitRoamingMonster || hitBlueCreature || openBossTile),
+        (landedTile === 'combat' || landedTile === 'captain' || hitBlueCreature || openBossTile),
       isBossCombatTile: openBossTile || finalBossTile,
       steppedOnShopTile: landedTile === 'shop',
       steppedOnMinigameTile: landedTile === 'minigame',
@@ -2967,8 +2968,8 @@ export class RoomManager {
     tileY?: number,
     isBoss = false,
     isBlueCreature = false,
-    /** Phase 18: a trigger fight with fixed enemies. */
-    forced?: { enemies: string[]; elite?: boolean },
+    /** Phase 18: a trigger fight with fixed enemies (Phase 29: or a patrol, which has no square to rest). */
+    forced?: { enemies: string[]; elite?: boolean; patrol?: boolean },
     /** Phase 19: game master fights (any boss, invasion elite chance). */
     gm?: { bossRegion?: string; bossEventId?: string; eliteChance?: number }
   ): InternalRoom | null {
@@ -2980,9 +2981,9 @@ export class RoomManager {
 
     const now = Date.now();
     if (isBoss && !gm && this.bossCooldownText(room)) return null;
-    // Phase 21B: only fight squares rest (a roaming monster on grass does not)
+    // Phase 21B: only fight squares rest
     const startTile = tileX !== undefined && tileY !== undefined ? this.roomTileAt(room, getRegion(room.regionId), tileX, tileY) : undefined;
-    const fightSquare = Boolean(forced) || startTile === 'combat' || startTile === 'captain' || startTile === 'boss';
+    const fightSquare = Boolean(forced && !forced.patrol) || startTile === 'combat' || startTile === 'captain' || startTile === 'boss';
     if (!isBlueCreature && fightSquare) {
       const tileKey = `${room.code}:${room.regionId}:${tileX},${tileY}`;
       const cooldownUntil = this.combatTileCooldowns.get(tileKey) ?? 0;
@@ -7039,11 +7040,10 @@ export class RoomManager {
     };
   }
 
-  private roamingWithInvaders(room: InternalRoom): RoamingMonster[] {
-    const invaders = (this.gm.get(room.code)?.invaders ?? [])
+  private invadersHere(room: InternalRoom): RoamingMonster[] {
+    return (this.gm.get(room.code)?.invaders ?? [])
       .filter((m) => m.regionId === room.regionId)
       .map(({ id, name, x, y }) => ({ id, name, x, y, invader: true }));
-    return [...(room.roamingMonsters ?? []), ...invaders];
   }
 
   private gmPublic(room: InternalRoom): Pick<PublicRoomState, 'gmEvents' | 'gmUpcoming' | 'gmChests' | 'gmBoss'> {
@@ -7198,7 +7198,7 @@ export class RoomManager {
     const map = getRegion(room.regionId);
     const taken = new Set<string>([
       ...room.players.map((p) => `${p.x},${p.y}`),
-      ...(room.roamingMonsters ?? []).map((m) => `${m.x},${m.y}`),
+      ...this.patrolSpots(room).map((p) => `${p.x},${p.y}`),
       ...g.invaders.filter((m) => m.regionId === map.id).map((m) => `${m.x},${m.y}`),
       ...g.chests.filter((c) => c.regionId === map.id).map((c) => `${c.x},${c.y}`),
       ...this.npcSpots(room).map((n) => `${n.x},${n.y}`),
@@ -7300,6 +7300,7 @@ export class RoomManager {
     return out;
   }
 
+  /** Phase 19: the monsters of an Invasión walk around at random. */
   public tickRoamingMonsters(): Array<{ code: string; monsters: RoamingMonster[] }> {
     const updated: Array<{ code: string; monsters: RoamingMonster[] }> = [];
     const dirs = [
@@ -7315,18 +7316,9 @@ export class RoomManager {
       if (connectedCount === 0) continue;
 
       const map = getRegion(room.regionId);
-      // Phase 19: invasion monsters walk the same way
       const invaders = (this.gm.get(room.code)?.invaders ?? []).filter((m) => m.regionId === room.regionId);
-      if (!room.roamingMonsters || room.roamingMonsters.length === 0) {
-        room.roamingMonsters = spawnRoamingMonstersForRegion(map);
-        if (room.roamingMonsters.length > 0 || invaders.length > 0) {
-          updated.push({ code: room.code, monsters: this.roamingWithInvaders(room) });
-        }
-        continue;
-      }
-
       let moved = false;
-      for (const m of [...room.roamingMonsters, ...invaders]) {
+      for (const m of invaders) {
         const d = dirs[Math.floor(Math.random() * dirs.length)];
         const nx = m.x + d.dx;
         const ny = m.y + d.dy;
@@ -7339,9 +7331,165 @@ export class RoomManager {
           moved = true;
         }
       }
-      if (moved) updated.push({ code: room.code, monsters: this.roamingWithInvaders(room) });
+      if (moved) updated.push({ code: room.code, monsters: this.invadersHere(room) });
     }
     return updated;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Phase 29: visible enemies that patrol and chase
+  // ---------------------------------------------------------------------------
+  /** The patrols of the map each room is on (never saved). */
+  private readonly patrols = new Map<string, { regionId: string; list: Patrol[]; calmUntil: number; fighting: string | null }>();
+  /** When each beaten patrol comes back, "map:id" per room (also after leaving the map and returning). */
+  private readonly patrolRest = new Map<string, Map<string, number>>();
+
+  private patrolSpot(room: InternalRoom, p: Patrol): PatrolSpot {
+    const enemies = p.auto ? p.enemies.slice(0, partyFactor(ENEMY_COUNT_BY_PARTY, room.players.length)) : p.enemies;
+    return { id: p.id, x: p.x, y: p.y, enemies, ...(p.elite ? { elite: true } : {}), ...(p.mode === 'chase' ? { chasing: true } : {}) };
+  }
+
+  private patrolSpots(room: InternalRoom): PatrolSpot[] {
+    return this.patrolState(room).list.filter((p) => p.out).map((p) => this.patrolSpot(room, p));
+  }
+
+  private patrolState(room: InternalRoom): { regionId: string; list: Patrol[]; calmUntil: number; fighting: string | null } {
+    const had = this.patrols.get(room.code);
+    if (had?.regionId === room.regionId) return had;
+    const now = Date.now();
+    const list: Patrol[] = [];
+    const state = { regionId: room.regionId, list, calmUntil: now + PATROL_CALM_MS, fighting: null };
+    this.patrols.set(room.code, state);
+    if (!regionHasFights(room.regionId)) return state;
+    const add = (id: string, route: Square[], enemies: string[], elite: boolean, auto: boolean): void => {
+      const p: Patrol = { id, enemies, elite, auto, route, ...route[0], at: 0, dir: 1, mode: 'route', target: null, chased: 0, stuck: 0, nextAt: 0, blindUntil: 0, out: false };
+      resetPatrol(p, now);
+      list.push(p);
+      p.out = this.patrolCanAppear(room, p, now, 0);
+    };
+    for (const def of getMapContent(room.regionId).patrols) {
+      add(def.id, def.route.map(([x, y]) => ({ x, y })), def.enemies, Boolean(def.elite), false);
+    }
+    for (let i = 0; i < roamingCount(room.regionId); i++) {
+      const route = this.autoRoute(room);
+      if (route) add(`auto:${i}`, route, ...this.autoGroup(room), true);
+    }
+    return state;
+  }
+
+  /** The 3 enemies of a roaming group (as many as the party needs will fight) and if one is an elite. */
+  private autoGroup(room: InternalRoom): [enemies: string[], elite: boolean] {
+    const own = getMapContent(room.regionId).enemies;
+    const pool = own?.pool.length
+      ? own.pool
+      : (REGION_ENEMIES[room.regionId] ?? REGION_ENEMIES[enemyRegionFor(room.regionId)] ?? REGION_ENEMIES.valderroble).map((e) => ({ name: e.name, weight: 1 }));
+    const tier = Math.max(1, Math.min(ELITE_CHANCE_BY_TIER.length, worldInfo(room.regionId)?.tier ?? 1));
+    const elitePct = own?.pool.length && own.eliteChance !== undefined ? own.eliteChance / 100 : ELITE_CHANCE_BY_TIER[tier - 1];
+    return [[pickWeighted(pool), pickWeighted(pool), pickWeighted(pool)], Math.random() < elitePct];
+  }
+
+  /** A short route away from the players, the start of the map and the other patrols. */
+  private autoRoute(room: InternalRoom): Square[] | null {
+    const map = getRegion(room.regionId);
+    const near = [map.spawn, ...room.players, ...(this.patrols.get(room.code)?.list ?? [])];
+    const clear = PATROL_SIGHT * 2;
+    const starts: Square[] = [];
+    for (let y = 1; y < map.height - 1; y++) {
+      for (let x = 1; x < map.width - 1; x++) {
+        if (near.every((o) => Math.abs(o.x - x) + Math.abs(o.y - y) >= clear) && this.npcCanStand(room, map, x, y)) starts.push({ x, y });
+      }
+    }
+    const start = starts[Math.floor(Math.random() * starts.length)];
+    return start ? randomRoute(start, PATROL_AUTO_ROUTE, (x, y) => this.npcCanStand(room, map, x, y)) : null;
+  }
+
+  /** Its rest is over, its place is free and no player is within `gap` squares of it. */
+  private patrolCanAppear(room: InternalRoom, p: Patrol, now: number, gap: number): boolean {
+    const [start] = p.route;
+    if (now < (this.patrolRest.get(room.code)?.get(`${room.regionId}:${p.id}`) ?? 0)) return false;
+    return (
+      this.npcCanStand(room, getRegion(room.regionId), start.x, start.y) &&
+      !room.players.some((o) => Math.max(Math.abs(o.x - start.x), Math.abs(o.y - start.y)) <= gap)
+    );
+  }
+
+  private restPatrol(room: InternalRoom, id: string, until: number): void {
+    const rest = this.patrolRest.get(room.code) ?? new Map<string, number>();
+    rest.set(`${room.regionId}:${id}`, until);
+    this.patrolRest.set(room.code, rest);
+  }
+
+  /** Every PATROL_TICK_MS: what moved in each room, and who was caught. */
+  public tickPatrols(now = Date.now()): Array<{ code: string; regionId: string; patrols: PatrolSpot[]; caught?: { patrolId: string; playerName: string } }> {
+    const out: ReturnType<RoomManager['tickPatrols']> = [];
+    for (const memory of [this.patrols, this.patrolRest]) for (const code of memory.keys()) if (!this.rooms.has(code)) memory.delete(code);
+    for (const room of this.rooms.values()) {
+      if (room.phase === 'lobby') continue;
+      const state = this.patrolState(room);
+      if (state.list.length === 0) continue;
+      if (room.phase !== 'playing' || room.activeInternalEvent || !room.players.some((p) => p.connected)) {
+        state.calmUntil = now + PATROL_CALM_MS;
+        // The 3 minutes count from the end of the fight
+        if (state.fighting) this.restPatrol(room, state.fighting, now + PATROL_RESPAWN_MS);
+        continue;
+      }
+      state.fighting = null;
+
+      const map = getRegion(room.regionId);
+      const calm = now < state.calmUntil;
+      const prey: Prey[] = [];
+      const taken = new Set(this.npcSpots(room).map((n) => `${n.x},${n.y}`));
+      for (const p of room.players) {
+        if (!p.connected) continue;
+        if (calm || now - (this.lastMoveAt.get(p.id) ?? 0) > PATROL_IDLE_MS) taken.add(`${p.x},${p.y}`);
+        else prey.push({ id: p.id, x: p.x, y: p.y, hidden: this.inTallGrass(map, p.x, p.y) });
+      }
+      const blocksSight = (x: number, y: number): boolean => this.roomTileAt(room, map, x, y) === 'wall' || decorBlocked(map).has(`${x},${y}`);
+      const moved: PatrolSpot[] = [];
+      let caught: { patrolId: string; playerName: string } | undefined;
+      for (const p of state.list) {
+        if (!p.out) {
+          if (!this.patrolCanAppear(room, p, now, PATROL_SIGHT)) continue;
+          if (p.auto) {
+            p.route = this.autoRoute(room) ?? p.route;
+            [p.enemies, p.elite] = this.autoGroup(room);
+          }
+          resetPatrol(p, now);
+          p.out = true;
+          moved.push(this.patrolSpot(room, p));
+          continue;
+        }
+        const free = (x: number, y: number): boolean =>
+          this.npcCanStand(room, map, x, y) && !taken.has(`${x},${y}`) && !state.list.some((o) => o !== p && o.out && o.x === x && o.y === y);
+        const step = tickPatrol(p, { now, free, blocksSight, prey });
+        if (step.changed) moved.push(this.patrolSpot(room, p));
+        if (step.touched) {
+          caught = { patrolId: p.id, playerName: room.players.find((o) => o.id === step.touched)?.name ?? '' };
+          break;
+        }
+      }
+      if (moved.length) out.push({ code: room.code, regionId: map.id, patrols: moved, ...(caught ? { caught } : {}) });
+    }
+    return out;
+  }
+
+  private inTallGrass(map: RegionMap, x: number, y: number): boolean {
+    return Boolean(map.decor?.some((d) => d.id === HIDING_DECOR && d.x === x && d.y === y));
+  }
+
+  /** A patrol and a player are on the same square. */
+  public startPatrolFight(roomCode: string, patrolId: string): { room: InternalRoom; leader: string } | null {
+    const before = this.rooms.get(roomCode);
+    const state = before && this.patrolState(before);
+    const patrol = state?.list.find((p) => p.id === patrolId && p.out);
+    if (!before || !state || !patrol) return null;
+    const { enemies, elite } = this.patrolSpot(before, patrol);
+    const room = this.startCombatForRoom(roomCode, undefined, undefined, false, false, { enemies, elite, patrol: true });
+    if (!room) return null;
+    patrol.out = false;
+    state.fighting = patrol.id;
+    this.restPatrol(room, patrol.id, Date.now() + PATROL_RESPAWN_MS);
+    return { room, leader: enemies[0] };
   }
 
   // ---------------------------------------------------------------------------
@@ -7402,7 +7550,7 @@ export class RoomManager {
         n.near = near;
         if (near && now < n.waitUntil) continue;
         const free = (x: number, y: number): boolean =>
-          !room.players.some((p) => p.x === x && p.y === y) && !spots.some((o) => o !== n && o.x === x && o.y === y);
+          !room.players.some((p) => p.x === x && p.y === y) && !spots.some((o) => o !== n && o.x === x && o.y === y) && !this.patrolSpots(room).some((o) => o.x === x && o.y === y);
         const area = def.area ?? { x: def.x, y: def.y, w: 1, h: 1 };
         const inside = (x: number, y: number): boolean => x >= area.x && y >= area.y && x < area.x + area.w && y < area.y + area.h;
         if (!inside(n.x, n.y)) {
@@ -8269,7 +8417,6 @@ export class RoomManager {
         p.x = pos.x;
         p.y = pos.y;
       });
-      room.roamingMonsters = spawnRoamingMonstersForRegion(shipMap);
       this.scheduleSave();
 
       return {

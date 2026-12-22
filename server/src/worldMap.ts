@@ -15,10 +15,13 @@ import {
   INTERIOR_WIDTH,
   MAX_DECOR,
   MAX_NPCS,
+  MAX_PATROLS,
+  MAX_PATROL_ROUTE,
   NPC_PICS,
   NPC_ROLES,
   areaHub,
   decorBlocked,
+  enemyEmoji,
   isOpenGround,
   registerInterior,
   ELITE_CHANCE_BY_TIER,
@@ -32,7 +35,6 @@ import {
   type PortalDef,
   type RegionMap,
   type RegionTheme,
-  type RoamingMonster,
   type TileType,
 } from '@tbd/shared';
 import { loadFallbackEvents } from './aiDm.js';
@@ -1472,6 +1474,7 @@ export function editorSnapshot() {
         triggers: c.triggers,
         decor: c.decor,
         npcs: c.npcs,
+        patrols: c.patrols,
         fromFile: c.fromFile,
       },
       codeSecrets: codeSecrets(r.id),
@@ -1498,7 +1501,8 @@ export function editorSnapshot() {
     keyPieces: Object.values(AREA_KEYS).flatMap((k) => k.pieces.map((p) => ({ id: p.id, area: p.area }))),
     chestRarities: CHEST_RARITIES,
     switchTiles: SWITCH_TILES,
-    limits: { maxRoaming: MAX_ROAMING, maxElitePct: MAX_ELITE_PCT, maxDecor: MAX_DECOR, maxNpcs: MAX_NPCS, interiorMin: INTERIOR_MIN_SIDE, interiorMax: INTERIOR_MAX_SIDE },
+    limits: { maxRoaming: MAX_ROAMING, maxElitePct: MAX_ELITE_PCT, maxDecor: MAX_DECOR, maxNpcs: MAX_NPCS, maxPatrols: MAX_PATROLS, maxPatrolRoute: MAX_PATROL_ROUTE, interiorMin: INTERIOR_MIN_SIDE, interiorMax: INTERIOR_MAX_SIDE },
+    enemyEmojis: Object.fromEntries([...ENEMY_TEMPLATES.keys()].map((n) => [n, enemyEmoji(n)])),
     npcRoles: NPC_ROLES,
     npcPics: NPC_PICS,
     interiorSize: { w: INTERIOR_WIDTH, h: INTERIOR_HEIGHT },
@@ -1602,46 +1606,22 @@ export function regionHasFights(regionId: string): boolean {
 /** Roaming monsters per map when the editor does not set a number. */
 export const DEFAULT_ROAMING = 2;
 
-export function spawnRoamingMonstersForRegion(map: RegionMap, count?: number): RoamingMonster[] {
-  if (!regionHasFights(map.id)) return [];
-  const isMiniWorld =
-    map.id === 'santuario-roble' ||
-    map.id === 'forja-oculta' ||
-    map.id === 'gruta-hielo' ||
-    map.id === 'observatorio-astral';
-  if (
-    isMiniWorld ||
-    map.id === 'camara-final' ||
-    map.id === 'sala-secreta' ||
-    map.id === 'nave-rota' ||
-    map.id === 'sala-fortuna'
-  ) {
-    return [];
-  }
+/** Maps where nothing roams by itself. */
+const NO_ROAMING = new Set([
+  'santuario-roble',
+  'forja-oculta',
+  'gruta-hielo',
+  'observatorio-astral',
+  'camara-final',
+  'sala-secreta',
+  'nave-rota',
+  'sala-fortuna',
+]);
 
-  const candidates: Array<{ x: number; y: number }> = [];
-  for (let y = 2; y < map.height - 2; y++) {
-    for (let x = 2; x < map.width - 2; x++) {
-      if (isFreeGround(map, x, y) && Math.abs(x - map.spawn.x) + Math.abs(y - map.spawn.y) >= 4) {
-        candidates.push({ x, y });
-      }
-    }
-  }
-  const names = ['Patrulla Hostil', 'Acechador'];
-  const result: RoamingMonster[] = [];
-  // Phase 18: the editor can set how many roam (0-12); `count` asks for fewer (a refill)
-  const total = Math.min(count ?? Infinity, MAP_CONTENT[map.id]?.enemies?.roaming ?? DEFAULT_ROAMING);
-  for (let i = 0; i < total && candidates.length > 0; i++) {
-    const idx = Math.floor(Math.random() * candidates.length);
-    const pos = candidates.splice(idx, 1)[0];
-    result.push({
-      id: crypto.randomUUID(),
-      name: names[i % names.length],
-      x: pos.x,
-      y: pos.y,
-    });
-  }
-  return result;
+/** Phase 18: how many enemies roam a map besides the patrols of the editor (which also sets this number, 0-12). */
+export function roamingCount(regionId: string): number {
+  if (!regionHasFights(regionId) || NO_ROAMING.has(regionId)) return 0;
+  return MAP_CONTENT[regionId]?.enemies?.roaming ?? DEFAULT_ROAMING;
 }
 
 const BLUE_CREATURE_KINGDOMS = [

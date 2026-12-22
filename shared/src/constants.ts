@@ -36,8 +36,30 @@ export const GAME_VIEW_WIDTH = 1280;
 export const GAME_VIEW_HEIGHT = 960;
 /** Phase 17: one square at a time, 8 squares per second (was 65 ms). */
 export const MOVE_COOLDOWN_MS = 125;
-/** Phase 16: roaming monsters step twice as often (was 5000 ms). */
+/** Phase 16: roaming monsters (Phase 29: only those of an Invasión) step twice as often (was 5000 ms). */
 export const ROAMING_STEP_MS = 2500;
+/** Phase 29: visible enemies. Squares per second: 2 on their route, 3 in a chase (players walk 8). */
+export const PATROL_TICK_MS = 100;
+export const PATROL_WALK_MS = 500;
+export const PATROL_CHASE_MS = 333;
+/** They see a player this many squares away and chase for at most this many squares. */
+export const PATROL_SIGHT = 4;
+export const PATROL_CHASE_SQUARES = 8;
+/** The "!" before the chase, and how long they see nobody after going back. */
+export const PATROL_ALERT_MS = 350;
+export const PATROL_BLIND_MS = 2000;
+/** They come back this long after the fight. */
+export const PATROL_RESPAWN_MS = 3 * 60_000;
+/** Nobody is chased for this long after a fight, an event or a new map... */
+export const PATROL_CALM_MS = 6000;
+/** ...nor after standing still this long (reading a menu). */
+export const PATROL_IDLE_MS = 8000;
+export const MAX_PATROLS = 20;
+export const MAX_PATROL_ROUTE = 200;
+/** Squares of the route of an enemy that was not placed in the editor. */
+export const PATROL_AUTO_ROUTE = 8;
+/** Decoration that hides a player from them. */
+export const HIDING_DECOR = 'tall_grass';
 /** Phase 28: villagers think about a step this often and take it with this chance. */
 export const NPC_STEP_MS = 1200;
 export const NPC_STEP_CHANCE = 0.45;

@@ -396,6 +396,18 @@ body {
   white-space: nowrap;
 }
 
+.map-npc-label.foe {
+  z-index: 19;
+  border-color: rgba(252, 165, 165, 0.6);
+  background: rgba(48, 12, 14, 0.94);
+  color: #fee2e2;
+}
+
+.map-npc-label.foe.elite {
+  border-color: #fbbf24;
+  color: #fde68a;
+}
+
 .map-npc-label.near {
   border-color: #fcd34d;
   background: rgba(60, 42, 8, 0.94);

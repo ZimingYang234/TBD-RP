@@ -22,6 +22,7 @@ import {
   type PortalDef,
   type ItemRarity,
   type NpcSpot,
+  type PatrolSpot,
   type PlayerClass,
   type PublicPlayerState,
   type PublicRoomState,
@@ -33,7 +34,8 @@ import { DecorLayer, SORT_ORDER, sortDepth } from './decorLayer';
 import { drawGround, drawPictureEdges, groundUnder, hash2D } from './ground';
 import { groundArtCount, groundPicture, loadGroundArt, paintGroundPictures } from './groundArt';
 import { addInsideLight } from './insideLight';
-import { NpcLayer } from './npcLayer';
+import { NpcLayer, type NpcHost } from './npcLayer';
+import { PatrolLayer } from './patrolLayer';
 import { findPath, type Step } from './pathfinding';
 import { THEME_PALETTES, type ThemePalette } from './palettes';
 
@@ -97,12 +99,16 @@ export class OverworldScene extends Phaser.Scene {
   private propObjects: Phaser.GameObjects.GameObject[] = [];
   /** Phase 27: trees, houses, tents... */
   private readonly decor = new DecorLayer(this);
-  /** Phase 28: villagers, and the one my player is walking to. */
-  private readonly npcs = new NpcLayer(this, {
+  private readonly layerHost: NpcHost = {
     overlay: () => this.ensureDomOverlay(),
     placeLabel: (el, x, y) => this.positionDomLabel(el, x, y),
     glide: (outer, body, x, y, ms, onUpdate) => this.glideTo(outer, body, x, y, ms, onUpdate),
-  });
+  };
+  /** Phase 28: villagers, and the one my player is walking to. */
+  private readonly npcs = new NpcLayer(this, this.layerHost);
+  /** Phase 29: visible enemies. */
+  private readonly patrols = new PatrolLayer(this, this.layerHost);
+  private mouseOnMap = false;
   private talkTo: string | null = null;
   private onTalk: ((npcId: string) => void) | null = null;
   /** Phase 13: soft glow on hidden secret spots next to my player. */
@@ -186,6 +192,10 @@ export class OverworldScene extends Phaser.Scene {
     if (this.isSceneReady && this.renderedRegionId === regionId) this.npcs.moveAll(spots);
   }
 
+  public movePatrols(regionId: string, spots: PatrolSpot[]): void {
+    if (this.isSceneReady && this.renderedRegionId === regionId) this.patrols.moveAll(spots);
+  }
+
   /** Phase 6: portal label with the destination's level range, skulls and Pase de Riesgo state. */
   private portalLabelText(portal: PortalDef): string {
     let text = portal.label;
@@ -239,6 +249,7 @@ export class OverworldScene extends Phaser.Scene {
       this.syncPlayers(room.players, regionChanged);
       this.syncRoamingMonsters(room.roamingMonsters ?? []);
       this.npcs.sync(room);
+      this.patrols.sync(room.patrols ?? []);
       this.syncBlueCreature(room.blueCreature ?? null);
       this.syncGmObjects(room.gmChests ?? [], room.gmBoss ?? null);
       this.spawnQuestBoards(room.map);
@@ -603,6 +614,8 @@ export class OverworldScene extends Phaser.Scene {
         }
         return;
       }
+      // Phase 29: on a phone the first tap says who the enemy is, the second one walks there
+      if (pointer.wasTouch && this.patrols.tap(pointer.worldX, pointer.worldY, this.time.now)) return;
       if (!this.isWalkableTile(tx, ty)) return;
 
       this.talkTo = null;
@@ -611,6 +624,7 @@ export class OverworldScene extends Phaser.Scene {
     });
 
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
+      this.mouseOnMap = !pointer.wasTouch;
       if (!this.room || !this.domTooltipEl) return;
       const tx = Math.floor(pointer.worldX / TILE_SIZE);
       const ty = Math.floor(pointer.worldY / TILE_SIZE);
@@ -668,6 +682,7 @@ export class OverworldScene extends Phaser.Scene {
     });
 
     this.input.on('gameout', () => {
+      this.mouseOnMap = false;
       this.lastHoverTileKey = '';
       if (this.domTooltipEl) this.domTooltipEl.style.display = 'none';
     });
@@ -677,6 +692,7 @@ export class OverworldScene extends Phaser.Scene {
       this.syncPlayers(this.room.players, true);
       this.syncRoamingMonsters(this.room.roamingMonsters ?? []);
       this.npcs.sync(this.room);
+      this.patrols.sync(this.room.patrols ?? []);
       this.syncBlueCreature(this.room.blueCreature ?? null);
       this.syncGmObjects(this.room.gmChests ?? [], this.room.gmBoss ?? null);
       this.showRegionBanner(this.room.map.name, this.room.map.subtitle);
@@ -693,6 +709,7 @@ export class OverworldScene extends Phaser.Scene {
     this.decor.cull(this.cameras.main);
     this.tickWalkAnims(time, delta);
     this.tickBossTimers();
+    this.showPatrolNames(time);
     this.checkPredictionTimeout(time);
     if (this.inputBlocked || !this.room || this.room.phase !== 'playing' || !this.onMoveRequest) {
       return;
@@ -724,6 +741,13 @@ export class OverworldScene extends Phaser.Scene {
     }
   }
 
+  /** Phase 29: the name of the enemy under the mouse (the camera and the enemy move under it). */
+  private showPatrolNames(time: number): void {
+    const mouse = this.input.mousePointer;
+    if (this.mouseOnMap) mouse.updateWorldPoint(this.cameras.main);
+    this.patrols.showNames(this.mouseOnMap ? { x: mouse.worldX, y: mouse.worldY } : null, time);
+  }
+
   private clearClickTarget(): void {
     this.talkTo = null;
     this.clickTarget = null;
@@ -750,7 +774,7 @@ export class OverworldScene extends Phaser.Scene {
         width: map.width,
         height: map.height,
         walkable: (x, y) => this.isWalkableTile(x, y),
-        avoid: (x, y) => !isOpenGround(map.tiles[y][x]) || signs.has(`${x},${y}`),
+        avoid: (x, y) => !isOpenGround(map.tiles[y][x]) || signs.has(`${x},${y}`) || this.patrols.at(x, y) !== null,
       },
       { x: me.tileX, y: me.tileY },
       target
@@ -803,6 +827,12 @@ export class OverworldScene extends Phaser.Scene {
       else if (this.talkTo) this.walkToNpc(this.talkTo);
       else this.planClickPath(this.clickTarget);
     }
+    // Phase 29: an enemy walked onto the way: around it, unless it is where I am going
+    const ahead = this.clickPath[0];
+    if (ahead && this.patrols.at(ahead.x, ahead.y) && (ahead.x !== this.clickTarget?.x || ahead.y !== this.clickTarget.y)) {
+      if (this.talkTo) this.walkToNpc(this.talkTo);
+      else if (this.clickTarget) this.planClickPath(this.clickTarget);
+    }
     const next = this.clickPath.shift();
     if (!next) return null;
     if (next.x !== meX) return next.x > meX ? 'right' : 'left';
@@ -826,6 +856,7 @@ export class OverworldScene extends Phaser.Scene {
     this.propObjects = [];
     this.decor.clear();
     this.npcs.clear();
+    this.patrols.clear();
     for (const el of this.domPortalEls) {
       el.remove();
     }
@@ -1258,6 +1289,7 @@ export class OverworldScene extends Phaser.Scene {
     }
 
     this.npcs.sync(this.room);
+    this.patrols.sync(this.room.patrols ?? []);
     this.updateCameraBounds();
     this.refreshDomLabels(true);
   }
@@ -1540,6 +1572,7 @@ export class OverworldScene extends Phaser.Scene {
     ];
   }
 
+  /** Phase 29: only the monsters of an Invasión are drawn here. */
   public syncRoamingMonsters(monsters: Array<{ id: string; name: string; x: number; y: number; invader?: boolean }>): void {
     if (!this.isSceneReady) return;
     const activeIds = new Set(monsters.map((m) => m.id));

@@ -10,6 +10,7 @@ import { Server } from 'socket.io';
 import {
   DUO_PROMPT_MS,
   NPC_STEP_MS,
+  PATROL_TICK_MS,
   ROAMING_STEP_MS,
   BLUE_CREATURE_STEP_MS,
   ENEMY_CHAIN_SPEED,
@@ -181,6 +182,15 @@ function scheduleEnemyTurnIfNeeded(roomCode: string, chained = false): void {
   }, Math.round((1850 + (telegraph?.elfDodge ? 1700 * (ELF_DODGE_WINDOW_MULT - 1) : 0)) / speed));
 
   enemyTurnTimers.set(roomCode, timer);
+}
+
+/** Phase 29: a visible enemy and a player met. */
+function startPatrolFight(roomCode: string, patrolId: string, message: (leader: string) => string): void {
+  const fight = roomManager.startPatrolFight(roomCode, patrolId);
+  if (!fight) return;
+  io.to(roomCode).emit('combat_started', { room: roomManager.toPublicRoom(fight.room) });
+  io.to(roomCode).emit('system_notice', { message: message(fight.leader) });
+  scheduleEnemyTurnIfNeeded(roomCode);
 }
 
 type StepResult =
@@ -478,6 +488,8 @@ io.on('connection', (socket) => {
         tileY: outcome.tileY,
         fixedEvent: outcome.triggerEvent,
       });
+    } else if (outcome.patrolId) {
+      startPatrolFight(outcome.room.code, outcome.patrolId, (leader) => `¡${outcome.player.name} se topó con ${leader}! Comienza el combate.`);
     } else if (outcome.gmFight) {
       // Phase 19: an invasion monster or the boss assault marker
       const combatRoom = roomManager.startCombatForRoom(
@@ -1362,6 +1374,13 @@ const roamingInterval = setInterval(() => {
   }
 }, ROAMING_STEP_MS);
 
+const patrolInterval = setInterval(() => {
+  for (const { code, regionId, patrols, caught } of roomManager.tickPatrols()) {
+    io.to(code).emit('patrols_moved', { regionId, patrols });
+    if (caught) startPatrolFight(code, caught.patrolId, (leader) => `¡${leader} alcanza a ${caught.playerName}! Comienza el combate.`);
+  }
+}, PATROL_TICK_MS);
+
 const npcInterval = setInterval(() => {
   for (const { code, regionId, npcs } of roomManager.tickNpcs()) io.to(code).emit('npcs_moved', { regionId, npcs });
 }, NPC_STEP_MS);
@@ -1377,6 +1396,7 @@ process.on('SIGINT', () => {
   clearInterval(roamingInterval);
   clearInterval(gmInterval);
   clearInterval(npcInterval);
+  clearInterval(patrolInterval);
   clearInterval(blueCreatureInterval);
   roomManager.saveNow();
   process.exit(0);
