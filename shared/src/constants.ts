@@ -1661,3 +1661,9 @@ export const GM_EVENT_NAMES: Record<GmEventKind, string> = {
 };
 /** Phase 19: timed events use this time zone. */
 export const GM_TIME_ZONE = 'Europe/Madrid';
+
+/** Phase 24B: minimap. Squares this close to any player are explored for the whole room. */
+export const FOG_RADIUS = 6;
+/** Squares seen at each zoom level, closest first (null = the whole map). */
+export const MINIMAP_ZOOMS: ReadonlyArray<{ w: number; h: number } | null> = [{ w: 16, h: 12 }, { w: 32, h: 24 }, { w: 64, h: 48 }, null];
+export const MINIMAP_REDRAW_MS = 100;

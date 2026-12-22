@@ -67,6 +67,7 @@ import { SlotModal } from './ui/slotModal';
 import { SubclassModal } from './ui/subclassModal';
 import { QuestBoardModal } from './ui/questBoardModal';
 import { LevelUpBanner } from './ui/levelUpBanner';
+import { Minimap } from './ui/minimap';
 import { DialogueBox } from './ui/dialogueBox';
 import { GmPanel, timeLeft } from './ui/gmPanel';
 import { ICON_BOSS_KEY, ICON_COIN, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './ui/icons';
@@ -594,6 +595,16 @@ const slotModal = new SlotModal({
   },
 });
 
+// Phase 24B: corner minimap and big map (M key)
+const minimap = new Minimap({
+  getRoom: () => currentRoom,
+  getMyId: () => myPlayerId,
+  isBlocked: () => gameCovered() || subclassModal.isOpen() || document.getElementById('keys-overlay') !== null,
+  onBigMapToggle: () => {
+    syncInputLock();
+  },
+});
+
 function maybeOfferSubclass(): void {
   if (!currentRoom || currentRoom.phase !== 'playing' || subclassModal.isOpen()) return;
   const me = currentRoom.players.find((p) => p.id === myPlayerId);
@@ -601,35 +612,9 @@ function maybeOfferSubclass(): void {
   subclassModal.show(me.race ?? 'Human');
 }
 
-function syncInputLock(): void {
-  const blocked =
-    eventModal.isOpen() ||
-    combatModal.isOpen() ||
-    shopModal.isOpen() ||
-    tavernModal.isOpen() ||
-    tutorialModal.isOpen() ||
-    inventoryModal.isOpen() ||
-    chestModal.isOpen() ||
-    levelUpBanner.isOpen() ||
-    skillTreeModal.isOpen() ||
-    talentModal.isOpen() ||
-    minigameModal.isOpen() ||
-    arenaModal.isOpen() ||
-    progressModal.isOpen() ||
-    secretQuestionModal.isOpen() ||
-    secretPortalModal.isOpen() ||
-    riskPassModal.isOpen() ||
-    slotModal.isOpen() ||
-    questBoardModal.isOpen() ||
-    dialogueBox.isOpen() ||
-    gmPanel.isOpen() ||
-    currentRoom?.phase !== 'playing';
-  overworldScene?.setInputBlocked(blocked);
-}
-
-/** Phase 17: returns true when the move was sent (the scene then moves my player right away). */
-function requestMove(dir: Direction): boolean {
-  if (
+/** A fight, an event or a window that covers the game is open. */
+function gameCovered(): boolean {
+  return (
     eventModal.isOpen() ||
     combatModal.isOpen() ||
     shopModal.isOpen() ||
@@ -651,14 +636,22 @@ function requestMove(dir: Direction): boolean {
     dialogueBox.isOpen() ||
     gmPanel.isOpen() ||
     currentRoom?.phase !== 'playing'
-  ) {
-    return false;
-  }
+  );
+}
+
+function syncInputLock(): void {
+  overworldScene?.setInputBlocked(gameCovered() || minimap.isBigMapOpen());
+}
+
+/** Phase 17: returns true when the move was sent (the scene then moves my player right away). */
+function requestMove(dir: Direction): boolean {
+  if (gameCovered() || minimap.isBigMapOpen()) return false;
   socket.emit('player_move', { direction: dir });
   return true;
 }
 
 function destroyPhaser(): void {
+  minimap.unmount();
   if (phaserGame) {
     phaserGame.destroy(true);
     phaserGame = null;
@@ -738,7 +731,7 @@ function renderGameShell(room: PublicRoomState): void {
             <h3>Registro</h3>
             <div id="game-log" class="log-box"></div>
             <div class="controls-hint">
-              <strong>Clic</strong> en el mapa, <strong>WASD</strong> o <strong>Flechas</strong> para moverte.
+              <strong>Clic</strong> en el mapa, <strong>WASD</strong> o <strong>Flechas</strong> para moverte. <strong>M</strong>: mapa.
             </div>
           </aside>
         </div>
@@ -884,6 +877,7 @@ function renderGameShell(room: PublicRoomState): void {
     });
 
     const host = document.querySelector<HTMLElement>('#phaser-host')!;
+    minimap.mount(host);
     const initialQuality = getSavedQuality();
     if (!phaserLoading) {
       phaserLoading = true;
@@ -1256,6 +1250,7 @@ socket.on('player_moved', ({ playerId, x, y, regionId }) => {
     target.regionId = regionId;
   }
   overworldScene?.movePlayerSprite(playerId, x, y);
+  minimap.playerMoved(regionId, x, y);
 });
 
 socket.on('roaming_moved', (monsters) => {
