@@ -12,6 +12,7 @@ import {
   type RegionMap,
   type TileType,
 } from '@tbd/shared';
+import { groundBase } from '../game/ground';
 import { THEME_PALETTES, type ThemePalette } from '../game/palettes';
 import { getSavedQuality } from './quality';
 
@@ -87,7 +88,7 @@ function groundColor(tile: TileType, palette: ThemePalette): string {
   if (tile === 'wall') return css(palette.wallTop);
   if (tile === 'water') return css(palette.waterBase);
   if (tile === 'path') return css(palette.pathStoneA);
-  return css(palette.grassA);
+  return css(tile === 'grass' ? palette.grassA : groundBase(tile, palette) ?? palette.grassA);
 }
 
 function starPath(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {

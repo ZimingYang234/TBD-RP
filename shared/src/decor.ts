@@ -1,0 +1,148 @@
+// Phase 27: decorations on top of the ground (trees, houses, tents...) and the extra ground types.
+import type { DecorPiece, RegionMap, TileType } from './types.js';
+
+export type DecorGroup = 'nature' | 'village' | 'dungeon';
+
+/**
+ * flat: lies on the ground, under everybody. stand: sorted by its bottom line with the players.
+ * cover: like stand, but it also hides the feet of a player on its own square (tall grass).
+ */
+export type DecorLayer = 'flat' | 'stand' | 'cover';
+
+export interface DecorDef {
+  id: string;
+  name: string;
+  group: DecorGroup;
+  /** Footprint in squares. The anchor of a placed piece is its bottom-left square. */
+  w: number;
+  h: number;
+  /** Drawn size in squares: centred on the footprint, standing on its bottom line. */
+  dw: number;
+  dh: number;
+  blocks: boolean;
+  layer: DecorLayer;
+  /** Footprint squares that never block (doors): [from the left, from the bottom]. */
+  open?: Array<[number, number]>;
+  /** Can be turned in steps of 90 degrees (1x1 only). */
+  turns?: boolean;
+  /** The picture fills its whole box, so pieces side by side join up. */
+  fill?: boolean;
+}
+
+export const DECOR_GROUP_NAMES: Record<DecorGroup, string> = {
+  nature: 'Naturaleza',
+  village: 'Aldea',
+  dungeon: 'Trasgos y mazmorra',
+};
+
+/** Most pieces one map can hold. */
+export const MAX_DECOR = 1500;
+
+type Extra = Partial<Pick<DecorDef, 'layer' | 'open' | 'turns' | 'fill'>>;
+const def = (
+  group: DecorGroup,
+  id: string,
+  name: string,
+  [w, h]: [number, number],
+  [dw, dh]: [number, number],
+  blocks: boolean,
+  extra: Extra = {}
+): DecorDef => ({ id, name, group, w, h, dw, dh, blocks, layer: 'stand', ...extra });
+
+const SMALL_DOOR: Extra = { open: [[1, 0]] };
+
+export const DECOR_DEFS: DecorDef[] = [
+  def('nature', 'oak', 'Roble', [1, 1], [2, 2.5], true),
+  def('nature', 'pine', 'Pino', [1, 1], [1.5, 2.75], true),
+  def('nature', 'bush', 'Arbusto', [1, 1], [1, 1], true),
+  def('nature', 'flowers_red', 'Flores rojas', [1, 1], [1, 1], false, { layer: 'flat' }),
+  def('nature', 'flowers_yellow', 'Flores amarillas', [1, 1], [1, 1], false, { layer: 'flat' }),
+  def('nature', 'flowers_blue', 'Flores azules', [1, 1], [1, 1], false, { layer: 'flat' }),
+  def('nature', 'rock_small', 'Roca pequeña', [1, 1], [1, 1], true),
+  def('nature', 'rock_big', 'Roca grande', [2, 1], [2, 1.75], true),
+  def('nature', 'tall_grass', 'Hierba alta', [1, 1], [1, 1], false, { layer: 'cover' }),
+  def('nature', 'mushrooms', 'Setas', [1, 1], [1, 1], false, { layer: 'flat' }),
+  def('nature', 'log', 'Tronco caído', [2, 1], [2, 1], true),
+  def('nature', 'stump', 'Tocón', [1, 1], [1, 1], true),
+
+  def('village', 'house_small_red', 'Casa pequeña roja', [3, 3], [3, 4], true, SMALL_DOOR),
+  def('village', 'house_small_blue', 'Casa pequeña azul', [3, 3], [3, 4], true, SMALL_DOOR),
+  def('village', 'house_small_straw', 'Casa pequeña de paja', [3, 3], [3, 4], true, SMALL_DOOR),
+  def('village', 'house_big_red', 'Casa grande roja', [4, 4], [4, 5], true, SMALL_DOOR),
+  def('village', 'house_big_blue', 'Casa grande azul', [4, 4], [4, 5], true, SMALL_DOOR),
+  def('village', 'house_big_straw', 'Casa grande de paja', [4, 4], [4, 5], true, SMALL_DOOR),
+  def('village', 'fence', 'Valla', [1, 1], [1, 1], true, { fill: true }),
+  def('village', 'fence_side', 'Valla de lado', [1, 1], [1, 1.25], true, { fill: true }),
+  def('village', 'gate', 'Puerta de valla', [1, 1], [1, 1], false, { fill: true }),
+  def('village', 'well', 'Pozo', [2, 2], [2, 2.75], true),
+  def('village', 'cart', 'Carro', [2, 1], [2, 1.5], true),
+  def('village', 'market_stall', 'Puesto de mercado', [2, 2], [2, 2.75], true),
+  def('village', 'lamp_post', 'Farola', [1, 1], [1, 2.25], false),
+  def('village', 'barrels', 'Barriles', [1, 1], [1, 1.25], true),
+  def('village', 'sign', 'Cartel', [1, 1], [1, 1.25], false),
+
+  def('dungeon', 'tent', 'Tienda trasga', [2, 2], [2, 2.5], true),
+  def('dungeon', 'totem', 'Tótem', [1, 1], [1, 2.25], true),
+  def('dungeon', 'campfire', 'Hoguera', [1, 1], [1, 1.25], true),
+  def('dungeon', 'rail', 'Raíl recto', [1, 1], [1, 1], false, { layer: 'flat', turns: true, fill: true }),
+  def('dungeon', 'rail_corner', 'Raíl en curva', [1, 1], [1, 1], false, { layer: 'flat', turns: true, fill: true }),
+  def('dungeon', 'mine_cart', 'Vagoneta', [1, 1], [1, 1.25], true),
+  def('dungeon', 'crates', 'Cajas', [1, 1], [1, 1.5], true),
+  def('dungeon', 'wall_torch', 'Antorcha de pared', [1, 1], [1, 1], false),
+  def('dungeon', 'cave_entrance', 'Entrada de cueva', [3, 2], [3, 3], true, SMALL_DOOR),
+];
+
+export const DECOR_BY_ID: Record<string, DecorDef> = Object.fromEntries(DECOR_DEFS.map((d) => [d.id, d]));
+
+/** Squares under a piece (`open` = a door: it never blocks). */
+export function decorSquares(p: Pick<DecorPiece, 'id' | 'x' | 'y'>): Array<{ x: number; y: number; open: boolean }> {
+  const d = DECOR_BY_ID[p.id];
+  if (!d) return [];
+  const out: Array<{ x: number; y: number; open: boolean }> = [];
+  for (let dy = 0; dy < d.h; dy++) {
+    for (let dx = 0; dx < d.w; dx++) {
+      out.push({ x: p.x + dx, y: p.y - dy, open: Boolean(d.open?.some(([ox, oy]) => ox === dx && oy === dy)) });
+    }
+  }
+  return out;
+}
+
+const NOTHING: ReadonlySet<string> = new Set();
+const blockedCache = new WeakMap<DecorPiece[], ReadonlySet<string>>();
+
+/** "x,y" of every square a decoration blocks. Portals and the spawn always stay free, so nobody gets locked in. */
+export function decorBlocked(map: Pick<RegionMap, 'decor' | 'portals' | 'spawn'>): ReadonlySet<string> {
+  if (!map.decor?.length) return NOTHING;
+  let set = blockedCache.get(map.decor) as Set<string> | undefined;
+  if (!set) {
+    set = new Set();
+    for (const p of map.decor) {
+      if (!(p.blocks ?? DECOR_BY_ID[p.id]?.blocks)) continue;
+      for (const s of decorSquares(p)) if (!s.open) set.add(`${s.x},${s.y}`);
+    }
+    for (const p of map.portals) set.delete(`${p.x},${p.y}`);
+    set.delete(`${map.spawn.x},${map.spawn.y}`);
+    blockedCache.set(map.decor, set);
+  }
+  return set;
+}
+
+/** Map characters of the extra ground types. */
+export const GROUND_CHARS: Record<string, TileType> = {
+  l: 'grass_light',
+  d: 'grass_dark',
+  y: 'grass_dry',
+  t: 'dirt',
+  s: 'sand',
+  o: 'stone_floor',
+  w: 'wood_floor',
+  b: 'bridge',
+  z: 'stairs',
+};
+
+/** Plain ground with nothing on it: monsters, treasure and small finds can be here. */
+const OPEN_GROUND: ReadonlySet<TileType> = new Set<TileType>(['grass', 'path', ...Object.values(GROUND_CHARS)]);
+
+export function isOpenGround(tile: TileType | undefined): boolean {
+  return tile !== undefined && OPEN_GROUND.has(tile);
+}

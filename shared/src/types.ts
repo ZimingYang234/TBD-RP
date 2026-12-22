@@ -31,7 +31,17 @@ export type TileType =
   | 'secret_question'
   | 'slot'
   | 'boss'
-  | 'captain';
+  | 'captain'
+  // Phase 27: more ground types
+  | 'grass_light'
+  | 'grass_dark'
+  | 'grass_dry'
+  | 'dirt'
+  | 'sand'
+  | 'stone_floor'
+  | 'wood_floor'
+  | 'bridge'
+  | 'stairs';
 
 export type RegionTheme =
   | 'verdant'
@@ -222,6 +232,18 @@ export interface GmStartEventPayload {
   bossRegion?: string;
 }
 
+/** Phase 27: a decoration placed on a map; x,y is its bottom-left square. */
+export interface DecorPiece {
+  /** A DECOR_DEFS id. */
+  id: string;
+  x: number;
+  y: number;
+  /** Only when it differs from the piece's default. */
+  blocks?: boolean;
+  /** Turns of 90 degrees clockwise (pieces that can turn). */
+  rot?: 1 | 2 | 3;
+}
+
 export interface RegionMap {
   id: string;
   name: string;
@@ -238,6 +260,8 @@ export interface RegionMap {
   secrets?: MapSecretDef[];
   /** Phase 18: visible triggers (signs and NPCs) drawn on the map. */
   signs?: MapSignDef[];
+  /** Phase 27: decorations on top of the ground. */
+  decor?: DecorPiece[];
   /** Phase 18: changes when trigger switches change squares of this map (the client redraws). */
   switchKey?: string;
   /** Phase 6: world tier (1-5) and enemy level range. */

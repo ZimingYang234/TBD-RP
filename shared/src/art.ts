@@ -297,4 +297,36 @@ export const ART_SHEETS: ArtSheet[] = [
       'bruma_toxica', 'ecos_de_las_ruinas', 'mareas', 'cristales_del_abismo',
     ],
   },
+  {
+    id: 'tiles-1', type: 'tiles', cols: 3, rows: 3,
+    ids: [
+      'oak', 'pine', 'bush',
+      'flowers_red', 'flowers_yellow', 'flowers_blue',
+      'rock_small', 'rock_big', 'tall_grass',
+    ],
+  },
+  {
+    id: 'tiles-2', type: 'tiles', cols: 3, rows: 3,
+    ids: [
+      'mushrooms', 'log', 'stump',
+      'house_small_red', 'house_small_blue', 'house_small_straw',
+      'house_big_red', 'house_big_blue', 'house_big_straw',
+    ],
+  },
+  {
+    id: 'tiles-3', type: 'tiles', cols: 3, rows: 3,
+    ids: [
+      'fence', 'fence_side', 'gate',
+      'well', 'cart', 'market_stall',
+      'lamp_post', 'barrels', 'sign',
+    ],
+  },
+  {
+    id: 'tiles-4', type: 'tiles', cols: 3, rows: 3,
+    ids: [
+      'tent', 'totem', 'campfire',
+      'rail', 'rail_corner', 'mine_cart',
+      'crates', 'wall_torch', 'cave_entrance',
+    ],
+  },
 ];

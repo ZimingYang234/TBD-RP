@@ -886,6 +886,7 @@ function addRules(
     chip('💚', pct(SPRING_HEAL_PCT), 'Cura de la Fuente'),
     chip('👑', minutes(BOSS_COOLDOWN_MS), 'Jefe vencido'),
   ]);
+  rule(W, '🌳', 'Decorados', ['Árboles, casas, rocas y tiendas cortan el paso.', 'Si pasas por detrás, su parte alta se vuelve transparente.']);
   rule(W, '🏆', 'Botín de jefe', ['Su legendario es seguro la primera vez que lo vence la sala.', 'Cada jefe da también una Ficha Dorada.'], [
     chip('🎲', pct(BOSS_REPEAT_DROP_CHANCE), 'Legendario las veces siguientes'),
   ]);

@@ -5,10 +5,15 @@
  */
 import {
   AREA_KEYS,
+  DECOR_BY_ID,
+  GROUND_CHARS,
   ITEMS_BY_ID,
+  MAX_DECOR,
   REGION_ENEMIES,
   SECRET_SPOTS,
+  decorSquares,
   type ChestDef,
+  type DecorPiece,
   type DialogueLine,
   type EnemyTemplateDef,
   type ItemRarity,
@@ -50,13 +55,15 @@ export interface MapContent {
   /** Undefined: the code enemy list of the region is used. */
   enemies?: MapEnemies;
   triggers: MapTrigger[];
+  /** Phase 27: decorations on top of the ground. */
+  decor: DecorPiece[];
   /** Which sections came from the map file (for the editor). */
   fromFile: string[];
 }
 
 export const CHEST_RARITIES: ItemRarity[] = ['comun', 'raro', 'epico', 'legendario'];
 /** Tiles a "switch" action can turn a square into (terrain only). */
-export const SWITCH_TILES = ['#', '.', ',', '~', 'X'];
+export const SWITCH_TILES = ['#', '.', ',', '~', 'X', ...Object.keys(GROUND_CHARS)];
 export const MAX_ROAMING = 12;
 export const MAX_ELITE_PCT = 50;
 
@@ -282,6 +289,26 @@ function parseTriggers(raw: unknown, g: Grid, regionId: string): MapTrigger[] {
   return out;
 }
 
+function parseDecor(raw: unknown, g: Grid): DecorPiece[] {
+  if (!Array.isArray(raw)) throw new Error('must be a list');
+  if (raw.length > MAX_DECOR) throw new Error(`too many pieces (max ${MAX_DECOR})`);
+  return raw.map((d) => {
+    if (!isObj(d) || typeof d.id !== 'string' || !Object.hasOwn(DECOR_BY_ID, d.id)) throw new Error(`unknown piece "${isObj(d) ? String(d.id) : ''}"`);
+    if (!isInt(d.x, 0, g.w - 1) || !isInt(d.y, 0, g.h - 1)) throw new Error(`${d.id} needs x and y inside the map`);
+    const piece: DecorPiece = { id: d.id, x: d.x, y: d.y };
+    if (decorSquares(piece).some((s) => s.x >= g.w || s.y < 0)) throw new Error(`${d.id} at ${d.x},${d.y} does not fit in the map`);
+    if (d.blocks !== undefined) {
+      if (typeof d.blocks !== 'boolean') throw new Error(`${d.id} at ${d.x},${d.y}: blocks must be true or false`);
+      piece.blocks = d.blocks;
+    }
+    if (d.rot !== undefined && d.rot !== 0) {
+      if (!isInt(d.rot, 1, 3) || !DECOR_BY_ID[d.id].turns) throw new Error(`${d.id} at ${d.x},${d.y}: bad rot`);
+      piece.rot = d.rot as 1 | 2 | 3;
+    }
+    return piece;
+  });
+}
+
 /**
  * Reads the content sections of a map file. `rows` are the tiles the game uses for the map.
  * `usedSecretIds` are secret ids of other maps (ids must be unique in the whole world).
@@ -299,6 +326,7 @@ export function readMapContent(
     secrets: codeSecrets(regionId),
     chests: codeChests,
     triggers: [],
+    decor: [],
     fromFile: [],
   };
   const section = <T>(key: string, parse: (raw: unknown) => T, apply: (v: T) => void): void => {
@@ -315,6 +343,7 @@ export function readMapContent(
   section('chests', (r) => parseChests(r, g), (v) => (content.chests = v));
   section('enemies', parseEnemies, (v) => (content.enemies = v));
   section('triggers', (r) => parseTriggers(r, g, regionId), (v) => (content.triggers = v));
+  section('decor', (r) => parseDecor(r, g), (v) => (content.decor = v));
   for (const s of content.secrets) usedSecretIds.add(s.id);
   return content;
 }

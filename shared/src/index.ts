@@ -5,3 +5,5 @@ export * from './loadout.js';
 export * from './types.js';
 export * from './fog.js';
 export * from './art.js';
+export * from './decor.js';
+export * from './decorDraw.js';

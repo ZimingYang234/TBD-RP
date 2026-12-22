@@ -213,6 +213,9 @@ import {
   type PortalDef,
   type DialogueLine,
   type RegionMap,
+  GROUND_CHARS,
+  decorBlocked,
+  isOpenGround,
   type TileType,
   type BlueCreatureState,
   type CombatEndedPayload,
@@ -299,6 +302,7 @@ import {
   getRegion,
   BIG_MAP_REGIONS,
   BIG_MAP_SCALE,
+  isFreeGround,
   isTileWalkable,
   regionHasFights,
   spawnBlueCreature,
@@ -363,7 +367,14 @@ export interface GmTickResult {
 }
 
 /** Phase 18: tiles a trigger "switch" can turn a square into. */
-const SWITCH_CHAR_TILE: Record<string, TileType> = { '#': 'wall', '.': 'grass', ',': 'path', '~': 'water', X: 'grass' };
+const SWITCH_CHAR_TILE: Record<string, TileType> = {
+  '#': 'wall',
+  '.': 'grass',
+  ',': 'path',
+  '~': 'water',
+  X: 'grass',
+  ...GROUND_CHARS,
+};
 
 /** Phase 18: what a trigger did when a player stepped on it. */
 interface TriggerResult {
@@ -1844,7 +1855,7 @@ export class RoomManager {
             ? `Fuente Curativa: ${player.name} cura al grupo un 20% de su Vida máxima.`
             : `Fuente Curativa: el grupo ya tiene la Vida al máximo.`;
       }
-    } else if ((landedTile === 'grass' || landedTile === 'path') && !hitRoamingMonster) {
+    } else if (isOpenGround(landedTile) && !hitRoamingMonster) {
       const surpriseReadyAt = this.surpriseCooldowns.get(room.code) ?? 0;
       if (now >= surpriseReadyAt && Math.random() < 0.06) {
         this.surpriseCooldowns.set(room.code, now + 35_000);
@@ -1949,7 +1960,7 @@ export class RoomManager {
   private roomWalkable(room: InternalRoom, map: RegionMap, x: number, y: number): boolean {
     if (x < 0 || y < 0 || x >= map.width || y >= map.height) return false;
     const tile = this.roomTileAt(room, map, x, y);
-    return tile !== undefined && tile !== 'wall' && tile !== 'water';
+    return tile !== undefined && tile !== 'wall' && tile !== 'water' && !decorBlocked(map).has(`${x},${y}`);
   }
 
   /** Phase 18: the map the players see (a copy with switched squares when a trigger changed some). */
@@ -7164,7 +7175,7 @@ export class RoomManager {
     for (let y = 1; y < map.height - 1; y++) {
       for (let x = 1; x < map.width - 1; x++) {
         const t = this.roomTileAt(room, map, x, y);
-        if ((t !== 'grass' && t !== 'path') || taken.has(`${x},${y}`) || findPortalAt(map, x, y)) continue;
+        if (!isFreeGround(map, x, y, t) || taken.has(`${x},${y}`) || findPortalAt(map, x, y)) continue;
         const d = Math.min(...room.players.map((p) => Math.abs(p.x - x) + Math.abs(p.y - y)), 99);
         (d >= 4 ? far : near).push({ x, y });
       }
@@ -7282,9 +7293,8 @@ export class RoomManager {
         const d = dirs[Math.floor(Math.random() * dirs.length)];
         const nx = m.x + d.dx;
         const ny = m.y + d.dy;
-        const tile = map.tiles[ny]?.[nx];
         if (
-          (tile === 'grass' || tile === 'path') &&
+          isFreeGround(map, nx, ny) &&
           !room.players.some((p) => p.x === nx && p.y === ny)
         ) {
           m.x = nx;
@@ -8023,8 +8033,7 @@ export class RoomManager {
       const d = dirs[Math.floor(Math.random() * dirs.length)];
       const nx = room.blueCreature.x + d.dx * tier;
       const ny = room.blueCreature.y + d.dy * tier;
-      const tile = map.tiles[ny]?.[nx];
-      if (tile === 'grass' || tile === 'path') {
+      if (isFreeGround(map, nx, ny)) {
         room.blueCreature.x = nx;
         room.blueCreature.y = ny;
         updated.push({ code: room.code, creature: room.blueCreature });
