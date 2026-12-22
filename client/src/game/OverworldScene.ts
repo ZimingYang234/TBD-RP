@@ -12,6 +12,7 @@ import {
   TILE_SIZE,
   decorBlocked,
   enemyEmoji,
+  isOpenGround,
   questBoardSpot,
   titleForLevel,
   worldLevelLabel,
@@ -28,6 +29,7 @@ import {
 import { getSavedQuality, type GraphicsQuality } from '../ui/quality';
 import { DecorLayer, SORT_ORDER, sortDepth } from './decorLayer';
 import { drawGround, groundUnder, hash2D } from './ground';
+import { findPath, type Step } from './pathfinding';
 import { THEME_PALETTES, type ThemePalette } from './palettes';
 
 const CANVAS_FONT_FAMILY = "'Segoe UI', Roboto, system-ui, sans-serif";
@@ -47,6 +49,8 @@ const PREDICT_TIMEOUT_MS = 900;
 const CAMERA_LERP = 0.12;
 /** Phase 17: dust puff fade time. */
 const DUST_FADE_MS = 300;
+/** Click-to-walk gives up after working out the way again this many times (the server keeps saying no). */
+const MAX_CLICK_RETRIES = 5;
 /** Phase 17: largest baked map texture side (safe under the WebGL limit on Chromebooks). */
 const BAKE_CHUNK_PX = 1024;
 
@@ -99,6 +103,9 @@ export class OverworldScene extends Phaser.Scene {
   private bannerContainer: Phaser.GameObjects.Container | null = null;
 
   private clickTarget: { x: number; y: number } | null = null;
+  /** Squares left to the clicked one, and how many times the way was worked out again. */
+  private clickPath: Step[] = [];
+  private clickRetries = 0;
   private clickMarker: Phaser.GameObjects.Arc | null = null;
   private domOverlayEl: HTMLDivElement | null = null;
   private domTooltipEl: HTMLDivElement | null = null;
@@ -552,10 +559,8 @@ export class OverworldScene extends Phaser.Scene {
       if (tx < 0 || ty < 0 || tx >= this.room.map.width || ty >= this.room.map.height) return;
       if (!this.isWalkableTile(tx, ty)) return;
 
-      this.clickTarget = { x: tx, y: ty };
-      this.clickMarker
-        ?.setPosition(tx * TILE_SIZE + TILE_SIZE / 2, ty * TILE_SIZE + TILE_SIZE / 2)
-        .setVisible(true);
+      this.clickRetries = 0;
+      this.planClickPath({ x: tx, y: ty });
     });
 
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
@@ -661,7 +666,35 @@ export class OverworldScene extends Phaser.Scene {
 
   private clearClickTarget(): void {
     this.clickTarget = null;
+    this.clickPath = [];
     this.clickMarker?.setVisible(false);
+  }
+
+  /** Works out the way to a square; when it cannot be reached, to the closest one that can. */
+  private planClickPath(target: Step): void {
+    const map = this.room?.map;
+    const me = this.myPlayerId ? this.playerSprites.get(this.myPlayerId) : undefined;
+    if (!map || !me) return;
+    const signs = new Set((map.signs ?? []).map((s) => `${s.x},${s.y}`));
+    this.clickPath = findPath(
+      {
+        width: map.width,
+        height: map.height,
+        walkable: (x, y) => this.isWalkableTile(x, y),
+        avoid: (x, y) => !isOpenGround(map.tiles[y][x]) || signs.has(`${x},${y}`),
+      },
+      { x: me.tileX, y: me.tileY },
+      target
+    );
+    const end = this.clickPath.at(-1);
+    if (!end) {
+      this.clearClickTarget();
+      return;
+    }
+    this.clickTarget = end;
+    this.clickMarker
+      ?.setPosition(end.x * TILE_SIZE + TILE_SIZE / 2, end.y * TILE_SIZE + TILE_SIZE / 2)
+      .setVisible(true);
   }
 
   private isWalkableTile(x: number, y: number): boolean {
@@ -680,43 +713,23 @@ export class OverworldScene extends Phaser.Scene {
     const meX = me.tileX;
     const meY = me.tileY;
 
-    const dx = this.clickTarget.x - meX;
-    const dy = this.clickTarget.y - meY;
-    if (dx === 0 && dy === 0) {
+    if (this.clickTarget.x === meX && this.clickTarget.y === meY) {
       this.clearClickTarget();
       return null;
     }
 
-    const primaryHoriz = Math.abs(dx) >= Math.abs(dy);
-    const candidates: Direction[] = [];
-    if (primaryHoriz) {
-      if (dx > 0) candidates.push('right');
-      if (dx < 0) candidates.push('left');
-      if (dy > 0) candidates.push('down');
-      if (dy < 0) candidates.push('up');
-    } else {
-      if (dy > 0) candidates.push('down');
-      if (dy < 0) candidates.push('up');
-      if (dx > 0) candidates.push('right');
-      if (dx < 0) candidates.push('left');
+    // The next square must still be next to me: the server can move me and a door can close
+    const isNext = (p: Step | undefined): boolean =>
+      p !== undefined && Math.abs(p.x - meX) + Math.abs(p.y - meY) === 1 && this.isWalkableTile(p.x, p.y);
+    if (!isNext(this.clickPath[0])) {
+      this.clickRetries += 1;
+      if (this.clickRetries > MAX_CLICK_RETRIES) this.clearClickTarget();
+      else this.planClickPath(this.clickTarget);
     }
-
-    const deltas: Record<Direction, { dx: number; dy: number }> = {
-      up: { dx: 0, dy: -1 },
-      down: { dx: 0, dy: 1 },
-      left: { dx: -1, dy: 0 },
-      right: { dx: 1, dy: 0 },
-    };
-
-    for (const dir of candidates) {
-      const d = deltas[dir];
-      if (this.isWalkableTile(meX + d.dx, meY + d.dy)) {
-        return dir;
-      }
-    }
-
-    this.clearClickTarget();
-    return null;
+    const next = this.clickPath.shift();
+    if (!next) return null;
+    if (next.x !== meX) return next.x > meX ? 'right' : 'left';
+    return next.y > meY ? 'down' : 'up';
   }
 
   private readDirectionInput(): Direction | null {
