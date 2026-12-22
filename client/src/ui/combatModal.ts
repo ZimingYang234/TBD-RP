@@ -17,7 +17,6 @@ import {
   SUPPORT_MIN_PLAYERS,
   damageReduction,
   enemyEmoji,
-  PLAYER_EMOJI,
   RACE_EMOJI,
   FX_BOSS_BANNER_MS,
   FX_LOST_TURN_MS,
@@ -38,6 +37,12 @@ import {
   learnedActions,
   needsSlot,
   skillActionInfo,
+  characterArt,
+  enemyArt,
+  skillActionArt,
+  statusArt,
+  traitArt,
+  type StatusKind,
   type TreeAction,
   type ActionPreview,
   type CombatGroup,
@@ -55,6 +60,7 @@ import {
 } from '@tbd/shared';
 import { ICON_HEART, ICON_LUCK, ICON_POTION, ICON_RAPHAEL, ICON_SHIELD, ICON_SWORD, ICON_URIEL } from './icons';
 import { statsLine } from './itemText';
+import { artHtml, characterHtml, itemBoxHtml, itemHtml, preloadArt, statusHtml } from './art';
 import { actionEffect, dazeInner, floatNumber, lostTurnEffect, fxReduced, lunge, shakePortrait, showBanner, type ActionFx, type FloatKind } from './combatFx';
 
 /** Phase 7: the 4 big + 2 small buttons (same place and color every turn). */
@@ -314,7 +320,7 @@ export class CombatModal {
         const player = entry.kind === 'player' ? room.players.find((p) => p.id === entry.id) : undefined;
         const enemy = entry.kind === 'enemy' ? combat.enemies.find((e) => e.id === entry.id) : undefined;
         const alive = (player?.hp ?? enemy?.hp ?? 0) > 0;
-        const emoji = player ? PLAYER_EMOJI[player.playerClass] ?? '🙂' : enemyEmoji(entry.name);
+        const face = player ? characterHtml(player) : artHtml(enemyArt(entry.name), enemyEmoji(entry.name));
         const isMe = entry.id === myPlayerId;
         const lost =
           alive && k > 0 && (losesTurn(player ? combat.playerStatuses?.[entry.id] : enemy?.statuses) || (this.lostUntil.get(entry.id) ?? 0) > Date.now());
@@ -322,7 +328,7 @@ export class CombatModal {
           .filter(Boolean)
           .join(' ');
         const label = k === 0 ? `<span class="bt-turn-name">${this.escapeHtml(isMe ? 'Tú' : entry.name)}</span>` : '';
-        return `<span class="${cls}" data-turn-id="${entry.id}" title="${this.escapeHtml(lost ? `${entry.name} pierde el turno` : `${entry.name} (iniciativa ${entry.initiative})`)}"><span class="bt-turn-emoji">${emoji}</span>${label}</span>`;
+        return `<span class="${cls}" data-turn-id="${entry.id}" title="${this.escapeHtml(lost ? `${entry.name} pierde el turno` : `${entry.name} (iniciativa ${entry.initiative})`)}"><span class="bt-turn-emoji">${face}</span>${label}</span>`;
       })
       .join('');
 
@@ -872,6 +878,13 @@ export class CombatModal {
       this.prepPick = combat.loadouts?.[me.id] ?? defaultLoadout(me, pvp);
       this.prepUntil = Date.now() + (combat.prep?.leftMs ?? LOADOUT_MS);
       this.prepSent = false;
+      // Phase 25: only what this fight can show
+      preloadArt([
+        ...room.players.map((p) => characterArt(p.playerClass, p.race)),
+        ...combat.enemies.map((e) => enemyArt(e.name)),
+        ...learnedActions(me, pvp).map((act) => skillActionArt(act, me)),
+        ...(Object.keys(STATUS_DEFS) as StatusKind[]).map(statusArt),
+      ]);
     }
     const secs = Math.max(0, Math.ceil((this.prepUntil - Date.now()) / 1000));
     const time = `<span id="bt-prep-time" class="bt-prep-time">${secs} s</span>`;
@@ -885,7 +898,7 @@ export class CombatModal {
         const info = skillActionInfo(act, me);
         const on = this.prepPick.includes(act);
         return `<button type="button" class="bt-prep-card${on ? ' on' : ''}" data-prep="${act}" aria-pressed="${on}" ${info.rarity ? `style="--rar:${RARITY_COLORS[info.rarity]}"` : ''}>
-          <span class="bt-prep-icon">${info.icon}</span>
+          <span class="bt-prep-icon">${artHtml(skillActionArt(act, me), info.icon, 'art-node')}</span>
           <span class="bt-prep-name">${this.escapeHtml(info.name)}</span>
           <span class="bt-prep-text">${this.escapeHtml(info.text.replace(/\.$/, ''))} · Recarga ${info.cooldown}</span>
         </button>`;
@@ -986,7 +999,7 @@ export class CombatModal {
         key: '_',
         targeted: targeted(act),
         label: info.name,
-        icon: info.icon,
+        icon: artHtml(skillActionArt(act, me), info.icon),
         color: info.rarity ? RARITY_COLORS[info.rarity] : '',
         tip: info.text,
         ...(cd > 0 ? { wait: `En ${cd} turno${cd === 1 ? '' : 's'}` } : has(act) ? {} : { wait: 'Ahora no' }),
@@ -1000,9 +1013,9 @@ export class CombatModal {
     }
     if (has('potion')) {
       const left = (combat.potionsLeftByPlayer[me.id] ?? 0) + (me.inventory?.potion ?? 0);
-      out.items.push({ action: 'potion', key: '_', targeted: false, label: `Poción (${left})`, icon: ICON_POTION });
+      out.items.push({ action: 'potion', key: '_', targeted: false, label: `Poción (${left})`, icon: itemHtml('potion') });
     }
-    if (has('bomb')) out.items.push({ action: 'bomb', key: '_', targeted: true, label: `Bomba (${me.inventory?.bomb ?? 0})`, icon: '💣' });
+    if (has('bomb')) out.items.push({ action: 'bomb', key: '_', targeted: true, label: `Bomba (${me.inventory?.bomb ?? 0})`, icon: itemHtml('bomb') });
     const nameOf = (id: string): string => room.players.find((p) => p.id === id)?.name ?? '?';
     for (const id of Object.keys(guide.previews.rescue ?? {})) {
       out.team.push({ action: 'rescue', key: id, targeted: false, label: `Rescatar a ${nameOf(id)}`, icon: '✚' });
@@ -1545,24 +1558,24 @@ export class CombatModal {
   // Phase 12: portraits, floating numbers and big moments
   // ---------------------------------------------------------------------------
 
-  private portraitHtml(emoji: string, frame: string, dead: boolean, badge = '', color = '', glow = ''): string {
+  private portraitHtml(face: string, frame: string, dead: boolean, badge = '', color = '', glow = ''): string {
     const vars = `${color ? `--frame-color:${color};` : ''}${glow ? `--sg:${glow};` : ''}`;
     return `<span class="cc-portrait frame-${frame}${dead ? ' is-dead' : ''}${glow ? ' has-status' : ''}" data-portrait${
       vars ? ` style="${vars}"` : ''
-    }><span class="cc-portrait-emoji">${emoji}</span>${dead ? '<span class="cc-portrait-skull">💀</span>' : ''}${
+    }><span class="cc-portrait-emoji">${face}</span>${dead ? '<span class="cc-portrait-skull">💀</span>' : ''}${
       badge ? `<span class="cc-portrait-badge">${badge}</span>` : ''
     }</span>`;
   }
 
   private enemyPortraitHtml(enemy: CombatEnemy, statuses: CombatStatus[]): string {
     const frame = enemy.isBoss || enemy.elite ? 'gold' : (enemy.role ?? 'normal');
-    return this.portraitHtml(enemyEmoji(enemy.name), frame, enemy.hp <= 0, '', '', this.glowOf(statuses));
+    return this.portraitHtml(artHtml(enemyArt(enemy.name), enemyEmoji(enemy.name), 'art-face'), frame, enemy.hp <= 0, '', '', this.glowOf(statuses));
   }
 
   private playerPortraitHtml(p: PublicPlayerState, statuses: CombatStatus[]): string {
     const color = PLAYER_CLASSES[p.playerClass]?.colorHex ?? '';
     const badge = p.race ? RACE_EMOJI[p.race] ?? '' : '';
-    return this.portraitHtml(PLAYER_EMOJI[p.playerClass] ?? '🙂', 'player', p.hp <= 0, badge, color, this.glowOf(statuses));
+    return this.portraitHtml(characterHtml(p, undefined, 'art-face'), 'player', p.hp <= 0, badge, color, this.glowOf(statuses));
   }
 
   /** Compare HP and gold with the last render: float numbers over whoever changed. */
@@ -1747,6 +1760,7 @@ export class CombatModal {
         const color = RARITY_COLORS[drop.rarity];
         return `
           <div class="loot-card${drop.rarity === 'exclusivo' ? ' rarity-exclusivo' : ''}" style="border-color:${color}; --loot-glow:${color}">
+            ${itemBoxHtml(drop.itemId)}
             <div class="loot-kicker" style="color:${color}">${RARITY_LABELS[drop.rarity]}</div>
             <div class="loot-name" style="color:${color}">${this.escapeHtml(drop.itemName)}</div>
             ${def ? `<div class="item-stats-line">${this.escapeHtml(statsLine(def))}</div>` : ''}
@@ -1762,7 +1776,7 @@ export class CombatModal {
         return drops
           .map(
             (d) =>
-              `<span class="effect-pill" style="color:${RARITY_COLORS[d.rarity]}; border-color:${RARITY_COLORS[d.rarity]}66">${this.escapeHtml(name)}: ${this.escapeHtml(d.itemName)}</span>`
+              `<span class="effect-pill" style="color:${RARITY_COLORS[d.rarity]}; border-color:${RARITY_COLORS[d.rarity]}66">${this.escapeHtml(name)}: ${itemHtml(d.itemId)} ${this.escapeHtml(d.itemName)}</span>`
           )
           .join('');
       })
@@ -2159,14 +2173,14 @@ export class CombatModal {
     if (r.id === 'plano-astral' && r.reversed) live.push('Orden invertido');
     if (r.trap) live.push(`🪤 Trampa en ${TRAP_LABELS[r.trap]}`);
     const liveHtml = live.length > 0 ? ` <span class="region-banner-live">${this.escapeHtml(live.join(' • '))}</span>` : '';
-    return `<div class="region-banner ${combat.round === 1 ? 'region-banner-new' : ''}"><strong>${this.escapeHtml(r.name)}:</strong> ${this.escapeHtml(r.desc)}${liveHtml}</div>`;
+    return `<div class="region-banner ${combat.round === 1 ? 'region-banner-new' : ''}">${artHtml(traitArt(r.id), '')} <strong>${this.escapeHtml(r.name)}:</strong> ${this.escapeHtml(r.desc)}${liveHtml}</div>`;
   }
 
   /** Phase 7: what this enemy will do next, above its card. */
   private renderIntent(enemy: CombatEnemy, myPlayerId: string | null): string {
     const it = enemy.intent;
     const lost = it ? null : losesTurn(enemy.statuses);
-    if (lost) return `<div class="enemy-intent lost">${STATUS_DEFS[lost].emoji} Pierde el turno</div>`;
+    if (lost) return `<div class="enemy-intent lost">${statusHtml(lost)} Pierde el turno</div>`;
     if (!it) return '';
     const who = it.area ? 'todos' : it.targetId === myPlayerId ? 'Tú' : it.targetName;
     const parts = [`→ ${this.escapeHtml(who)} ~${it.dmg}`];
@@ -2196,7 +2210,7 @@ export class CombatModal {
         const stacks = (s.stacks ?? 1) > 1 ? ` x${s.stacks}` : '';
         const points = s.kind === 'shield' ? `<b class="bt-st-points">${s.amount ?? 0}</b>` : '';
         const tip = `${def.emoji} ${def.name}${stacks}: ${s.kind === 'shield' ? `absorbe ${s.amount ?? 0} de daño.` : def.text} (${s.turns} turno${s.turns === 1 ? '' : 's'})`;
-        return `<span class="bt-st" style="--sg:${def.color}" data-status-tip="${this.escapeHtml(tip)}" role="img" aria-label="${this.escapeHtml(tip)}">${def.emoji}${stacks ? `<b class="bt-st-points">${stacks.trim()}</b>` : ''}${points}<b class="bt-st-turns">${s.turns}</b></span>`;
+        return `<span class="bt-st" style="--sg:${def.color}" data-status-tip="${this.escapeHtml(tip)}" role="img" aria-label="${this.escapeHtml(tip)}">${statusHtml(s.kind)}${stacks ? `<b class="bt-st-points">${stacks.trim()}</b>` : ''}${points}<b class="bt-st-turns">${s.turns}</b></span>`;
       })
       .join('');
     return `<div class="bt-statuses">${icons}</div>`;

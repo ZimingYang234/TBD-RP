@@ -13,6 +13,7 @@ import {
   type SlotSpinPayload,
   type SlotSymbol,
 } from '@tbd/shared';
+import { itemHtml as itemPicture } from './art';
 import { ICON_COIN, ICON_RAPHAEL, ICON_URIEL } from './icons';
 
 const FACE: Record<SlotSymbol, string> = {
@@ -339,7 +340,7 @@ export class SlotModal {
       const swaps = bag
         .map(([id, q]) => {
           const name = ITEMS_BY_ID[id]?.name ?? id;
-          return `<button type="button" class="btn btn-secondary slot-swap-btn" data-drop="${this.escape(id)}">Tirar ${this.escape(name)}${q > 1 ? ` (x${q})` : ''}</button>`;
+          return `<button type="button" class="btn btn-secondary slot-swap-btn" data-drop="${this.escape(id)}">Tirar ${itemPicture(id)} ${this.escape(name)}${q > 1 ? ` (x${q})` : ''}</button>`;
         })
         .join('');
       itemHtml = `<div class="slot-item-choice">

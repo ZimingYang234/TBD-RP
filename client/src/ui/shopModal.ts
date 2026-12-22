@@ -11,6 +11,7 @@ import {
   forgeCostFor,
   forgeSuccessFor,
   isGear,
+  npcArt,
   respecCost,
   sellPrice,
   talentPointsSpent,
@@ -18,7 +19,8 @@ import {
   type PublicPlayerState,
   type PublicRoomState,
 } from '@tbd/shared';
-import { ICON_COIN, ICON_ECLIPSE_KEY, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './icons';
+import { ICON_COIN, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './icons';
+import { artHtml, itemBoxHtml } from './art';
 import { SLOT_LABELS, equippedIn, escapeHtml, slotIcon, statsLine } from './itemText';
 
 export interface ShopModalCallbacks {
@@ -111,9 +113,10 @@ export class ShopModal {
 
       return `
         <div class="shop-item-row ${relic ? 'shop-relic' : ''}">
+          ${itemBoxHtml(item.id)}
           <div class="shop-item-info">
             <div class="shop-item-head">
-              <strong>${relic ? ICON_ECLIPSE_KEY : ''} ${this.escapeHtml(item.name)}</strong>
+              <strong>${this.escapeHtml(item.name)}</strong>
               <span class="shop-cat-pill">${CATEGORY_LABELS[item.category]}</span>
               <span class="shop-owned-pill">${owned}/${item.maxOwned}</span>
             </div>
@@ -148,7 +151,7 @@ export class ShopModal {
       <div class="modal-card shop-modal-card" role="dialog" aria-modal="true" aria-labelledby="shop-title">
         <div class="modal-header">
           <div>
-            <div class="modal-kicker">Mercader del Reino</div>
+            <div class="modal-kicker">${artHtml(npcArt('Mercader'), '')} Mercader del Reino</div>
             <h2 id="shop-title" class="modal-title">${this.tab === 'forge' ? 'Forja' : this.tab === 'sell' ? 'Vender equipo' : 'Tienda de Objetos'}</h2>
           </div>
           <span class="gold-badge stat-row-inline">${ICON_COIN} ${myGold} monedas</span>
@@ -259,9 +262,10 @@ export class ShopModal {
       const liftCost = curseLiftCost(me.level ?? 1);
       return `
         <div class="shop-item-row" style="border-left: 3px solid ${color}">
+          ${itemBoxHtml(id)}
           <div class="shop-item-info">
             <div class="shop-item-head">
-              <strong class="stat-row-inline" style="color:${color}">${slotIcon(slot)} ${escapeHtml(def.name)} +${lvl}</strong>
+              <strong class="stat-row-inline" style="color:${color}">${escapeHtml(def.name)} +${lvl}</strong>
               <span class="shop-cat-pill" style="color:${color}; border-color:${color}55">${RARITY_LABELS[def.rarity]}</span>
             </div>
             <div class="item-stats-line">${escapeHtml(statsLine(def, lvl))}</div>
@@ -299,6 +303,7 @@ export class ShopModal {
         const lvl = me.itemUpgrades?.[id] ?? 0;
         return `
           <div class="shop-item-row" style="border-left: 3px solid ${color}">
+            ${itemBoxHtml(id)}
             <div class="shop-item-info">
               <div class="shop-item-head">
                 <strong style="color:${color}">${escapeHtml(def.name)}${lvl > 0 ? ` +${lvl}` : ''}</strong>

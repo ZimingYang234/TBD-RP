@@ -110,6 +110,9 @@ import {
   WEAKNESS_LABELS,
   WORLD_LEVELS,
   AREA_CAPTAINS,
+  enemyArt,
+  enemyEmoji,
+  traitArt,
   AREA_KEYS,
   BOSS_AREA_BY_HUB,
   BOSS_TELL_BY_REGION,
@@ -143,6 +146,7 @@ import {
   skillText,
   treeOf,
 } from '@tbd/shared';
+import { artHtml, itemHtml, skillHtml, statusHtml } from './art';
 import { hintsEnabled, setHintsEnabled } from './hints';
 
 /**
@@ -196,6 +200,11 @@ function table(head: string[], rows: string[][]): string {
   return `<table class="gb-table"><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows
     .map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`)
     .join('')}</tbody></table>`;
+}
+
+/** Picture (or emoji) of an enemy before its name. */
+function enemyFace(name: string): string {
+  return `${artHtml(enemyArt(name), enemyEmoji(name))} `;
 }
 
 function stripTags(html: string): string {
@@ -275,7 +284,7 @@ export class GuideModal {
     const known = !COLLECTION_ITEM_IDS.includes(def.id) || found.has(def.id);
     const color = RARITY_COLORS[def.rarity];
     return [
-      `<span style="color:${color}">${esc(known ? def.name : UNKNOWN)}</span>`,
+      `<span style="color:${color}">${known ? `${itemHtml(def.id)} ` : ''}${esc(known ? def.name : UNKNOWN)}</span>`,
       esc(KIND_LABEL[def.kind] ?? def.kind),
       `<span style="color:${color}">${esc(RARITY_LABELS[def.rarity])}</span>`,
       esc(known ? def.trait ?? def.description : 'Encuéntralo para verlo.'),
@@ -375,7 +384,7 @@ export class GuideModal {
     ]));
     add('combate', 'pesados', 'Golpes pesados de enemigos', table(['Efecto', 'Qué hace'], Object.entries(ENEMY_SPECIAL_LABELS).map(([k, v]) => [esc(k), esc(v)])));
     add('combate', 'estados', 'Estados', table(['Estado', 'Efecto', 'Turnos'], Object.values(STATUS_DEFS).map((d) => [
-      `${d.emoji} ${esc(d.name)}`,
+      `${statusHtml(d.id)} ${esc(d.name)}`,
       `${esc(d.text)}${
         d.id === 'burn' || d.id === 'poison'
           ? ` Jefes: ${Math.round(STATUS_DOT_PCT[d.id].boss * 1000) / 10}%.`
@@ -433,7 +442,7 @@ export class GuideModal {
     for (const id of Object.keys(TREE_PATHS) as SubclassId[]) {
       const paths = TREE_PATHS[id] ?? [];
       add('razas', `talentos:${id}`, `Talentos: ${SUBCLASSES[id].name}`, table(['Habilidad', 'Camino', 'Rareza', 'Rango 1', 'Rango 3', 'Recarga'], treeOf(id).map((s) => [
-        `${s.emoji} ${esc(s.name)}${s.exclusive ? ' ⚔️' : ''}`,
+        `${skillHtml(s)} ${esc(s.name)}${s.exclusive ? ' ⚔️' : ''}`,
         esc(paths[s.path] ?? ''),
         `<span style="color:${RARITY_COLORS[s.rarity]}">${esc(RARITY_LABELS[s.rarity])}</span>`,
         esc(skillText(s, 1)),
@@ -445,7 +454,7 @@ export class GuideModal {
       `Caen de jefes (${pct(SCROLL_DROP.boss)}), capitanes (${pct(SCROLL_DROP.captain)}) y de la Criatura Celeste (${pct(SCROLL_DROP.hunt)}).`,
       'Cualquier clase puede aprenderlos desde la Mochila. No gastan puntos de talento.',
     ]) + table(['Habilidad', 'Rareza', 'Efecto', 'Recarga'], SCROLL_SKILLS.map((s) => [
-      `${s.emoji} ${esc(s.name)}`,
+      `${skillHtml(s)} ${esc(s.name)}`,
       `<span style="color:${RARITY_COLORS[s.rarity]}">${esc(RARITY_LABELS[s.rarity])}</span>`,
       esc(skillText(s)),
       String(s.cooldown),
@@ -462,10 +471,10 @@ export class GuideModal {
       }),
     ]));
     add('objetos', 'consumibles', 'Consumibles y tienda', table(['Objeto', 'Precio', 'Efecto'], [
-      ...SHOP_ITEMS.filter((s) => s.category === 'consumable').map((s) => [esc(s.name), `${s.price} oro (máx. ${s.maxOwned})`, esc(s.description)]),
+      ...SHOP_ITEMS.filter((s) => s.category === 'consumable').map((s) => [`${itemHtml(s.id)} ${esc(s.name)}`, `${s.price} oro (máx. ${s.maxOwned})`, esc(s.description)]),
       ...Object.values(ITEMS_BY_ID)
         .filter((d) => d.kind === 'consumable' && !SHOP_ITEMS.some((s) => s.id === d.id))
-        .map((d) => [esc(d.name), '—', esc(d.description)]),
+        .map((d) => [`${itemHtml(d.id)} ${esc(d.name)}`, '—', esc(d.description)]),
     ]));
     for (const rarity of RARITY_ORDER) {
       const defs = COLLECTION_ITEM_IDS.map((id) => ITEMS_BY_ID[id]).filter((d) => d.rarity === rarity);
@@ -545,7 +554,7 @@ export class GuideModal {
       const bossMap = BOSS_AREA_BY_HUB[rid] ?? rid;
       const bossTell = BOSS_TELL_BY_REGION[rid];
       add('enemigos', `boss:${rid}`, `Jefe: ${known ? boss.name : UNKNOWN}`, lines([
-        `<strong>Mapa:</strong> ${esc(REGION_INFO[bossMap]?.name ?? bossMap)}`,
+        `${known ? enemyFace(boss.name) : ''}<strong>Mapa:</strong> ${esc(REGION_INFO[bossMap]?.name ?? bossMap)}`,
         `<strong>Mecánica:</strong> ${mech ? `${esc(mech.name)}: ${esc(mech.desc)}` : '—'}`,
         ...(bossTell === 'horn'
           ? [
@@ -566,14 +575,14 @@ export class GuideModal {
     ])));
     for (const [areaId, cap] of Object.entries(AREA_CAPTAINS)) {
       add('enemigos', `captain:${areaId}`, `Capitán: ${cap.name}`, lines([
-        `<strong>Mapa:</strong> ${esc(REGION_INFO[areaId]?.name ?? areaId)}`,
+        `${enemyFace(cap.name)}<strong>Mapa:</strong> ${esc(REGION_INFO[areaId]?.name ?? areaId)}`,
         `Élite fijo (${cap.role === 'tank' ? 'tanque' : 'normal'}). Aviso: ${esc(TELL_INFO[cap.tell].warn)} (${esc(TELL_INFO[cap.tell].counter)}).`,
         'Premio: un fragmento de la llave (una vez) y un objeto raro para cada uno.',
       ]));
     }
     for (const rid of Object.keys(REGION_ENEMIES)) {
       add('enemigos', `enemies:${rid}`, `Enemigos de ${REGION_INFO[rid]?.short ?? rid}`, table(['Enemigo', 'Tipo', 'Golpe pesado', 'Aviso'], REGION_ENEMIES[rid].map((e) => [
-        esc(e.name),
+        `${enemyFace(e.name)}${esc(e.name)}`,
         e.role === 'tank' ? 'Tanque' : e.role === 'glass' ? 'Frágil' : 'Normal',
         esc(ENEMY_SPECIAL_LABELS[e.special ?? 'plain']),
         e.tell ? `${TELL_INFO[e.tell].icon} ${esc(TELL_INFO[e.tell].warn)}: ${esc(TELL_INFO[e.tell].counter)}` : '—',
@@ -630,7 +639,7 @@ export class GuideModal {
         : [
             `<em>${esc(info.subtitle)}</em>`,
             ...(lv ? [`<strong>Nivel:</strong> ${esc(worldLevelLabel(lv.minLv, lv.maxLv, lv.tier))}`] : []),
-            ...(trait ? [`<strong>Regla:</strong> ${esc(trait.name)}: ${esc(trait.desc)}`] : []),
+            ...(trait ? [`<strong>Regla:</strong> ${artHtml(traitArt(rid), '')} ${esc(trait.name)}: ${esc(trait.desc)}`] : []),
             ...(hub === rid && BOSS_AREA_BY_HUB[rid] ? ['Aldea: sin combates. Portales al Bosque, la Mina y la puerta del Campamento.'] : []),
             ...(enemyList ? [`<strong>Enemigos:</strong> ${enemyList.map((e) => esc(e.name)).join(', ')}`] : []),
             ...(captain ? [`<strong>Capitán:</strong> ${esc(captain.name)}`] : []),

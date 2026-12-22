@@ -5,6 +5,7 @@ import {
   type PublicPlayerState,
   type PublicRoomState,
 } from '@tbd/shared';
+import { characterHtml } from './art';
 
 export interface EventModalCallbacks {
   onVote: (choiceId: string) => void;
@@ -111,7 +112,7 @@ export class EventModal {
                     const clsCfg = PLAYER_CLASSES[v.playerClass];
                     const isMe = v.id === myPlayerId;
                     return `<span class="voter-chip">
-                      <span class="class-dot" style="background:${clsCfg.colorHex}"></span>
+                      ${characterHtml(v, `<span class="class-dot" style="background:${clsCfg.colorHex}"></span>`)}
                       ${this.escapeHtml(v.name)}${isMe ? ' (Tú)' : ''}
                     </span>`;
                   })

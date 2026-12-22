@@ -69,6 +69,7 @@ import { QuestBoardModal } from './ui/questBoardModal';
 import { LevelUpBanner } from './ui/levelUpBanner';
 import { Minimap } from './ui/minimap';
 import { DialogueBox } from './ui/dialogueBox';
+import { characterHtml, itemHtml } from './ui/art';
 import { GmPanel, timeLeft } from './ui/gmPanel';
 import { ICON_BOSS_KEY, ICON_COIN, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './ui/icons';
 import { getSavedQuality, renderQualityControl } from './ui/quality';
@@ -1040,7 +1041,7 @@ function updateGameHud(room: PublicRoomState): void {
           <div class="party-card ${isMe ? 'me' : ''}">
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <span>
-                <span class="class-dot" style="background:${cfg.colorHex}; margin-right:6px;"></span>
+                ${characterHtml(p, `<span class="class-dot" style="background:${cfg.colorHex}; margin-right:6px;"></span>`, 'art-hud')}
                 <strong>${escapeHtml(p.name)}</strong>${isMe ? ' (Tú)' : ''}
                 ${
                   p.aprendiz
@@ -1497,7 +1498,7 @@ function showGiftCard(gift: GiftReceivedPayload): void {
   const el = document.createElement('div');
   el.className = 'gift-card';
   el.innerHTML = `
-    <div class="gift-card-title">🎁 ${escapeHtml(gift.fromName)} te regaló ${escapeHtml(what)}</div>
+    <div class="gift-card-title">🎁 ${escapeHtml(gift.fromName)} te regaló ${gift.itemId ? `${itemHtml(gift.itemId)} ` : ''}${escapeHtml(what)}</div>
     ${def ? `<div class="gift-card-sub" style="color:${RARITY_COLORS[def.rarity]}">${RARITY_LABELS[def.rarity]}</div>` : ''}
     <div class="gift-card-actions">
       ${canEquip ? '<button type="button" class="btn btn-sm" data-gift="equip">Equipar</button>' : ''}

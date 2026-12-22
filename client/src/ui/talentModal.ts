@@ -18,6 +18,7 @@ import {
   type PublicRoomState,
   type TreeSkill,
 } from '@tbd/shared';
+import { skillHtml } from './art';
 import { escapeHtml } from './itemText';
 
 export interface TalentModalCallbacks {
@@ -171,7 +172,7 @@ export class TalentModal {
     const pips = s.subclass ? `<span class="tal-pips">${s.ranks.map((_, i) => (i < rank ? '●' : '○')).join('')}</span>` : '';
     return `<button type="button" class="${cls}" data-talent="${s.id}" style="--rar:${RARITY_COLORS[s.rarity]}">
       ${s.exclusive ? '<span class="tal-excl" title="Exclusivo: solo uno de los dos">⚔️</span>' : ''}
-      <span class="tal-emoji">${lock ? '🚫' : rank === 0 && !canLearn ? '🔒' : s.emoji}</span>
+      <span class="tal-emoji">${lock ? '🚫' : rank === 0 && !canLearn ? '🔒' : skillHtml(s, 'art-node')}</span>
       <span class="tal-name">${escapeHtml(s.name)}</span>
       ${pips}
     </button>`;
@@ -193,7 +194,7 @@ export class TalentModal {
     return `
       <div class="tal-detail" style="border-left-color:${color}">
         <div class="tal-detail-head">
-          <strong>${s.emoji} ${escapeHtml(s.name)}</strong>
+          <strong>${skillHtml(s)} ${escapeHtml(s.name)}</strong>
           <span class="shop-cat-pill" style="color:${color}; border-color:${color}55">${RARITY_LABELS[s.rarity]}</span>
           <span class="tal-note">${s.subclass ? `Rango ${rank}/${max} · ` : ''}Recarga ${s.cooldown}</span>
         </div>

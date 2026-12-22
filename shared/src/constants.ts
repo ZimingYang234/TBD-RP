@@ -1328,6 +1328,7 @@ export const ENEMY_EMOJI: Record<string, string> = {
 };
 export const ENEMY_EMOJI_FALLBACK = '👾';
 /** Criatura Celeste fights (name starts with "?"). */
+export const CELESTIAL_NAME_PREFIX = '?';
 export const CELESTIAL_EMOJI = '✨';
 
 export const PLAYER_EMOJI: Record<PlayerClass, string> = {
@@ -1344,7 +1345,7 @@ export const RACE_EMOJI: Record<Race, string> = {
 };
 
 export function enemyEmoji(name: string): string {
-  if (name.startsWith('?')) return CELESTIAL_EMOJI;
+  if (name.startsWith(CELESTIAL_NAME_PREFIX)) return CELESTIAL_EMOJI;
   const base = name.replace(/ (I|II|III|IV|\d+)$/, '');
   return ENEMY_EMOJI[base] ?? ENEMY_EMOJI_FALLBACK;
 }
