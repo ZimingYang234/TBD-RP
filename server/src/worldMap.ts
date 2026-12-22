@@ -19,6 +19,7 @@ import {
   MAX_PATROL_ROUTE,
   NPC_PICS,
   NPC_ROLES,
+  WEATHERS,
   areaHub,
   decorBlocked,
   enemyEmoji,
@@ -1422,10 +1423,11 @@ const MAP_CONTENT: Record<string, MapContent> = {};
     region.secrets = content.secrets;
     if (content.decor.length) region.decor = content.decor;
     else delete region.decor;
+    if (content.weather.length) region.weather = content.weather;
     if (content.npcs.length) region.npcs = content.npcs.map(({ lines: _lines, ...npc }) => npc);
     const signs = content.triggers
       .filter((t) => t.visible === 'sign' || t.visible === 'npc')
-      .map((t) => ({ id: t.id, x: t.x, y: t.y, icon: t.icon || (t.visible === 'sign' ? '🪧' : '🧙') }));
+      .map((t) => ({ id: t.id, x: t.x, y: t.y, icon: t.icon || (t.visible === 'sign' ? '🪧' : '🧙'), ...(t.when ? { when: t.when } : {}) }));
     if (signs.length) region.signs = signs;
     else delete region.signs;
   }
@@ -1475,6 +1477,7 @@ export function editorSnapshot() {
         decor: c.decor,
         npcs: c.npcs,
         patrols: c.patrols,
+        weather: c.weather,
         fromFile: c.fromFile,
       },
       codeSecrets: codeSecrets(r.id),
@@ -1494,7 +1497,7 @@ export function editorSnapshot() {
       .map((i) => ({ id: i.id, name: i.name, rarity: i.rarity })),
     events: (() => {
       try {
-        return loadFallbackEvents().map((e) => ({ id: e.id, title: e.title }));
+        return loadFallbackEvents().map((e) => ({ id: e.id, title: e.night ? `🌙 ${e.title}` : e.title }));
       } catch {
         return [];
       }
@@ -1505,6 +1508,7 @@ export function editorSnapshot() {
     limits: { maxRoaming: MAX_ROAMING, maxElitePct: MAX_ELITE_PCT, maxDecor: MAX_DECOR, maxNpcs: MAX_NPCS, maxPatrols: MAX_PATROLS, maxPatrolRoute: MAX_PATROL_ROUTE, interiorMin: INTERIOR_MIN_SIDE, interiorMax: INTERIOR_MAX_SIDE },
     enemyEmojis: Object.fromEntries([...ENEMY_TEMPLATES.keys()].map((n) => [n, enemyEmoji(n)])),
     npcRoles: NPC_ROLES,
+    weathers: WEATHERS,
     npcPics: NPC_PICS,
     interiorSize: { w: INTERIOR_WIDTH, h: INTERIOR_HEIGHT },
     effects: {

@@ -1388,5 +1388,123 @@
         }
       }
     ]
+  },
+  {
+    "id": "night-01",
+    "regionId": "any",
+    "night": true,
+    "title": "El Farolero sin Rostro",
+    "narration": "Un hombre alto con capa camina entre las sombras encendiendo faroles que no estaban ahí. No tiene cara, pero os saluda con la cabeza.",
+    "choices": [
+      {
+        "id": "a",
+        "label": "Llevarle el farol un rato",
+        "outcomeNarration": "La luz os calienta las manos. Cuando os giráis ya no está, pero os ha curado las heridas.",
+        "effects": {
+          "hpDelta": 6,
+          "xpDelta": 15,
+          "summary": "+6 PV y +15 EXP"
+        }
+      },
+      {
+        "id": "b",
+        "label": "Preguntarle qué busca",
+        "outcomeNarration": "Señala una piedra. Debajo hay unas monedas viejas y una nota: \"gracias por preguntar\".",
+        "effects": {
+          "xpDelta": 10,
+          "goldDelta": 20,
+          "summary": "+10 EXP y +20 oro"
+        }
+      },
+      {
+        "id": "c",
+        "label": "Seguirlo en silencio",
+        "outcomeNarration": "Os lleva por un atajo lleno de zarzas. Duele, pero aprendéis a caminar a oscuras.",
+        "effects": {
+          "hpDelta": -3,
+          "xpDelta": 30,
+          "summary": "-3 PV y +30 EXP"
+        }
+      }
+    ]
+  },
+  {
+    "id": "night-02",
+    "regionId": "any",
+    "night": true,
+    "title": "Lluvia de Estrellas",
+    "narration": "El cielo se llena de estrellas que caen. Una pasa muy cerca, silba y se clava en el suelo a pocos pasos, todavía encendida.",
+    "choices": [
+      {
+        "id": "a",
+        "label": "Pedir un deseo",
+        "outcomeNarration": "Cerráis los ojos a la vez. Nadie dice qué ha pedido, pero todos os sentís mejor.",
+        "effects": {
+          "hpDelta": 5,
+          "xpDelta": 15,
+          "summary": "+5 PV y +15 EXP"
+        }
+      },
+      {
+        "id": "b",
+        "label": "Recoger la estrella",
+        "outcomeNarration": "Quema un poco. Un trozo brilla como el oro, y un mercader pagará bien por él.",
+        "effects": {
+          "hpDelta": -2,
+          "xpDelta": 10,
+          "goldDelta": 30,
+          "summary": "-2 PV, +10 EXP y +30 oro"
+        }
+      },
+      {
+        "id": "c",
+        "label": "Contar las que caen",
+        "outcomeNarration": "Llegáis a ciento doce. Entre ellas veis un dibujo que explica muchas cosas.",
+        "effects": {
+          "xpDelta": 28,
+          "summary": "+28 EXP"
+        }
+      }
+    ]
+  },
+  {
+    "id": "night-03",
+    "regionId": "any",
+    "night": true,
+    "title": "La Hoguera de los Búhos",
+    "narration": "Tres búhos enormes están sentados alrededor de una hoguera pequeña. Uno se aparta y os deja sitio, como si os esperaran.",
+    "choices": [
+      {
+        "id": "a",
+        "label": "Sentarse a descansar",
+        "outcomeNarration": "El fuego no hace humo. Os levantáis con las piernas como nuevas.",
+        "effects": {
+          "hpDelta": 8,
+          "xpDelta": 10,
+          "summary": "+8 PV y +10 EXP"
+        }
+      },
+      {
+        "id": "b",
+        "label": "Contarles vuestra aventura",
+        "outcomeNarration": "Escuchan sin parpadear. Al final uno deja caer una bolsita con monedas.",
+        "effects": {
+          "xpDelta": 15,
+          "goldDelta": 18,
+          "summary": "+15 EXP y +18 oro"
+        }
+      },
+      {
+        "id": "c",
+        "label": "Robar la leña que sobra",
+        "outcomeNarration": "Un picotazo rápido os quita la idea. Al menos ahora sabéis lo rápido que ataca un búho.",
+        "effects": {
+          "hpDelta": -4,
+          "xpDelta": 25,
+          "goldDelta": 8,
+          "summary": "-4 PV, +25 EXP y +8 oro"
+        }
+      }
+    ]
   }
 ]
