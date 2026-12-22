@@ -899,7 +899,7 @@ function addRules(
     chip('🏃', `${PATROL_CHASE_SQUARES} casillas`, 'Te persiguen'),
     chip('⏳', minutes(PATROL_RESPAWN_MS), 'Vuelven tras el combate'),
   ]);
-  rule(W, '🏘️', 'Aldeas y casas', ['Entra por la puerta iluminada: todo el grupo va contigo. Dentro no hay combates.', 'Acércate a un aldeano y pulsa E o tócalo para hablar.'], [
+  rule(W, '🏘️', 'Aldeas y casas', ['Entra por la puerta iluminada: todo el grupo va contigo. Dentro no hay combates.', 'Acércate a un aldeano y pulsa E o espacio, o tócalo, para hablar.'], [
     chip('🔨', 'Herrero', 'Abre la Forja'),
     chip('💚', `Sanador: ${healerCost(1)}+ oro`, 'Cura toda tu Vida (sube con tu nivel)'),
     chip('🍺', 'Tabernero', 'Rumores de la misión y dados'),
