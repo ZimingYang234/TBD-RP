@@ -8,6 +8,7 @@ import {
   ART_SHEETS,
   ART_TYPES,
   CELESTIAL_ART_ID,
+  DECOR_DEFS,
   ITEMS_BY_ID,
   PLAYER_CLASSES,
   PLAYER_CLASS_LIST,
@@ -50,7 +51,7 @@ const TYPE_TITLES: Record<ArtType, string> = {
   skills: 'Skills',
   statuses: 'Statuses',
   traits: 'Map traits',
-  tiles: 'Tiles (Phase 27)',
+  tiles: 'Tiles (map decorations)',
 };
 
 const lists = Object.fromEntries(ART_TYPES.map((t) => [t, new Map<string, string>()])) as Record<ArtType, Map<string, string>>;
@@ -86,6 +87,8 @@ for (const s of TREE_SKILLS) add(skillArt(s.id), `${s.name}${s.subclass ? ` (${S
 
 for (const k of Object.keys(STATUS_DEFS) as StatusKind[]) add(statusArt(k), STATUS_DEFS[k].name);
 for (const id of Object.keys(REGION_TRAITS)) add(traitArt(id), REGION_TRAITS[id].name);
+
+for (const d of DECOR_DEFS) add({ type: 'tiles', id: d.id }, d.name);
 
 const missing: string[] = [];
 const sections: string[] = [];

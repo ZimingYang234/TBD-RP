@@ -8,7 +8,9 @@ import {
   RARITY_LABELS,
   AREA_CAPTAINS,
   countdown,
+  DECOR_BY_ID,
   TILE_SIZE,
+  decorBlocked,
   enemyEmoji,
   questBoardSpot,
   titleForLevel,
@@ -24,6 +26,8 @@ import {
   type TileType,
 } from '@tbd/shared';
 import { getSavedQuality, type GraphicsQuality } from '../ui/quality';
+import { DecorLayer, SORT_ORDER, sortDepth } from './decorLayer';
+import { drawGround, groundUnder, hash2D } from './ground';
 import { THEME_PALETTES, type ThemePalette } from './palettes';
 
 const CANVAS_FONT_FAMILY = "'Segoe UI', Roboto, system-ui, sans-serif";
@@ -68,11 +72,6 @@ interface WalkAnim {
   phase: number;
 }
 
-function hash2D(x: number, y: number): number {
-  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
-  return n - Math.floor(n);
-}
-
 export class OverworldScene extends Phaser.Scene {
   private quality: GraphicsQuality;
   private room: PublicRoomState | null = null;
@@ -87,6 +86,8 @@ export class OverworldScene extends Phaser.Scene {
   /** Phase 17: the baked map is split in chunks of at most BAKE_CHUNK_PX (WebGL texture limit). */
   private bakedChunks: Array<{ key: string; image: Phaser.GameObjects.Image }> = [];
   private propObjects: Phaser.GameObjects.GameObject[] = [];
+  /** Phase 27: trees, houses, tents... */
+  private readonly decor = new DecorLayer(this);
   /** Phase 13: soft glow on hidden secret spots next to my player. */
   private secretGlows = new Map<string, Phaser.GameObjects.Arc>();
   private roamingSprites = new Map<string, Phaser.GameObjects.Container>();
@@ -458,7 +459,7 @@ export class OverworldScene extends Phaser.Scene {
     if (this.quality === 'low' || this.reducedMotion()) return;
     const puff = this.add
       .ellipse(x, y + TILE_SIZE * 0.32, TILE_SIZE * 0.3, TILE_SIZE * 0.14, 0xd8cba8, 0.55)
-      .setDepth(11);
+      .setDepth(9);
     this.tweens.add({
       targets: puff,
       alpha: 0,
@@ -549,8 +550,7 @@ export class OverworldScene extends Phaser.Scene {
       const tx = Math.floor(pointer.worldX / TILE_SIZE);
       const ty = Math.floor(pointer.worldY / TILE_SIZE);
       if (tx < 0 || ty < 0 || tx >= this.room.map.width || ty >= this.room.map.height) return;
-      const tile = this.room.map.tiles[ty]?.[tx];
-      if (tile === 'wall' || tile === 'water') return;
+      if (!this.isWalkableTile(tx, ty)) return;
 
       this.clickTarget = { x: tx, y: ty };
       this.clickMarker
@@ -631,6 +631,7 @@ export class OverworldScene extends Phaser.Scene {
   }
 
   public update(time: number, delta: number): void {
+    this.decor.cull(this.cameras.main);
     this.tickWalkAnims(time, delta);
     this.tickBossTimers();
     this.checkPredictionTimeout(time);
@@ -668,7 +669,7 @@ export class OverworldScene extends Phaser.Scene {
     const { map } = this.room;
     if (x < 0 || y < 0 || x >= map.width || y >= map.height) return false;
     const tile = map.tiles[y]?.[x];
-    return tile !== 'wall' && tile !== 'water';
+    return tile !== 'wall' && tile !== 'water' && !decorBlocked(map).has(`${x},${y}`);
   }
 
   private readClickStepDirection(): Direction | null {
@@ -733,6 +734,7 @@ export class OverworldScene extends Phaser.Scene {
       obj.destroy();
     }
     this.propObjects = [];
+    this.decor.clear();
     for (const el of this.domPortalEls) {
       el.remove();
     }
@@ -863,8 +865,9 @@ export class OverworldScene extends Phaser.Scene {
         const wy = y * TILE_SIZE + TILE_SIZE / 2;
         const rnd = hash2D(x, y);
 
+        const ground = groundUnder(map, x, y);
         if (
-          tile === 'grass' ||
+          (tile === ground && tile !== 'path') ||
           tile === 'event' ||
           tile === 'combat' ||
           tile === 'shop' ||
@@ -876,13 +879,12 @@ export class OverworldScene extends Phaser.Scene {
           tile === 'boss' ||
           tile === 'captain'
         ) {
-          const base = (x + y) % 2 === 0 ? palette.grassA : palette.grassB;
-          g.fillStyle(base, 1);
-          g.fillRect(px, py, B, B);
+          // Phase 27: every ground type varies a little from square to square
+          drawGround(g, map, ground, x, y, palette, q);
 
           // Extra terrain detail is high quality only. It is baked once, but it
           // still makes region changes heavier on Chromebooks.
-          if (q === 'high' && rnd < 0.42) {
+          if (ground === 'grass' && q === 'high' && rnd < 0.42) {
             const dx = px + 14 + Math.floor(rnd * 30);
             const dy = py + 14 + Math.floor(hash2D(y, x) * 30);
 
@@ -1039,10 +1041,18 @@ export class OverworldScene extends Phaser.Scene {
       }
     }
 
+    // Phase 27: soft shadow at the foot of what stands on the ground
+    s.fillStyle(0x000000, 0.24);
+    for (const piece of map.decor ?? []) {
+      const def = DECOR_BY_ID[piece.id];
+      if (def?.layer === 'stand' && !def.fill) s.fillEllipse((piece.x + def.w / 2) * B, (piece.y + 1) * B - 6, def.w * B * 1.04, 24);
+    }
+
     g.restore();
     s.restore();
 
     this.bakeStaticMap(q);
+    this.decor.build(map);
 
     this.spawnQuestBoards(map);
 
@@ -1087,6 +1097,11 @@ export class OverworldScene extends Phaser.Scene {
         });
 
         this.propObjects.push(aura, ring, innerRing, core);
+      }
+      // Phase 27: a portal in the doorway of a house or a cave shows in front of it
+      if (this.decor.covers(portal.x, portal.y)) {
+        const parts = this.propObjects.slice(-(q === 'high' ? 4 : 2)) as Phaser.GameObjects.Arc[];
+        parts.forEach((part, i) => part.setDepth(sortDepth(portal.y, SORT_ORDER.portal + i * 0.05)));
       }
 
       const aboveTile = map.tiles[portal.y - 1]?.[portal.x];
@@ -1305,11 +1320,12 @@ export class OverworldScene extends Phaser.Scene {
       const eyeR = this.add.circle(4, -1, 3, 0xffffff, 1);
       // Phase 17: inner body bobs while gliding
       const inner = this.add.container(0, 0, [body, eyeL, eyeR]);
-      this.blueCreatureSprite = this.add.container(cx, cy, [inner]).setDepth(16).setScale(ART_SCALE);
+      this.blueCreatureSprite = this.add.container(cx, cy, [inner]).setScale(ART_SCALE);
     } else if (this.blueCreatureSprite.x !== cx || this.blueCreatureSprite.y !== cy) {
       const inner = this.blueCreatureSprite.list[0] as Phaser.GameObjects.Container | undefined;
       this.glideTo(this.blueCreatureSprite, inner ?? null, cx, cy, CREATURE_GLIDE_MS);
     }
+    this.blueCreatureSprite.setDepth(sortDepth(creature.y, SORT_ORDER.creature));
   }
 
   /** Phase 19: Búsqueda del tesoro chests (sparkle) and the Asalto de jefe marker (pulsing crown). */
@@ -1333,7 +1349,7 @@ export class OverworldScene extends Phaser.Scene {
       if (this.gmSprites.has(key)) continue;
       const cx = w.x * TILE_SIZE + TILE_SIZE / 2;
       const cy = w.y * TILE_SIZE + TILE_SIZE / 2;
-      const container = this.add.container(cx, cy, w.draw()).setDepth(13).setScale(ART_SCALE);
+      const container = this.add.container(cx, cy, w.draw()).setDepth(sortDepth(w.y, SORT_ORDER.creature)).setScale(ART_SCALE);
       this.gmSprites.set(key, container);
       if (this.quality !== 'low') {
         this.tweens.add({
@@ -1400,12 +1416,13 @@ export class OverworldScene extends Phaser.Scene {
         const eyeR = this.add.circle(4, -2, 2.5, 0xfef08a, 1);
         // Phase 17: inner body bobs while gliding
         const inner = this.add.container(0, 0, [body, eyeL, eyeR]);
-        container = this.add.container(cx, cy, [inner]).setDepth(14).setScale(ART_SCALE);
+        container = this.add.container(cx, cy, [inner]).setScale(ART_SCALE);
         this.roamingSprites.set(m.id, container);
       } else if (container.x !== cx || container.y !== cy) {
         const inner = container.list[0] as Phaser.GameObjects.Container | undefined;
         this.glideTo(container, inner ?? null, cx, cy, CREATURE_GLIDE_MS);
       }
+      container.setDepth(sortDepth(m.y, SORT_ORDER.creature));
     }
   }
 
@@ -1686,7 +1703,6 @@ export class OverworldScene extends Phaser.Scene {
         const body = this.add.container(0, 0, [avatar]);
         if (ring) container.add(ring);
         container.add([body]);
-        container.setDepth(isMe ? 20 : 12);
         // Phase 16: the avatar fits one small square
         container.setScale(ART_SCALE);
 
@@ -1738,8 +1754,20 @@ export class OverworldScene extends Phaser.Scene {
           this.movePlayerSprite(player.id, player.x, player.y);
         }
       }
+      this.sortPlayer(player.id, bundle);
     }
+    this.fadeDecor(snapImmediately);
     this.followMyPlayer(snapImmediately);
+  }
+
+  /** Phase 27: whoever stands lower on the screen is in front (my player wins ties). */
+  private sortPlayer(playerId: string, bundle: PlayerSpriteBundle): void {
+    bundle.container.setDepth(sortDepth(bundle.tileY, playerId === this.myPlayerId ? SORT_ORDER.me : SORT_ORDER.friend));
+  }
+
+  private fadeDecor(instant = false): void {
+    const at = [...this.playerSprites.values()].map((b) => ({ x: b.tileX, y: b.tileY }));
+    this.decor.fadeFor(at, instant || this.reducedMotion() || this.quality === 'low');
   }
 
   /** Phase 17: my player hops to the next square as soon as the key is pressed (the server confirms later). */
@@ -1751,7 +1779,7 @@ export class OverworldScene extends Phaser.Scene {
     const ny = bundle.tileY + d[1];
     if (!this.isWalkableTile(nx, ny)) return;
     this.predictedSteps.push({ x: nx, y: ny, at: time });
-    this.hopPlayer(bundle, nx, ny);
+    this.hopPlayer(this.myPlayerId!, bundle, nx, ny);
   }
 
   /**
@@ -1778,11 +1806,11 @@ export class OverworldScene extends Phaser.Scene {
       this.predictedSteps = [];
     }
     if (bundle.tileX === tileX && bundle.tileY === tileY) return;
-    this.hopPlayer(bundle, tileX, tileY);
+    this.hopPlayer(playerId, bundle, tileX, tileY);
   }
 
   /** Phase 17: one square at a time: the player jumps to the square with a small hop (no slide). */
-  private hopPlayer(bundle: PlayerSpriteBundle, tileX: number, tileY: number): void {
+  private hopPlayer(playerId: string, bundle: PlayerSpriteBundle, tileX: number, tileY: number): void {
     const dir = Math.sign(tileX - bundle.tileX);
     const far = Math.abs(tileX - bundle.tileX) + Math.abs(tileY - bundle.tileY) > 2;
     bundle.tileX = tileX;
@@ -1791,6 +1819,8 @@ export class OverworldScene extends Phaser.Scene {
     const targetY = tileY * TILE_SIZE + TILE_SIZE / 2;
     this.tweens.killTweensOf(bundle.container);
     bundle.container.setPosition(targetX, targetY);
+    this.sortPlayer(playerId, bundle);
+    this.fadeDecor();
     if (bundle.labelEl) this.positionDomLabel(bundle.labelEl, targetX, targetY - TILE_SIZE * 0.6);
     if (far) return;
 

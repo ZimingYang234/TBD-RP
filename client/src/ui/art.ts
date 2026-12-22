@@ -30,7 +30,7 @@ export function artUrl(type: ArtType, id: string): string {
   return `/art/${type}/${encodeURIComponent(id)}.png`;
 }
 
-function hasArt(ref: ArtRef): boolean {
+export function hasArt(ref: ArtRef): boolean {
   const key = keyOf(ref);
   return !broken.has(key) && (!existing || existing.has(key));
 }

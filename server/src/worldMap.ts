@@ -8,6 +8,10 @@ import {
   MINIGAMES_ENABLED,
   DISABLED_REGIONS,
   AREA_KEYS,
+  GROUND_CHARS,
+  MAX_DECOR,
+  decorBlocked,
+  isOpenGround,
   ELITE_CHANCE_BY_TIER,
   ITEMS_BY_ID,
   REGION_ENEMIES,
@@ -51,6 +55,8 @@ const CHAR_TO_TILE: Record<string, TileType> = {
   Q: 'secret_question',
   L: 'slot',
   A: 'captain',
+  // Phase 27: more ground types
+  ...GROUND_CHARS,
 };
 
 /** Phase 16: maps may have any size, but every row of a map must be the same width. */
@@ -1337,6 +1343,8 @@ const MAP_CONTENT: Record<string, MapContent> = {};
     const region = REGIONS[id];
     region.chests = content.chests;
     region.secrets = content.secrets;
+    if (content.decor.length) region.decor = content.decor;
+    else delete region.decor;
     const signs = content.triggers
       .filter((t) => t.visible === 'sign' || t.visible === 'npc')
       .map((t) => ({ id: t.id, x: t.x, y: t.y, icon: t.icon || (t.visible === 'sign' ? '🪧' : '🧙') }));
@@ -1382,6 +1390,7 @@ export function editorSnapshot() {
         chests: c.chests,
         enemies: c.enemies ?? null,
         triggers: c.triggers,
+        decor: c.decor,
         fromFile: c.fromFile,
       },
       codeSecrets: codeSecrets(r.id),
@@ -1408,7 +1417,7 @@ export function editorSnapshot() {
     keyPieces: Object.values(AREA_KEYS).flatMap((k) => k.pieces.map((p) => ({ id: p.id, area: p.area }))),
     chestRarities: CHEST_RARITIES,
     switchTiles: SWITCH_TILES,
-    limits: { maxRoaming: MAX_ROAMING, maxElitePct: MAX_ELITE_PCT },
+    limits: { maxRoaming: MAX_ROAMING, maxElitePct: MAX_ELITE_PCT, maxDecor: MAX_DECOR },
     effects: {
       hpDelta: { min: -10, max: 10 },
       xpDelta: { min: 0, max: 100 },
@@ -1451,7 +1460,12 @@ export function isTileWalkable(map: RegionMap, x: number, y: number): boolean {
     return false;
   }
   const tile = map.tiles[y]?.[x];
-  return tile !== 'wall' && tile !== 'water';
+  return tile !== 'wall' && tile !== 'water' && !decorBlocked(map).has(`${x},${y}`);
+}
+
+/** Phase 27: plain ground with nothing on it, not under a tree or a house. */
+export function isFreeGround(map: RegionMap, x: number, y: number, tile = map.tiles[y]?.[x]): boolean {
+  return isOpenGround(tile) && !decorBlocked(map).has(`${x},${y}`);
 }
 
 export function findPortalAt(map: RegionMap, x: number, y: number): PortalDef | undefined {
@@ -1478,6 +1492,17 @@ export function findWalkableNearby(map: RegionMap, originX: number, originY: num
     const cy = originY + off.dy;
     if (isTileWalkable(map, cx, cy) && !findPortalAt(map, cx, cy)) {
       return { x: cx, y: cy };
+    }
+  }
+
+  // Phase 27: under a big decoration the first free square can be further away
+  for (let r = 2; r <= 8; r++) {
+    for (let dy = r; dy >= -r; dy--) {
+      const dx = r - Math.abs(dy);
+      for (const cx of [originX - dx, originX + dx]) {
+        const cy = originY + dy;
+        if (isTileWalkable(map, cx, cy) && !findPortalAt(map, cx, cy)) return { x: cx, y: cy };
+      }
     }
   }
 
@@ -1513,8 +1538,7 @@ export function spawnRoamingMonstersForRegion(map: RegionMap, count?: number): R
   const candidates: Array<{ x: number; y: number }> = [];
   for (let y = 2; y < map.height - 2; y++) {
     for (let x = 2; x < map.width - 2; x++) {
-      const t = map.tiles[y]?.[x];
-      if ((t === 'grass' || t === 'path') && Math.abs(x - map.spawn.x) + Math.abs(y - map.spawn.y) >= 4) {
+      if (isFreeGround(map, x, y) && Math.abs(x - map.spawn.x) + Math.abs(y - map.spawn.y) >= 4) {
         candidates.push({ x, y });
       }
     }
@@ -1558,11 +1582,10 @@ export function spawnBlueCreature(excludeRegionId?: string, tier: 1 | 2 | 3 = 1)
   const candidates: Array<{ x: number; y: number }> = [];
   for (let y = 1; y < map.height - 1; y++) {
     for (let x = 1; x < map.width - 1; x++) {
-      const t = map.tiles[y]?.[x];
       const far = Math.abs(x - map.spawn.x) + Math.abs(y - map.spawn.y);
       const minFar = 3 + tier * 2;
       const corner = tier < 3 || x <= 2 || y <= 2 || x >= map.width - 3 || y >= map.height - 3;
-      if ((t === 'grass' || t === 'path') && far >= minFar && corner) {
+      if (isFreeGround(map, x, y) && far >= minFar && corner) {
         candidates.push({ x, y });
       }
     }

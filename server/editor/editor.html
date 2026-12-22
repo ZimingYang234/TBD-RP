@@ -59,7 +59,7 @@
   #modeBanner { display: none; padding: 6px 10px; background: #1e3a5f; border: 1px solid #7dd3fc; border-radius: 8px; margin-bottom: 8px; font-size: 0.85rem; }
   /* Phase 18: tabs and content forms */
   .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
-  .tabs button[data-tab=schedule], .tabs button[data-tab=art] { flex-basis: 100%; }
+  .tabs button[data-tab=decor], .tabs button[data-tab=schedule], .tabs button[data-tab=art] { flex-basis: 100%; }
   .tabs button { flex: 1 1 0; min-width: 0; padding: 6px 2px; font-size: 0.74rem; overflow: hidden; text-overflow: ellipsis; }
   .cell .mark.tr { top: 1px; right: 1px; }
   .cell .mark.bl { bottom: 1px; left: 1px; }
@@ -76,6 +76,17 @@
   ul.issues li.info { color: #93c5fd; }
   #contentBody .row label { min-width: 62px; }
   #contentBody input[type=text] { flex: 1; min-width: 0; }
+  /* Phase 27: decorations */
+  #gridBox { position: relative; width: max-content; }
+  #decorCv { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; }
+  #grid.noground .cell { background: #1d2836 !important; }
+  .cell .hero { z-index: 3; }
+  .zoom label { display: flex; gap: 4px; align-items: center; margin-left: 8px; cursor: pointer; }
+  .decor-pal { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+  .decor-pal button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px 1px; font-size: 0.62rem; line-height: 1.1; overflow-wrap: anywhere; }
+  .decor-pal canvas { width: 40px; height: 40px; image-rendering: pixelated; }
+  .decor-head { margin: 8px 0 4px; font-size: 0.75rem; font-weight: 700; color: #9fb3c8; }
+  .check { display: flex; gap: 6px; align-items: center; font-size: 0.82rem; margin: 8px 0 0; }
   /* Phase 25B: sprite sheets */
   #artGrid { display: grid; gap: 10px; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); max-width: 900px; }
   .art-card { background: #121925; border: 1px solid #34465c; border-radius: 8px; padding: 8px; min-width: 0; }
@@ -106,7 +117,7 @@
 <main>
   <div>
     <div class="tabs" id="tabs">
-      <button data-tab="tiles">Casillas</button><button data-tab="content">Contenido</button><button data-tab="enemies">Enemigos</button><button data-tab="schedule" title="Eventos programados">Eventos programados</button><button data-tab="art">🎨 Arte</button>
+      <button data-tab="tiles">Casillas</button><button data-tab="content">Contenido</button><button data-tab="enemies">Enemigos</button><button data-tab="decor">🌳 Decoración</button><button data-tab="schedule" title="Eventos programados">Eventos programados</button><button data-tab="art">🎨 Arte</button>
     </div>
     <div id="tabSchedule" style="display:none">
       <div class="panel">
@@ -119,6 +130,18 @@
         <h2>Arte</h2>
         <p class="hint">Sube una hoja de dibujos con fondo magenta (#FF00FF). El editor la corta en imágenes de 64x64 y las guarda en el juego.</p>
       </div>
+    </div>
+    <div id="tabDecor" style="display:none">
+      <div class="panel">
+        <h2>Decoración</h2>
+        <div class="palette" id="dtools"></div>
+        <p class="hint" id="dtoolHint"></p>
+        <div id="dstamp">
+          <label class="check"><input type="checkbox" id="dBlocks" /> Bloquea el paso</label>
+          <div class="row" id="dTurnRow"><button class="mini" id="dTurn">↻ Girar (R)</button></div>
+        </div>
+      </div>
+      <div class="panel" id="decorPalette"></div>
     </div>
     <div id="tabContent" style="display:none">
       <div class="panel">
@@ -191,8 +214,8 @@
   </div>
   <div id="colMap">
     <div id="modeBanner"></div>
-    <div class="zoom"><span>Zoom</span><button id="zoomOut" title="Alejar">−</button><span id="zoomLabel"></span><button id="zoomIn" title="Acercar">+</button></div>
-    <div id="gridWrap"><div id="grid" aria-label="Mapa"></div></div>
+    <div class="zoom"><span>Zoom</span><button id="zoomOut" title="Alejar">−</button><span id="zoomLabel"></span><button id="zoomIn" title="Acercar">+</button><label><input type="checkbox" id="layGround" checked /> Suelo</label><label><input type="checkbox" id="layDecor" checked /> Decoración</label></div>
+    <div id="gridWrap"><div id="gridBox"><div id="grid" aria-label="Mapa"></div><canvas id="decorCv"></canvas></div></div>
     <p class="hint" id="cellInfo">&nbsp;</p>
   </div>
   <div id="colSide">
@@ -261,6 +284,16 @@
     'M': { name: 'Minijuego', color: '#4a3b6b', icon: '🎲' },
     'H': { name: 'Cofre (rareza en la pestaña Contenido)', color: '#6b5a1d', icon: '📦' },
     'X': { name: 'Hierba marcada (igual que hierba)', color: '#4a8a44', icon: '·' },
+    // Phase 27: more ground types
+    'l': { name: 'Hierba clara', color: '#63a45a', icon: '' },
+    'd': { name: 'Hierba oscura', color: '#28552f', icon: '' },
+    'y': { name: 'Hierba seca', color: '#95913f', icon: '' },
+    't': { name: 'Tierra', color: '#7a5b3c', icon: '' },
+    's': { name: 'Arena', color: '#d3b97c', icon: '' },
+    'o': { name: 'Suelo de piedra', color: '#7d838e', icon: '' },
+    'w': { name: 'Suelo de madera', color: '#8d6440', icon: '' },
+    'b': { name: 'Puente (sobre agua)', color: '#b07a44', icon: '' },
+    'z': { name: 'Escaleras', color: '#a5aab4', icon: '' },
   };
   const WALKABLE = (ch) => ch !== '#' && ch !== '~';
 
@@ -289,6 +322,15 @@
   let moving = false;       // the next click moves the selected secret / trigger
   let pickSwitch = -1;      // action index whose switch squares are picked on the map
   let walkState = null;     // { switched: { "x,y": ch }, fired: Set } while walking
+  // Phase 27: decorations (list and drawings come from the game: /editor/decor.js and decorDraw.js)
+  let DECOR = null;         // module: DECOR_DEFS, DECOR_BY_ID, decorSquares, decorBlocked...
+  let DRAW = null;          // module: drawDecor, fitPicture
+  let dtool = 'stamp';      // stamp | select | erase
+  let dpiece = 'oak';
+  let dblocks = true;       // blocking of the next stamp
+  let drot = 0;
+  let selDecor = null;      // selected piece (an entry of content.decor)
+  let hover = null;         // { x, y } under the mouse
   const clone = (v) => JSON.parse(JSON.stringify(v));
   const EFFECTS = [['hpDelta', 'Vida (PV)'], ['xpDelta', 'EXP'], ['goldDelta', 'Oro']];
   const RARITY_NAMES = { comun: 'Común', raro: 'Raro', epico: 'Épico', legendario: 'Legendario' };
@@ -325,7 +367,7 @@
     if (!prev) return;
     const s = JSON.parse(prev);
     d.rows = s.rows; d.spawn = s.spawn; d.portals = s.portals; d.content = s.content;
-    selPortal = -1; moving = false; pickSwitch = -1;
+    selPortal = -1; moving = false; pickSwitch = -1; selDecor = null;
     render();
   }
 
@@ -342,13 +384,14 @@
     $('palette').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { brush = b.dataset.ch; tool = 'paint'; refreshButtons(); }));
     $('brushSizes').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { brushSize = Number(b.dataset.size); tool = 'paint'; refreshButtons(); }));
     $('tabs').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
-      tab = b.dataset.tab; sel = null; moving = false; pickSwitch = -1; selPortal = -1; refreshButtons(); render();
+      tab = b.dataset.tab; sel = null; moving = false; pickSwitch = -1; selPortal = -1; selDecor = null; refreshButtons(); render();
     }));
     const ctools = [['event', '❗ Evento de casilla'], ['secret', '🔸 Lugar secreto'], ['chest', '📦 Cofre'], ['trigger', '⚡ Disparador']];
     $('ctools').innerHTML = ctools.map(([k, l]) => `<button data-ctool="${k}">${l}</button>`).join('');
     $('ctools').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
       ctool = b.dataset.ctool; sel = null; moving = false; pickSwitch = -1; refreshButtons(); render();
     }));
+    buildDecorTools();
     $('zoomOut').addEventListener('click', () => stepZoom(-1));
     $('zoomIn').addEventListener('click', () => stepZoom(1));
   }
@@ -370,6 +413,8 @@
     $('ctools').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.ctool === ctool));
     $('tabTiles').style.display = tab === 'tiles' ? '' : 'none';
     $('tabContent').style.display = tab === 'content' ? '' : 'none';
+    $('tabDecor').style.display = tab === 'decor' ? '' : 'none';
+    refreshDecorButtons();
     $('tabEnemies').style.display = tab === 'enemies' ? '' : 'none';
     // Phase 19: the schedule tab replaces the map and the side panels
     $('tabSchedule').style.display = tab === 'schedule' ? '' : 'none';
@@ -444,6 +489,8 @@
     grid.style.setProperty('--cell', `${cell}px`);
     grid.classList.toggle('small', cell < 32);
     grid.classList.toggle('tiny', cell <= 10);
+    grid.classList.toggle('noground', !$('layGround').checked);
+    drawDecorLayer();
     $('zoomLabel').textContent = `${cell} px`;
     $('zoomOut').disabled = cell <= ZOOM_STEPS[0];
     $('zoomIn').disabled = cell >= ZOOM_STEPS[ZOOM_STEPS.length - 1];
@@ -459,10 +506,7 @@
     } else {
       banner.style.display = 'none';
     }
-    const r = region(cur);
-    $('regionTags').innerHTML = (r.edited ? '<span class="tag edited">guardado con el editor</span> ' : '') +
-      (r.disabled ? '<span class="tag off">desactivado en el juego</span> ' : '') +
-      (dirty.has(cur) ? '<span class="tag">cambios sin guardar</span>' : '');
+    refreshTags();
     $('walkPanel').style.display = mode === 'walk' ? '' : 'none';
     $('undoBtn').disabled = mode !== 'edit' || !draft(cur).history.length;
     $('portalPanel').style.display = tab === 'tiles' || mode !== 'edit' ? '' : 'none';
@@ -470,6 +514,13 @@
     renderPortalPanel();
     renderContentPanel();
     renderIssues();
+  }
+
+  function refreshTags() {
+    const r = region(cur);
+    $('regionTags').innerHTML = (r.edited ? '<span class="tag edited">guardado con el editor</span> ' : '') +
+      (r.disabled ? '<span class="tag off">desactivado en el juego</span> ' : '') +
+      (dirty.has(cur) ? '<span class="tag">cambios sin guardar</span>' : '');
   }
 
   // Phase 18: the tile shown at a square (walk test applies trigger switches)
@@ -630,6 +681,7 @@
   function renderContentPanel() {
     const body = $('contentBody');
     if (tab === 'tiles' || mode !== 'edit') return;
+    if (tab === 'decor') { renderDecorForm(body); return; }
     if (tab === 'enemies') { $('contentTitle').textContent = 'Enemigos del mapa'; renderEnemiesForm(body); return; }
     const c = draft(cur).content;
     if (!sel) {
@@ -919,6 +971,218 @@
     });
   }
 
+  // ---------- Phase 27: decorations ----------
+  const decorImgs = {};     // id -> canvas with the drawing (or its PNG)
+  const pieceBlocks = (p) => p.blocks ?? DECOR.DECOR_BY_ID[p.id].blocks;
+  const isSmall = (id) => DECOR.DECOR_BY_ID[id].w * DECOR.DECOR_BY_ID[id].h === 1;
+  /** Squares blocked by the decorations of a draft (a new list each time: the game's helper remembers lists). */
+  function blockedIn(d) { return DECOR.decorBlocked({ decor: d.content.decor.slice(), portals: d.portals, spawn: d.spawn }); }
+  /** The piece on top at a square. */
+  function decorAt(d, x, y) {
+    return d.content.decor.filter((p) => DECOR.decorSquares(p).some((s) => s.x === x && s.y === y))
+      .sort((a, b) => a.y - b.y).pop() || null;
+  }
+  function decorImg(id) {
+    if (decorImgs[id]) return decorImgs[id];
+    const def = DECOR.DECOR_BY_ID[id];
+    const pic = DRAW.drawDecor(id);
+    const cv = decorImgs[id] = document.createElement('canvas');
+    cv.width = def.dw * 64; cv.height = def.dh * 64;
+    const ctx = cv.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    const small = document.createElement('canvas');
+    small.width = pic.width; small.height = pic.height;
+    small.getContext('2d').putImageData(new ImageData(pic.data, pic.width, pic.height), 0, 0);
+    ctx.drawImage(small, 0, 0, cv.width, cv.height);
+    const img = new Image();
+    img.onload = () => {
+      small.width = img.naturalWidth; small.height = img.naturalHeight;
+      const sctx = small.getContext('2d');
+      sctx.drawImage(img, 0, 0);
+      const f = DRAW.fitPicture(sctx.getImageData(0, 0, small.width, small.height), def, cv.width, cv.height);
+      if (!f) return;
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(small, f.sx, f.sy, f.sw, f.sh, f.dx, f.dy, f.dw, f.dh);
+      drawDecorThumb(id);
+      drawDecorLayer();
+    };
+    img.src = artSaved[`tiles/${id}`] || `/art/tiles/${id}.png`;
+    return cv;
+  }
+  function drawDecorThumb(id) {
+    const cv = document.querySelector(`#decorPalette [data-piece="${id}"] canvas`);
+    if (!cv) return;
+    const src = decorImg(id);
+    const k = Math.min(cv.width / src.width, cv.height / src.height);
+    const ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(src, (cv.width - src.width * k) / 2, cv.height - src.height * k, src.width * k, src.height * k);
+  }
+  function buildDecorTools() {
+    const tools = [['stamp', '🌳 Colocar'], ['select', '👆 Seleccionar'], ['erase', '🧽 Borrar']];
+    $('dtools').innerHTML = tools.map(([k, l]) => `<button data-dtool="${k}">${l}</button>`).join('');
+    $('dtools').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { dtool = b.dataset.dtool; selDecor = null; refreshDecorButtons(); refreshDecor(); }));
+    $('decorPalette').innerHTML = Object.entries(DECOR.DECOR_GROUP_NAMES).map(([g, name]) => `<div class="decor-head">${esc(name)}</div><div class="decor-pal">${
+      DECOR.DECOR_DEFS.filter((d) => d.group === g).map((d) => `<button data-piece="${d.id}" title="${esc(d.name)} · ${d.w}x${d.h} · ${d.blocks ? 'bloquea' : 'no bloquea'}"><canvas width="80" height="80"></canvas>${esc(d.name)}</button>`).join('')}</div>`).join('');
+    $('decorPalette').querySelectorAll('button').forEach((b) => {
+      drawDecorThumb(b.dataset.piece);
+      b.addEventListener('click', () => {
+        dpiece = b.dataset.piece; dtool = 'stamp'; drot = 0; selDecor = null;
+        dblocks = DECOR.DECOR_BY_ID[dpiece].blocks;
+        refreshDecorButtons(); refreshDecor();
+      });
+    });
+    $('dBlocks').addEventListener('change', (e) => { dblocks = e.target.checked; drawDecorLayer(); });
+    $('dTurn').addEventListener('click', () => decorKey('r'));
+    $('layGround').addEventListener('change', render);
+    $('layDecor').addEventListener('change', render);
+  }
+  function refreshDecorButtons() {
+    const def = DECOR.DECOR_BY_ID[dpiece];
+    $('dtools').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.dtool === dtool));
+    $('decorPalette').querySelectorAll('button').forEach((b) => b.classList.toggle('on', dtool === 'stamp' && b.dataset.piece === dpiece));
+    $('dstamp').style.display = dtool === 'stamp' ? '' : 'none';
+    $('dBlocks').checked = dblocks;
+    $('dTurnRow').style.display = def.turns ? '' : 'none';
+    $('dtoolHint').textContent = {
+      stamp: `${def.name}: ocupa ${def.w}x${def.h}. La casilla que tocas es la de abajo a la izquierda.${isSmall(dpiece) ? ' Arrastra para poner varias.' : ''}`,
+      select: 'Toca una decoración para cambiar si bloquea, girarla o borrarla.',
+      erase: 'Toca o arrastra para borrar decoraciones. El suelo no cambia.',
+    }[dtool];
+  }
+  const fits = (d, id, x, y) => DECOR.decorSquares({ id, x, y }).every((s) => s.y >= 0 && s.x < d.rows[0].length);
+  function handleDecorClick(x, y) {
+    const d = draft(cur);
+    const c = d.content;
+    if (!$('layDecor').checked) { $('layDecor').checked = true; }
+    if (dtool === 'select') { selDecor = decorAt(d, x, y); refreshDecor(); return; }
+    if (dtool === 'erase') {
+      const p = decorAt(d, x, y);
+      if (!p) return;
+      pushHistory();
+      c.decor = c.decor.filter((q) => q !== p);
+      refreshDecor(); return;
+    }
+    const def = DECOR.DECOR_BY_ID[dpiece];
+    if (!fits(d, dpiece, x, y)) { info(`${def.name} no cabe aquí: ocupa ${def.w}x${def.h} hacia arriba y a la derecha.`); return; }
+    if (c.decor.length >= data.limits.maxDecor) { info(`Máximo ${data.limits.maxDecor} decoraciones por mapa.`); return; }
+    const piece = { id: dpiece, x, y };
+    if (dblocks !== def.blocks) piece.blocks = dblocks;
+    if (drot) piece.rot = drot;
+    const same = c.decor.find((p) => p.id === dpiece && p.x === x && p.y === y);
+    if (same && pieceBlocks(same) === dblocks && (same.rot || 0) === drot) return;
+    pushHistory();
+    c.decor = c.decor.filter((p) => p !== same);
+    c.decor.push(piece);
+    refreshDecor();
+  }
+  function decorKey(key) {
+    const k = key.toLowerCase();
+    if (k === 'r' && selDecor && DECOR.DECOR_BY_ID[selDecor.id].turns) {
+      pushHistory();
+      const r = ((selDecor.rot || 0) + 1) % 4;
+      if (r) selDecor.rot = r; else delete selDecor.rot;
+    } else if (k === 'r' && dtool === 'stamp' && DECOR.DECOR_BY_ID[dpiece].turns) drot = (drot + 1) % 4;
+    else if ((k === 'delete' || k === 'backspace') && selDecor) {
+      pushHistory();
+      draft(cur).content.decor = draft(cur).content.decor.filter((p) => p !== selDecor);
+      selDecor = null;
+    } else return false;
+    refreshDecor();
+    return true;
+  }
+  /** After a change in the decorations only (the ground squares stay as they are). */
+  function refreshDecor() {
+    drawDecorLayer(); renderContentPanel(); renderIssues(); refreshTags();
+    $('undoBtn').disabled = mode !== 'edit' || !draft(cur).history.length;
+  }
+  function setHover(c) {
+    if ((c && c.x) === (hover && hover.x) && (c && c.y) === (hover && hover.y)) return;
+    hover = c;
+    if (tab === 'decor' && mode === 'edit' && dtool === 'stamp') drawDecorLayer();
+  }
+  function drawDecorLayer() {
+    const d = draft(viewId);
+    const cv = $('decorCv');
+    const cell = zoomOf(viewId);
+    const pitch = cell + (cell <= 10 ? 0 : 1); // squares have a 1 px gap, except when tiny
+    cv.width = d.rows[0].length * pitch + 1;
+    cv.height = d.rows.length * pitch + 1;
+    const ctx = cv.getContext('2d');
+    const paint = (p) => {
+      const def = DECOR.DECOR_BY_ID[p.id];
+      const w = def.dw * pitch, h = def.dh * pitch;
+      ctx.save();
+      ctx.translate(1 + (p.x + def.w / 2) * pitch, 1 + (p.y + 1) * pitch - h / 2);
+      ctx.rotate(((p.rot || 0) * Math.PI) / 2);
+      ctx.drawImage(decorImg(p.id), -w / 2, -h / 2, w, h);
+      ctx.restore();
+    };
+    const squares = (p, blocks, bad) => {
+      for (const s of DECOR.decorSquares(p)) {
+        ctx.fillStyle = bad || (blocks && !s.open) ? 'rgba(239,68,68,0.45)' : 'rgba(74,222,128,0.45)';
+        ctx.fillRect(1 + s.x * pitch, 1 + s.y * pitch, cell, cell);
+      }
+    };
+    if (!$('layDecor').checked) return;
+    const flat = (p) => (DECOR.DECOR_BY_ID[p.id].layer === 'flat' ? 0 : 1);
+    const list = d.content.decor.slice().sort((a, b) => flat(a) - flat(b) || a.y - b.y);
+    list.forEach(paint);
+    if (tab !== 'decor' || mode !== 'edit') return;
+    if (dtool === 'select') list.forEach((p) => squares(p, pieceBlocks(p)));
+    if (selDecor) {
+      const def = DECOR.DECOR_BY_ID[selDecor.id];
+      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2;
+      ctx.strokeRect(1 + selDecor.x * pitch, 1 + (selDecor.y - def.h + 1) * pitch, def.w * pitch, def.h * pitch);
+    }
+    if (hover && dtool === 'stamp') {
+      const p = { id: dpiece, x: hover.x, y: hover.y, rot: drot };
+      ctx.globalAlpha = 0.7; paint(p); ctx.globalAlpha = 1;
+      squares(p, dblocks, !fits(d, dpiece, p.x, p.y));
+    }
+  }
+  function renderDecorForm(body) {
+    const list = draft(cur).content.decor;
+    $('contentTitle').textContent = 'Decoración';
+    const p = selDecor;
+    if (!p) {
+      body.innerHTML = `<p class="hint">${list.length} de ${data.limits.maxDecor} decoraciones en este mapa.</p>
+        <p class="hint">Rojo = corta el paso. Verde = se puede pasar (también la puerta de las casas y de la cueva: ahí puedes pintar un portal).</p>`;
+      return;
+    }
+    const def = DECOR.DECOR_BY_ID[p.id];
+    body.innerHTML = `
+      <div class="row"><label>Pieza</label><span>${esc(def.name)} (${def.w}x${def.h})</span></div>
+      <div class="row"><label>Posición</label><span>${p.x}, ${p.y}</span></div>
+      <label class="check"><input type="checkbox" id="dcBlocks" ${pieceBlocks(p) ? 'checked' : ''} /> Bloquea el paso</label>
+      <div class="row">${def.turns ? '<button id="dcTurn">↻ Girar (R)</button>' : ''}<button class="danger" id="dcDel">Borrar (Supr)</button></div>`;
+    $('dcBlocks').addEventListener('change', (e) => {
+      pushHistory();
+      if (e.target.checked === def.blocks) delete p.blocks; else p.blocks = e.target.checked;
+      refreshDecor();
+    });
+    if ($('dcTurn')) $('dcTurn').addEventListener('click', () => decorKey('r'));
+    $('dcDel').addEventListener('click', () => decorKey('delete'));
+  }
+  /** A blocking piece must not cover something players have to step on. */
+  function checkDecor(d, errors, warns) {
+    const c = d.content;
+    if (c.decor.length > data.limits.maxDecor) errors.push(`Demasiadas decoraciones: ${c.decor.length} de ${data.limits.maxDecor}.`);
+    for (const p of c.decor) {
+      if (!pieceBlocks(p)) continue;
+      const hit = new Set();
+      for (const s of DECOR.decorSquares(p)) {
+        if (s.open) continue;
+        const ch = d.rows[s.y][s.x];
+        if (d.spawn.x === s.x && d.spawn.y === s.y) hit.add('el punto de salida 🧍');
+        if (WALKABLE(ch) && !data.switchTiles.includes(ch)) hit.add(`${TILE[ch]?.name || ch} ${TILE[ch]?.icon || ''}`.trim());
+        if (c.secrets.some((k) => k.x === s.x && k.y === s.y)) hit.add('un lugar secreto 🔸');
+        if (c.triggers.some((k) => k.x === s.x && k.y === s.y)) hit.add('un disparador ⚡');
+      }
+      if (hit.size) warns.push(`${DECOR.DECOR_BY_ID[p.id].name} en ${p.x},${p.y} bloquea y tapa: ${[...hit].join(', ')}.`);
+    }
+  }
+
   // ---------- Checks ----------
   function check(id) {
     const d = draft(id);
@@ -938,11 +1202,13 @@
       if (t.disabled) warns.push(`"${p.label}" lleva a ${t.name}, que está desactivado.`);
       const td = draft(p.targetRegionId);
       const land = td.rows[p.targetY]?.[p.targetX];
+      if (WALKABLE(land) && blockedIn(td).has(`${p.targetX},${p.targetY}`)) warns.push(`"${p.label}": la llegada (${p.targetX},${p.targetY}) está debajo de una decoración que bloquea; el juego buscará la casilla libre más cercana.`);
       if (!WALKABLE(land)) warns.push(`"${p.label}": la llegada (${p.targetX},${p.targetY}) es muro/agua; el juego buscará la casilla libre más cercana.`);
       if (land === 'P') warns.push(`"${p.label}": llegas encima de otro portal.`);
       if (!p.label.trim()) errors.push(`Un portal en ${p.x},${p.y} no tiene texto.`);
     });
-    // Reachability from the spawn
+    // Reachability from the spawn (Phase 27: blocking decorations count)
+    const blocked = blockedIn(d);
     if (WALKABLE(at(d.spawn.x, d.spawn.y))) {
       const seen = new Set([`${d.spawn.x},${d.spawn.y}`]);
       const q = [[d.spawn.x, d.spawn.y]];
@@ -950,19 +1216,20 @@
         const [x, y] = q.shift();
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
-          if (nx < 0 || ny < 0 || nx >= w || ny >= h || seen.has(k) || !WALKABLE(at(nx, ny))) continue;
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h || seen.has(k) || !WALKABLE(at(nx, ny)) || blocked.has(k)) continue;
           seen.add(k); q.push([nx, ny]);
         }
       }
       const lost = {};
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const ch = at(x, y);
-        if (ch === '#' || ch === '~' || ch === '.' || ch === ',' || ch === 'X') continue;
+        if (data.switchTiles.includes(ch)) continue; // plain ground
         if (!seen.has(`${x},${y}`)) (lost[ch] = lost[ch] || []).push(`${x},${y}`);
       }
       for (const [ch, list] of Object.entries(lost)) warns.push(`No se puede llegar a: ${TILE[ch]?.name || ch} (${list.join(' · ')}).`);
     }
     checkContent(id, d, errors, warns, infos);
+    checkDecor(d, errors, warns);
     const r = region(id);
     if (r.bossCorner && at(r.bossCorner.x, r.bossCorner.y) !== 'P' && !WALKABLE(at(r.bossCorner.x, r.bossCorner.y))) {
       // the game turns that tile into the boss tile anyway
@@ -982,6 +1249,7 @@
   function applyAt(x, y) {
     const d = draft(cur);
     if (tab === 'content') { handleContentClick(x, y); return; }
+    if (tab === 'decor') { handleDecorClick(x, y); return; }
     if (tab === 'enemies') { info(`${x},${y} · ${TILE[d.rows[y][x]]?.name || d.rows[y][x]}`); return; }
     if (tool === 'spawn') {
       if (!WALKABLE(d.rows[y][x])) { info('La salida tiene que estar en una casilla por la que se pueda caminar.'); return; }
@@ -1036,24 +1304,26 @@
       mode = 'edit'; viewId = cur; render(); return;
     }
     if (mode !== 'edit') return;
-    painting = tab === 'tiles' && tool === 'paint';
+    painting = (tab === 'tiles' && tool === 'paint') || (tab === 'decor' && (dtool === 'erase' || (dtool === 'stamp' && isSmall(dpiece))));
     lastPaint = `${c.x},${c.y}`;
     applyAt(c.x, c.y);
   });
   $('grid').addEventListener('pointermove', (e) => {
     const c = cellFromEvent(e); if (!c) return;
+    setHover(c);
     const d = draft(viewId);
     const ch = chAt(d, c.x, c.y);
     const p = d.portals.find((pp) => pp.x === c.x && pp.y === c.y);
     const tg = d.content.triggers.find((t) => t.x === c.x && t.y === c.y);
-    if (!painting) { info(`${c.x},${c.y} · ${TILE[ch]?.name || ch}${p ? ` · ${p.label}` : ''}${tg ? ` · disparador ${tg.id}` : ''}`); return; }
+    if (!painting) { info(`${c.x},${c.y} · ${TILE[ch]?.name || ch}${p ? ` · ${p.label}` : ''}${tg ? ` · disparador ${tg.id}` : ''}${decorAt(d, c.x, c.y) ? ` · ${DECOR.DECOR_BY_ID[decorAt(d, c.x, c.y).id].name}` : ''}`); return; }
     const k = `${c.x},${c.y}`;
     if (k === lastPaint) return;
     lastPaint = k;
-    if (brush === 'P') return; // portals one at a time
+    if (tab === 'tiles' && brush === 'P') return; // portals one at a time
     applyAt(c.x, c.y);
   });
   window.addEventListener('pointerup', () => { painting = false; });
+  $('grid').addEventListener('pointerleave', () => setHover(null));
 
   // ---------- Walk test ----------
   function startWalk() {
@@ -1109,7 +1379,7 @@
     if (mode !== 'walk') return;
     const d = draft(viewId);
     const nx = hero.x + dx, ny = hero.y + dy;
-    if (ny < 0 || nx < 0 || ny >= d.rows.length || nx >= d.rows[0].length || !WALKABLE(chAt(d, nx, ny))) {
+    if (ny < 0 || nx < 0 || ny >= d.rows.length || nx >= d.rows[0].length || !WALKABLE(chAt(d, nx, ny)) || blockedIn(d).has(`${nx},${ny}`)) {
       $('walkMsg').textContent = '🚫 No se puede pasar.'; return;
     }
     hero = { x: nx, y: ny }; describeHero(); render();
@@ -1129,6 +1399,7 @@
   window.addEventListener('keydown', (e) => {
     if (e.target.closest && e.target.closest('input, select, textarea')) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (mode === 'edit') undo(); return; }
+    if (mode === 'edit' && tab === 'decor' && decorKey(e.key)) { e.preventDefault(); return; }
     if (mode !== 'walk') return;
     const k = e.key.toLowerCase();
     const dir = { arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1], arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0] }[k];
@@ -1160,6 +1431,7 @@
     out.chests = c.chests.filter((k) => at(k.x, k.y) === 'H');
     if (c.enemies) out.enemies = c.enemies;
     if (c.triggers.length) out.triggers = c.triggers;
+    if (c.decor.length) out.decor = c.decor;
     return JSON.stringify(out, null, 2) + '\n';
   }
   function b64(str) {
@@ -1777,19 +2049,22 @@
   });
 
   // ---------- Misc ----------
-  $('regionSel').addEventListener('change', (e) => { cur = e.target.value; viewId = cur; mode = 'edit'; hero = null; walkState = null; selPortal = -1; sel = null; moving = false; pickSwitch = -1; render(); });
+  $('regionSel').addEventListener('change', (e) => { cur = e.target.value; viewId = cur; mode = 'edit'; hero = null; walkState = null; selPortal = -1; sel = null; moving = false; pickSwitch = -1; selDecor = null; render(); });
   $('undoBtn').addEventListener('click', undo);
   $('walkBtn').addEventListener('click', () => (mode === 'walk' ? stopWalk() : startWalk()));
   $('resetDraftBtn').addEventListener('click', () => {
     if (!dirty.has(cur) || !confirm('¿Quitar los cambios sin guardar de este mapa?')) return;
-    delete drafts[cur]; dirty.delete(cur); selPortal = -1; fillRegionSelect(); render();
+    delete drafts[cur]; dirty.delete(cur); selPortal = -1; selDecor = null; fillRegionSelect(); render();
   });
   window.addEventListener('beforeunload', (e) => { if (dirty.size || schedDirty || artUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
 
-  fetch('/editor/api/maps', { credentials: 'same-origin' })
-    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then((snap) => {
-      data = snap;
+  Promise.all([
+    fetch('/editor/api/maps', { credentials: 'same-origin' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+    import('/editor/decor.js'),
+    import('/editor/decorDraw.js'),
+  ])
+    .then(([snap, decor, draw]) => {
+      data = snap; DECOR = decor; DRAW = draw;
       cur = viewId = data.regions.some((r) => r.id === 'valderroble') ? 'valderroble' : data.regions[0].id;
       buildTools(); refreshButtons(); fillRegionSelect(); refreshTokenState(); render();
       const origPush = pushHistory;
