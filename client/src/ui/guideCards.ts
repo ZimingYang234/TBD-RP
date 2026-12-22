@@ -139,6 +139,9 @@ import {
   characterArt,
   curseLiftCost,
   damageReduction,
+  PATROL_CHASE_SQUARES,
+  PATROL_RESPAWN_MS,
+  PATROL_SIGHT,
   enemyArt,
   enemyDefense,
   enemyDiscoverId,
@@ -886,6 +889,15 @@ function addRules(
     chip('⛲', seconds(SPRING_COOLDOWN_MS), 'Fuente'),
     chip('💚', pct(SPRING_HEAL_PCT), 'Cura de la Fuente'),
     chip('👑', minutes(BOSS_COOLDOWN_MS), 'Jefe vencido'),
+  ]);
+  rule(W, '🐺', 'Enemigos a la vista', [
+    'Siguen su ruta. Si te ven, te persiguen un rato y luego vuelven.',
+    'Si te tocan, empieza el combate. Corres más que ellos.',
+    'En la hierba alta no te ven. Pasa el ratón o toca uno para saber quién es.',
+  ], [
+    chip('👁️', `${PATROL_SIGHT} casillas`, 'Te ven a esta distancia'),
+    chip('🏃', `${PATROL_CHASE_SQUARES} casillas`, 'Te persiguen'),
+    chip('⏳', minutes(PATROL_RESPAWN_MS), 'Vuelven tras el combate'),
   ]);
   rule(W, '🏘️', 'Aldeas y casas', ['Entra por la puerta iluminada: todo el grupo va contigo. Dentro no hay combates.', 'Acércate a un aldeano y pulsa E o tócalo para hablar.'], [
     chip('🔨', 'Herrero', 'Abre la Forja'),

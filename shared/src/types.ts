@@ -194,6 +194,18 @@ export interface NpcDialoguePayload {
   unavailable?: string;
 }
 
+/** Phase 29: where a visible enemy is now. */
+export interface PatrolSpot {
+  id: string;
+  x: number;
+  y: number;
+  /** Who fights when it touches a player, the leader first. */
+  enemies: string[];
+  elite?: boolean;
+  /** It is running after a player. */
+  chasing?: boolean;
+}
+
 export interface BlueCreatureState {
   regionId: string;
   x: number;
@@ -208,6 +220,7 @@ export interface SecretQuestionState {
   authorName: string;
 }
 
+/** Phase 29: only the monsters of an Invasión; the rest are PatrolSpot. */
 export interface RoamingMonster {
   id: string;
   name: string;
@@ -982,6 +995,8 @@ export interface PublicRoomState {
   gmBoss?: GmBossMarker | null;
   /** Phase 28: where the villagers of the current map are. */
   npcs?: NpcSpot[];
+  /** Phase 29: visible enemies of the current map. */
+  patrols?: PatrolSpot[];
 }
 
 /** Phase 20: sent to a player who levelled up (several levels at once come together). */
@@ -1054,6 +1069,8 @@ export interface ServerToClientEvents {
   player_moved: (payload: { playerId: string; x: number; y: number; regionId: string }) => void;
   roaming_moved: (monsters: RoamingMonster[]) => void;
   /** Phase 28 */
+  /** Phase 29: only the enemies that moved or came back. */
+  patrols_moved: (payload: { regionId: string; patrols: PatrolSpot[] }) => void;
   npcs_moved: (payload: { regionId: string; npcs: NpcSpot[] }) => void;
   npc_dialogue: (payload: NpcDialoguePayload) => void;
   blue_creature_moved: (creature: BlueCreatureState | null) => void;

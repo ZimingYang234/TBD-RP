@@ -1135,6 +1135,9 @@ function checkHints(room: PublicRoomState): void {
   if (room.npcs?.length) {
     hintOnce('villagers', 'Aldeanos: acércate y pulsa E, o tócalos, para hablar.');
   }
+  if (room.patrols?.length) {
+    hintOnce('patrols', 'Los enemigos del mapa te persiguen si te ven. Corre, o escóndete en la hierba alta.');
+  }
   if ((me.skillPoints ?? 0) > 0) {
     hintOnce('skill-points', 'Tienes puntos de habilidad. Gástalos en el Árbol de Habilidades.', '#hud-skills-btn');
   }
@@ -1305,6 +1308,13 @@ socket.on('roaming_moved', (monsters) => {
   if (!currentRoom) return;
   currentRoom.roamingMonsters = monsters;
   overworldScene?.syncRoamingMonsters(monsters);
+});
+
+socket.on('patrols_moved', ({ regionId, patrols }) => {
+  if (currentRoom?.regionId !== regionId) return;
+  const moved = new Set(patrols.map((p) => p.id));
+  currentRoom.patrols = [...(currentRoom.patrols ?? []).filter((p) => !moved.has(p.id)), ...patrols];
+  overworldScene?.movePatrols(regionId, patrols);
 });
 
 socket.on('npcs_moved', ({ regionId, npcs }) => {
