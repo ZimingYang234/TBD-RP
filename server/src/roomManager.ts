@@ -309,6 +309,7 @@ import {
   spawnBlueCreatureEnemy,
   spawnBossForRegion,
   spawnCaptainFight,
+  spawnHuntFight,
   spawnEnemiesForParty,
   spawnFromTemplates,
   spawnGoblinAdd,
@@ -322,6 +323,7 @@ import {
   findChestAt,
   findPortalAt,
   findWalkableNearby,
+  reachableSquare,
   getRegion,
   BIG_MAP_REGIONS,
   BIG_MAP_SCALE,
@@ -360,6 +362,22 @@ import {
   STORY_ITEMS,
   STORY_STEP_IDS,
   storyNow,
+  COLLECTIBLE_SETS,
+  HUNTS,
+  SIDE_IDS,
+  VILLAGER_REQUESTS,
+  emptySide,
+  enemyArt,
+  mapLabel,
+  requestEnd,
+  requestStatus,
+  rewardText,
+  type HuntDef,
+  type PublicSide,
+  type SideReward,
+  type SideSpot,
+  type SideState,
+  type VillagerRequest,
   storyStepDone,
   type StoryBeat,
   type StoryState,
@@ -473,6 +491,8 @@ export interface InternalRoom {
   bossesBeaten?: string[];
   /** Phase 31: main story progress (missing = not started). */
   story?: StoryState;
+  /** Phase 32: villager requests, hunts and collectibles (missing = none yet). */
+  side?: SideState;
 }
 
 /** Phase 10: a spin waiting for Retener (never saved). */
@@ -503,6 +523,24 @@ function ringAround(x: number, y: number, r: number): Array<{ x: number; y: numb
 function cleanStoryIds(raw: unknown): string[] {
   return Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === 'string' && STORY_STEP_IDS.has(x)))] : [];
 }
+
+/** Phase 32: only side quests that exist. */
+function cleanSideIds(raw: unknown): string[] {
+  return Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === 'string' && SIDE_IDS.has(x)))] : [];
+}
+
+function cleanSide(raw: Partial<SideState>): SideState {
+  const active = raw.active && typeof raw.active === 'object' ? raw.active : {};
+  return {
+    active: Object.fromEntries(Object.entries(active).filter(([id]) => SIDE_IDS.has(id)).map(([id, n]) => [id, Math.max(0, Math.floor(Number(n) || 0))])),
+    done: cleanSideIds(raw.done),
+    found: Array.isArray(raw.found) ? [...new Set(raw.found.filter((x) => typeof x === 'string'))] : [],
+  };
+}
+
+const HUNT_PATROL = 'hunt:';
+const huntOfPatrol = (patrolId: string): HuntDef | undefined =>
+  patrolId.startsWith(HUNT_PATROL) ? HUNTS.find((h) => h.id === patrolId.slice(HUNT_PATROL.length)) : undefined;
 
 interface SocketBinding {
   roomCode: string;
@@ -795,6 +833,7 @@ export class RoomManager {
             legendaryClaimed: Array.isArray(p.legendaryClaimed) ? [...p.legendaryClaimed] : [],
             redeemedCodes: Array.isArray(p.redeemedCodes) ? [...p.redeemedCodes] : [],
             storyDone: cleanStoryIds(p.storyDone),
+            sideDone: cleanSideIds(p.sideDone),
             tavernPlays: Array.isArray(p.tavernPlays) ? p.tavernPlays.filter((t) => typeof t === 'number') : [],
             connected: false,
           };
@@ -875,6 +914,7 @@ export class RoomManager {
             fights: Math.max(0, Math.floor(Number(fights) || 0)),
           };
         }
+        if (room.side) room.side = cleanSide(room.side);
         room.bossReadyAt = room.bossReadyAt && typeof room.bossReadyAt === 'object' ? room.bossReadyAt : {};
         // Rooms from before Phase 21B: a boss key or a claimed legendary means that boss was beaten
         room.bossesBeaten = Array.isArray(room.bossesBeaten)
@@ -990,6 +1030,7 @@ export class RoomManager {
       redeemedCodes: [],
       tavernPlays: [],
       storyDone: [],
+      sideDone: [],
       subclassHpBonus: 0,
       subclassV: 2,
       balanceV: BALANCE_VERSION,
@@ -1067,6 +1108,7 @@ export class RoomManager {
       ...(npcs.length ? { npcs } : {}),
       ...(patrols.length ? { patrols } : {}),
       ...(room.story ? { story: { ...room.story, xp: XP_REWARD.mainQuest(this.worldLevel(room)) } } : {}),
+      side: this.publicSide(room),
       secretCounts: SECRET_COUNTS,
       mapEnemies: MAP_ENEMY_NAMES,
       ...this.gmPublic(room),
@@ -1922,10 +1964,11 @@ export class RoomManager {
     }
 
     let mapNotice: string | undefined;
-    // Phase 13: hidden secret spots (look like grass)
+    // Phase 13: hidden secret spots (look like grass). Phase 32: lost things and collectibles
+    const pickedUp = this.trySidePickUp(room, player, nextX, nextY);
     const secretNotice = this.trySecretSpot(room, player, currentMap.id, nextX, nextY);
-    if (secretNotice) {
-      mapNotice = secretNotice;
+    if (pickedUp || secretNotice) {
+      mapNotice = [pickedUp, secretNotice].filter(Boolean).join(' ');
     } else if (landedTile === 'spring') {
       const springKey = `${room.code}:${room.regionId}:${nextX},${nextY}`;
       const readyAt = this.springCooldowns.get(springKey) ?? 0;
@@ -2015,7 +2058,7 @@ export class RoomManager {
       ...(trig?.dialogue ? { dialogue: trig.dialogue } : {}),
       ...(trig?.fight ? { triggerFight: trig.fight } : {}),
       ...(trig?.event ? { triggerEvent: trig.event } : {}),
-      ...(trig?.changed || gmTouched ? { stateChanged: true } : {}),
+      ...(trig?.changed || gmTouched || pickedUp ? { stateChanged: true } : {}),
       ...(gmFight && !trigTakesOver ? { gmFight } : {}),
       ...(patrol && !trigTakesOver ? { patrolId: patrol.id } : {}),
       steppedOnEventTile: landedTile === 'event' && !tileResting && !trigTakesOver,
@@ -3027,7 +3070,7 @@ export class RoomManager {
     isBoss = false,
     isBlueCreature = false,
     /** Phase 18: a trigger fight with fixed enemies (Phase 29: or a patrol, which has no square to rest). */
-    forced?: { enemies: string[]; elite?: boolean; patrol?: boolean },
+    forced?: { enemies: string[]; elite?: boolean; patrol?: boolean; hunt?: HuntDef },
     /** Phase 19: game master fights (any boss, invasion elite chance). */
     gm?: { bossRegion?: string; bossEventId?: string; eliteChance?: number }
   ): InternalRoom | null {
@@ -3077,6 +3120,8 @@ export class RoomManager {
               world,
               { eliteChance: gm.eliteChance }
             )
+        : forced?.hunt
+          ? spawnHuntFight(forced.hunt, partySize, world, (name) => ENEMY_TEMPLATES.get(name)!)
         : forced
           ? spawnFromTemplates((i) => ENEMY_TEMPLATES.get(forced.enemies[i])!, partySize, world, {
               count: forced.enemies.length,
@@ -3133,6 +3178,8 @@ export class RoomManager {
     }
     const captain = enemies.find((e) => e.captainOf);
     if (captain) phase4Log.push(`¡Capitán! ${captain.name} guarda un fragmento de la llave. Si lo vencéis: fragmento y un objeto raro para cada uno.`);
+    const hunted = enemies.find((e) => e.huntOf);
+    if (hunted) phase4Log.push(`¡Caza! ${hunted.name} es más fuerte de lo normal. Si lo vencéis: un pergamino de habilidad para cada uno.`);
     // Phase 8: Formación, one of 3 enemies gets a role (not with an elite)
     if (!isBoss && !isBlueCreature && enemies.length === 3 && !enemies.some((e) => e.elite)) {
       const roles: FormationRole[] = ['guardian', 'tirador', 'sanador'];
@@ -6220,7 +6267,7 @@ export class RoomManager {
         Boolean(combat.isBlueCreature),
         { captain: Boolean(captain), enemyLevel: Math.max(1, ...combat.enemies.map((e) => e.level ?? 1)) }
       );
-      // Phase 22: skill scrolls (the Criatura Celeste counts as a hunt until the real ones exist)
+      // Phase 22: skill scrolls (the monsters of the hunt board always give one: see finishHunt)
       const source = combat.isBlueCreature ? 'hunt' : combat.isBoss ? 'boss' : captain ? 'captain' : null;
       if (source) {
         for (const p of room.players) {
@@ -6308,6 +6355,7 @@ export class RoomManager {
       this.advanceQuest(room);
       this.noteBoardProgress(room, 'combat');
       this.noteStoryFight(room);
+      this.noteSideFight(room, combat.enemies);
     } else {
       const map = getRegion(room.regionId);
       room.players.forEach((p, idx) => {
@@ -7404,7 +7452,7 @@ export class RoomManager {
   private readonly patrolRest = new Map<string, Map<string, number>>();
 
   private patrolSpot(room: InternalRoom, p: Patrol): PatrolSpot {
-    const enemies = p.auto ? p.enemies.slice(0, partyFactor(ENEMY_COUNT_BY_PARTY, room.players.length)) : p.enemies;
+    const enemies = p.auto || huntOfPatrol(p.id) ? p.enemies.slice(0, partyFactor(ENEMY_COUNT_BY_PARTY, room.players.length)) : p.enemies;
     return { id: p.id, x: p.x, y: p.y, enemies, ...(p.elite ? { elite: true } : {}), ...(p.mode === 'chase' ? { chasing: true } : {}) };
   }
 
@@ -7429,6 +7477,13 @@ export class RoomManager {
     for (const def of getMapContent(room.regionId).patrols) {
       add(def.id, def.route.map(([x, y]) => ({ x, y })), def.enemies, Boolean(def.elite), false);
     }
+    // Phase 32: the monsters of the hunts taken
+    for (const h of HUNTS) {
+      if (h.map !== room.regionId || room.side?.active[h.id] === undefined) continue;
+      const map = getRegion(h.map);
+      const start = this.closestStand(room, map, h.x, h.y);
+      if (start) add(`${HUNT_PATROL}${h.id}`, randomRoute(start, PATROL_AUTO_ROUTE, (x, y) => this.npcCanStand(room, map, x, y)), [h.name, ...h.friends], true, false);
+    }
     for (let i = 0; i < roamingCount(room.regionId); i++) {
       const route = this.autoRoute(room);
       if (route) add(`auto:${i}`, route, ...this.autoGroup(room), true);
@@ -7445,6 +7500,15 @@ export class RoomManager {
     const tier = Math.max(1, Math.min(ELITE_CHANCE_BY_TIER.length, worldInfo(room.regionId)?.tier ?? 1));
     const elitePct = own?.pool.length && own.eliteChance !== undefined ? own.eliteChance / 100 : ELITE_CHANCE_BY_TIER[tier - 1];
     return [[pickWeighted(pool), pickWeighted(pool), pickWeighted(pool)], Math.random() < elitePct];
+  }
+
+  /** The closest square to (x, y) where a creature can stand. */
+  private closestStand(room: InternalRoom, map: RegionMap, x: number, y: number): Square | null {
+    for (let r = 0; r <= 12; r++) {
+      const at = ringAround(x, y, r).find((s) => this.npcCanStand(room, map, s.x, s.y));
+      if (at) return at;
+    }
+    return null;
   }
 
   /** A short route away from the players, the start of the map and the other patrols. */
@@ -7465,6 +7529,8 @@ export class RoomManager {
   /** Its rest is over, its place is free and no player is within `gap` squares of it. */
   private patrolCanAppear(room: InternalRoom, p: Patrol, now: number, gap: number): boolean {
     const [start] = p.route;
+    const hunt = huntOfPatrol(p.id);
+    if (hunt && room.side?.active[hunt.id] === undefined) return false;
     if (now < (this.patrolRest.get(room.code)?.get(`${room.regionId}:${p.id}`) ?? 0)) return false;
     return (
       this.npcCanStand(room, getRegion(room.regionId), start.x, start.y) &&
@@ -7543,7 +7609,7 @@ export class RoomManager {
     const patrol = state?.list.find((p) => p.id === patrolId && p.out);
     if (!before || !state || !patrol) return null;
     const { enemies, elite } = this.patrolSpot(before, patrol);
-    const room = this.startCombatForRoom(roomCode, undefined, undefined, false, false, { enemies, elite, patrol: true });
+    const room = this.startCombatForRoom(roomCode, undefined, undefined, false, false, { enemies, elite, patrol: true, hunt: huntOfPatrol(patrol.id) });
     if (!room) return null;
     patrol.out = false;
     state.fighting = patrol.id;
@@ -7648,7 +7714,7 @@ export class RoomManager {
     return { ...bound, npc, spot };
   }
 
-  public talkToNpc(socketId: string, npcId: string): { payload: NpcDialoguePayload } | { story: true } | { error: string } {
+  public talkToNpc(socketId: string, npcId: string): { payload: NpcDialoguePayload; changed?: InternalRoom } | { story: true } | { error: string } {
     const found = this.npcFor(socketId, npcId, 1);
     if ('error' in found) return found;
     const { room, player, npc, spot } = found;
@@ -7662,8 +7728,9 @@ export class RoomManager {
       this.advanceStory(room);
       return { story: true };
     }
-    // The guide of the chapter says what comes next
-    const said = now && now.chapter.guide === npc.id && room.story?.done.length ? [{ text: now.step.guide }] : npc.lines;
+    // Phase 32: a request, the hunt board... or, if not, the guide of the chapter says what comes next
+    const side = npc.role === 'caza' ? this.readHuntBoard(room) : this.talkRequest(room, player, npc.id);
+    const said = side?.lines ?? (now && now.chapter.guide === npc.id && room.story?.done.length ? [{ text: now.step.guide }] : npc.lines);
     const lines: DialogueLine[] = said.map((l) => ({ ...l, speaker: l.speaker ?? npc.name, emoji: l.emoji ?? emoji }));
     const payload: NpcDialoguePayload = { npcId, name: npc.name, pic: npc.pic, lines, ...(npc.role ? { role: npc.role } : {}) };
     if (npc.role === 'tabernero') {
@@ -7676,7 +7743,7 @@ export class RoomManager {
       if (Object.keys(player.talents ?? {}).length === 0) payload.unavailable = 'No has gastado puntos de talento.';
     }
     if (payload.cost && !payload.unavailable && (player.gold ?? 0) < payload.cost) payload.unavailable = `Te faltan ${payload.cost - (player.gold ?? 0)} monedas.`;
-    return { payload };
+    return { payload, ...(side?.changed ? { changed: room } : {}) };
   }
 
   /** Tabernero: where the main quest goes next. */
@@ -7717,33 +7784,186 @@ export class RoomManager {
     this.scheduleSave();
   }
 
-  /** Pays a step to every player (each character only once, even in another room) and queues its scene. */
-  private finishStoryStep(room: InternalRoom, step: StoryStep): void {
-    const story = room.story ?? { started: [], done: [], fights: 0 };
-    room.story = story;
-    if (story.done.includes(step.id)) return;
+  /**
+   * EXP, gold and an item for each player that was not paid `id` yet (in this room or another): what each one got.
+   * `extra` gives something more and says what.
+   */
+  private payQuest(
+    room: InternalRoom,
+    id: string,
+    list: 'storyDone' | 'sideDone',
+    xp: number,
+    reward: Partial<SideReward> = {},
+    extra?: (p: PlayerState) => { text?: string; gold?: number }
+  ): Record<string, string> {
     const cut = this.overlevelFactor(room);
-    const xp = XP_REWARD.mainQuest(this.worldLevel(room));
     const gains: Record<string, string> = {};
-    // A step can be several levels: nobody is behind just because a friend was paid first
+    // It can be several levels: nobody is behind just because a friend was paid first
     const catchup = new Map(room.players.map((p) => [p.id, party.catchupMult(p, room.players)]));
     for (const p of room.players) {
-      p.storyDone = p.storyDone ?? [];
-      if (p.storyDone.includes(step.id)) continue;
-      p.storyDone.push(step.id);
+      const paid = (p[list] = p[list] ?? []);
+      if (paid.includes(id)) continue;
+      paid.push(id);
       const got = [`+${this.grantXp(p, xp, room, cut, catchup.get(p.id)).gained} EXP`];
-      let gold = step.reward?.gold ? this.cutGold(room, step.reward.gold) : 0;
-      if (step.reward?.item) {
-        const name = ITEMS_BY_ID[step.reward.item]?.name ?? step.reward.item;
-        if (this.addItemToInventory(p, step.reward.item)) got.push(name);
+      let gold = reward.gold ? this.cutGold(room, reward.gold) : 0;
+      if (reward.item) {
+        const name = ITEMS_BY_ID[reward.item]?.name ?? reward.item;
+        if (this.addItemToInventory(p, reward.item)) got.push(name);
         else gold += this.cutGold(room, 25);
       }
+      const more = extra?.(p);
+      if (more?.text) got.push(more.text);
+      gold += more?.gold ?? 0;
       if (gold > 0) {
         p.gold = (p.gold ?? 0) + gold;
         got.push(`+${gold} oro`);
       }
       gains[p.id] = got.join(' · ');
     }
+    return gains;
+  }
+
+  // Phase 32: side quests ----------------------------------------------------
+
+  /** Where the lost things are: the map may have changed since the code was written. */
+  private readonly lostSpots = new Map(
+    VILLAGER_REQUESTS.flatMap((q) => (q.goal.type === 'find' ? [[q.id, { map: q.goal.map, ...reachableSquare(q.goal.map, q.goal.x, q.goal.y) }] as const] : []))
+  );
+
+  private sideSpots(room: InternalRoom): SideSpot[] {
+    const side = room.side ?? emptySide();
+    const out: SideSpot[] = [];
+    for (const [id, at] of this.lostSpots) if (at.map === room.regionId && side.active[id] === 0) out.push({ id, kind: 'lost', x: at.x, y: at.y });
+    for (const c of getMapContent(room.regionId).collectibles) {
+      if (!side.found.includes(`${room.regionId}:${c.id}`)) out.push({ id: c.id, kind: 'collectible', x: c.x, y: c.y });
+    }
+    return out;
+  }
+
+  private publicSide(room: InternalRoom): PublicSide {
+    const side = room.side ?? emptySide();
+    const sets: PublicSide['sets'] = {};
+    for (const map of Object.keys(COLLECTIBLE_SETS)) {
+      const all = getMapContent(map).collectibles;
+      if (all.length) sets[map] = { found: all.filter((c) => side.found.includes(`${map}:${c.id}`)).length, total: all.length };
+    }
+    return { ...side, spots: this.sideSpots(room), sets };
+  }
+
+  /** The end of a request, a hunt or a set: everybody is paid and sees it. */
+  private finishSide(room: InternalRoom, id: string, title: string, xp: number, reward: SideReward, extra?: (p: PlayerState) => { text?: string; gold?: number }): void {
+    const side = (room.side = room.side ?? emptySide());
+    if (side.done.includes(id)) return;
+    side.done.push(id);
+    delete side.active[id];
+    const gains = this.payQuest(room, id, 'sideDone', xp, reward, extra);
+    this.pushBeat(room, { kind: 'done', text: title, gains, side: true });
+    this.roomNotices.push({ code: room.code, message: `📜 ${title}. ¡Hecho!` });
+    this.scheduleSave();
+  }
+
+  /** What a villager says about its request, if it has one to give, to wait for or to end. */
+  private talkRequest(room: InternalRoom, player: PlayerState, npcId: string): { lines: DialogueLine[]; changed: boolean } | null {
+    const side = (room.side = room.side ?? emptySide());
+    const say = (texts: string[], changed: boolean) => ({ lines: texts.map((text) => ({ text })), changed });
+    let waiting: VillagerRequest | null = null;
+    for (const q of VILLAGER_REQUESTS) {
+      const status = requestStatus(q, room);
+      const end = requestEnd(q);
+      if (status === 'ready' && end.npc === npcId && end.map === room.regionId) {
+        if (q.goal.type === 'bring') {
+          const { item } = q.goal;
+          const have = player.inventory?.[item] ?? 0;
+          // A friend carries it
+          if (have <= 0) {
+            waiting = q;
+            continue;
+          }
+          if (have === 1) delete player.inventory[item];
+          else player.inventory[item] = have - 1;
+        }
+        this.finishSide(room, q.id, q.title, XP_REWARD.request(this.worldLevel(room)), q.reward);
+        return say(q.thanks, true);
+      }
+      if (q.giver !== npcId || q.map !== room.regionId) continue;
+      if (status === 'new') {
+        side.active[q.id] = 0;
+        this.roomNotices.push({ code: room.code, message: `📜 Nueva misión: ${q.title}. ${q.text}` });
+        this.scheduleSave();
+        return say(q.ask, true);
+      }
+      if (status !== 'done') waiting = q;
+    }
+    return waiting && say([waiting.waiting], false);
+  }
+
+  /** The hunt board: reading it takes every hunt. */
+  private readHuntBoard(room: InternalRoom): { lines: DialogueLine[]; changed: boolean } {
+    const side = (room.side = room.side ?? emptySide());
+    let changed = false;
+    const lines = HUNTS.map((h): DialogueLine => {
+      const look = { speaker: h.name, emoji: h.emoji, art: enemyArt(h.name) };
+      if (side.done.includes(h.id)) return { ...look, text: `${h.name}: ¡CAZADO! Valderroble os da las gracias.` };
+      if (side.active[h.id] === undefined) {
+        side.active[h.id] = 0;
+        changed = true;
+      }
+      return { ...look, text: `${h.poster} Recompensa para cada uno: ${rewardText(h.reward)} y un pergamino.` };
+    });
+    if (changed) {
+      this.roomNotices.push({ code: room.code, message: `📜 Nuevas cazas: ${HUNTS.filter((h) => side.active[h.id] !== undefined).map((h) => `${h.name} (${mapLabel(h.map)})`).join(' y ')}.` });
+      this.scheduleSave();
+    }
+    return { lines, changed };
+  }
+
+  /** A won fight: enemies of the requests taken, and hunts. */
+  private noteSideFight(room: InternalRoom, enemies: CombatEnemy[]): void {
+    const side = room.side;
+    if (!side) return;
+    const beaten = enemies.filter((e) => !e.summoned);
+    for (const q of VILLAGER_REQUESTS) {
+      const had = side.active[q.id];
+      if (q.goal.type !== 'kill' || had === undefined || had >= q.goal.count) continue;
+      const { enemy, count } = q.goal;
+      const now = Math.min(count, had + beaten.filter((e) => enemyArt(e.name).id === enemyArt(enemy).id).length);
+      side.active[q.id] = now;
+      if (now >= count) this.roomNotices.push({ code: room.code, message: `📜 ${q.title}: ¡conseguido! Volved a por la recompensa.` });
+      else if (now > had) this.roomNotices.push({ code: room.code, message: `📜 ${q.title}: ${now}/${count}.` });
+    }
+    const hunt = HUNTS.find((h) => beaten.some((e) => e.huntOf === h.id));
+    if (!hunt) return;
+    // Its own drop: a skill scroll, or gold for who knows them all
+    this.finishSide(room, hunt.id, `Caza: ${hunt.name}`, XP_REWARD.hunt(this.worldLevel(room)), hunt.reward, (p) => {
+      const scroll = this.giveScroll(room, p);
+      return scroll ? { text: scroll.itemName } : { gold: this.cutGold(room, hunt.reward.gold) };
+    });
+  }
+
+  /** A lost thing or a collectible under the player. */
+  private trySidePickUp(room: InternalRoom, player: PlayerState, x: number, y: number): string | null {
+    const map = room.regionId;
+    const spot = this.sideSpots(room).find((s) => s.x === x && s.y === y);
+    if (!spot) return null;
+    const side = (room.side = room.side ?? emptySide());
+    if (spot.kind === 'lost') {
+      side.active[spot.id] = 1;
+      const q = VILLAGER_REQUESTS.find((r) => r.id === spot.id)!;
+      return q.goal.type === 'find' ? `${q.goal.thing.emoji} ${player.name} encuentra: ${q.goal.thing.name}. Llevadlo de vuelta.` : null;
+    }
+    const set = COLLECTIBLE_SETS[map];
+    side.found.push(`${map}:${spot.id}`);
+    const { found, total } = this.publicSide(room).sets[map];
+    if (found >= total) this.finishSide(room, set.id, `Colección: ${set.name}`, XP_REWARD.collectibleSet(this.worldLevel(room)), set.reward);
+    return `${set.thing.emoji} ${player.name} encuentra: ${set.thing.name} (${found}/${total}).`;
+  }
+
+  /** Pays a step to every player (each character only once, even in another room) and queues its scene. */
+  private finishStoryStep(room: InternalRoom, step: StoryStep): void {
+    const story = room.story ?? { started: [], done: [], fights: 0 };
+    room.story = story;
+    if (story.done.includes(step.id)) return;
+    const gains = this.payQuest(room, step.id, 'storyDone', XP_REWARD.mainQuest(this.worldLevel(room)), step.reward);
     story.done.push(step.id);
     story.fights = 0;
     const seal = step.gives ? STORY_ITEMS[step.gives] : undefined;
@@ -8165,6 +8385,7 @@ export class RoomManager {
       dc: player.discovered ?? [],
       ccl: player.collectionClaimed ?? 0,
       sd: player.storyDone ?? [],
+      qd: player.sideDone ?? [],
     };
     const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
     const sig = this.signSavePayload(encoded);
@@ -8286,6 +8507,7 @@ export class RoomManager {
       player.collectionClaimed = Math.max(0, Math.min(COLLECTION_REWARDS.length, Math.floor(Number(parsed.ccl) || 0)));
       // Phase 31: story steps this character was already paid for (old codes: none)
       player.storyDone = cleanStoryIds(parsed.sd);
+      player.sideDone = cleanSideIds(parsed.qd);
       this.migrateSubclass(player);
       this.syncSubclassHp(player);
       // Phase 21B: codes without bv are from before the pacing fix
@@ -8346,6 +8568,7 @@ export class RoomManager {
     player.redeemedCodes = [];
     player.tavernPlays = [];
     player.storyDone = [];
+    player.sideDone = [];
     player.subclassHpBonus = 0;
     player.subclassV = 2;
     player.balanceV = BALANCE_VERSION;

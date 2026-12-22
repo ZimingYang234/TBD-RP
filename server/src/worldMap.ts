@@ -19,7 +19,10 @@ import {
   MAX_PATROL_ROUTE,
   NPC_PICS,
   STORY_NPCS,
+  COLLECTIBLE_SETS,
+  MAX_COLLECTIBLES,
   NPC_ROLES,
+  SIDE_NPCS,
   WEATHERS,
   areaHub,
   decorBlocked,
@@ -1419,8 +1422,8 @@ const MAP_CONTENT: Record<string, MapContent> = {};
   for (const id of Object.keys(REGIONS)) {
     const content = readMapContent(id, MAP_FILES[id] ?? null, USED_ROWS[id], CODE_CONFIGS[id].chests, usedSecretIds, Boolean(REGIONS[id].interior));
     MAP_CONTENT[id] = content;
-    // Phase 31: a villager the main story needs is always there
-    for (const npc of STORY_NPCS[id] ?? []) if (!content.npcs.some((n) => n.id === npc.id)) content.npcs.push(npc);
+    // Phase 31: a villager the main story needs is always there (Phase 32: and the hunt board)
+    for (const npc of [...(STORY_NPCS[id] ?? []), ...(SIDE_NPCS[id] ?? [])]) if (!content.npcs.some((n) => n.id === npc.id)) content.npcs.push(npc);
     const region = REGIONS[id];
     region.chests = content.chests;
     region.secrets = content.secrets;
@@ -1454,6 +1457,16 @@ export const MAP_ENEMY_NAMES: Record<string, string[]> = Object.fromEntries(
     .map(([id, c]) => [id, [...new Set(c.enemies!.pool.map((e) => e.name))]])
 );
 
+/** Phase 32: the closest square to (x, y) where a player can stand (the map may have changed in the editor). */
+export function reachableSquare(regionId: string, x: number, y: number): { x: number; y: number } {
+  return findWalkableNearby(getRegion(regionId), x, y, 0);
+}
+/** Phase 32: the squares written in the code follow the map; the ones of the map file were checked in the editor. */
+for (const c of Object.entries(MAP_CONTENT)) {
+  const [id, content] = c;
+  if (!content.fromFile.includes('collectibles')) content.collectibles = content.collectibles.map((s) => ({ id: s.id, ...reachableSquare(id, s.x, s.y) }));
+}
+
 /** Everything the map editor page needs. */
 export function editorSnapshot() {
   const regions = Object.values(REGIONS).map((r) => {
@@ -1480,6 +1493,7 @@ export function editorSnapshot() {
         decor: c.decor,
         npcs: c.npcs,
         patrols: c.patrols,
+        collectibles: c.collectibles,
         weather: c.weather,
         fromFile: c.fromFile,
       },
@@ -1508,9 +1522,10 @@ export function editorSnapshot() {
     keyPieces: Object.values(AREA_KEYS).flatMap((k) => k.pieces.map((p) => ({ id: p.id, area: p.area }))),
     chestRarities: CHEST_RARITIES,
     switchTiles: SWITCH_TILES,
-    limits: { maxRoaming: MAX_ROAMING, maxElitePct: MAX_ELITE_PCT, maxDecor: MAX_DECOR, maxNpcs: MAX_NPCS, maxPatrols: MAX_PATROLS, maxPatrolRoute: MAX_PATROL_ROUTE, interiorMin: INTERIOR_MIN_SIDE, interiorMax: INTERIOR_MAX_SIDE },
+    limits: { maxRoaming: MAX_ROAMING, maxElitePct: MAX_ELITE_PCT, maxDecor: MAX_DECOR, maxNpcs: MAX_NPCS, maxPatrols: MAX_PATROLS, maxPatrolRoute: MAX_PATROL_ROUTE, maxCollectibles: MAX_COLLECTIBLES, interiorMin: INTERIOR_MIN_SIDE, interiorMax: INTERIOR_MAX_SIDE },
     enemyEmojis: Object.fromEntries([...ENEMY_TEMPLATES.keys()].map((n) => [n, enemyEmoji(n)])),
     npcRoles: NPC_ROLES,
+    collectibleSets: Object.fromEntries(Object.entries(COLLECTIBLE_SETS).map(([id, s]) => [id, { name: s.name, emoji: s.thing.emoji }])),
     weathers: WEATHERS,
     npcPics: NPC_PICS,
     interiorSize: { w: INTERIOR_WIDTH, h: INTERIOR_HEIGHT },

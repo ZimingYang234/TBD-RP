@@ -110,7 +110,7 @@ export const TALENT = {
   shieldTurns: 2,
 };
 
-/** Skill scrolls: chance per player after a win, and which rarity it is. */
+/** Skill scrolls: chance per player after a win (hunt = Criatura Celeste; the hunts of the board always give one). */
 export const SCROLL_DROP: Record<'boss' | 'captain' | 'hunt', number> = { boss: 0.35, captain: 0.2, hunt: 0.35 };
 export const SCROLL_RARITY_WEIGHTS: Array<[ItemRarity, number]> = [['raro', 60], ['epico', 30], ['legendario', 10]];
 

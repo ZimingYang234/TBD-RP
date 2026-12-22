@@ -420,7 +420,7 @@ export class CombatModal {
           // Phase 13: telegraphed move, one round ahead, with what to do
           const tellLine =
             enemy.tellText && !isDead ? `<div class="enemy-tell">${this.escapeHtml(enemy.tellText)}</div>` : '';
-          const captainBadge = enemy.captainOf ? '<span class="status-tag tag-elite">Capitán</span>' : '';
+          const captainBadge = enemy.captainOf || enemy.huntOf ? `<span class="status-tag tag-elite">${enemy.huntOf ? 'Caza' : 'Capitán'}</span>` : '';
           const addBadge = enemy.summoned ? '<span class="status-tag tag-formation">Refuerzo</span>' : '';
           const weakLine =
             enemy.weakness && !isDead

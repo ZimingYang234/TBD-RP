@@ -3,6 +3,9 @@ import {
   APRENDIZ_DMG_PER_LEVEL,
   APRENDIZ_MIN_GAP,
   AREA_CAPTAINS,
+  COLLECTIBLE_SETS,
+  HUNTS,
+  VILLAGER_REQUESTS,
   AREA_KEYS,
   ATTACK_CRIT_MIN,
   ATTACK_MISS_MAX,
@@ -422,6 +425,34 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       links: [`map:${areaId}`],
     });
   }
+  // Phase 32: the monsters of the hunt board
+  for (const h of HUNTS) {
+    const base = {
+      type: 'enemigos' as const,
+      id: `hunt:${h.id}`,
+      group: 'Cazas',
+      pic: artHtml(enemyArt(h.name), enemyEmoji(h.name)),
+      color: RARITY_COLORS.epico,
+      worlds: [rootWorld(h.map)],
+    };
+    if (!found.has(enemyDiscoverId(h.name))) {
+      addHidden(base, 'Lee el Tablón de caza de la aldea para saber dónde ronda.');
+      continue;
+    }
+    const tell = TELL_INFO[h.tell];
+    add({
+      ...base,
+      name: h.name,
+      line: `Monstruo del Tablón de caza en ${mapName(h.map)}, siempre élite.`,
+      lines: [
+        `${tell.icon} ${tell.warn}. Qué hacer: ${tell.counter}.`,
+        `💢 ${ENEMY_SPECIAL_LABELS[h.special]}.`,
+        '🎁 Un pergamino de habilidad y oro para cada uno, una sola vez.',
+      ],
+      chips: [...fightChips(h.map, { role: h.role, hpMult: h.hpMult }), chip('🎭', ROLE_LABEL[h.role], 'Tipo')],
+      links: [`map:${h.map}`],
+    });
+  }
   for (const k of Object.keys(ELITE_TRAITS) as EliteTrait[]) {
     const base = { type: 'enemigos' as const, id: `elite:${k}`, group: 'Rasgos de élite', pic: ELITE_EMOJI[k], color: GOLD };
     if (!found.has(`${DISCOVER_ELITE_PREFIX}${k}`)) {
@@ -729,6 +760,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       links: [
         ...enemies.map(enemyCardId),
         ...(AREA_CAPTAINS[rid] ? [`captain:${rid}`] : []),
+        ...HUNTS.filter((h) => h.map === rid).map((h) => `hunt:${h.id}`),
         ...(boss ? [`boss:${root}`] : []),
         ...(excl ? [`item:${excl}`] : []),
       ],
@@ -860,6 +892,15 @@ function addRules(
   rule(W, '🎮', 'Controles', ['Moverse: clic en el mapa, WASD o Flechas.', 'G abre el Grimorio y M el mapa.', 'Si va lento, pon la Calidad en Baja.']);
   rule(W, '💾', 'Guardar', ['Guardar / Reiniciar crea un código TBD2-.', 'Pégalo en otra partida para recuperar tu personaje.']);
   rule(W, '📜', 'Historia y Misiones', ['J abre Misiones: el capítulo, el paso actual y su recompensa.', 'La historia es de todo el grupo. Cada personaje cobra un paso solo una vez.', 'Un aldeano con ❗ tiene algo que contaros.'], STORY.map((c) => chip('📖', `Capítulo ${c.number}`, c.title)));
+  rule(W, '❗', 'Misiones secundarias', [
+    'Peticiones de aldeanos, cazas del tablón de la plaza y colecciones escondidas en cada mapa.',
+    'Se ven en la segunda pestaña de Misiones y las comparte todo el grupo.',
+    'Lo escondido solo se ve cuando estás cerca.',
+  ], [
+    chip('📜', `${VILLAGER_REQUESTS.length}`, 'Peticiones'),
+    chip('🐺', `${HUNTS.length}`, 'Cazas'),
+    chip('🌰', `${Object.keys(COLLECTIBLE_SETS).length}`, 'Colecciones'),
+  ]);
   rule(W, '⭐', 'Objetivo y mapa', ['La estrella dorada marca tu próximo objetivo.', 'El mapa se descubre al caminar y se comparte con el grupo.']);
   rule(W, '🔓', 'Botones de combate', [
     `Se abren al subir de nivel. ${COMBAT_GROUP_NAMES.team} sale para todos si alguien tiene nivel ${TEAM_GROUP_EARLY_LEVEL}.`,

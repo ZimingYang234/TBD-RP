@@ -5,6 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   AREA_CAPTAINS,
+  COLLECTIBLE_SETS,
+  HUNTS,
+  VILLAGER_REQUESTS,
   ART_SHEETS,
   ART_TYPES,
   CELESTIAL_ART_ID,
@@ -84,11 +87,14 @@ for (const file of fs.readdirSync(MAPS_DIR).filter((f) => f.endsWith('.json'))) 
 }
 
 for (const e of [...Object.values(REGION_ENEMIES).flat(), ...Object.values(AREA_CAPTAINS)]) add(enemyArt(e.name), e.name);
+for (const h of HUNTS) add(enemyArt(h.name), h.name);
 for (const b of Object.values(REGION_BOSSES)) add(enemyArt(b.name), b.name);
 add({ type: 'bosses', id: CELESTIAL_ART_ID }, 'Criatura Celeste');
 
 for (const i of [...Object.values(ITEMS_BY_ID), ...SHOP_ITEMS]) add(itemArt(i.id), i.name);
 for (const [id, i] of Object.entries(STORY_ITEMS)) add(itemArt(id), i.name);
+for (const s of Object.values(COLLECTIBLE_SETS)) add(itemArt(s.thing.art), s.thing.name);
+for (const q of VILLAGER_REQUESTS) if (q.goal.type === 'find') add(itemArt(q.goal.thing.art), q.goal.thing.name);
 
 for (const c of PLAYER_CLASS_LIST) add(skillActionArt('special', { playerClass: c, race: 'Human' }), `${PLAYER_CLASSES[c].specialName} (${PLAYER_CLASSES[c].name})`);
 for (const r of RACE_LIST) add(skillActionArt('skill_race', { playerClass: 'Fighter', race: r }), `${RACE_SKILL[r].name} (${RACES[r].name})`);

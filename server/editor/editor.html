@@ -409,7 +409,7 @@
     $('tabs').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
       tab = b.dataset.tab; sel = null; moving = false; routing = false; pickSwitch = -1; areaPick = null; selPortal = -1; selDecor = null; refreshButtons(); render();
     }));
-    const ctools = [['event', '❗ Evento de casilla'], ['secret', '🔸 Lugar secreto'], ['chest', '📦 Cofre'], ['trigger', '⚡ Disparador'], ['npc', '🧑‍🌾 Aldeano'], ['patrol', '🐺 Patrulla']];
+    const ctools = [['event', '❗ Evento de casilla'], ['secret', '🔸 Lugar secreto'], ['chest', '📦 Cofre'], ['trigger', '⚡ Disparador'], ['npc', '🧑‍🌾 Aldeano'], ['patrol', '🐺 Patrulla'], ['collect', '🌰 Coleccionable']];
     $('ctools').innerHTML = ctools.map(([k, l]) => `<button data-ctool="${k}">${l}</button>`).join('');
     $('ctools').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
       ctool = b.dataset.ctool; sel = null; moving = false; routing = false; pickSwitch = -1; areaPick = null; refreshButtons(); render();
@@ -456,6 +456,7 @@
       chest: 'Toca una casilla de cofre 📦 para elegir su rareza.',
       trigger: 'Toca una casilla libre para poner un disparador ⚡ (cartel, PNJ, trampa, puerta...), o toca uno para editarlo.',
       npc: 'Toca una casilla libre para poner un aldeano, o toca uno para editarlo. Puede pasear, hablar y dar un servicio.',
+      collect: 'Toca una casilla libre para esconder una pieza de la colección del mapa, o toca una para moverla o borrarla.',
       patrol: 'Toca una casilla libre para poner enemigos y sigue tocando para dibujar su ruta. Toca el inicio de una para editarla.',
     };
     $('ctoolHint').textContent = hints[ctool] || '';
@@ -504,6 +505,7 @@
         if (d.spawn.x === x && d.spawn.y === y) marks += '<span class="mark tl">🧍</span>';
         const sec = secrets.find((s) => s.x === x && s.y === y);
         if (sec) marks += `<span class="mark br" title="Lugar secreto ${esc(sec.id)}">${sec.piece ? '🗝️' : '🔸'}</span>`;
+        if (ct.collectibles.some((k) => k.x === x && k.y === y)) marks += `<span class="mark bl" title="Coleccionable">${esc((data.collectibleSets[viewId] || {}).emoji || '🌰')}</span>`;
         const trg = ct.triggers.find((tr) => tr.x === x && tr.y === y);
         if (trg) marks += `<span class="mark tr" title="Disparador ${esc(trg.id)}">${trg.visible === 'sign' || trg.visible === 'npc' ? esc(trg.icon || (trg.visible === 'sign' ? '🪧' : '🧙')) : '⚡'}</span>`;
         const npc = ct.npcs.find((n) => n.x === x && n.y === y);
@@ -657,7 +659,7 @@
       edited: false, disabled: false, rows, spawn: { x: mid, y: h - 2 },
       portals: [{ x: mid, y: h - 1, label: '→ Salir', targetRegionId: from.id, targetX: door.x, targetY: Math.min(door.y + 1, draft(cur).rows.length - 1) }],
       bossCorner: null, hasFights: false,
-      content: { tileEvents: {}, secrets: [], chests: [], enemies: null, triggers: [], decor: [], npcs: [], patrols: [], weather: [], fromFile: [] },
+      content: { tileEvents: {}, secrets: [], chests: [], enemies: null, triggers: [], decor: [], npcs: [], patrols: [], collectibles: [], weather: [], fromFile: [] },
       codeSecrets: [], codeEnemies: [], codeEliteChance: 0, codeRoaming: 0,
     });
     pushHistory();
@@ -700,7 +702,7 @@
     d.portals = keep(d.portals);
     // The way out never disappears: it goes to the square that took its place
     for (const p of lost) if (!d.portals.some((q) => q.x === p.x && q.y === p.y)) { d.rows[p.y][p.x] = 'P'; d.portals.push(p); }
-    c.secrets = keep(c.secrets); c.chests = keep(c.chests); c.triggers = keep(c.triggers); c.npcs = keep(c.npcs); c.decor = keep(c.decor);
+    c.secrets = keep(c.secrets); c.chests = keep(c.chests); c.triggers = keep(c.triggers); c.npcs = keep(c.npcs); c.decor = keep(c.decor); c.collectibles = keep(c.collectibles);
     const k = axis === 'x' ? 0 : 1;
     for (const t of c.triggers) for (const a of t.actions) if (a.type === 'switch') a.squares = a.squares.filter((q) => !gone(q[k])).map((q) => { const o = [...q]; o[k] = to(o[k]); return o; });
     c.tileEvents = Object.fromEntries(Object.entries(c.tileEvents).flatMap(([key, ev]) => { const q = key.split(',').map(Number); if (gone(q[k])) return []; q[k] = to(q[k]); return [[q.join(','), ev]]; }));
@@ -764,7 +766,7 @@
   }
 
   // ---------- Phase 28: villagers ----------
-  const listOf = (c, kind) => (kind === 'secret' ? c.secrets : kind === 'npc' ? c.npcs : c.triggers);
+  const listOf = (c, kind) => (kind === 'secret' ? c.secrets : kind === 'npc' ? c.npcs : kind === 'collect' ? c.collectibles : c.triggers);
   const npcIcon = (n) => n.emoji || (data.npcPics[n.pic] || {}).emoji || '🧑';
   /** The part of an area that is inside the map; undefined when the villager is not in it. */
   function clipArea(n, a, w, h) {
@@ -785,6 +787,7 @@
       tabernero: 'Después de tus líneas dice él solo una pista de la misión principal. También deja jugar a los dados.',
       maestro: 'Al final sale el botón para reiniciar los talentos.',
       tienda: 'Al final sale el botón de la tienda.',
+      caza: 'Enseña las cazas en vez de sus líneas. El grupo las acepta al leerlo.',
     }[n.role];
     const pics = Object.entries(data.npcPics);
     body.innerHTML = `
@@ -1022,7 +1025,7 @@
       upd(() => { n.area = area; });
       return;
     }
-    if (moving && sel && ['secret', 'trigger', 'npc'].includes(sel.kind)) {
+    if (moving && sel && ['secret', 'trigger', 'npc', 'collect'].includes(sel.kind)) {
       if (!free) { info('Tiene que ser una casilla por la que se pueda caminar (y no un portal).'); return; }
       const list = listOf(c, sel.kind);
       if (list.some((i) => i.x === x && i.y === y && i.id !== sel.id)) { info('Ahí ya hay otro.'); return; }
@@ -1038,6 +1041,18 @@
     moving = false; pickSwitch = -1; areaPick = null;
     if (ctool === 'patrol') {
       patrolClick(d, c, x, y);
+    } else if (ctool === 'collect') {
+      const ex = c.collectibles.find((i) => i.x === x && i.y === y);
+      if (ex) sel = { kind: 'collect', id: ex.id };
+      else if (!data.collectibleSets[cur]) { sel = null; info('Este mapa no tiene colección.'); }
+      else if (!free || blockedIn(d).has(`${x},${y}`)) { sel = null; info('Tiene que estar en una casilla por la que se pueda caminar (y no un portal).'); }
+      else if (c.collectibles.length >= data.limits.maxCollectibles) info(`Máximo ${data.limits.maxCollectibles} por mapa.`);
+      else {
+        pushHistory();
+        const id = newId('c', new Set(c.collectibles.map((i) => i.id)));
+        c.collectibles.push({ id, x, y });
+        sel = { kind: 'collect', id };
+      }
     } else if (ctool === 'npc') {
       const ex = c.npcs.find((i) => i.x === x && i.y === y);
       if (ex) sel = { kind: 'npc', id: ex.id };
@@ -1094,7 +1109,7 @@
       $('contentTitle').textContent = 'Contenido';
       const fixed = Object.keys(c.tileEvents).length;
       body.innerHTML = `<p class="hint">Elige una herramienta a la izquierda y toca el mapa.</p>
-        <p class="hint">En este mapa: ${fixed} evento(s) fijo(s), ${c.secrets.length} lugar(es) secreto(s), ${c.chests.length} cofre(s) con rareza, ${c.triggers.length} disparador(es), ${c.npcs.length} aldeano(s), ${c.patrols.length} patrulla(s).</p>`;
+        <p class="hint">En este mapa: ${fixed} evento(s) fijo(s), ${c.secrets.length} lugar(es) secreto(s), ${c.chests.length} cofre(s) con rareza, ${c.triggers.length} disparador(es), ${c.npcs.length} aldeano(s), ${c.patrols.length} patrulla(s), ${c.collectibles.length} coleccionable(s).</p>`;
       return;
     }
     if (sel.kind === 'event') return renderEventForm(body, c);
@@ -1103,6 +1118,7 @@
     if (sel.kind === 'trigger') return renderTriggerForm(body, c);
     if (sel.kind === 'npc') return renderNpcForm(body, c);
     if (sel.kind === 'patrol') return renderPatrolForm(body, c);
+    if (sel.kind === 'collect') return renderCollectForm(body, c);
   }
 
   function eventFields(ev, prefix) {
@@ -1177,6 +1193,18 @@
     $('chDel').addEventListener('click', () => upd(() => { c.chests = c.chests.filter((k) => k !== chest); sel = null; }));
   }
 
+  function renderCollectForm(body, c) {
+    const it = c.collectibles.find((i) => i.id === sel.id);
+    if (!it) { sel = null; body.innerHTML = ''; return; }
+    const set = data.collectibleSets[cur] || { name: '', emoji: '🌰' };
+    $('contentTitle').textContent = `${set.name} ${set.emoji}`;
+    body.innerHTML = `
+      <div class="row"><label>Posición</label><span>${it.x}, ${it.y}</span><button id="coMove" class="${moving ? 'on' : ''}">${moving ? 'Toca el mapa…' : 'Mover'}</button></div>
+      <div class="row"><button class="danger" id="coDel">Borrar</button></div>
+      <p class="hint">Hay ${c.collectibles.length} en este mapa. Solo se ve de cerca; al encontrarlas todas, premio para el grupo.</p>`;
+    $('coMove').addEventListener('click', () => { moving = !moving; pickSwitch = -1; render(); });
+    $('coDel').addEventListener('click', () => upd(() => { c.collectibles = c.collectibles.filter((i) => i !== it); sel = null; moving = false; }));
+  }
   function renderSecretForm(body, c) {
     const sct = c.secrets.find((i) => i.id === sel.id);
     if (!sct) { sel = null; body.innerHTML = ''; return; }
@@ -1347,6 +1375,7 @@
     }
     for (const k of c.chests) if (at(k.x, k.y) !== 'H') warns.push(`La rareza del cofre en ${k.x},${k.y} ya no está en una casilla 📦: no se guardará.`);
     for (const sct of c.secrets) if (!free(sct.x, sct.y)) errors.push(`El lugar secreto ${sct.id} (${sct.x},${sct.y}) está en muro, agua o portal.`);
+    for (const k of c.collectibles) if (!free(k.x, k.y)) errors.push(`Hay un coleccionable en ${k.x},${k.y}: muro, agua o portal.`);
     for (const t of c.triggers) {
       if (!free(t.x, t.y)) errors.push(`El disparador ${t.id} (${t.x},${t.y}) está en muro, agua o portal.`);
       if (!t.once && t.actions.some((a) => (a.type === 'gold' && a.amount > 0) || a.type === 'item' || (a.type === 'hp' && a.pct > 0))) {
@@ -1672,6 +1701,7 @@
         if (WALKABLE(ch) && !data.switchTiles.includes(ch)) hit.add(`${TILE[ch]?.name || ch} ${TILE[ch]?.icon || ''}`.trim());
         if (c.secrets.some((k) => k.x === s.x && k.y === s.y)) hit.add('un lugar secreto 🔸');
         if (c.triggers.some((k) => k.x === s.x && k.y === s.y)) hit.add('un disparador ⚡');
+        if (c.collectibles.some((k) => k.x === s.x && k.y === s.y)) hit.add('un coleccionable 🌰');
       }
       if (hit.size) warns.push(`${DECOR.DECOR_BY_ID[p.id].name} en ${p.x},${p.y} bloquea y tapa: ${[...hit].join(', ')}.`);
     }
@@ -1936,6 +1966,8 @@
     if (c.triggers.length) out.triggers = c.triggers;
     if (c.decor.length) out.decor = c.decor;
     if (c.patrols.length) out.patrols = c.patrols;
+    // Empty too: none is not the same as the ones of the code
+    if (data.collectibleSets[id]) out.collectibles = c.collectibles;
     if (c.weather.length) out.weather = c.weather;
     if (c.npcs.length) out.npcs = c.npcs.map((n) => ({ ...n, name: n.name.trim() }));
     return JSON.stringify(out, null, 2) + '\n';

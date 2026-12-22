@@ -1,4 +1,5 @@
 import type { ArtRef } from './art.js';
+import type { PublicSide } from './sidequests.js';
 import type { StoryBeat, StoryState } from './story.js';
 import type { DayHalf, WeatherId } from './living.js';
 
@@ -125,6 +126,13 @@ export interface MapSecretDef {
   piece?: string;
 }
 
+/** Phase 32: a hidden thing of the set of its map (placed in the map editor). Its id is unique in the map. */
+export interface MapCollectibleDef {
+  id: string;
+  x: number;
+  y: number;
+}
+
 /** Phase 18: a trigger shown on the map (sign 🪧 or an NPC emoji). */
 export interface MapSignDef {
   id: string;
@@ -166,7 +174,7 @@ export interface PortalDef {
 }
 
 /** Phase 28: what a villager does besides talking. */
-export type NpcRole = 'herrero' | 'sanador' | 'tabernero' | 'maestro' | 'tienda';
+export type NpcRole = 'herrero' | 'sanador' | 'tabernero' | 'maestro' | 'tienda' | 'caza';
 
 /** Phase 28: a villager placed in the editor. What it says stays on the server. */
 export interface MapNpcDef {
@@ -423,6 +431,8 @@ export interface PlayerState {
   tavernPlays?: number[];
   /** Phase 31: main story steps already paid to this player (another room does not pay them again). */
   storyDone?: string[];
+  /** Phase 32: side quests already paid to this player. */
+  sideDone?: string[];
   /** Phase 10: spins since the last jackpot (60 = next one is a jackpot). */
   slotPity?: number;
   /** Phase 10: spins in a row without a prize (Fever after 3). */
@@ -604,6 +614,8 @@ export interface CombatEnemy {
   summoned?: boolean;
   /** Phase 13: area captain (area id) that gives a key piece. */
   captainOf?: string;
+  /** Phase 32: the monster of a hunt (its id). */
+  huntOf?: string;
 }
 
 /** Phase 13: telegraphed enemy moves. */
@@ -1013,6 +1025,8 @@ export interface PublicRoomState {
   patrols?: PatrolSpot[];
   /** Phase 31: main story progress. `xp` = EXP of the current step, before each player's multipliers. */
   story?: StoryState & { xp: number };
+  /** Phase 32: side quests of the room. */
+  side?: PublicSide;
 }
 
 /** Phase 20: sent to a player who levelled up (several levels at once come together). */
