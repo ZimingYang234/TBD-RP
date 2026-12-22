@@ -53,7 +53,8 @@ export type RegionTheme =
   | 'ruins'
   | 'ocean'
   | 'cavern'
-  | 'spaceship';
+  | 'spaceship'
+  | 'interior';
 
 export type ItemRarity = 'comun' | 'raro' | 'epico' | 'legendario' | 'maldita' | 'exclusivo';
 
@@ -152,6 +153,45 @@ export interface PortalDef {
   targetTier?: number;
   targetMinLv?: number;
   targetMaxLv?: number;
+  /** Phase 28: the door of a house, from outside or inside (filled by worldMap.ts). */
+  door?: boolean;
+}
+
+/** Phase 28: what a villager does besides talking. */
+export type NpcRole = 'herrero' | 'sanador' | 'tabernero' | 'maestro' | 'tienda';
+
+/** Phase 28: a villager placed in the editor. What it says stays on the server. */
+export interface MapNpcDef {
+  id: string;
+  name: string;
+  /** Picture id (art type "npcs"). */
+  pic: string;
+  emoji?: string;
+  x: number;
+  y: number;
+  /** It walks inside this rectangle; missing = it stays on its square. */
+  area?: { x: number; y: number; w: number; h: number };
+  role?: NpcRole;
+}
+
+/** Phase 28: where a villager is now. */
+export interface NpcSpot {
+  id: string;
+  x: number;
+  y: number;
+}
+
+/** Phase 28: a villager talks to the player who asked. */
+export interface NpcDialoguePayload {
+  npcId: string;
+  name: string;
+  pic: string;
+  lines: DialogueLine[];
+  role?: NpcRole;
+  /** Gold of the service for this player (0 = free). */
+  cost?: number;
+  /** Why the service cannot be used now. */
+  unavailable?: string;
 }
 
 export interface BlueCreatureState {
@@ -262,6 +302,10 @@ export interface RegionMap {
   signs?: MapSignDef[];
   /** Phase 27: decorations on top of the ground. */
   decor?: DecorPiece[];
+  /** Phase 28: villagers of this map. */
+  npcs?: MapNpcDef[];
+  /** Phase 28: inside a house (no fights, inside lighting). */
+  interior?: boolean;
   /** Phase 18: changes when trigger switches change squares of this map (the client redraws). */
   switchKey?: string;
   /** Phase 6: world tier (1-5) and enemy level range. */
@@ -936,6 +980,8 @@ export interface PublicRoomState {
   gmChests?: GmChest[];
   /** Phase 19: Asalto de jefe marker on the current map. */
   gmBoss?: GmBossMarker | null;
+  /** Phase 28: where the villagers of the current map are. */
+  npcs?: NpcSpot[];
 }
 
 /** Phase 20: sent to a player who levelled up (several levels at once come together). */
@@ -1007,6 +1053,9 @@ export interface ServerToClientEvents {
   room_state: (room: PublicRoomState) => void;
   player_moved: (payload: { playerId: string; x: number; y: number; regionId: string }) => void;
   roaming_moved: (monsters: RoamingMonster[]) => void;
+  /** Phase 28 */
+  npcs_moved: (payload: { regionId: string; npcs: NpcSpot[] }) => void;
+  npc_dialogue: (payload: NpcDialoguePayload) => void;
   blue_creature_moved: (creature: BlueCreatureState | null) => void;
   party_teleported: (payload: PartyTeleportedPayload) => void;
   event_started: (payload: { room: PublicRoomState }) => void;
@@ -1080,6 +1129,9 @@ export interface ClientToServerEvents {
   leave_room: () => void;
   start_game: () => void;
   player_move: (payload: MovePayload) => void;
+  /** Phase 28: talk to the villager next to me; the Sanador heals for gold. */
+  talk_npc: (payload: { npcId: string }) => void;
+  npc_heal: (payload: { npcId: string }) => void;
   vote_event: (payload: { choiceId: string }) => void;
   resolve_event_now: () => void;
   start_combat_encounter: () => void;

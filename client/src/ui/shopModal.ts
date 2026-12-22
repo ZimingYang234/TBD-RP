@@ -56,9 +56,9 @@ export class ShopModal {
     return this.open;
   }
 
-  public show(room: PublicRoomState, myPlayerId: string | null): void {
+  public show(room: PublicRoomState, myPlayerId: string | null, tab: ShopTab = 'shop'): void {
     this.open = true;
-    this.tab = 'shop';
+    this.tab = tab;
     this.confirmRespec = false;
     this.render(room, myPlayerId);
   }

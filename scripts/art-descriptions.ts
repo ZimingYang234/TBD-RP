@@ -16,6 +16,15 @@ export const ART_DESCRIPTIONS: Record<ArtType, Record<string, string>> = {
   },
   npcs: {
     mercader: 'friendly travelling merchant with a big backpack, moustache and coin purse',
+    herrero: 'strong bearded blacksmith with a leather apron, holding a hammer',
+    sanador: 'kind healer in white and green robes, holding a glowing herb staff',
+    tabernero: 'cheerful tavern keeper with rolled-up sleeves, holding a beer mug',
+    maestro: 'wise old master in a blue robe with a long white beard, holding a book',
+    aldeano: 'young male farmer with a straw hat and brown vest',
+    aldeana: 'young female farmer with a headscarf, green dress and white apron',
+    anciano: 'old man with a grey beard, leaning on a walking stick',
+    anciana: 'old woman with grey hair in a bun and a purple shawl',
+    nino: 'small boy with messy hair, patched trousers and a wooden toy sword',
   },
   enemies: {
     trasgo_saqueador: 'small green goblin thief with a sack, dagger',

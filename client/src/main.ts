@@ -13,6 +13,8 @@ import {
   REGION_INFO,
   REGION_TRAITS,
   SPRING_HEAL_PCT,
+  registerInterior,
+  type NpcDialoguePayload,
   SUBCLASSES,
   SUBCLASS_MIN_LEVEL,
   SUPPORT_MIN_PLAYERS,
@@ -68,7 +70,7 @@ import { SubclassModal } from './ui/subclassModal';
 import { QuestBoardModal } from './ui/questBoardModal';
 import { LevelUpBanner } from './ui/levelUpBanner';
 import { Minimap } from './ui/minimap';
-import { DialogueBox } from './ui/dialogueBox';
+import { DialogueBox, type DialogueAction } from './ui/dialogueBox';
 import { characterHtml, itemHtml } from './ui/art';
 import { GmPanel, timeLeft } from './ui/gmPanel';
 import { ICON_BOSS_KEY, ICON_COIN, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './ui/icons';
@@ -231,6 +233,15 @@ window.addEventListener('keydown', (e) => {
   guideModal.toggle(currentRoom, myPlayerId);
 });
 
+// Phase 28: E talks to the villager next to me
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() !== 'e' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target as HTMLElement | null;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  if (!currentRoom || gameCovered() || minimap.isBigMapOpen()) return;
+  overworldScene?.talkToNearest();
+});
+
 // Phase 19: secret game master panel (Ctrl+Shift+G, or 5 quick taps on the room code)
 const gmPanel = new GmPanel({
   login: (password) => socket.emit('gm_login', { password }),
@@ -316,13 +327,16 @@ function updateBossButton(room: PublicRoomState): void {
   const bossArea = BOSS_AREA_BY_HUB[areaHub(room.regionId)];
   const away = Boolean(bossArea && room.regionId !== bossArea);
   const rest = away ? 0 : (room.bossReadyAt ?? 0) - Date.now();
-  bossBtn.disabled = room.phase !== 'playing' || away || rest > 0;
+  const indoors = Boolean(room.map.interior);
+  bossBtn.disabled = room.phase !== 'playing' || away || indoors || rest > 0;
   bossBtn.textContent = rest > 0 ? `Jefe ${countdown(rest)}` : 'Jefe';
   bossBtn.title = away
     ? `El jefe está en el ${REGION_INFO[bossArea]?.name ?? ''}`
     : rest > 0
       ? 'El jefe se está recuperando.'
-      : '';
+      : indoors
+        ? 'Dentro de una casa no hay combates.'
+        : '';
 }
 
 window.setInterval(() => {
@@ -544,6 +558,29 @@ const secretPortalModal = new SecretPortalModal(() => {
 const dialogueBox = new DialogueBox(() => {
   syncInputLock();
 });
+
+/** Phase 28: the button a villager with a service shows. */
+function npcAction(d: NpcDialoguePayload): DialogueAction | undefined {
+  const coins = d.cost ? `${d.cost} monedas` : 'gratis';
+  const openWindow = (show: (room: PublicRoomState) => void) => (): void => {
+    if (currentRoom?.phase === 'playing') show(currentRoom);
+    syncInputLock();
+  };
+  switch (d.role) {
+    case 'herrero':
+      return { label: '🔨 Abrir la Forja', onPick: openWindow((room) => shopModal.show(room, myPlayerId, 'forge')) };
+    case 'tienda':
+      return { label: '🛒 Ver la tienda', onPick: openWindow((room) => shopModal.show(room, myPlayerId)) };
+    case 'tabernero':
+      return { label: '🎲 Jugar a los dados', onPick: openWindow((room) => tavernModal.show(room, myPlayerId)) };
+    case 'sanador':
+      return { label: `💚 Curarme (${coins})`, paid: true, unavailable: d.unavailable, onPick: () => socket.emit('npc_heal', { npcId: d.npcId }) };
+    case 'maestro':
+      return { label: `♻️ Reiniciar talentos (${coins})`, paid: true, unavailable: d.unavailable, onPick: () => socket.emit('respec_talents') };
+    default:
+      return undefined;
+  }
+}
 
 /** Phase 20: full-screen level-up. Level-ups that arrive during a fight wait for its end. */
 const levelUpBanner = new LevelUpBanner(() => {
@@ -888,6 +925,7 @@ function renderGameShell(room: PublicRoomState): void {
         const created = createPhaserGame(host, currentRoom, initialQuality);
         phaserGame = created.game;
         overworldScene = created.scene;
+        overworldScene.setTalkHandler((npcId) => socket.emit('talk_npc', { npcId }));
         if (myPlayerId) {
           overworldScene.configure(currentRoom, myPlayerId, requestMove);
         }
@@ -1094,6 +1132,9 @@ function checkHints(room: PublicRoomState): void {
       );
     }
   }
+  if (room.npcs?.length) {
+    hintOnce('villagers', 'Aldeanos: acércate y pulsa E, o tócalos, para hablar.');
+  }
   if ((me.skillPoints ?? 0) > 0) {
     hintOnce('skill-points', 'Tienes puntos de habilidad. Gástalos en el Árbol de Habilidades.', '#hud-skills-btn');
   }
@@ -1216,9 +1257,15 @@ socket.on('disconnect', () => {
   }
 });
 
+/** Phase 28: the inside of a house belongs to the map outside (quest, boss, levels). */
+function noteInterior(room: PublicRoomState): PublicRoomState {
+  if (room.map.interior && room.map.parentRegionId) registerInterior(room.map.id, room.map.parentRegionId);
+  return room;
+}
+
 socket.on('room_joined', (payload) => {
   lastError = null;
-  currentRoom = payload.room;
+  currentRoom = noteInterior(payload.room);
   myPlayerId = payload.playerId;
   saveSession({
     roomCode: payload.room.code,
@@ -1233,7 +1280,7 @@ socket.on('room_joined', (payload) => {
 });
 
 socket.on('room_state', (room) => {
-  currentRoom = room;
+  currentRoom = noteInterior(room);
   renderApp();
   if (slotModal.isOpen()) slotModal.updateRoom(room);
   if (overworldScene && myPlayerId) {
@@ -1260,8 +1307,20 @@ socket.on('roaming_moved', (monsters) => {
   overworldScene?.syncRoamingMonsters(monsters);
 });
 
+socket.on('npcs_moved', ({ regionId, npcs }) => {
+  if (currentRoom?.regionId !== regionId) return;
+  currentRoom.npcs = npcs;
+  overworldScene?.moveNpcs(regionId, npcs);
+});
+
+socket.on('npc_dialogue', (payload) => {
+  if (!currentRoom || currentRoom.phase !== 'playing' || gameCovered()) return;
+  dialogueBox.show(payload.lines, { picture: { speaker: payload.name, pic: payload.pic }, action: npcAction(payload) });
+  syncInputLock();
+});
+
 socket.on('party_teleported', (payload) => {
-  currentRoom = payload.room;
+  currentRoom = noteInterior(payload.room);
   renderApp();
   if (overworldScene && myPlayerId) {
     overworldScene.configure(payload.room, myPlayerId, requestMove);

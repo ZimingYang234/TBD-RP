@@ -11,6 +11,7 @@ import {
   DECOR_DEFS,
   GROUND_ART,
   ITEMS_BY_ID,
+  NPC_PICS,
   PLAYER_CLASSES,
   PLAYER_CLASS_LIST,
   RACES,
@@ -65,8 +66,10 @@ const add = (ref: ArtRef, name: string): void => {
 for (const c of PLAYER_CLASS_LIST) for (const r of RACE_LIST) add(characterArt(c, r), `${PLAYER_CLASSES[c].name} ${RACES[r].name}`);
 
 add(npcArt('Mercader'), 'Mercader del Reino');
+for (const [id, p] of Object.entries(NPC_PICS)) add({ type: 'npcs', id }, p.name);
 // Characters that speak in the maps made with the editor
 interface MapFile {
+  npcs?: Array<{ pic?: string; name?: string }>;
   triggers?: Array<{ actions?: Array<{ lines?: Array<{ speaker?: string }> }> }>;
 }
 for (const file of fs.readdirSync(MAPS_DIR).filter((f) => f.endsWith('.json'))) {
@@ -74,6 +77,7 @@ for (const file of fs.readdirSync(MAPS_DIR).filter((f) => f.endsWith('.json'))) 
   for (const line of (map.triggers ?? []).flatMap((t) => t.actions ?? []).flatMap((a) => a.lines ?? [])) {
     if (line.speaker) add(npcArt(line.speaker), line.speaker);
   }
+  for (const n of map.npcs ?? []) if (n.pic) add({ type: 'npcs', id: n.pic }, n.name ?? n.pic);
 }
 
 for (const e of [...Object.values(REGION_ENEMIES).flat(), ...Object.values(AREA_CAPTAINS)]) add(enemyArt(e.name), e.name);

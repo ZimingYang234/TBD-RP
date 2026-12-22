@@ -524,7 +524,7 @@ export class CombatModal {
           ? `Turno de ${actingName ?? ''}${relay ? ' (Relevo)' : ''}`
           : 'Combate';
     const kind = isPvp ? 'Duelo PvP' : combat.isBoss ? 'Jefe del Reino' : 'Combate';
-    const theme = room.map?.theme ?? 'verdant';
+    const theme = !room.map || room.map.interior ? 'verdant' : room.map.theme;
 
     overlay.className = 'modal-overlay bt-overlay';
     overlay.innerHTML = `

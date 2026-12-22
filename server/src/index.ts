@@ -9,6 +9,7 @@ import express from 'express';
 import { Server } from 'socket.io';
 import {
   DUO_PROMPT_MS,
+  NPC_STEP_MS,
   ROAMING_STEP_MS,
   BLUE_CREATURE_STEP_MS,
   ENEMY_CHAIN_SPEED,
@@ -400,6 +401,13 @@ io.on('connection', (socket) => {
     const outcome = roomManager.movePlayer(socket.id, payload.direction);
     if (!outcome) return;
 
+    // Phase 28: a villager is in the way: the client goes back to the square it is really on
+    if (outcome.type === 'npc_blocked') {
+      const { id, x, y, regionId } = outcome.player;
+      socket.emit('player_moved', { playerId: id, x, y, regionId });
+      return;
+    }
+
     if (outcome.type === 'portal_blocked') {
       socket.emit('portal_hint', {
         x: outcome.tileX,
@@ -418,7 +426,11 @@ io.on('connection', (socket) => {
         triggeredByName: outcome.triggeredByName,
       });
       io.to(outcome.room.code).emit('system_notice', {
-        message: `${outcome.triggeredByName} activó un portal: el grupo viajó a ${outcome.toRegionName}.`,
+        message: outcome.entered
+          ? `${outcome.triggeredByName} abrió la puerta: el grupo entra en ${outcome.toRegionName}.`
+          : outcome.left
+            ? `El grupo sale a ${outcome.toRegionName}.`
+            : `${outcome.triggeredByName} activó un portal: el grupo viajó a ${outcome.toRegionName}.`,
       });
       return;
     }
@@ -826,6 +838,19 @@ io.on('connection', (socket) => {
     io.to(publicRoom.code).emit('room_state', publicRoom);
     io.to(publicRoom.code).emit('system_notice', { message: result.notice });
   };
+
+  // Phase 28: villagers
+  socket.on('talk_npc', (payload) => {
+    if (!payload || typeof payload.npcId !== 'string') return;
+    const result = roomManager.talkToNpc(socket.id, payload.npcId);
+    if ('error' in result) socket.emit('room_error', { message: result.error });
+    else socket.emit('npc_dialogue', result.payload);
+  });
+
+  socket.on('npc_heal', (payload) => {
+    if (!payload || typeof payload.npcId !== 'string') return;
+    emitItemResult(roomManager.healAtNpc(socket.id, payload.npcId));
+  });
 
   socket.on('forge_item', (payload) => {
     if (!payload || !isSlot(payload.slot)) return;
@@ -1337,6 +1362,10 @@ const roamingInterval = setInterval(() => {
   }
 }, ROAMING_STEP_MS);
 
+const npcInterval = setInterval(() => {
+  for (const { code, regionId, npcs } of roomManager.tickNpcs()) io.to(code).emit('npcs_moved', { regionId, npcs });
+}, NPC_STEP_MS);
+
 const blueCreatureInterval = setInterval(() => {
   const updates = roomManager.tickBlueCreature();
   for (const item of updates) {
@@ -1347,6 +1376,7 @@ const blueCreatureInterval = setInterval(() => {
 process.on('SIGINT', () => {
   clearInterval(roamingInterval);
   clearInterval(gmInterval);
+  clearInterval(npcInterval);
   clearInterval(blueCreatureInterval);
   roomManager.saveNow();
   process.exit(0);

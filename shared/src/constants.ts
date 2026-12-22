@@ -38,6 +38,24 @@ export const GAME_VIEW_HEIGHT = 960;
 export const MOVE_COOLDOWN_MS = 125;
 /** Phase 16: roaming monsters step twice as often (was 5000 ms). */
 export const ROAMING_STEP_MS = 2500;
+/** Phase 28: villagers think about a step this often and take it with this chance. */
+export const NPC_STEP_MS = 1200;
+export const NPC_STEP_CHANCE = 0.45;
+/** A villager waits this long for a player who stops next to it, and this long after talking. */
+export const NPC_WAIT_NEAR_MS = 6000;
+export const NPC_WAIT_TALK_MS = 15_000;
+/** The Sanador and other paid services still work this many squares away (the villager may have moved). */
+export const NPC_SERVICE_RANGE = 3;
+export const MAX_NPCS = 30;
+/** Size of a new inside map, and the limits of any inside map. */
+export const INTERIOR_WIDTH = 16;
+export const INTERIOR_HEIGHT = 12;
+export const INTERIOR_MIN_SIDE = 5;
+export const INTERIOR_MAX_SIDE = 40;
+/** Sanador: gold for a full heal. */
+export function healerCost(level: number): number {
+  return 5 + 2 * Math.max(1, level);
+}
 /** Phase 16: the blue creature ticks twice as often (was 2400 ms); jumps and hiding keep their old pace. */
 export const BLUE_CREATURE_STEP_MS = 1200;
 export const PORTAL_COOLDOWN_MS = 700;
@@ -1523,6 +1541,12 @@ export function areaHub(regionId: string): string {
   const parent = lv?.parent;
   if (!parent || WORLD_LEVELS[parent]?.tier !== lv.tier) return regionId;
   return parent;
+}
+
+/** Phase 28: the inside of a house counts as part of the map outside (levels, key quest, boss). */
+export function registerInterior(id: string, outsideId: string): void {
+  const lv = WORLD_LEVELS[outsideId];
+  if (lv && !WORLD_LEVELS[id]) WORLD_LEVELS[id] = { ...lv, parent: areaHub(outsideId) };
 }
 
 // ---------------------------------------------------------------------------

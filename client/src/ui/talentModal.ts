@@ -85,7 +85,7 @@ export class TalentModal {
       respecHtml =
         cost === 0
           ? `<button type="button" id="talent-respec-btn" class="btn btn-secondary">${this.confirmRespec ? '¿Seguro? Toca otra vez' : 'Reiniciar gratis'}</button>`
-          : `<span class="tal-note">Reiniciar: ${cost} monedas en la Tienda.</span>`;
+          : `<span class="tal-note">Reiniciar: ${cost} monedas en la Tienda o con un Maestro.</span>`;
     }
 
     const html = `

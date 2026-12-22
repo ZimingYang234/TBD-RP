@@ -64,9 +64,11 @@
   .cell .mark.tr { top: 1px; right: 1px; }
   .cell .mark.bl { bottom: 1px; left: 1px; }
   .cell.swt { box-shadow: inset 0 0 0 3px #f472b6; }
+  .cell.zone { box-shadow: inset 0 0 0 2px #7dd3fc; }
+  .cell .npc { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell, 32px) * 0.8); line-height: 1; }
   .cell.csel { outline: 3px solid #a78bfa; outline-offset: -3px; z-index: 1; }
   textarea { font: inherit; background: #0d131b; color: #e5eef7; border: 1px solid #34465c; border-radius: 6px; padding: 4px 6px; width: 100%; min-height: 54px; resize: vertical; }
-  fieldset { border: 1px solid #2b3a4d; border-radius: 8px; padding: 6px 8px; margin: 8px 0; }
+  fieldset { border: 1px solid #2b3a4d; border-radius: 8px; padding: 6px 8px; margin: 8px 0; min-width: 0; }
   legend { font-size: 0.8rem; color: #9fb3c8; padding: 0 4px; }
   .act { border: 1px solid #34465c; border-radius: 8px; padding: 6px; margin: 6px 0; background: #121a25; }
   .act-head { display: flex; gap: 4px; align-items: center; font-size: 0.82rem; font-weight: 700; }
@@ -223,6 +225,10 @@
       <h2 id="contentTitle">Contenido</h2>
       <div id="contentBody"></div>
     </div>
+    <div class="panel" id="roomPanel" style="display:none">
+      <h2>🏠 Sala interior</h2>
+      <div id="roomBody"></div>
+    </div>
     <div class="panel" id="portalPanel">
       <h2>Portal</h2>
       <div id="portalBody"><p class="hint">Elige la herramienta Seleccionar y toca un portal 🌀, o pinta uno nuevo con Portal.</p></div>
@@ -317,10 +323,11 @@
   const ZOOM_STEPS = [8, 10, 12, 14, 16, 20, 24, 28, 32];
   // Phase 18: map content (events, secrets, chests, enemies, triggers)
   let tab = 'tiles';        // tiles | content | enemies
-  let ctool = 'event';      // event | secret | chest | trigger
-  let sel = null;           // { kind: 'event'|'chest', x, y } or { kind: 'secret'|'trigger', id }
-  let moving = false;       // the next click moves the selected secret / trigger
+  let ctool = 'event';      // event | secret | chest | trigger | npc
+  let sel = null;           // { kind: 'event'|'chest', x, y } or { kind: 'secret'|'trigger'|'npc', id }
+  let moving = false;       // the next click moves the selected secret / trigger / villager
   let pickSwitch = -1;      // action index whose switch squares are picked on the map
+  let areaPick = null;      // Phase 28: corners of a villager's area picked so far ([] | [{x,y}]), null = not picking
   let walkState = null;     // { switched: { "x,y": ch }, fired: Set } while walking
   // Phase 27: decorations (list and drawings come from the game: /editor/decor.js and decorDraw.js)
   let DECOR = null;         // module: DECOR_DEFS, DECOR_BY_ID, decorSquares, decorBlocked...
@@ -367,7 +374,7 @@
     if (!prev) return;
     const s = JSON.parse(prev);
     d.rows = s.rows; d.spawn = s.spawn; d.portals = s.portals; d.content = s.content;
-    selPortal = -1; moving = false; pickSwitch = -1; selDecor = null;
+    selPortal = -1; moving = false; pickSwitch = -1; areaPick = null; selDecor = null;
     render();
   }
 
@@ -384,12 +391,12 @@
     $('palette').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { brush = b.dataset.ch; tool = 'paint'; refreshButtons(); }));
     $('brushSizes').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { brushSize = Number(b.dataset.size); tool = 'paint'; refreshButtons(); }));
     $('tabs').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
-      tab = b.dataset.tab; sel = null; moving = false; pickSwitch = -1; selPortal = -1; selDecor = null; refreshButtons(); render();
+      tab = b.dataset.tab; sel = null; moving = false; pickSwitch = -1; areaPick = null; selPortal = -1; selDecor = null; refreshButtons(); render();
     }));
-    const ctools = [['event', '❗ Evento de casilla'], ['secret', '🔸 Lugar secreto'], ['chest', '📦 Cofre'], ['trigger', '⚡ Disparador']];
+    const ctools = [['event', '❗ Evento de casilla'], ['secret', '🔸 Lugar secreto'], ['chest', '📦 Cofre'], ['trigger', '⚡ Disparador'], ['npc', '🧑‍🌾 Aldeano']];
     $('ctools').innerHTML = ctools.map(([k, l]) => `<button data-ctool="${k}">${l}</button>`).join('');
     $('ctools').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
-      ctool = b.dataset.ctool; sel = null; moving = false; pickSwitch = -1; refreshButtons(); render();
+      ctool = b.dataset.ctool; sel = null; moving = false; pickSwitch = -1; areaPick = null; refreshButtons(); render();
     }));
     buildDecorTools();
     $('zoomOut').addEventListener('click', () => stepZoom(-1));
@@ -432,12 +439,13 @@
       secret: 'Toca una casilla libre para poner un lugar secreto 🔸, o toca uno para editarlo.',
       chest: 'Toca una casilla de cofre 📦 para elegir su rareza.',
       trigger: 'Toca una casilla libre para poner un disparador ⚡ (cartel, PNJ, trampa, puerta...), o toca uno para editarlo.',
+      npc: 'Toca una casilla libre para poner un aldeano, o toca uno para editarlo. Puede pasear, hablar y dar un servicio.',
     };
     $('ctoolHint').textContent = hints[ctool] || '';
   }
   function fillRegionSelect() {
     $('regionSel').innerHTML = data.regions.map((r) =>
-      `<option value="${r.id}">${dirty.has(r.id) ? '● ' : ''}${esc(r.name)}${r.disabled ? ' (desactivado)' : ''}${r.edited ? ' ✎' : ''}</option>`).join('');
+      `<option value="${r.id}">${dirty.has(r.id) ? '● ' : ''}${r.interior ? '🏠 ' : ''}${esc(r.name)}${r.disabled ? ' (desactivado)' : ''}${r.edited ? ' ✎' : ''}</option>`).join('');
     $('regionSel').value = cur;
   }
 
@@ -451,6 +459,7 @@
     const selTrig = viewId === cur && sel && sel.kind === 'trigger' ? ct.triggers.find((t) => t.id === sel.id) : null;
     const swSet = new Set();
     if (selTrig) selTrig.actions.forEach((a) => { if (a.type === 'switch') a.squares.forEach(([sx, sy]) => swSet.add(`${sx},${sy}`)); });
+    const zone = mode === 'edit' && tab === 'content' && sel && sel.kind === 'npc' ? (ct.npcs.find((n) => n.id === sel.id) || {}).area : null;
     let html = '';
     for (let y = 0; y < d.rows.length; y++) {
       for (let x = 0; x < d.rows[y].length; x++) {
@@ -458,6 +467,7 @@
         const t = TILE[ch] || { color: '#555', icon: ch };
         const cls = ['cell'];
         if (swSet.has(`${x},${y}`)) cls.push('swt');
+        if (zone && x >= zone.x && y >= zone.y && x < zone.x + zone.w && y < zone.y + zone.h) cls.push('zone');
         if (mode === 'edit' && tab === 'content' && isSelectedAt(x, y)) cls.push('csel');
         const pi = d.portals.findIndex((p) => p.x === x && p.y === y);
         if (mode === 'edit' && pi >= 0 && pi === selPortal) cls.push('sel');
@@ -471,6 +481,8 @@
         if (sec) marks += `<span class="mark br" title="Lugar secreto ${esc(sec.id)}">${sec.piece ? '🗝️' : '🔸'}</span>`;
         const trg = ct.triggers.find((tr) => tr.x === x && tr.y === y);
         if (trg) marks += `<span class="mark tr" title="Disparador ${esc(trg.id)}">${trg.visible === 'sign' || trg.visible === 'npc' ? esc(trg.icon || (trg.visible === 'sign' ? '🪧' : '🧙')) : '⚡'}</span>`;
+        const npc = ct.npcs.find((n) => n.x === x && n.y === y);
+        if (npc) marks += `<span class="npc" title="${esc(npc.name)}">${esc(npcIcon(npc))}</span>`;
         if (ch === 'E' && ct.tileEvents[`${x},${y}`]) marks += '<span class="mark bl" title="Evento fijo">📜</span>';
         if (ch === 'H') {
           const chest = ct.chests.find((c) => c.x === x && c.y === y);
@@ -511,6 +523,7 @@
     $('undoBtn').disabled = mode !== 'edit' || !draft(cur).history.length;
     $('portalPanel').style.display = tab === 'tiles' || mode !== 'edit' ? '' : 'none';
     $('contentPanel').style.display = tab !== 'tiles' && mode === 'edit' ? '' : 'none';
+    renderRoomPanel();
     renderPortalPanel();
     renderContentPanel();
     renderIssues();
@@ -532,7 +545,7 @@
     if (!sel) return false;
     const c = draft(cur).content;
     if (sel.kind === 'event' || sel.kind === 'chest') return sel.x === x && sel.y === y;
-    const list = sel.kind === 'secret' ? c.secrets : c.triggers;
+    const list = listOf(c, sel.kind);
     const it = list.find((i) => i.id === sel.id);
     return Boolean(it && it.x === x && it.y === y);
   }
@@ -547,6 +560,7 @@
     }
     const td0 = region(p.targetRegionId) ? draft(p.targetRegionId) : d;
     const tw = td0.rows[0].length, th = td0.rows.length;
+    const inside = region(p.targetRegionId) && region(p.targetRegionId).interior;
     const opts = data.regions.map((r) => `<option value="${r.id}" ${r.id === p.targetRegionId ? 'selected' : ''}>${esc(r.name)}${r.disabled ? ' (desactivado)' : ''}</option>`).join('');
     const locks = [];
     if (p.requiresAreaKey) locks.push(`Necesita la llave completa de ${esc(p.requiresAreaKey)}`);
@@ -562,7 +576,10 @@
         <button id="pPick">Elegir en el mapa</button></div>
       <div class="row"><label>Nivel mín.</label><input type="number" id="pMin" min="1" max="99" placeholder="ninguno" value="${p.minLevel ?? ''}" /></div>
       ${locks.length ? `<p class="hint">🔒 ${locks.join('<br>🔒 ')}<br>(se mantiene)</p>` : ''}
+      <div class="row">${inside ? '<button id="pEnter">🏠 Editar la sala</button>' : '<button id="pRoom" title="Crea una sala y une esta puerta con ella">🏠 Nueva sala interior</button>'}</div>
       <div class="row"><button class="danger" id="pDel">Borrar portal</button></div>`;
+    if ($('pEnter')) $('pEnter').addEventListener('click', () => openMap(p.targetRegionId));
+    if ($('pRoom')) $('pRoom').addEventListener('click', () => newInterior(p));
     const upd = (fn) => { pushHistory(); fn(); render(); };
     $('pLabel').addEventListener('change', (e) => upd(() => { p.label = e.target.value.slice(0, 60); }));
     $('pTarget').addEventListener('change', (e) => upd(() => {
@@ -585,6 +602,211 @@
       d.portals.splice(selPortal, 1);
       selPortal = -1;
     }));
+  }
+
+  // ---------- Phase 28: insides of houses ----------
+  function openMap(id) {
+    cur = id; viewId = id; mode = 'edit'; hero = null; walkState = null; selPortal = -1; sel = null; moving = false; pickSwitch = -1; areaPick = null; selDecor = null;
+    fillRegionSelect(); render();
+  }
+  /** A new room linked with a door: the door leads inside, the way out leaves one square below it. */
+  function newInterior(door) {
+    const from = region(cur);
+    let id;
+    // Random, not 1, 2, 3...: a room saved a minute ago may not be in this list yet
+    do id = `casa-${Math.random().toString(36).slice(2, 7)}`; while (region(id));
+    const names = new Set(data.regions.map((r) => r.name));
+    let n = 1;
+    while (names.has(`Casa ${n}`)) n++;
+    const { w, h } = data.interiorSize;
+    const mid = Math.floor(w / 2);
+    const rows = Array.from({ length: h }, (_, y) => (y < 2 || y === h - 1 ? '#'.repeat(w) : `#${'w'.repeat(w - 2)}#`));
+    rows[h - 1] = `${'#'.repeat(mid)}P${'#'.repeat(w - mid - 1)}`;
+    data.regions.push({
+      id, name: `Casa ${n}`, theme: 'interior', interior: true, outside: from.interior ? from.outside : from.id, isNew: true,
+      edited: false, disabled: false, rows, spawn: { x: mid, y: h - 2 },
+      portals: [{ x: mid, y: h - 1, label: '→ Salir', targetRegionId: from.id, targetX: door.x, targetY: Math.min(door.y + 1, draft(cur).rows.length - 1) }],
+      bossCorner: null, hasFights: false,
+      content: { tileEvents: {}, secrets: [], chests: [], enemies: null, triggers: [], decor: [], npcs: [], fromFile: [] },
+      codeSecrets: [], codeEnemies: [], codeEliteChance: 0, codeRoaming: 0,
+    });
+    pushHistory();
+    Object.assign(door, { label: `→ Casa ${n}`, targetRegionId: id, targetX: mid, targetY: h - 2 });
+    delete door.minLevel;
+    dirty.add(id);
+    openMap(id);
+    status('Sala creada y unida a la puerta. Al guardar se guardan las dos.');
+  }
+  /** The door square of a house or a cave (null for any other piece). */
+  function doorOf(piece) {
+    return DECOR.decorSquares(piece).find((s) => s.open) || null;
+  }
+  function renameInterior(id, name) {
+    const r = region(id);
+    const old = `→ ${r.name}`;
+    r.name = name;
+    dirty.add(id);
+    for (const other of data.regions) {
+      for (const p of draft(other.id).portals) {
+        if (p.targetRegionId !== id || p.label !== old) continue;
+        p.label = `→ ${name}`;
+        dirty.add(other.id);
+      }
+    }
+    fillRegionSelect(); refreshTags();
+  }
+  /** Adds or takes away one column (or row) in the middle, so walls and doors stay on the edges. */
+  function resizeStep(id, axis, grow) {
+    const d = draft(id);
+    const size = axis === 'x' ? d.rows[0].length : d.rows.length;
+    const mid = Math.floor(size / 2);
+    const to = (v) => (grow ? (v >= mid ? v + 1 : v) : v > mid ? v - 1 : v);
+    const gone = (v) => !grow && v === mid;
+    if (axis === 'y') { if (grow) d.rows.splice(mid, 0, [...d.rows[mid]].map((ch) => (ch === '#' || ch === 'P' ? '#' : data.switchTiles.includes(ch) ? ch : 'w'))); else d.rows.splice(mid, 1); }
+    else d.rows.forEach((row) => { if (grow) row.splice(mid, 0, row[mid] === '#' || row[mid] === 'P' ? '#' : data.switchTiles.includes(row[mid]) ? row[mid] : 'w'); else row.splice(mid, 1); });
+    const c = d.content;
+    const keep = (list) => list.filter((o) => !gone(o[axis])).map((o) => { o[axis] = to(o[axis]); return o; });
+    const lost = d.portals.filter((p) => gone(p[axis]));
+    d.portals = keep(d.portals);
+    // The way out never disappears: it goes to the square that took its place
+    for (const p of lost) if (!d.portals.some((q) => q.x === p.x && q.y === p.y)) { d.rows[p.y][p.x] = 'P'; d.portals.push(p); }
+    c.secrets = keep(c.secrets); c.chests = keep(c.chests); c.triggers = keep(c.triggers); c.npcs = keep(c.npcs); c.decor = keep(c.decor);
+    const k = axis === 'x' ? 0 : 1;
+    for (const t of c.triggers) for (const a of t.actions) if (a.type === 'switch') a.squares = a.squares.filter((q) => !gone(q[k])).map((q) => { const o = [...q]; o[k] = to(o[k]); return o; });
+    c.tileEvents = Object.fromEntries(Object.entries(c.tileEvents).flatMap(([key, ev]) => { const q = key.split(',').map(Number); if (gone(q[k])) return []; q[k] = to(q[k]); return [[q.join(','), ev]]; }));
+    d.spawn[axis] = to(d.spawn[axis]);
+    const w = d.rows[0].length, h = d.rows.length;
+    c.decor = c.decor.filter((p) => DECOR.decorSquares(p).every((q) => q.x >= 0 && q.y >= 0 && q.x < w && q.y < h));
+    for (const n of c.npcs) if (n.area) n.area = clipArea(n, n.area, w, h);
+    for (const r of data.regions) {
+      for (const p of draft(r.id).portals) {
+        if (p.targetRegionId !== id) continue;
+        const v = p[axis === 'x' ? 'targetX' : 'targetY'];
+        if (to(v) === v) continue;
+        p[axis === 'x' ? 'targetX' : 'targetY'] = to(v);
+        dirty.add(r.id);
+      }
+    }
+  }
+  function renderRoomPanel() {
+    const r = region(cur);
+    $('roomPanel').style.display = r.interior && mode === 'edit' ? '' : 'none';
+    $('restoreBtn').textContent = r.interior ? 'Borrar esta sala' : 'Volver al mapa original';
+    $('restoreBtn').title = r.interior ? 'Borra la sala guardada' : 'Borra el mapa guardado y vuelve al del código';
+    if (!r.interior || mode !== 'edit') return;
+    const d = draft(cur);
+    const { interiorMin: lo, interiorMax: hi } = data.limits;
+    $('roomBody').innerHTML = `
+      <div class="row"><label>Nombre</label><input type="text" id="rmName" maxlength="40" value="${esc(r.name)}" /></div>
+      <div class="row"><label>Tamaño</label><input type="number" id="rmW" min="${lo}" max="${hi}" value="${d.rows[0].length}" /> x <input type="number" id="rmH" min="${lo}" max="${hi}" value="${d.rows.length}" /></div>
+      <div class="row"><button id="rmOut">↩ Ir a ${esc((region(r.outside) || {}).name || 'fuera')}</button></div>
+      <p class="hint">Sin combates y con luz de interior. Para volver se pisa la puerta 🌀.</p>`;
+    $('rmName').addEventListener('change', (e) => { renameInterior(cur, e.target.value.trim() || r.name); render(); });
+    const resize = (axis, el) => {
+      const want = num(el.value, lo, hi);
+      upd(() => { for (let now = axis === 'x' ? d.rows[0].length : d.rows.length; now !== want; now += Math.sign(want - now)) resizeStep(cur, axis, want > now); });
+      fillRegionSelect();
+    };
+    $('rmW').addEventListener('change', (e) => resize('x', e.target));
+    $('rmH').addEventListener('change', (e) => resize('y', e.target));
+    $('rmOut').addEventListener('click', () => openMap(r.outside));
+  }
+
+  // ---------- Phase 28: villagers ----------
+  const listOf = (c, kind) => (kind === 'secret' ? c.secrets : kind === 'npc' ? c.npcs : c.triggers);
+  const npcIcon = (n) => n.emoji || (data.npcPics[n.pic] || {}).emoji || '🧑';
+  /** The part of an area that is inside the map; undefined when the villager is not in it. */
+  function clipArea(n, a, w, h) {
+    const x = Math.max(0, a.x), y = Math.max(0, a.y);
+    const right = Math.min(w, a.x + a.w), bottom = Math.min(h, a.y + a.h);
+    if (n.x < x || n.y < y || n.x >= right || n.y >= bottom) return undefined;
+    return { x, y, w: right - x, h: bottom - y };
+  }
+  function renderNpcForm(body, c) {
+    const n = c.npcs.find((i) => i.id === sel.id);
+    if (!n) { sel = null; body.innerHTML = ''; return; }
+    const d = draft(cur);
+    const w = d.rows[0].length, h = d.rows.length;
+    $('contentTitle').textContent = `Aldeano ${npcIcon(n)}`;
+    const extra = {
+      herrero: 'Al final del diálogo sale el botón de la Forja.',
+      sanador: 'Al final sale el botón para curarse del todo por oro (el precio sube con el nivel).',
+      tabernero: 'Después de tus líneas dice él solo una pista de la misión principal. También deja jugar a los dados.',
+      maestro: 'Al final sale el botón para reiniciar los talentos.',
+      tienda: 'Al final sale el botón de la tienda.',
+    }[n.role];
+    const pics = Object.entries(data.npcPics);
+    body.innerHTML = `
+      <div class="row"><label>Nombre</label><input type="text" id="npName" maxlength="40" value="${esc(n.name)}" /></div>
+      <div class="row"><label>Oficio</label><select id="npRole">${opt('', 'Ninguno: solo habla', n.role || '')}${Object.entries(data.npcRoles).map(([k, r]) => opt(k, r.name, n.role || '')).join('')}</select></div>
+      ${extra ? `<p class="hint">${extra}</p>` : ''}
+      <div class="row"><label>Dibujo</label><select id="npPic">${pics.map(([k, p]) => opt(k, `${p.emoji} ${p.name}`, n.pic)).join('')}${data.npcPics[n.pic] ? '' : opt(n.pic, n.pic, n.pic)}</select>
+        <input type="text" id="npEmoji" maxlength="8" value="${esc(n.emoji || '')}" placeholder="${esc((data.npcPics[n.pic] || {}).emoji || '🧑')}" title="Emoji mientras no haya dibujo (opcional)" style="max-width:52px" /></div>
+      <div class="row"><label>Posición</label><span>${n.x}, ${n.y}</span><button id="npMove" class="${moving ? 'on' : ''}">${moving ? 'Toca el mapa…' : 'Mover'}</button></div>
+      <div class="row"><label>Se mueve</label><select id="npWalk">${opt('0', 'No, se queda quieto', n.area ? '1' : '0')}${opt('1', 'Pasea por su zona', n.area ? '1' : '0')}</select></div>
+      ${n.area ? `<div class="row"><label>Zona</label><span>${n.area.w}x${n.area.h} desde ${n.area.x},${n.area.y}</span><button id="npArea" class="${areaPick ? 'on' : ''}">${areaPick ? (areaPick.length ? 'Toca la otra esquina…' : 'Toca una esquina…') : 'Elegir en el mapa'}</button></div>` : ''}
+      <fieldset><legend>Lo que dice (una línea por toque)</legend>
+        ${n.lines.map((l, j) => `<div class="row"><textarea data-nt="${j}" maxlength="300" style="min-height:40px;flex:1;min-width:0;width:auto">${esc(l.text)}</textarea><button class="mini" data-ndel="${j}" ${n.lines.length <= 1 ? 'disabled' : ''}>✕</button></div>`).join('')}
+        <div class="row"><button class="mini" id="npLine" ${n.lines.length >= 30 ? 'disabled' : ''}>+ línea</button></div>
+      </fieldset>
+      <div class="row"><button class="danger" id="npDel">Borrar aldeano</button></div>`;
+    bindText($('npName'), (v) => { n.name = v; });
+    $('npName').addEventListener('change', render);
+    $('npRole').addEventListener('change', (e) => upd(() => {
+      const isDefault = n.name === 'Aldeano' || Object.values(data.npcRoles).some((r) => r.name === n.name);
+      if (e.target.value) n.role = e.target.value; else delete n.role;
+      const r = data.npcRoles[n.role];
+      if (r) { n.pic = r.pic; if (isDefault) n.name = r.name; }
+    }));
+    $('npPic').addEventListener('change', (e) => upd(() => { n.pic = e.target.value; }));
+    bindText($('npEmoji'), (v) => { if (v.trim()) n.emoji = v.trim(); else delete n.emoji; });
+    $('npMove').addEventListener('click', () => { moving = !moving; areaPick = null; render(); });
+    $('npWalk').addEventListener('change', (e) => upd(() => {
+      areaPick = null;
+      if (e.target.value === '1') n.area = clipArea(n, { x: n.x - 3, y: n.y - 3, w: 7, h: 7 }, w, h); else delete n.area;
+    }));
+    if ($('npArea')) $('npArea').addEventListener('click', () => { areaPick = areaPick ? null : []; moving = false; render(); });
+    body.querySelectorAll('[data-nt]').forEach((el) => bindText(el, (v) => { n.lines[Number(el.dataset.nt)].text = v; }));
+    body.querySelectorAll('[data-ndel]').forEach((el) => el.addEventListener('click', () => upd(() => { n.lines.splice(Number(el.dataset.ndel), 1); })));
+    $('npLine').addEventListener('click', () => upd(() => { n.lines.push({ text: '...' }); }));
+    $('npDel').addEventListener('click', () => upd(() => { c.npcs = c.npcs.filter((i) => i !== n); sel = null; moving = false; areaPick = null; }));
+  }
+  function checkNpcs(d, errors, warns) {
+    const blocked = blockedIn(d);
+    if (d.content.npcs.length > data.limits.maxNpcs) errors.push(`Demasiados aldeanos: ${d.content.npcs.length} de ${data.limits.maxNpcs}.`);
+    for (const n of d.content.npcs) {
+      const who = `El aldeano ${n.name || n.id} (${n.x},${n.y})`;
+      const ch = d.rows[n.y]?.[n.x];
+      if (!WALKABLE(ch) || ch === 'P') errors.push(`${who} está en muro, agua o portal.`);
+      else if (blocked.has(`${n.x},${n.y}`)) warns.push(`${who} está debajo de una decoración que bloquea.`);
+      if (!String(n.name).trim()) errors.push(`${who} no tiene nombre.`);
+      if (n.lines.some((l) => !String(l.text).trim())) errors.push(`${who} tiene una línea vacía.`);
+      const door = d.portals.find((p) => Math.abs(p.x - n.x) + Math.abs(p.y - n.y) === 1);
+      if (door && !n.area) warns.push(`${who} está quieto delante de "${door.label}" y puede cerrar el paso.`);
+    }
+  }
+  /** Rules only for the insides of houses. */
+  function checkInterior(id, d, errors, warns) {
+    if (!region(id).interior) return;
+    const bad = [...new Set(d.rows.flat().filter((ch) => 'CAKQ'.includes(ch)))];
+    if (bad.length) errors.push(`Dentro de una casa no puede haber: ${bad.map((ch) => TILE[ch].name).join(', ')}.`);
+    if (!d.portals.length) errors.push('La sala no tiene salida: pinta un Portal.');
+    if (d.content.triggers.some((t) => t.actions.some((a) => a.type === 'fight'))) errors.push('Dentro de una casa un disparador no puede empezar una pelea.');
+    const doors = data.regions.flatMap((r) => draft(r.id).portals.filter((p) => p.targetRegionId === id).map((p) => ({ r, p })));
+    if (!doors.length) warns.push('Ninguna puerta lleva a esta sala.');
+    for (const out of d.portals) {
+      const mine = doors.filter((o) => o.r.id === out.targetRegionId);
+      if (mine.length && !mine.some(({ p }) => Math.abs(p.x - out.targetX) + Math.abs(p.y - out.targetY) <= 3)) {
+        warns.push(`"${out.label}" sale lejos de la puerta (${mine[0].p.x},${mine[0].p.y}): ¿has movido la casa?`);
+      }
+    }
+  }
+  /** This map and the unsaved ones joined to it by the door of a house: they are saved together. */
+  function saveGroup(id) {
+    const group = new Set([id]);
+    const joined = (a, b) => (region(a)?.interior || region(b)?.interior) && (draft(a).portals.some((p) => p.targetRegionId === b) || draft(b).portals.some((p) => p.targetRegionId === a));
+    for (const a of group) for (const b of dirty) if (!group.has(b) && region(b) && joined(a, b)) group.add(b);
+    return [...group];
   }
 
   // ---------- Phase 18: content forms ----------
@@ -635,17 +857,45 @@
       });
       return;
     }
-    if (moving && sel && (sel.kind === 'secret' || sel.kind === 'trigger')) {
+    if (areaPick && sel && sel.kind === 'npc') {
+      const n = c.npcs.find((i) => i.id === sel.id);
+      areaPick.push({ x, y });
+      if (!n || areaPick.length < 2) { render(); return; }
+      const [a, b] = areaPick;
+      const area = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x) + 1, h: Math.abs(a.y - b.y) + 1 };
+      areaPick = null;
+      if (!clipArea(n, area, d.rows[0].length, d.rows.length)) { render(); info(`La zona tiene que incluir a ${n.name} (${n.x},${n.y}).`); return; }
+      upd(() => { n.area = area; });
+      return;
+    }
+    if (moving && sel && ['secret', 'trigger', 'npc'].includes(sel.kind)) {
       if (!free) { info('Tiene que ser una casilla por la que se pueda caminar (y no un portal).'); return; }
-      const list = sel.kind === 'secret' ? c.secrets : c.triggers;
+      const list = listOf(c, sel.kind);
       if (list.some((i) => i.x === x && i.y === y && i.id !== sel.id)) { info('Ahí ya hay otro.'); return; }
       const it = list.find((i) => i.id === sel.id);
       moving = false;
-      if (it) upd(() => { it.x = x; it.y = y; });
+      if (it) upd(() => {
+        // The area of a villager goes with it
+        if (it.area) it.area = clipArea({ x, y }, { ...it.area, x: it.area.x + x - it.x, y: it.area.y + y - it.y }, d.rows[0].length, d.rows.length);
+        it.x = x; it.y = y;
+      });
       return;
     }
-    moving = false; pickSwitch = -1;
-    if (ctool === 'event') {
+    moving = false; pickSwitch = -1; areaPick = null;
+    if (ctool === 'npc') {
+      const ex = c.npcs.find((i) => i.x === x && i.y === y);
+      if (ex) sel = { kind: 'npc', id: ex.id };
+      else if (!free || blockedIn(d).has(`${x},${y}`)) { sel = null; info('Un aldeano tiene que estar en una casilla por la que se pueda caminar (y no un portal).'); }
+      else if (c.npcs.length >= data.limits.maxNpcs) info(`Máximo ${data.limits.maxNpcs} aldeanos por mapa.`);
+      else {
+        pushHistory();
+        const id = newId('a', new Set(c.npcs.map((n) => n.id)));
+        const n = { id, name: 'Aldeano', pic: 'aldeano', x, y, lines: [{ text: '¡Hola, viajeros!' }] };
+        n.area = clipArea(n, { x: x - 3, y: y - 3, w: 7, h: 7 }, d.rows[0].length, d.rows.length);
+        c.npcs.push(n);
+        sel = { kind: 'npc', id };
+      }
+    } else if (ctool === 'event') {
       if (ch !== 'E') { sel = null; info('Toca una casilla de Evento ❗ (píntala en la pestaña Casillas).'); }
       else sel = { kind: 'event', x, y };
     } else if (ctool === 'chest') {
@@ -688,13 +938,14 @@
       $('contentTitle').textContent = 'Contenido';
       const fixed = Object.keys(c.tileEvents).length;
       body.innerHTML = `<p class="hint">Elige una herramienta a la izquierda y toca el mapa.</p>
-        <p class="hint">En este mapa: ${fixed} evento(s) fijo(s), ${c.secrets.length} lugar(es) secreto(s), ${c.chests.length} cofre(s) con rareza, ${c.triggers.length} disparador(es).</p>`;
+        <p class="hint">En este mapa: ${fixed} evento(s) fijo(s), ${c.secrets.length} lugar(es) secreto(s), ${c.chests.length} cofre(s) con rareza, ${c.triggers.length} disparador(es), ${c.npcs.length} aldeano(s).</p>`;
       return;
     }
     if (sel.kind === 'event') return renderEventForm(body, c);
     if (sel.kind === 'chest') return renderChestForm(body, c);
     if (sel.kind === 'secret') return renderSecretForm(body, c);
     if (sel.kind === 'trigger') return renderTriggerForm(body, c);
+    if (sel.kind === 'npc') return renderNpcForm(body, c);
   }
 
   function eventFields(ev, prefix) {
@@ -1151,11 +1402,24 @@
       return;
     }
     const def = DECOR.DECOR_BY_ID[p.id];
+    const door = doorOf(p);
+    const doorPortal = door && draft(cur).portals.find((q) => q.x === door.x && q.y === door.y);
     body.innerHTML = `
       <div class="row"><label>Pieza</label><span>${esc(def.name)} (${def.w}x${def.h})</span></div>
       <div class="row"><label>Posición</label><span>${p.x}, ${p.y}</span></div>
       <label class="check"><input type="checkbox" id="dcBlocks" ${pieceBlocks(p) ? 'checked' : ''} /> Bloquea el paso</label>
-      <div class="row">${def.turns ? '<button id="dcTurn">↻ Girar (R)</button>' : ''}<button class="danger" id="dcDel">Borrar (Supr)</button></div>`;
+      <div class="row">${def.turns ? '<button id="dcTurn">↻ Girar (R)</button>' : ''}<button class="danger" id="dcDel">Borrar (Supr)</button></div>
+      ${door ? `<div class="row">${doorPortal ? `<span class="hint">Puerta: ${esc(doorPortal.label)}</span>` : ''}${doorPortal && region(doorPortal.targetRegionId)?.interior ? '<button id="dcEnter">🏠 Editar la sala</button>' : '<button id="dcRoom">🏠 Nueva sala interior</button>'}</div>` : ''}`;
+    if ($('dcEnter')) $('dcEnter').addEventListener('click', () => openMap(doorPortal.targetRegionId));
+    if ($('dcRoom')) $('dcRoom').addEventListener('click', () => {
+      if (doorPortal) { newInterior(doorPortal); return; }
+      pushHistory();
+      const d = draft(cur);
+      const made = { x: door.x, y: door.y, label: '→', targetRegionId: cur, targetX: door.x, targetY: door.y };
+      d.rows[door.y][door.x] = 'P';
+      d.portals.push(made);
+      newInterior(made);
+    });
     $('dcBlocks').addEventListener('change', (e) => {
       pushHistory();
       if (e.target.checked === def.blocks) delete p.blocks; else p.blocks = e.target.checked;
@@ -1230,6 +1494,8 @@
     }
     checkContent(id, d, errors, warns, infos);
     checkDecor(d, errors, warns);
+    checkNpcs(d, errors, warns);
+    checkInterior(id, d, errors, warns);
     const r = region(id);
     if (r.bossCorner && at(r.bossCorner.x, r.bossCorner.y) !== 'P' && !WALKABLE(at(r.bossCorner.x, r.bossCorner.y))) {
       // the game turns that tile into the boss tile anyway
@@ -1379,6 +1645,11 @@
     if (mode !== 'walk') return;
     const d = draft(viewId);
     const nx = hero.x + dx, ny = hero.y + dy;
+    const npc = d.content.npcs.find((n) => n.x === nx && n.y === ny);
+    if (npc) {
+      const role = npc.role ? ` · (en el juego: ${data.npcRoles[npc.role].name})` : '';
+      $('walkMsg').textContent = `${npcIcon(npc)} ${npc.name}: ${npc.lines.map((l) => l.text).join(' ⏵ ')}${role}`; return;
+    }
     if (ny < 0 || nx < 0 || ny >= d.rows.length || nx >= d.rows[0].length || !WALKABLE(chAt(d, nx, ny)) || blockedIn(d).has(`${nx},${ny}`)) {
       $('walkMsg').textContent = '🚫 No se puede pasar.'; return;
     }
@@ -1419,7 +1690,8 @@
     // Phase 18: content sections (events, secrets, chests, enemies, triggers)
     const at = (x, y) => d.rows[y]?.[x];
     const c = d.content;
-    const out = { rows: d.rows.map((r) => r.join('')), spawn: d.spawn, portals };
+    const r = region(id);
+    const out = { ...(r.interior ? { type: 'interior', name: r.name, outside: r.outside } : {}), rows: d.rows.map((row) => row.join('')), spawn: d.spawn, portals };
     const tileEvents = {};
     for (const [k, ev] of Object.entries(c.tileEvents)) {
       const [x, y] = k.split(',').map(Number);
@@ -1432,6 +1704,7 @@
     if (c.enemies) out.enemies = c.enemies;
     if (c.triggers.length) out.triggers = c.triggers;
     if (c.decor.length) out.decor = c.decor;
+    if (c.npcs.length) out.npcs = c.npcs.map((n) => ({ ...n, name: n.name.trim() }));
     return JSON.stringify(out, null, 2) + '\n';
   }
   function b64(str) {
@@ -1464,17 +1737,26 @@
   $('saveBtn').addEventListener('click', async () => {
     const id = cur;
     if (check(id).errors.length) return;
+    const group = saveGroup(id);
+    const broken = group.find((g) => check(g).errors.length);
+    if (broken) { status(`⛔ Se guarda junto con ${esc(region(broken).name)}, que tiene errores: ábrelo y mira su Comprobación.`, false); return; }
     $('saveBtn').disabled = true;
     status('Guardando…');
     try {
-      const existing = await gh('GET', id);
-      await gh('PUT', id, { message: `Map editor: update ${id}`, content: b64(mapJson(id)), branch: BRANCH, ...(existing ? { sha: existing.sha } : {}) });
-      dirty.delete(id);
-      region(id).edited = true;
-      region(id).rows = draft(id).rows.map((r) => r.join(''));
-      region(id).content = clone(draft(id).content);
+      if (group.length > 1) {
+        // Both sides of a door in one commit: the game never sees a door without its room
+        await commitFiles(group.map((g) => ({ path: `server/maps/${g}.json`, base64: b64(mapJson(g)) })), `Map editor: update ${group.join(', ')}`, (msg) => status(esc(msg)));
+      } else {
+        const existing = await gh('GET', id);
+        await gh('PUT', id, { message: `Map editor: update ${id}`, content: b64(mapJson(id)), branch: BRANCH, ...(existing ? { sha: existing.sha } : {}) });
+      }
+      for (const g of group) {
+        const d = draft(g);
+        dirty.delete(g);
+        Object.assign(region(g), { edited: true, isNew: false, rows: d.rows.map((r) => r.join('')), content: clone(d.content), portals: clone(d.portals), spawn: { ...d.spawn } });
+      }
       fillRegionSelect();
-      status('✅ Guardado. Render lo publicará en 3-5 minutos.', true);
+      status(`✅ Guardado${group.length > 1 ? ` (${group.map((g) => esc(region(g).name)).join(', ')})` : ''}. Render lo publicará en 3-5 minutos.`, true);
     } catch (err) {
       status('⛔ ' + esc(err.message), false);
     }
@@ -1482,13 +1764,15 @@
   });
   $('restoreBtn').addEventListener('click', async () => {
     const id = cur;
-    if (!confirm(`¿Borrar el mapa guardado de ${region(id).name} y volver al del código? No se puede deshacer.`)) return;
+    const room = region(id).interior;
+    if (room && region(id).isNew) { status('Esta sala aún no está guardada: usa «Descartar cambios».'); return; }
+    if (!confirm(room ? `¿Borrar la sala ${region(id).name}? Su puerta queda cerrada. No se puede deshacer.` : `¿Borrar el mapa guardado de ${region(id).name} y volver al del código? No se puede deshacer.`)) return;
     status('Borrando…');
     try {
       const existing = await gh('GET', id);
       if (!existing) { status('Este mapa ya usa el del código.'); return; }
       await gh('DELETE', id, { message: `Map editor: restore ${id}`, sha: existing.sha, branch: BRANCH });
-      status('✅ Borrado. En 3-5 minutos el juego vuelve al mapa original. Recarga el editor después.', true);
+      status(room ? '✅ Sala borrada. Borra también el portal de su puerta.' : '✅ Borrado. En 3-5 minutos el juego vuelve al mapa original. Recarga el editor después.', true);
     } catch (err) {
       status('⛔ ' + esc(err.message), false);
     }
@@ -2045,15 +2329,15 @@
     artRender();
   });
 
-  /** All the pictures in one commit, so Render rebuilds once. */
-  async function artCommit(files, message) {
+  /** Several files in one commit, so Render rebuilds once. */
+  async function commitFiles(files, message, say) {
     const blobs = [];
     for (const f of files) {
-      artStatus(`Subiendo ${blobs.length + 1}/${files.length}: ${f.path.split('/').pop()}…`);
+      say(`Subiendo ${blobs.length + 1}/${files.length}: ${f.path.split('/').pop()}…`);
       const blob = await ghApi('POST', 'git/blobs', { content: f.base64, encoding: 'base64' });
       blobs.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha });
     }
-    artStatus('Guardando…');
+    say('Guardando…');
     for (let attempt = 1; ; attempt++) {
       const ref = await ghApi('GET', `git/ref/heads/${BRANCH}`);
       if (!ref) throw new Error('El token no tiene permiso en TBD-RP.');
@@ -2078,7 +2362,7 @@
     artRender();
     try {
       const files = chosen.map((c) => ({ c, url: c.out.toDataURL('image/png'), path: `client/public/art/${sheet.type}/${c.id}.png` }));
-      const changed = await artCommit(files.map((f) => ({ path: f.path, base64: f.url.split(',')[1] })), `Editor: update art ${sheet.id} (${files.length})`);
+      const changed = await commitFiles(files.map((f) => ({ path: f.path, base64: f.url.split(',')[1] })), `Editor: update art ${sheet.id} (${files.length})`, artStatus);
       files.forEach((f) => { f.c.saved = true; artSaved[`${sheet.type}/${f.c.id}`] = f.url; });
       artStatus(changed ? `✅ ${files.length} imágenes guardadas. Render las publicará en 3-5 minutos.` : 'Estas imágenes ya estaban guardadas.', true);
     } catch (err) {
@@ -2089,12 +2373,24 @@
   });
 
   // ---------- Misc ----------
-  $('regionSel').addEventListener('change', (e) => { cur = e.target.value; viewId = cur; mode = 'edit'; hero = null; walkState = null; selPortal = -1; sel = null; moving = false; pickSwitch = -1; selDecor = null; render(); });
+  $('regionSel').addEventListener('change', (e) => openMap(e.target.value));
   $('undoBtn').addEventListener('click', undo);
   $('walkBtn').addEventListener('click', () => (mode === 'walk' ? stopWalk() : startWalk()));
   $('resetDraftBtn').addEventListener('click', () => {
     if (!dirty.has(cur) || !confirm('¿Quitar los cambios sin guardar de este mapa?')) return;
-    delete drafts[cur]; dirty.delete(cur); selPortal = -1; selDecor = null; fillRegionSelect(); render();
+    const gone = region(cur);
+    delete drafts[cur]; dirty.delete(cur);
+    if (gone.isNew) {
+      // The room was never saved: its doors go too
+      data.regions = data.regions.filter((r) => r !== gone);
+      for (const d of Object.values(drafts)) {
+        for (const p of d.portals.filter((q) => q.targetRegionId === gone.id)) d.rows[p.y][p.x] = '.';
+        d.portals = d.portals.filter((q) => q.targetRegionId !== gone.id);
+      }
+      openMap(gone.outside);
+      return;
+    }
+    selPortal = -1; sel = null; moving = false; areaPick = null; selDecor = null; fillRegionSelect(); render();
   });
   window.addEventListener('beforeunload', (e) => { if (dirty.size || schedDirty || artUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
 

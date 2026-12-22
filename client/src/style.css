@@ -384,6 +384,24 @@ body {
   border: 1px solid rgba(167, 139, 250, 0.55);
 }
 
+.map-npc-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2px 7px;
+  border: 1px solid rgba(134, 239, 172, 0.45);
+  border-radius: 6px;
+  background: rgba(12, 32, 22, 0.9);
+  color: #dcfce7;
+  font: 700 clamp(10px, 0.95vw, 13px)/1.2 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  white-space: nowrap;
+}
+
+.map-npc-label.near {
+  border-color: #fcd34d;
+  background: rgba(60, 42, 8, 0.94);
+  color: #fef3c7;
+}
+
 .map-player-label {
   background: rgba(14, 17, 26, 0.92);
   color: #f8fafc;
@@ -4651,6 +4669,10 @@ body {
 .dialogue-body { flex: 1; min-width: 0; }
 .dialogue-speaker { font-weight: 900; color: #fcd34d; margin-bottom: 4px; }
 .dialogue-text { font-size: 1.02rem; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; }
+.dialogue-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.dialogue-actions .btn { min-height: 40px; }
+.dialogue-actions .btn:focus-visible { outline: 3px solid #fcd34d; outline-offset: 2px; }
+.dialogue-note { flex: 1; min-width: 140px; color: #fca5a5; font-size: 0.92rem; }
 .dialogue-more { margin-top: 8px; font-size: 0.75rem; color: #9fb3c8; text-align: right; }
 
 /* Phase 19: game master panel, banners and the events badge */

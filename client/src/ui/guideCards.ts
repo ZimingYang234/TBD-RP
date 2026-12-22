@@ -31,6 +31,7 @@ import {
   DODGE_MEDIUM_PCT,
   DODGE_PERFECT_PCT,
   DR_CAP,
+  healerCost,
   DUO_BAR_MAX,
   DUO_GAIN_HIT,
   DUO_GAIN_PERFECT_DODGE,
@@ -836,7 +837,7 @@ function addRules(
     chip('🔝', `máx. ${TALENT.cap}`, 'Puntos'),
   ]);
   rule(T, '⚔️', 'Talentos exclusivos', ['Solo un Legendario por árbol.', 'Las marcadas con ⚔️ son pareja: aprendes una de las dos.']);
-  rule(T, '♻️', 'Reiniciar talentos', [`Gratis antes del nivel ${TALENT.freeRespecBelow}. Después se paga en la Tienda.`], [
+  rule(T, '♻️', 'Reiniciar talentos', [`Gratis antes del nivel ${TALENT.freeRespecBelow}. Después se paga en la Tienda o a un Maestro.`], [
     chip('🪙', `${respecCost(TALENT.freeRespecBelow)}+ oro`, `Desde el nivel ${TALENT.freeRespecBelow}`),
   ]);
   rule(T, '📜', 'Pergaminos', ['Enseñan una habilidad a cualquier clase. Se usan en la Mochila.', 'No gastan puntos de talento.'], [
@@ -885,6 +886,13 @@ function addRules(
     chip('⛲', seconds(SPRING_COOLDOWN_MS), 'Fuente'),
     chip('💚', pct(SPRING_HEAL_PCT), 'Cura de la Fuente'),
     chip('👑', minutes(BOSS_COOLDOWN_MS), 'Jefe vencido'),
+  ]);
+  rule(W, '🏘️', 'Aldeas y casas', ['Entra por la puerta iluminada: todo el grupo va contigo. Dentro no hay combates.', 'Acércate a un aldeano y pulsa E o tócalo para hablar.'], [
+    chip('🔨', 'Herrero', 'Abre la Forja'),
+    chip('💚', `Sanador: ${healerCost(1)}+ oro`, 'Cura toda tu Vida (sube con tu nivel)'),
+    chip('🍺', 'Tabernero', 'Rumores de la misión y dados'),
+    chip('♻️', 'Maestro', 'Reinicia tus talentos'),
+    chip('🛒', 'Tienda', 'Compra y vende'),
   ]);
   rule(W, '🌳', 'Decorados', ['Árboles, casas, rocas y tiendas cortan el paso.', 'Si pasas por detrás, su parte alta se vuelve transparente.']);
   rule(W, '🏆', 'Botín de jefe', ['Su legendario es seguro la primera vez que lo vence la sala.', 'Cada jefe da también una Ficha Dorada.'], [

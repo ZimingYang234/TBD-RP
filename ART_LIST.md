@@ -6,7 +6,7 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 The `ground` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
-`[x]` = the file exists. Done: 169/274.
+`[x]` = the file exists. Done: 169/283.
 
 ## Sheets
 
@@ -49,6 +49,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **tiles-6** (3 columns x 3 rows): spikes, goblin_banner, cage, bone_pile, skull_pole, weapon_rack, war_drum, cooking_pot, palisade
 - **ground-1** (3 columns x 3 rows): grass, grass_light, grass_dark, grass_dry, path, dirt, sand, stone_floor, wood_floor
 - **ground-2** (2 columns x 2 rows): water, wall, bridge, stairs
+- **npcs-2** (3 columns x 3 rows): herrero, sanador, tabernero, maestro, aldeano, aldeana, anciano, anciana, nino
 
 ## Characters (class_race)
 
@@ -65,6 +66,15 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 ## NPCs
 
 - [x] `npcs/mercader.png` — Mercader del Reino — friendly travelling merchant with a big backpack, moustache and coin purse
+- [ ] `npcs/aldeano.png` — Aldeano — young male farmer with a straw hat and brown vest
+- [ ] `npcs/aldeana.png` — Aldeana — young female farmer with a headscarf, green dress and white apron
+- [ ] `npcs/anciano.png` — Anciano — old man with a grey beard, leaning on a walking stick
+- [ ] `npcs/anciana.png` — Anciana — old woman with grey hair in a bun and a purple shawl
+- [ ] `npcs/nino.png` — Niño — small boy with messy hair, patched trousers and a wooden toy sword
+- [ ] `npcs/herrero.png` — Herrero — strong bearded blacksmith with a leather apron, holding a hammer
+- [ ] `npcs/sanador.png` — Sanador — kind healer in white and green robes, holding a glowing herb staff
+- [ ] `npcs/tabernero.png` — Tabernero — cheerful tavern keeper with rolled-up sleeves, holding a beer mug
+- [ ] `npcs/maestro.png` — Maestro — wise old master in a blue robe with a long white beard, holding a book
 
 ## Enemies
 

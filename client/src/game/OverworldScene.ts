@@ -21,6 +21,7 @@ import {
   type GmChest,
   type PortalDef,
   type ItemRarity,
+  type NpcSpot,
   type PlayerClass,
   type PublicPlayerState,
   type PublicRoomState,
@@ -31,6 +32,8 @@ import { getSavedQuality, type GraphicsQuality } from '../ui/quality';
 import { DecorLayer, SORT_ORDER, sortDepth } from './decorLayer';
 import { drawGround, drawPictureEdges, groundUnder, hash2D } from './ground';
 import { groundArtCount, groundPicture, loadGroundArt, paintGroundPictures } from './groundArt';
+import { addInsideLight } from './insideLight';
+import { NpcLayer } from './npcLayer';
 import { findPath, type Step } from './pathfinding';
 import { THEME_PALETTES, type ThemePalette } from './palettes';
 
@@ -94,6 +97,14 @@ export class OverworldScene extends Phaser.Scene {
   private propObjects: Phaser.GameObjects.GameObject[] = [];
   /** Phase 27: trees, houses, tents... */
   private readonly decor = new DecorLayer(this);
+  /** Phase 28: villagers, and the one my player is walking to. */
+  private readonly npcs = new NpcLayer(this, {
+    overlay: () => this.ensureDomOverlay(),
+    placeLabel: (el, x, y) => this.positionDomLabel(el, x, y),
+    glide: (outer, body, x, y, ms, onUpdate) => this.glideTo(outer, body, x, y, ms, onUpdate),
+  });
+  private talkTo: string | null = null;
+  private onTalk: ((npcId: string) => void) | null = null;
   /** Phase 13: soft glow on hidden secret spots next to my player. */
   private secretGlows = new Map<string, Phaser.GameObjects.Arc>();
   private roamingSprites = new Map<string, Phaser.GameObjects.Container>();
@@ -160,6 +171,21 @@ export class OverworldScene extends Phaser.Scene {
     else this.game.loop.wake();
   }
 
+  /** Phase 28: who sends "talk to this villager" to the server. */
+  public setTalkHandler(onTalk: (npcId: string) => void): void {
+    this.onTalk = onTalk;
+  }
+
+  /** Phase 28: E key. */
+  public talkToNearest(): void {
+    const id = this.inputBlocked ? null : this.npcs.nearest();
+    if (id) this.onTalk?.(id);
+  }
+
+  public moveNpcs(regionId: string, spots: NpcSpot[]): void {
+    if (this.isSceneReady && this.renderedRegionId === regionId) this.npcs.moveAll(spots);
+  }
+
   /** Phase 6: portal label with the destination's level range, skulls and Pase de Riesgo state. */
   private portalLabelText(portal: PortalDef): string {
     let text = portal.label;
@@ -212,6 +238,7 @@ export class OverworldScene extends Phaser.Scene {
       }
       this.syncPlayers(room.players, regionChanged);
       this.syncRoamingMonsters(room.roamingMonsters ?? []);
+      this.npcs.sync(room);
       this.syncBlueCreature(room.blueCreature ?? null);
       this.syncGmObjects(room.gmChests ?? [], room.gmBoss ?? null);
       this.spawnQuestBoards(room.map);
@@ -560,8 +587,25 @@ export class OverworldScene extends Phaser.Scene {
       const tx = Math.floor(pointer.worldX / TILE_SIZE);
       const ty = Math.floor(pointer.worldY / TILE_SIZE);
       if (tx < 0 || ty < 0 || tx >= this.room.map.width || ty >= this.room.map.height) return;
+      // Phase 28: tap a villager, its name or its head (one square up) to talk, walking there first
+      const at = pointer.event instanceof MouseEvent ? pointer.event : (pointer.event as TouchEvent).changedTouches?.[0];
+      const npc =
+        this.npcs.at(tx, ty) ??
+        (at ? this.npcs.atLabel(at.clientX, at.clientY) : null) ??
+        (this.isWalkableTile(tx, ty) ? null : this.npcs.at(tx, ty + 1));
+      if (npc) {
+        if (this.npcs.isNear(npc)) {
+          this.clearClickTarget();
+          this.onTalk?.(npc);
+        } else {
+          this.clickRetries = 0;
+          this.walkToNpc(npc);
+        }
+        return;
+      }
       if (!this.isWalkableTile(tx, ty)) return;
 
+      this.talkTo = null;
       this.clickRetries = 0;
       this.planClickPath({ x: tx, y: ty });
     });
@@ -632,6 +676,7 @@ export class OverworldScene extends Phaser.Scene {
       this.redrawMap();
       this.syncPlayers(this.room.players, true);
       this.syncRoamingMonsters(this.room.roamingMonsters ?? []);
+      this.npcs.sync(this.room);
       this.syncBlueCreature(this.room.blueCreature ?? null);
       this.syncGmObjects(this.room.gmChests ?? [], this.room.gmBoss ?? null);
       this.showRegionBanner(this.room.map.name, this.room.map.subtitle);
@@ -656,6 +701,12 @@ export class OverworldScene extends Phaser.Scene {
     if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
       return;
     }
+    if (this.talkTo && this.npcs.isNear(this.talkTo) && this.predictedSteps.length === 0) {
+      const id = this.talkTo;
+      this.clearClickTarget();
+      this.onTalk?.(id);
+      return;
+    }
     if (time - this.lastMoveSentAt < MOVE_COOLDOWN_MS) return;
 
     const keyDir = this.readDirectionInput();
@@ -674,9 +725,18 @@ export class OverworldScene extends Phaser.Scene {
   }
 
   private clearClickTarget(): void {
+    this.talkTo = null;
     this.clickTarget = null;
     this.clickPath = [];
     this.clickMarker?.setVisible(false);
+  }
+
+  /** Phase 28: goes next to a villager (its own square is blocked, so the way ends beside it). */
+  private walkToNpc(id: string): void {
+    const spot = this.npcs.spotOf(id);
+    if (!spot) return;
+    this.planClickPath(spot);
+    if (this.clickTarget) this.talkTo = id;
   }
 
   /** Works out the way to a square; when it cannot be reached, to the closest one that can. */
@@ -711,7 +771,7 @@ export class OverworldScene extends Phaser.Scene {
     const { map } = this.room;
     if (x < 0 || y < 0 || x >= map.width || y >= map.height) return false;
     const tile = map.tiles[y]?.[x];
-    return tile !== 'wall' && tile !== 'water' && !decorBlocked(map).has(`${x},${y}`);
+    return tile !== 'wall' && tile !== 'water' && !decorBlocked(map).has(`${x},${y}`) && !this.npcs.at(x, y);
   }
 
   private readClickStepDirection(): Direction | null {
@@ -723,6 +783,13 @@ export class OverworldScene extends Phaser.Scene {
     const meY = me.tileY;
 
     if (this.clickTarget.x === meX && this.clickTarget.y === meY) {
+      // The villager walked away meanwhile: follow it a few times
+      const npc = this.talkTo;
+      if (npc && this.npcs.isNear(npc)) return null;
+      if (npc && ++this.clickRetries <= MAX_CLICK_RETRIES) {
+        this.walkToNpc(npc);
+        return null;
+      }
       this.clearClickTarget();
       return null;
     }
@@ -733,6 +800,7 @@ export class OverworldScene extends Phaser.Scene {
     if (!isNext(this.clickPath[0])) {
       this.clickRetries += 1;
       if (this.clickRetries > MAX_CLICK_RETRIES) this.clearClickTarget();
+      else if (this.talkTo) this.walkToNpc(this.talkTo);
       else this.planClickPath(this.clickTarget);
     }
     const next = this.clickPath.shift();
@@ -757,6 +825,7 @@ export class OverworldScene extends Phaser.Scene {
     }
     this.propObjects = [];
     this.decor.clear();
+    this.npcs.clear();
     for (const el of this.domPortalEls) {
       el.remove();
     }
@@ -1069,6 +1138,15 @@ export class OverworldScene extends Phaser.Scene {
               g.fillCircle(px + 18, py + 42, 2);
             }
           }
+        } else if (tile === 'portal' && map.portals.some((p) => p.door && p.x === x && p.y === y)) {
+          // Phase 28: the door of a house: a mat on the floor
+          g.fillStyle(0x3f2a1a, 1);
+          g.fillRect(px, py, B, B);
+          g.fillStyle(0x8a5a2b, 1);
+          g.fillRoundedRect(px + 8, py + 14, B - 16, B - 28, 6);
+          g.fillStyle(0xc68a48, 1);
+          g.fillRect(px + 14, py + 22, B - 28, 5);
+          g.fillRect(px + 14, py + B - 27, B - 28, 5);
         } else if (tile === 'portal') {
           g.fillStyle(palette.pathBase, 1);
           g.fillRect(px, py, B, B);
@@ -1107,6 +1185,11 @@ export class OverworldScene extends Phaser.Scene {
     for (const portal of map.portals) {
       const cx = portal.x * TILE_SIZE + TILE_SIZE / 2;
       const cy = portal.y * TILE_SIZE + TILE_SIZE / 2;
+
+      if (portal.door) {
+        this.spawnDoor(portal, cx, cy);
+        continue;
+      }
 
       const ring = this.add
         .circle(cx, cy, TILE_SIZE * 0.34, palette.portalBase, 0.7)
@@ -1157,16 +1240,9 @@ export class OverworldScene extends Phaser.Scene {
       const labelY = placeBelow ? cy + TILE_SIZE * 0.625 : cy - TILE_SIZE * 0.625;
       const labelX = Math.max(76, Math.min(mapPixelWidth - 76, cx));
 
-      const overlay = this.ensureDomOverlay();
-      if (overlay) {
-        const portalEl = document.createElement('div');
-        portalEl.className = 'map-portal-label';
-        portalEl.textContent = this.portalLabelText(portal);
-        this.positionDomLabel(portalEl, labelX, labelY);
-        overlay.appendChild(portalEl);
-        this.domPortalEls.push(portalEl);
-      }
+      this.addPortalLabel(portal, labelX, labelY);
     }
+    if (map.interior) this.propObjects.push(...addInsideLight(this, map));
 
     // Phase 18: signs and NPCs (triggers placed in the editor)
     for (const sign of map.signs ?? []) {
@@ -1181,8 +1257,34 @@ export class OverworldScene extends Phaser.Scene {
       this.propObjects.push(shadow, icon);
     }
 
+    this.npcs.sync(this.room);
     this.updateCameraBounds();
     this.refreshDomLabels(true);
+  }
+
+  private addPortalLabel(portal: PortalDef, x: number, y: number): void {
+    const overlay = this.ensureDomOverlay();
+    if (!overlay) return;
+    const el = document.createElement('div');
+    el.className = 'map-portal-label';
+    el.textContent = this.portalLabelText(portal);
+    this.positionDomLabel(el, x, y);
+    overlay.appendChild(el);
+    this.domPortalEls.push(el);
+  }
+
+  /** Phase 28: a door instead of a magic portal: warm light and an arrow, in front of the house. */
+  private spawnDoor(portal: PortalDef, cx: number, cy: number): void {
+    const inside = Boolean(this.room?.map.interior);
+    const front = this.decor.covers(portal.x, portal.y);
+    const light = this.add.ellipse(cx, cy + TILE_SIZE * 0.1, TILE_SIZE * 0.8, TILE_SIZE * 0.7, 0xfcd34d, 0.32);
+    const arrow = this.add.triangle(cx, cy, 0, 12, 9, 0, 18, 12, 0xfff3c4, 0.95).setAngle(inside ? 180 : 0);
+    [light, arrow].forEach((part, i) => part.setDepth(front ? sortDepth(portal.y, SORT_ORDER.portal + i * 0.05) : 4 + i));
+    this.propObjects.push(light, arrow);
+    if (this.quality === 'high' && !this.reducedMotion()) {
+      this.tweens.add({ targets: light, alpha: { from: 0.2, to: 0.5 }, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+    this.addPortalLabel(portal, cx, cy + TILE_SIZE * (inside ? -0.7 : 0.7));
   }
 
   private spawnShopMarker(cx: number, cy: number): void {
@@ -1808,6 +1910,7 @@ export class OverworldScene extends Phaser.Scene {
 
   /** Phase 27: whoever stands lower on the screen is in front (my player wins ties). */
   private sortPlayer(playerId: string, bundle: PlayerSpriteBundle): void {
+    if (playerId === this.myPlayerId) this.npcs.setMe(bundle.tileX, bundle.tileY);
     bundle.container.setDepth(sortDepth(bundle.tileY, playerId === this.myPlayerId ? SORT_ORDER.me : SORT_ORDER.friend));
   }
 
