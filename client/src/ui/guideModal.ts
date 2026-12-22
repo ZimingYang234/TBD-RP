@@ -1,4 +1,5 @@
 import {
+  RACE_TUNING,
   APRENDIZ_DMG_PER_LEVEL,
   APRENDIZ_MIN_GAP,
   ATTACK_CRIT_MIN,
@@ -386,15 +387,15 @@ export class GuideModal {
       'Nadie pierde dos turnos seguidos.',
     ]));
     add('combate', 'estados-origen', 'Quién pone cada estado', table(['Estado', 'Origen'], [
-      ['🔥 Quemadura', 'Bola de Fuego, talentos de Fuego, ataques en área de jefes, algunos golpes pesados y objetos.'],
+      ['🔥 Quemadura', 'Bola de Fuego, talentos de Fuego, Hierro al Rojo, Runa Explosiva, ataques en área de jefes, algunos golpes pesados y objetos.'],
       ['☠️ Veneno', 'Talentos de Veneno, mordisco del Lobo Huargo, otros golpes pesados y objetos.'],
       ['💫 Aturdido', `Explosivo del Trasgo Minero. Descarga Certera (${pct(STATUS_TUNING.pierceStunChance)}, jefes ${pct(STATUS_TUNING.pierceStunChanceBoss)}). Juicio Real, Luna Llena y Rayo Certero.`],
       ['❄️ Congelado', 'Señor de la Escarcha, Manto Helado y talentos de Hielo.'],
-      ['😡 Furia', 'El cuerno de Gruk, a sus trasgos. Talentos de Mando y Gran Función.'],
-      ['💔 Débil', 'Golpe Furtivo, Plaga Final, Raíces, Abanico Cegador, Eclipse y golpes pesados de hielo, sirenas y brujas.'],
-      ['🐌 Lento', 'Tajo Sísmico, Esquirla, Lazo de Caza y golpe pesado del Yeti.'],
-      ['🛡️ Escudo', `Escudo de Grupo (${pct(STATUS_TUNING.groupShieldHp)} de vida), talentos de Escudo, Barrera Arcana, Camuflaje, Velo Lunar, Piel de Roble y enemigos que se escudan (${pct(STATUS_TUNING.enemyShieldHp)}).`],
-      ['💚 Regeneración', `Rescate: el aliado vuelve con ${STATUS_TUNING.rescueRegenTurns} turnos. Manantial y Piel de Roble.`],
+      ['😡 Furia', 'El cuerno de Gruk, a sus trasgos. Talentos de Mando, Gran Función, Obra Maestra, Pacto de Sangre y Última Resistencia.'],
+      ['💔 Débil', 'Golpe Furtivo, Plaga Final, Raíces, Abanico Cegador, Rugido, Caída de la Montaña, Eclipse y golpes pesados de hielo, sirenas y brujas.'],
+      ['🐌 Lento', 'Tajo Sísmico, Esquirla, Lazo de Caza, Temblor, Yunque del Cielo y golpe pesado del Yeti.'],
+      ['🛡️ Escudo', `Escudo de Grupo (${pct(STATUS_TUNING.groupShieldHp)} de vida), talentos de Escudo y de Yunque, Golpe de Escudo, Desafío, Rey de la Montaña, Runa Ancestral, Última Resistencia, Barrera Arcana, Camuflaje, Velo Lunar, Piel de Roble y enemigos que se escudan (${pct(STATUS_TUNING.enemyShieldHp)}).`],
+      ['💚 Regeneración', `Rescate: el aliado vuelve con ${STATUS_TUNING.rescueRegenTurns} turnos. Manantial, Fortaleza Enana y Piel de Roble.`],
     ]));
 
     // ---------------- Razas
@@ -423,6 +424,8 @@ export class GuideModal {
       `Reiniciar es gratis antes del nivel ${TALENT.freeRespecBelow}. Después se paga en la Tienda.`,
       `Antes de cada combate eliges ${LOADOUT_MAX} habilidades. Tienes ${LOADOUT_MS / 1000} segundos; si no eliges, llevas las últimas.`,
       'Elfo: algunos talentos suman perfectas a tu próxima triple esquiva (máximo 3). No se acumulan entre sí.',
+      `Enano: «Todos te atacan» funciona como Provocar (-${pct(RACE_TUNING.tauntCut)} de daño). Devolver daño dura hasta el próximo turno del protegido y no se acumula.`,
+      'Berserker: el coste de vida nunca te mata.',
       `Aturdir o congelar funciona menos en jefes y rivales (x${TALENT.controlOnBoss}).`,
     ]));
     for (const id of Object.keys(TREE_PATHS) as SubclassId[]) {

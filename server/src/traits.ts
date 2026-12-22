@@ -490,12 +490,16 @@ export function onHitTaken(
       else if (attacker.player) attacker.player.hp = Math.max(1, attacker.player.hp - back);
       notes.push(`Espinas ${back}`);
     }
-    // Phase 9: Provocar solo, return 30% of the damage taken
-    if (taunter && taunter.id === victim.id && world.players.length === 1 && attacker.enemy) {
-      const back = Math.max(1, Math.round(dmg * RACE_TUNING.tauntSoloReflect));
-      attacker.enemy.hp = Math.max(0, attacker.enemy.hp - back);
-      notes.push(`Provocar devuelve ${back}`);
-      feed(world, `Provocar: ${victim.name} devuelve ${back}`);
+    // Phase 9: Provocar solo, return 30% of the damage taken. Phase 24: talents that give damage back (the best one counts)
+    const soloTaunt = Boolean(taunter && taunter.id === victim.id && world.players.length === 1 && attacker.enemy);
+    const reflect = Math.max(soloTaunt ? RACE_TUNING.tauntSoloReflect : 0, s.reflect ?? 0);
+    if (reflect > 0) {
+      const back = Math.max(1, Math.round(dmg * reflect));
+      if (attacker.enemy) attacker.enemy.hp = Math.max(0, attacker.enemy.hp - back);
+      else if (attacker.player) attacker.player.hp = Math.max(1, attacker.player.hp - back);
+      const source = (s.reflect ?? 0) >= reflect ? 'Púas' : 'Provocar';
+      notes.push(`${source} devuelve ${back}`);
+      feed(world, `${source}: ${victim.name} devuelve ${back}`);
     }
     if (has(victim, 'armor_embers') && chance(TRAIT.embersBurn)) {
       if (attacker.enemy) applyToEnemy(world, attacker.enemy, makeStatus(victim, 'burn'));
@@ -635,6 +639,7 @@ export function shoutActive(world: TraitWorld): boolean {
 export function onOwnTurnStart(world: TraitWorld, p: PlayerState): void {
   const s = st(world, p.id);
   if (s.taunt) s.taunt = 0;
+  if (s.reflect) s.reflect = 0;
   s.ownTurns = (s.ownTurns ?? 0) + 1;
 }
 
@@ -701,6 +706,12 @@ export function takeRiposte(world: TraitWorld, p: PlayerState): number {
   const mult = s.riposte ?? 0;
   s.riposte = 0;
   return mult;
+}
+
+/** Phase 24: this player gives back a part of the damage taken until their next turn. Does not stack. */
+export function readyReflect(world: TraitWorld, p: PlayerState, part: number): void {
+  const s = st(world, p.id);
+  s.reflect = Math.max(s.reflect ?? 0, part);
 }
 
 /**

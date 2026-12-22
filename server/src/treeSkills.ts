@@ -1,5 +1,7 @@
 // Phase 22: numbers of the tree and scroll skills in a fight, shared by the real action and its preview.
-import { TALENT, type CombatStatus, type StatusKind, type TreeRank, type TreeSkill } from '@tbd/shared';
+import { TALENT, type CombatState, type CombatStatus, type PlayerState, type StatusKind, type TreeRank, type TreeSkill } from '@tbd/shared';
+import * as statuses from './statuses.js';
+import * as traits from './traits.js';
 
 export interface TreeHitTarget {
   hp: number;
@@ -9,6 +11,10 @@ export interface TreeHitTarget {
   aimsAlly: boolean;
   /** The attacker's last triple dodge was good enough for `dodged` skills. */
   dodged: boolean;
+  /** The attacker has an Escudo. */
+  shielded: boolean;
+  /** The attacker is under half of their HP. */
+  hurt: boolean;
 }
 
 /** Good statuses do not count for "has a status" and are never cleansed. */
@@ -29,9 +35,22 @@ export function bonusActive(skill: TreeSkill, t: TreeHitTarget): boolean {
       return t.hp < t.maxHp * TALENT.lowHp;
     case 'dodged':
       return t.dodged;
+    case 'shielded':
+      return t.shielded;
+    case 'hurt':
+      return t.hurt;
     default:
       return false;
   }
+}
+
+/** What the `bonusIf` rules need to know about the attacker. */
+export function userState(combat: CombatState, p: PlayerState): Pick<TreeHitTarget, 'dodged' | 'shielded' | 'hurt'> {
+  return {
+    dodged: traits.dodgedWell(combat, p.id),
+    shielded: statuses.shieldLeft(combat.playerStatuses?.[p.id]) > 0,
+    hurt: p.hp < p.maxHp * TALENT.hurtBelow,
+  };
 }
 
 /** Damage multiplier on one target. `won` = result of a gamble. */

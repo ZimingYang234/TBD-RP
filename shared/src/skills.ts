@@ -31,6 +31,12 @@ export interface TreeRank {
   dodge?: number;
   /** Damage multiplier given back to the attacker on the user's next perfect dodge. */
   riposte?: number;
+  /** Enano: part of the damage taken given back until the ally's next turn. */
+  reflect?: number;
+  /** Of the user's max HP, paid by the user (never kills). */
+  cost?: number;
+  /** Of the damage dealt, healed to the user. */
+  steal?: number;
 }
 
 export interface TreeSkill {
@@ -51,11 +57,15 @@ export interface TreeSkill {
   /** Tier 2 exclusive pair of the tree: learning one locks the other. */
   exclusive?: boolean;
   /** When `bonus` applies. */
-  bonusIf?: 'aims-ally' | 'has-status' | 'burning' | 'low-hp' | 'dodged';
+  bonusIf?: 'aims-ally' | 'has-status' | 'burning' | 'low-hp' | 'dodged' | 'shielded' | 'hurt';
   /** Statuses put on each enemy hit. */
   inflict?: StatusKind[];
   /** Statuses given to the allies of `target`. */
   grant?: StatusKind[];
+  /** Attacks only: `grant`, `guard`, shield and heal go to the user. */
+  self?: boolean;
+  /** Every enemy attacks the user until their next turn (like Provocar). */
+  taunt?: boolean;
   /** The allies of `target` also defend until their next turn. */
   guard?: boolean;
   /** Takes the bad statuses off the allies of `target`. */
@@ -75,6 +85,9 @@ export const TREE_PATHS: Partial<Record<SubclassId, [string, string, string]>> =
   explorer: ['Arco', 'Caza', 'Viento'],
   summoner: ['Espíritu', 'Bosque', 'Luna'],
   dancer: ['Filo', 'Ritmo', 'Escenario'],
+  guardian: ['Escudo', 'Reto', 'Roca'],
+  forgemaster: ['Martillo', 'Yunque', 'Runas'],
+  berserker: ['Hacha', 'Sangre', 'Clan'],
 };
 
 /** Talent points: 1 every 2 levels from level 2, never more than the cap (about 60% of a tree). */
@@ -89,6 +102,8 @@ export const TALENT = {
   controlOnBoss: 0.4,
   /** HP % under which `low-hp` skills hit harder. */
   lowHp: 0.3,
+  /** HP % of the user under which `hurt` skills hit harder. */
+  hurtBelow: 0.5,
   /** Perfects of the last triple dodge that `dodged` skills need. */
   dodgedMin: 2,
   /** Turns of the Escudo given by skills. */
@@ -120,7 +135,7 @@ export const TREE_SKILLS: TreeSkill[] = [
   {
     id: 'knight_judgement', subclass: 'knight', path: 0, tier: 3, name: 'Juicio Real', emoji: '👑', rarity: 'legendario',
     text: '{dmg} de daño y {chance} de dejarlo Aturdido.', cooldown: 7, target: 'enemy', inflict: ['stun'],
-    ranks: three({ dmg: 2.3, chance: 0.3 }, { dmg: 2.5, chance: 0.4 }, { dmg: 2.7, chance: 0.5 }),
+    ranks: three({ dmg: 2, chance: 0.25 }, { dmg: 2.15, chance: 0.3 }, { dmg: 2.3, chance: 0.4 }),
   },
   {
     id: 'knight_guard', subclass: 'knight', path: 1, tier: 1, name: 'Guardia Firme', emoji: '🛡️', rarity: 'comun',
@@ -166,7 +181,7 @@ export const TREE_SKILLS: TreeSkill[] = [
   {
     id: 'rogue_execute', subclass: 'rogue', path: 0, tier: 3, name: 'Ejecución', emoji: '💀', rarity: 'legendario',
     text: '{dmg} de daño. +{bonus} si le queda menos del 30% de vida.', cooldown: 7, target: 'enemy', bonusIf: 'low-hp',
-    ranks: three({ dmg: 2.05, bonus: 0.2 }, { dmg: 2.2, bonus: 0.25 }, { dmg: 2.3, bonus: 0.25 }),
+    ranks: three({ dmg: 1.9, bonus: 0.2 }, { dmg: 2.05, bonus: 0.25 }, { dmg: 2.2, bonus: 0.25 }),
   },
   {
     id: 'rogue_venom', subclass: 'rogue', path: 1, tier: 1, name: 'Daga Venenosa', emoji: '🧪', rarity: 'comun',
@@ -196,7 +211,7 @@ export const TREE_SKILLS: TreeSkill[] = [
   {
     id: 'rogue_jackpot', subclass: 'rogue', path: 2, tier: 3, name: 'Premio Gordo', emoji: '🎰', rarity: 'legendario',
     text: '{win}: {dmg} de daño y sube tu racha de Suerte. Si no, {lose}.', cooldown: 8, target: 'enemy', streak: true,
-    ranks: three({ win: 0.6, dmg: 2.7, lose: 1 }, { win: 0.68, dmg: 2.8, lose: 1.1 }, { win: 0.75, dmg: 2.9, lose: 1.2 }),
+    ranks: three({ win: 0.6, dmg: 2.5, lose: 0.9 }, { win: 0.65, dmg: 2.6, lose: 1 }, { win: 0.7, dmg: 2.7, lose: 1.1 }),
   },
   // ------------------------------------------------------------------ Mago
   {
@@ -381,6 +396,144 @@ export const TREE_SKILLS: TreeSkill[] = [
     id: 'dancer_show', subclass: 'dancer', path: 2, tier: 3, name: 'Gran Función', emoji: '🎭', rarity: 'legendario',
     text: 'Furia al grupo ({turns}) y recargas del grupo -{cdCut}.', cooldown: 8, target: 'party', grant: ['fury'],
     ranks: three({ turns: 1, cdCut: 1 }, { turns: 2, cdCut: 1 }, { turns: 2, cdCut: 2 }),
+  },
+  // ------------------------------------------------------------------ Guardián
+  {
+    id: 'guardian_lend', subclass: 'guardian', path: 0, tier: 1, name: 'Escudo Prestado', emoji: '🤲', rarity: 'comun',
+    text: 'Escudo del {shield} al más herido, que se defiende.', cooldown: 4, target: 'weakest', grant: ['shield'], guard: true,
+    ranks: three({ shield: 0.1 }, { shield: 0.13 }, { shield: 0.16 }),
+  },
+  {
+    id: 'guardian_ironwall', subclass: 'guardian', path: 0, tier: 2, name: 'Muralla de Hierro', emoji: '🧱', rarity: 'epico', exclusive: true,
+    text: 'Todo el grupo gana un Escudo del {shield} de su vida.', cooldown: 5, target: 'party', grant: ['shield'],
+    ranks: three({ shield: 0.09 }, { shield: 0.11 }, { shield: 0.13 }),
+  },
+  {
+    id: 'guardian_fortress', subclass: 'guardian', path: 0, tier: 3, name: 'Fortaleza Enana', emoji: '⛰️', rarity: 'legendario',
+    text: 'Escudo del {shield} y Regeneración ({turns}) al grupo.', cooldown: 8, target: 'party', grant: ['shield', 'regen'],
+    ranks: three({ shield: 0.14, turns: 2 }, { shield: 0.17, turns: 2 }, { shield: 0.2, turns: 3 }),
+  },
+  {
+    id: 'guardian_bash', subclass: 'guardian', path: 1, tier: 1, name: 'Golpe de Escudo', emoji: '🔰', rarity: 'comun',
+    text: '{dmg} de daño y ganas un Escudo del {shield}.', cooldown: 4, target: 'enemy', self: true, grant: ['shield'],
+    ranks: three({ dmg: 1.1, shield: 0.05 }, { dmg: 1.2, shield: 0.06 }, { dmg: 1.3, shield: 0.08 }),
+  },
+  {
+    id: 'guardian_dare', subclass: 'guardian', path: 1, tier: 2, name: 'Desafío', emoji: '📢', rarity: 'raro', exclusive: true,
+    text: 'Todos te atacan hasta tu turno. Ganas un Escudo del {shield}.', cooldown: 6, target: 'self', grant: ['shield'], taunt: true,
+    ranks: three({ shield: 0.08 }, { shield: 0.11 }, { shield: 0.14 }),
+  },
+  {
+    id: 'guardian_king', subclass: 'guardian', path: 1, tier: 3, name: 'Rey de la Montaña', emoji: '🏔️', rarity: 'legendario',
+    text: 'Todos te atacan. Escudo del {shield} y devuelves un {reflect}.', cooldown: 8, target: 'self', grant: ['shield'], taunt: true,
+    ranks: three({ shield: 0.14, reflect: 0.3 }, { shield: 0.17, reflect: 0.4 }, { shield: 0.2, reflect: 0.5 }),
+  },
+  {
+    id: 'guardian_tremor', subclass: 'guardian', path: 2, tier: 1, name: 'Temblor', emoji: '🪨', rarity: 'comun',
+    text: '{dmg} de daño y Lento ({turns}) a todos.', cooldown: 4, target: 'enemies', inflict: ['slow'],
+    ranks: three({ dmg: 0.4, turns: 1 }, { dmg: 0.45, turns: 1 }, { dmg: 0.5, turns: 2 }),
+  },
+  {
+    id: 'guardian_ram', subclass: 'guardian', path: 2, tier: 2, name: 'Embestida', emoji: '🐏', rarity: 'raro',
+    text: '{dmg} de daño. +{bonus} si tienes un Escudo.', cooldown: 4, target: 'enemy', bonusIf: 'shielded',
+    ranks: three({ dmg: 1.5, bonus: 0.2 }, { dmg: 1.6, bonus: 0.25 }, { dmg: 1.7, bonus: 0.25 }),
+  },
+  {
+    id: 'guardian_rockfall', subclass: 'guardian', path: 2, tier: 3, name: 'Caída de la Montaña', emoji: '🌋', rarity: 'legendario',
+    text: '{dmg} de daño y Débil ({turns}). Te defiendes.', cooldown: 8, target: 'enemy', inflict: ['weak'], self: true, guard: true,
+    ranks: three({ dmg: 1.9, turns: 1 }, { dmg: 2.05, turns: 2 }, { dmg: 2.2, turns: 2 }),
+  },
+  // ------------------------------------------------------------------ Forjador
+  {
+    id: 'forge_hammer', subclass: 'forgemaster', path: 0, tier: 1, name: 'Martillazo', emoji: '⚒️', rarity: 'comun',
+    text: '{dmg} de daño. Ignora la Defensa.', cooldown: 3, target: 'enemy', pierce: true,
+    ranks: three({ dmg: 1.2 }, { dmg: 1.3 }, { dmg: 1.4 }),
+  },
+  {
+    id: 'forge_hotiron', subclass: 'forgemaster', path: 0, tier: 2, name: 'Hierro al Rojo', emoji: '♨️', rarity: 'raro', exclusive: true,
+    text: '{dmg} de daño y Quemadura.', cooldown: 4, target: 'enemy', inflict: ['burn'],
+    ranks: three({ dmg: 1.4 }, { dmg: 1.5 }, { dmg: 1.6 }),
+  },
+  {
+    id: 'forge_anvil', subclass: 'forgemaster', path: 0, tier: 3, name: 'Yunque del Cielo', emoji: '🌩️', rarity: 'legendario',
+    text: '{dmg} de daño. Ignora la Defensa y deja Lento ({turns}).', cooldown: 8, target: 'enemy', inflict: ['slow'], pierce: true,
+    ranks: three({ dmg: 1.65, turns: 1 }, { dmg: 1.8, turns: 2 }, { dmg: 1.95, turns: 2 }),
+  },
+  {
+    id: 'forge_temper', subclass: 'forgemaster', path: 1, tier: 1, name: 'Armadura Templada', emoji: '🦾', rarity: 'comun',
+    text: 'Escudo del {shield} al aliado con menos vida (o a ti).', cooldown: 4, target: 'weakest', grant: ['shield'],
+    ranks: three({ shield: 0.12 }, { shield: 0.15 }, { shield: 0.18 }),
+  },
+  {
+    id: 'forge_spikes', subclass: 'forgemaster', path: 1, tier: 2, name: 'Placas con Púas', emoji: '🦔', rarity: 'epico', exclusive: true,
+    text: 'Escudo del {shield} al más herido. Devuelve un {reflect} del daño.', cooldown: 5, target: 'weakest', grant: ['shield'],
+    ranks: three({ shield: 0.12, reflect: 0.3 }, { shield: 0.15, reflect: 0.4 }, { shield: 0.18, reflect: 0.5 }),
+  },
+  {
+    id: 'forge_masterwork', subclass: 'forgemaster', path: 1, tier: 3, name: 'Obra Maestra', emoji: '🏆', rarity: 'legendario',
+    text: 'Furia ({turns}) y Escudo del {shield} a todo el grupo.', cooldown: 8, target: 'party', grant: ['fury', 'shield'],
+    ranks: three({ turns: 1, shield: 0.1 }, { turns: 2, shield: 0.1 }, { turns: 2, shield: 0.14 }),
+  },
+  {
+    id: 'forge_mend', subclass: 'forgemaster', path: 2, tier: 1, name: 'Runa de Vigor', emoji: '💠', rarity: 'comun',
+    text: 'Cura un {heal} al aliado con menos vida (o a ti).', cooldown: 4, target: 'weakest',
+    ranks: three({ heal: 0.12 }, { heal: 0.15 }, { heal: 0.18 }),
+  },
+  {
+    id: 'forge_blast', subclass: 'forgemaster', path: 2, tier: 2, name: 'Runa Explosiva', emoji: '🧨', rarity: 'raro',
+    text: '{dmg} de daño y Quemadura a todos.', cooldown: 5, target: 'enemies', inflict: ['burn'],
+    ranks: three({ dmg: 0.45 }, { dmg: 0.52 }, { dmg: 0.6 }),
+  },
+  {
+    id: 'forge_ancient', subclass: 'forgemaster', path: 2, tier: 3, name: 'Runa Ancestral', emoji: '🗿', rarity: 'legendario',
+    text: 'Recargas del grupo -{cdCut} y Escudo del {shield} a todos.', cooldown: 8, target: 'party', grant: ['shield'],
+    ranks: three({ cdCut: 1, shield: 0.1 }, { cdCut: 2, shield: 0.1 }, { cdCut: 2, shield: 0.15 }),
+  },
+  // ------------------------------------------------------------------ Berserker
+  {
+    id: 'berserker_chop', subclass: 'berserker', path: 0, tier: 1, name: 'Hachazo', emoji: '🪓', rarity: 'comun',
+    text: '{dmg} de daño. Pierdes un {cost} de tu vida.', cooldown: 3, target: 'enemy',
+    ranks: three({ dmg: 1.5, cost: 0.05 }, { dmg: 1.6, cost: 0.05 }, { dmg: 1.7, cost: 0.05 }),
+  },
+  {
+    id: 'berserker_whirl', subclass: 'berserker', path: 0, tier: 2, name: 'Torbellino de Hachas', emoji: '🌬️', rarity: 'raro', exclusive: true,
+    text: '{dmg} de daño a todos. Pierdes un {cost} de tu vida.', cooldown: 5, target: 'enemies',
+    ranks: three({ dmg: 0.62, cost: 0.06 }, { dmg: 0.67, cost: 0.06 }, { dmg: 0.73, cost: 0.06 }),
+  },
+  {
+    id: 'berserker_behead', subclass: 'berserker', path: 0, tier: 3, name: 'Hacha del Fin', emoji: '⚰️', rarity: 'legendario',
+    text: '{dmg} de daño. +{bonus} si tienes menos de la mitad de vida.', cooldown: 8, target: 'enemy', bonusIf: 'hurt',
+    ranks: three({ dmg: 2, bonus: 0.2 }, { dmg: 2.15, bonus: 0.2 }, { dmg: 2.3, bonus: 0.25 }),
+  },
+  {
+    id: 'berserker_bite', subclass: 'berserker', path: 1, tier: 1, name: 'Mordisco de Acero', emoji: '🦷', rarity: 'comun',
+    text: '{dmg} de daño. Te curas un {steal} del daño.', cooldown: 4, target: 'enemy',
+    ranks: three({ dmg: 1.1, steal: 0.2 }, { dmg: 1.2, steal: 0.25 }, { dmg: 1.3, steal: 0.3 }),
+  },
+  {
+    id: 'berserker_pact', subclass: 'berserker', path: 1, tier: 2, name: 'Pacto de Sangre', emoji: '🩸', rarity: 'epico', exclusive: true,
+    text: 'Pierdes un {cost} de tu vida y ganas Furia ({turns}).', cooldown: 6, target: 'self', grant: ['fury'],
+    ranks: three({ cost: 0.12, turns: 2 }, { cost: 0.08, turns: 2 }, { cost: 0.08, turns: 3 }),
+  },
+  {
+    id: 'berserker_feast', subclass: 'berserker', path: 1, tier: 3, name: 'Festín de Batalla', emoji: '🍖', rarity: 'legendario',
+    text: '{dmg} de daño. Te curas un {steal} del daño.', cooldown: 8, target: 'enemy',
+    ranks: three({ dmg: 1.75, steal: 0.25 }, { dmg: 1.9, steal: 0.3 }, { dmg: 2.05, steal: 0.35 }),
+  },
+  {
+    id: 'berserker_roar', subclass: 'berserker', path: 2, tier: 1, name: 'Rugido', emoji: '🦁', rarity: 'comun',
+    text: '{dmg} de daño y Débil ({turns}) a todos.', cooldown: 5, target: 'enemies', inflict: ['weak'],
+    ranks: three({ dmg: 0.25, turns: 1 }, { dmg: 0.35, turns: 1 }, { dmg: 0.4, turns: 2 }),
+  },
+  {
+    id: 'berserker_brother', subclass: 'berserker', path: 2, tier: 2, name: 'Hermano de Sangre', emoji: '🫂', rarity: 'raro',
+    text: 'Pierdes un {cost} de tu vida y curas un {heal} al más herido.', cooldown: 5, target: 'weakest',
+    ranks: three({ cost: 0.08, heal: 0.22 }, { cost: 0.08, heal: 0.27 }, { cost: 0.08, heal: 0.32 }),
+  },
+  {
+    id: 'berserker_laststand', subclass: 'berserker', path: 2, tier: 3, name: 'Última Resistencia', emoji: '🚨', rarity: 'legendario',
+    text: 'Todos te atacan. Ganas Furia ({turns}) y Escudo del {shield}.', cooldown: 8, target: 'self', grant: ['fury', 'shield'], taunt: true,
+    ranks: three({ turns: 1, shield: 0.15 }, { turns: 2, shield: 0.18 }, { turns: 2, shield: 0.22 }),
   },
 ];
 
