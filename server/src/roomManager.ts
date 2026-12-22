@@ -209,6 +209,7 @@ import {
   MAX_INVENTORY_SLOTS,
   MAX_PLAYERS,
   MINIGAME_COOLDOWN_MS,
+  MOVE_BURST_STEPS,
   MOVE_COOLDOWN_MS,
   PLAYER_CLASSES,
   RACES,
@@ -552,6 +553,7 @@ export type MoveOutcome =
   | {
       type: 'portal_blocked';
       room: InternalRoom;
+      player: PlayerState;
       message: string;
       bubble: string;
       tileX: number;
@@ -644,6 +646,8 @@ export class RoomManager {
   private legacyRooms: unknown[] = [];
   private socketToBinding = new Map<string, SocketBinding>();
   private lastMoveAt = new Map<string, number>();
+  /** When each player's step allowance is full again (see takeStep). */
+  private stepsFullAt = new Map<string, number>();
   private lastPortalAt = new Map<string, number>();
   private eventTileCooldowns = new Map<string, number>();
   private combatTileCooldowns = new Map<string, number>();
@@ -1516,6 +1520,7 @@ export class RoomManager {
       return {
         type: 'portal_blocked',
         room,
+        player,
         message: `Necesitas la ${keyLabel}.`,
         bubble: `Hace falta la ${keyLabel}.`,
         tileX: portal.x,
@@ -1531,6 +1536,7 @@ export class RoomManager {
         return {
           type: 'portal_blocked',
           room,
+          player,
           message: `La puerta está cerrada: necesitas la ${key.name} (${have}/${key.pieces.length} fragmentos).`,
           bubble: `Hace falta la ${key.name} (${have}/${key.pieces.length}).`,
           tileX: portal.x,
@@ -1570,6 +1576,7 @@ export class RoomManager {
         return {
           type: 'portal_blocked',
           room,
+          player,
           message: `Este portal requiere que todo el grupo sea Nivel ${portal.minLevel}+. Faltan: ${names}.${risk.reason ? ` ${risk.reason}` : ''}`,
           bubble: risk.reason ?? `Hace falta que el grupo sea de nivel ${portal.minLevel}.`,
           tileX: portal.x,
@@ -1587,6 +1594,7 @@ export class RoomManager {
         return {
           type: 'portal_blocked',
           room,
+          player,
           message: `Antes de salir hace falta una subclase (nivel 5). Faltan: ${names}.`,
           bubble: 'Hace falta elegir una subclase.',
           tileX: portal.x,
@@ -1767,7 +1775,26 @@ export class RoomManager {
     return { room, payerName: player.name, price: quote.price, targetName, outcome };
   }
 
-  public movePlayer(socketId: string, direction: Direction): MoveOutcome | null {
+  /** Where the player of this connection stands. */
+  public positionOf(socketId: string): { x: number; y: number; regionId: string } | undefined {
+    const binding = this.socketToBinding.get(socketId);
+    const player = binding && this.rooms.get(binding.roomCode)?.players.find((p) => p.id === binding.playerId);
+    return player ? { x: player.x, y: player.y, regionId: player.regionId } : undefined;
+  }
+
+  /**
+   * Walking speed limit. A slow connection delivers several steps at once, so what counts is the
+   * average speed and not the time between two steps (a refused step makes the player jump back).
+   */
+  private takeStep(playerId: string, now: number): boolean {
+    const stepMs = MOVE_COOLDOWN_MS * 0.8;
+    const fullAt = Math.max(now, this.stepsFullAt.get(playerId) ?? 0) + stepMs;
+    if (fullAt - now > MOVE_BURST_STEPS * stepMs) return false;
+    this.stepsFullAt.set(playerId, fullAt);
+    return true;
+  }
+
+  public movePlayer(socketId: string, direction: Direction, fromRegionId?: string): MoveOutcome | null {
     const binding = this.socketToBinding.get(socketId);
     if (!binding) return null;
 
@@ -1778,10 +1805,8 @@ export class RoomManager {
     if (!player) return null;
 
     const now = Date.now();
-    const prevMove = this.lastMoveAt.get(player.id) ?? 0;
-    // Phase 17: the client paces steps and shows them before the answer, so allow some network
-    // jitter here (a refused step would make my player jump back).
-    if (now - prevMove < MOVE_COOLDOWN_MS * 0.6) return null;
+    // A step made on the map the group has just left
+    if (fromRegionId && fromRegionId !== room.regionId) return null;
 
     const delta: Record<Direction, { dx: number; dy: number }> = {
       up: { dx: 0, dy: -1 },
@@ -1805,6 +1830,7 @@ export class RoomManager {
       return { type: 'npc_blocked', room, player };
     }
 
+    if (!this.takeStep(player.id, now)) return null;
     this.lastMoveAt.set(player.id, now);
     player.x = nextX;
     player.y = nextY;
