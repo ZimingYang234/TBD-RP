@@ -182,10 +182,11 @@ export class OverworldScene extends Phaser.Scene {
     this.onTalk = onTalk;
   }
 
-  /** Phase 28: E key. */
-  public talkToNearest(): void {
+  /** Phase 28: E or space. Returns false when no villager is in reach. */
+  public talkToNearest(): boolean {
     const id = this.inputBlocked ? null : this.npcs.nearest();
     if (id) this.onTalk?.(id);
+    return id !== null;
   }
 
   public moveNpcs(regionId: string, spots: NpcSpot[]): void {

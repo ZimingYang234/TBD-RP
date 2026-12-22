@@ -414,6 +414,24 @@ body {
   color: #fef3c7;
 }
 
+/* The villager E and space talk to: the label grows upwards, so it does not cover the face */
+.map-npc-label:has(.map-npc-hint) {
+  z-index: 18;
+  transform: translate(-50%, calc(-100% + 0.6em + 3px));
+  text-align: center;
+}
+
+.map-npc-hint {
+  margin-top: 2px;
+  color: #fff;
+  font-weight: 600;
+}
+
+/* Already talking */
+body:has(.dialogue-box) .map-npc-hint {
+  display: none;
+}
+
 .map-player-label {
   background: rgba(14, 17, 26, 0.92);
   color: #f8fafc;

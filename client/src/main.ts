@@ -233,13 +233,16 @@ window.addEventListener('keydown', (e) => {
   guideModal.toggle(currentRoom, myPlayerId);
 });
 
-// Phase 28: E talks to the villager next to me
+// Phase 28: E or space talks to the villager next to me
 window.addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() !== 'e' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ((e.key.toLowerCase() !== 'e' && e.key !== ' ') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target as HTMLElement | null;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
   if (!currentRoom || gameCovered() || minimap.isBigMapOpen()) return;
-  overworldScene?.talkToNearest();
+  // Space also presses the focused button: leave it alone inside the Grimorio
+  if (e.key === ' ' && guideModal.isOpen()) return;
+  // ...and do not press the last HUD button clicked when it talks to a villager
+  if (overworldScene?.talkToNearest()) e.preventDefault();
 });
 
 // Phase 19: secret game master panel (Ctrl+Shift+G, or 5 quick taps on the room code)
@@ -1104,7 +1107,7 @@ function checkHints(room: PublicRoomState): void {
     }
   }
   if (room.npcs?.length) {
-    hintOnce('villagers', 'Aldeanos: acércate y pulsa E, o tócalos, para hablar.');
+    hintOnce('villagers', 'Aldeanos: acércate y pulsa E o espacio, o tócalos, para hablar.');
   }
   if (room.patrols?.length) {
     hintOnce('patrols', 'Los enemigos del mapa te persiguen si te ven. Corre, o escóndete en la hierba alta.');
