@@ -1396,6 +1396,8 @@
   const ART_PAD = 2;
   const ART_COLORS = 32;
   const ART_KEY_DIST = 90;    // this close to pure magenta is background
+  const ART_GLOW = 0.08;      // how far in from the edge a see-through glow can reach, as a part of the cell
+  const ART_PINK_MAX = 0.35;  // more hot pink than this: the drawing itself is pink, not a tinted glow
   const ART_NUDGE = 0.03;     // "Rehacer" steps, as a part of the cell
   const ART_ZOOM = 0.05;
   let art = null;             // { sheet, bitmap, cells: [{ id, on, dx, dy, grow, redo, out, err, saved }] }
@@ -1459,11 +1461,12 @@
       }
       ring = next;
     }
+    const glow = artGlow(px, keep, w, h);
     for (let i = 0; i < n; i++) {
       const o = i * 4;
       if (!keep[i]) { px[o + 3] = 0; continue; }
       px[o + 3] = 255;
-      if (ring[i]) continue;
+      if (ring[i] && !glow[i]) continue;
       // An edge pixel is (drawing x a) + (magenta x (1 - a)): get both back
       const spill = Math.min(px[o], px[o + 2]) - px[o + 1];
       if (spill <= 0) continue;
@@ -1474,6 +1477,36 @@
       px[o + 3] = Math.round(a * 255);
     }
     return keep;
+  }
+
+  /** A red or orange glow drawn over the magenta turns hot pink, wider than the normal blended edge. Returns 1 for those pixels. */
+  function artGlow(px, keep, w, h) {
+    const glow = new Uint8Array(w * h);
+    const pink = (i) => {
+      const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+      return keep[i] && r > 120 && r > b + 20 && b > g + 45;
+    };
+    let front = [];
+    let kept = 0, pinks = 0;
+    for (let i = 0; i < keep.length; i++) {
+      if (!keep[i]) { front.push(i); continue; }
+      kept++;
+      if (pink(i)) pinks++;
+    }
+    if (pinks > kept * ART_PINK_MAX) return glow;
+    for (let step = Math.round(Math.min(w, h) * ART_GLOW); step > 0 && front.length; step--) {
+      const next = [];
+      const visit = (i) => { if (!glow[i] && pink(i)) { glow[i] = 1; next.push(i); } };
+      for (const i of front) {
+        const x = i % w;
+        if (x > 0) visit(i - 1);
+        if (x < w - 1) visit(i + 1);
+        if (i >= w) visit(i - w);
+        if (i < w * (h - 1)) visit(i + w);
+      }
+      front = next;
+    }
+    return glow;
   }
 
   /** Bounding box of the drawing. Lines with only a speck of noise do not count. */
