@@ -1,0 +1,1579 @@
+{
+ "rows": [
+  "################################################################################",
+  "################################################################################",
+  "################################################################################",
+  "#####o#########################oo#####ooo##o####################################",
+  "###oooo####################oooooo#ooooooooooo###################################",
+  "###oooooo##################oooooooooooooooooooo#################################",
+  "###ooooooo#################oooooooooooooooooooo##ooo#ooo########################",
+  "#####ooooo##################ooooooooEooooooooo###oooooo#########################",
+  "#####oo#o###################ooooooooooooooooootttooooooo########################",
+  "###########################oooooooooooooooooooo#ooooooo#########################",
+  "############################oooooooooooooooooo###ooooo##########################",
+  "###########################ooooooooooooooooooo######ooo#########################",
+  "##############################oooooooottt#o#o###################################",
+  "######################################ttt#######################################",
+  "######################################ttt#######################################",
+  "#######################o##############ttt#######################################",
+  "#####################ooooo############ttt#######################################",
+  "####################ooooo#############ttt#######################################",
+  "#####################ooooo############ttt#######################################",
+  "####################ooooooo##oooooooootttooooooooo#############o####o#oo##o#####",
+  "#####################ot##o##ooooooooooooooooooooooo###########oooooooooooooo####",
+  "####o#######oo########t######oooooooooooooooooooooo###########ooooooooooooooo###",
+  "#####oooooo#ooooo#####t#####ooooooooooooooooooooooo##########oooooooooooooooo###",
+  "####oooooooooooo######t######oooooooooooooooooooooo##########oooooooooooooooo###",
+  "####oooooooooooo######t#####ooooooooooooooooooooooo##########ooooooooooooooo####",
+  "###oooooooooooo#######t#####ooooo~~~~bbb~~~~ooooooo##########oooooooooooooooo###",
+  "####oooooooooooo######t######oooo~~~~bbb~~~~ooooooo##########oooooooooooooooo###",
+  "###oooooooooooootttttttttttttoooo~~~~bbb~~~~oooooottttttttttttoooooooooooooooo##",
+  "###oPooooooooooottttttCttttttoooo~~~~bbb~~~~ooooootttttCttttttooooooooooAoooo###",
+  "###oooooooooooootttttttttttttoooo~~~~bbb~~~~oooooottttttttttttooooooooooooooo###",
+  "####oooooooooooo#####t######ooooo~~~~bbb~~~~ooooooo###t######ooooooooooooooooo##",
+  "####ooooooooooooo####t#######oooo~~~~bbb~~~~ooooooo###t#o####ooooooooooooooooo##",
+  "####oooooooooooo#####t#######ooooooooooooooooooooooooooooo###oooooooooooooooo###",
+  "####ooooooooooooooo##too####ooooooooooooooooooooooooooooo####oooooooooooooooo###",
+  "###oooooooooooooooooooo#####oooooooooooooooooooooooooooooo###oooooooooooooooo###",
+  "#####o#oo###ooooooooooooo###ooooooooooooooooooooooooooooooo##oooooooooooooooo###",
+  "##################ooooooo###ooooooooo#ooooo#oooooooooooooo#####oooooooooooo#o###",
+  "##################oooooo##########oo##tttoo#oo##ooooooooo######o###oottt#o######",
+  "##################o#oo################ttt#############o##############ttt########",
+  "##################o###################ttt########################o###ttt########",
+  "######################################ttt########################oooottt########",
+  "######################################tCt########################oooottt########",
+  "######################################ttt########################oooottt########",
+  "######################################ttt#######################ooooottt########",
+  "######################################ttt#######################ooooottt##oo####",
+  "#############################oo###oooottto####oo#########o######oooooooooooooo##",
+  "############################oooooooooooooooooooo#########oooo###oooooooooooooo##",
+  "#######################oo##ooooooooooooooooooooo########ooooo##oooooooooooooo###",
+  "######################oooooooooooooooooooooooooo########ooooo##ooooooooooooo####",
+  "######################oooooooooooooooooooooooooo#######oootoo###ooooooooooooo###",
+  "######################oooottooooooooooooooooooottttttttoootooottooooooooooooo###",
+  "#####################ooooooooooooooooooooooooootttttttttttttttttooooooooooooo###",
+  "#####################ooooooooooooEoooooooooooootttttttttttttttttooooooooooooo###",
+  "###########################ooooooooooooooooooooo################ooooooooooooo###",
+  "###########################ooooooooooooooooooooo################ooooooooooHoo###",
+  "###########################ooooooooooooooooooooo###############ooooooooooooo####",
+  "###########################oooo#o###oo########o################oo####o#oo###o###",
+  "################################################################################",
+  "################################################################################",
+  "################################################################################"
+ ],
+ "spawn": {
+  "x": 8,
+  "y": 28
+ },
+ "portals": [
+  {
+   "x": 4,
+   "y": 28,
+   "label": "→ Aldea",
+   "targetRegionId": "valderroble",
+   "targetX": 8,
+   "targetY": 28
+  }
+ ],
+ "secrets": [
+  {
+   "id": "mina-1",
+   "x": 5,
+   "y": 5,
+   "gold": 45
+  },
+  {
+   "id": "mina-2",
+   "x": 66,
+   "y": 46,
+   "item": "bomb"
+  }
+ ],
+ "chests": [
+  {
+   "x": 74,
+   "y": 54,
+   "rarity": "raro"
+  }
+ ],
+ "triggers": [
+  {
+   "id": "palanca",
+   "x": 28,
+   "y": 6,
+   "visible": "sign",
+   "once": true,
+   "actions": [
+    {
+     "type": "text",
+     "lines": [
+      {
+       "text": "Tiras de una palanca oxidada...",
+       "emoji": "⚙️"
+      },
+      {
+       "text": "¡Una pared de roca se desliza al oeste!",
+       "emoji": "⚙️"
+      }
+     ]
+    },
+    {
+     "type": "switch",
+     "squares": [
+      [
+       10,
+       6
+      ],
+      [
+       11,
+       6
+      ],
+      [
+       12,
+       6
+      ],
+      [
+       13,
+       6
+      ],
+      [
+       14,
+       6
+      ],
+      [
+       15,
+       6
+      ],
+      [
+       16,
+       6
+      ],
+      [
+       17,
+       6
+      ],
+      [
+       18,
+       6
+      ],
+      [
+       19,
+       6
+      ],
+      [
+       20,
+       6
+      ],
+      [
+       21,
+       6
+      ],
+      [
+       22,
+       6
+      ],
+      [
+       23,
+       6
+      ],
+      [
+       24,
+       6
+      ],
+      [
+       25,
+       6
+      ],
+      [
+       26,
+       6
+      ]
+     ],
+     "to": "t"
+    }
+   ],
+   "icon": "⚙️"
+  },
+  {
+   "id": "cartel-mina",
+   "x": 12,
+   "y": 24,
+   "visible": "sign",
+   "once": false,
+   "actions": [
+    {
+     "type": "text",
+     "lines": [
+      {
+       "text": "Mina Abandonada.",
+       "speaker": "Cartel",
+       "emoji": "🪧"
+      },
+      {
+       "text": "El Capataz Trasgo manda en la sala del este. Sus mineros llevan dinamita.",
+       "speaker": "Cartel",
+       "emoji": "🪧"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "derrumbe",
+   "x": 58,
+   "y": 28,
+   "visible": "none",
+   "once": true,
+   "actions": [
+    {
+     "type": "text",
+     "lines": [
+      {
+       "text": "Se oyen picos y risas de trasgo. El Capataz está cerca.",
+       "emoji": "⛏️"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "decor": [
+  {
+   "id": "rail",
+   "x": 16,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 17,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 18,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 19,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 20,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 21,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 23,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 24,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 25,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 26,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 27,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 28,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 50,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 51,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 52,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 53,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 54,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 56,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 57,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 59,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 60,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 61,
+   "y": 28
+  },
+  {
+   "id": "rail",
+   "x": 39,
+   "y": 13,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 39,
+   "y": 14,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 39,
+   "y": 15,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 39,
+   "y": 16,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 39,
+   "y": 17,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 39,
+   "y": 18,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 39,
+   "y": 38,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 39,
+   "y": 39,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 39,
+   "y": 40,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 39,
+   "y": 42,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 39,
+   "y": 43,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 39,
+   "y": 44,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 48,
+   "y": 51
+  },
+  {
+   "id": "rail",
+   "x": 49,
+   "y": 51
+  },
+  {
+   "id": "rail",
+   "x": 50,
+   "y": 51
+  },
+  {
+   "id": "rail",
+   "x": 51,
+   "y": 51
+  },
+  {
+   "id": "rail",
+   "x": 52,
+   "y": 51
+  },
+  {
+   "id": "rail",
+   "x": 53,
+   "y": 51
+  },
+  {
+   "id": "rail",
+   "x": 54,
+   "y": 51
+  },
+  {
+   "id": "rail",
+   "x": 55,
+   "y": 51
+  },
+  {
+   "id": "rail",
+   "x": 56,
+   "y": 51
+  },
+  {
+   "id": "rail",
+   "x": 57,
+   "y": 51
+  },
+  {
+   "id": "rail",
+   "x": 58,
+   "y": 51
+  },
+  {
+   "id": "rail",
+   "x": 59,
+   "y": 51
+  },
+  {
+   "id": "rail",
+   "x": 60,
+   "y": 51
+  },
+  {
+   "id": "rail",
+   "x": 61,
+   "y": 51
+  },
+  {
+   "id": "rail",
+   "x": 62,
+   "y": 51
+  },
+  {
+   "id": "rail",
+   "x": 70,
+   "y": 38,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 70,
+   "y": 39,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 70,
+   "y": 40,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 70,
+   "y": 41,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 70,
+   "y": 42,
+   "rot": 1
+  },
+  {
+   "id": "rail",
+   "x": 70,
+   "y": 43,
+   "rot": 1
+  },
+  {
+   "id": "barrels",
+   "x": 14,
+   "y": 22
+  },
+  {
+   "id": "mine_cart",
+   "x": 15,
+   "y": 34
+  },
+  {
+   "id": "barrels",
+   "x": 62,
+   "y": 20
+  },
+  {
+   "id": "crates",
+   "x": 76,
+   "y": 36
+  },
+  {
+   "id": "barrels",
+   "x": 28,
+   "y": 46
+  },
+  {
+   "id": "crates",
+   "x": 64,
+   "y": 55
+  },
+  {
+   "id": "wall_torch",
+   "x": 4,
+   "y": 34
+  },
+  {
+   "id": "wall_torch",
+   "x": 29,
+   "y": 19
+  },
+  {
+   "id": "wall_torch",
+   "x": 50,
+   "y": 37
+  },
+  {
+   "id": "wall_torch",
+   "x": 28,
+   "y": 4
+  },
+  {
+   "id": "wall_torch",
+   "x": 28,
+   "y": 56
+  },
+  {
+   "id": "wall_torch",
+   "x": 77,
+   "y": 45
+  },
+  {
+   "id": "rock_small",
+   "x": 36,
+   "y": 49
+  },
+  {
+   "id": "crates",
+   "x": 53,
+   "y": 34
+  },
+  {
+   "id": "rock_small",
+   "x": 32,
+   "y": 6
+  },
+  {
+   "id": "crates",
+   "x": 49,
+   "y": 19
+  },
+  {
+   "id": "barrels",
+   "x": 46,
+   "y": 36
+  },
+  {
+   "id": "rock_big",
+   "x": 23,
+   "y": 17
+  },
+  {
+   "id": "rock_small",
+   "x": 70,
+   "y": 49
+  },
+  {
+   "id": "rock_big",
+   "x": 41,
+   "y": 32
+  },
+  {
+   "id": "rock_small",
+   "x": 46,
+   "y": 5
+  },
+  {
+   "id": "rock_small",
+   "x": 64,
+   "y": 20
+  },
+  {
+   "id": "rock_big",
+   "x": 54,
+   "y": 6
+  },
+  {
+   "id": "barrels",
+   "x": 15,
+   "y": 32
+  },
+  {
+   "id": "crates",
+   "x": 64,
+   "y": 51
+  },
+  {
+   "id": "rock_big",
+   "x": 10,
+   "y": 29
+  },
+  {
+   "id": "mine_cart",
+   "x": 76,
+   "y": 53
+  },
+  {
+   "id": "rock_big",
+   "x": 39,
+   "y": 51
+  },
+  {
+   "id": "barrels",
+   "x": 39,
+   "y": 46
+  },
+  {
+   "id": "rock_small",
+   "x": 38,
+   "y": 7
+  },
+  {
+   "id": "rock_small",
+   "x": 18,
+   "y": 34
+  },
+  {
+   "id": "rock_big",
+   "x": 63,
+   "y": 23
+  },
+  {
+   "id": "crates",
+   "x": 32,
+   "y": 36
+  },
+  {
+   "id": "mine_cart",
+   "x": 54,
+   "y": 36
+  },
+  {
+   "id": "barrels",
+   "x": 68,
+   "y": 28
+  },
+  {
+   "id": "rock_small",
+   "x": 37,
+   "y": 51
+  },
+  {
+   "id": "rock_big",
+   "x": 34,
+   "y": 34
+  },
+  {
+   "id": "barrels",
+   "x": 10,
+   "y": 26
+  },
+  {
+   "id": "rock_small",
+   "x": 37,
+   "y": 4
+  },
+  {
+   "id": "rock_small",
+   "x": 37,
+   "y": 55
+  },
+  {
+   "id": "rock_big",
+   "x": 43,
+   "y": 22
+  },
+  {
+   "id": "crates",
+   "x": 6,
+   "y": 8
+  },
+  {
+   "id": "rock_small",
+   "x": 58,
+   "y": 47
+  },
+  {
+   "id": "barrels",
+   "x": 47,
+   "y": 27
+  },
+  {
+   "id": "rock_small",
+   "x": 12,
+   "y": 34
+  },
+  {
+   "id": "barrels",
+   "x": 47,
+   "y": 21
+  },
+  {
+   "id": "crates",
+   "x": 38,
+   "y": 22
+  },
+  {
+   "id": "barrels",
+   "x": 76,
+   "y": 56
+  },
+  {
+   "id": "rock_big",
+   "x": 43,
+   "y": 24
+  },
+  {
+   "id": "barrels",
+   "x": 69,
+   "y": 30
+  },
+  {
+   "id": "mine_cart",
+   "x": 32,
+   "y": 12
+  },
+  {
+   "id": "rock_small",
+   "x": 46,
+   "y": 33
+  },
+  {
+   "id": "barrels",
+   "x": 74,
+   "y": 35
+  },
+  {
+   "id": "barrels",
+   "x": 43,
+   "y": 19
+  },
+  {
+   "id": "rock_big",
+   "x": 47,
+   "y": 31
+  },
+  {
+   "id": "mine_cart",
+   "x": 34,
+   "y": 49
+  },
+  {
+   "id": "rock_small",
+   "x": 65,
+   "y": 42
+  },
+  {
+   "id": "crates",
+   "x": 63,
+   "y": 27
+  },
+  {
+   "id": "crates",
+   "x": 44,
+   "y": 26
+  },
+  {
+   "id": "crates",
+   "x": 71,
+   "y": 53
+  },
+  {
+   "id": "crates",
+   "x": 3,
+   "y": 27
+  },
+  {
+   "id": "barrels",
+   "x": 29,
+   "y": 7
+  },
+  {
+   "id": "mine_cart",
+   "x": 65,
+   "y": 29
+  },
+  {
+   "id": "mine_cart",
+   "x": 3,
+   "y": 6
+  },
+  {
+   "id": "rock_big",
+   "x": 28,
+   "y": 22
+  },
+  {
+   "id": "barrels",
+   "x": 72,
+   "y": 31
+  },
+  {
+   "id": "barrels",
+   "x": 71,
+   "y": 25
+  },
+  {
+   "id": "rock_big",
+   "x": 7,
+   "y": 22
+  },
+  {
+   "id": "rock_big",
+   "x": 53,
+   "y": 9
+  },
+  {
+   "id": "crates",
+   "x": 39,
+   "y": 53
+  },
+  {
+   "id": "rock_big",
+   "x": 30,
+   "y": 26
+  },
+  {
+   "id": "crates",
+   "x": 67,
+   "y": 33
+  },
+  {
+   "id": "barrels",
+   "x": 52,
+   "y": 37
+  },
+  {
+   "id": "rock_big",
+   "x": 32,
+   "y": 8
+  },
+  {
+   "id": "rock_big",
+   "x": 68,
+   "y": 36
+  },
+  {
+   "id": "rock_big",
+   "x": 34,
+   "y": 11
+  },
+  {
+   "id": "rock_small",
+   "x": 13,
+   "y": 31
+  },
+  {
+   "id": "rock_small",
+   "x": 8,
+   "y": 27
+  },
+  {
+   "id": "rock_big",
+   "x": 72,
+   "y": 50
+  },
+  {
+   "id": "mine_cart",
+   "x": 34,
+   "y": 54
+  },
+  {
+   "id": "crates",
+   "x": 56,
+   "y": 32
+  },
+  {
+   "id": "crates",
+   "x": 40,
+   "y": 10
+  },
+  {
+   "id": "mine_cart",
+   "x": 44,
+   "y": 5
+  },
+  {
+   "id": "rock_small",
+   "x": 61,
+   "y": 32
+  },
+  {
+   "id": "rock_big",
+   "x": 66,
+   "y": 25
+  },
+  {
+   "id": "rock_small",
+   "x": 31,
+   "y": 48
+  },
+  {
+   "id": "mine_cart",
+   "x": 34,
+   "y": 23
+  },
+  {
+   "id": "bone_pile",
+   "x": 22,
+   "y": 37
+  },
+  {
+   "id": "mushrooms",
+   "x": 61,
+   "y": 30
+  },
+  {
+   "id": "mushrooms",
+   "x": 41,
+   "y": 45
+  },
+  {
+   "id": "mushrooms",
+   "x": 39,
+   "y": 34
+  },
+  {
+   "id": "bone_pile",
+   "x": 41,
+   "y": 36
+  },
+  {
+   "id": "wall_torch",
+   "x": 66,
+   "y": 32
+  },
+  {
+   "id": "mushrooms",
+   "x": 14,
+   "y": 28
+  },
+  {
+   "id": "bone_pile",
+   "x": 47,
+   "y": 24
+  },
+  {
+   "id": "mushrooms",
+   "x": 50,
+   "y": 6
+  },
+  {
+   "id": "mushrooms",
+   "x": 63,
+   "y": 55
+  },
+  {
+   "id": "mushrooms",
+   "x": 75,
+   "y": 51
+  },
+  {
+   "id": "mushrooms",
+   "x": 44,
+   "y": 37
+  },
+  {
+   "id": "wall_torch",
+   "x": 9,
+   "y": 30
+  },
+  {
+   "id": "mushrooms",
+   "x": 4,
+   "y": 31
+  },
+  {
+   "id": "mushrooms",
+   "x": 70,
+   "y": 32
+  },
+  {
+   "id": "mushrooms",
+   "x": 48,
+   "y": 35
+  },
+  {
+   "id": "bone_pile",
+   "x": 43,
+   "y": 55
+  },
+  {
+   "id": "wall_torch",
+   "x": 74,
+   "y": 48
+  },
+  {
+   "id": "bone_pile",
+   "x": 51,
+   "y": 8
+  },
+  {
+   "id": "wall_torch",
+   "x": 68,
+   "y": 50
+  },
+  {
+   "id": "mushrooms",
+   "x": 45,
+   "y": 29
+  },
+  {
+   "id": "mushrooms",
+   "x": 34,
+   "y": 53
+  }
+ ],
+ "npcs": [
+  {
+   "id": "minero",
+   "name": "Minero Paco",
+   "pic": "aldeano",
+   "x": 10,
+   "y": 32,
+   "lines": [
+    {
+     "text": "Los trasgos nos echaron de nuestra propia mina."
+    },
+    {
+     "text": "Cuando un minero enciende la mecha, ¡acabad con él antes de que explote!"
+    },
+    {
+     "text": "En la galería norte hay una palanca vieja. Nunca supe qué abría."
+    }
+   ],
+   "area": {
+    "x": 5,
+    "y": 30,
+    "w": 11,
+    "h": 5
+   },
+   "emoji": "⛏️"
+  }
+ ],
+ "patrols": [
+  {
+   "id": "mineros-1",
+   "enemies": [
+    "Trasgo Minero",
+    "Trasgo Minero"
+   ],
+   "route": [
+    [
+     17,
+     27
+    ],
+    [
+     18,
+     27
+    ],
+    [
+     19,
+     27
+    ],
+    [
+     20,
+     27
+    ],
+    [
+     21,
+     27
+    ],
+    [
+     22,
+     27
+    ],
+    [
+     23,
+     27
+    ],
+    [
+     24,
+     27
+    ],
+    [
+     25,
+     27
+    ],
+    [
+     26,
+     27
+    ],
+    [
+     27,
+     27
+    ]
+   ]
+  },
+  {
+   "id": "bandidos-hall",
+   "enemies": [
+    "Bandido del Robledal"
+   ],
+   "route": [
+    [
+     29,
+     20
+    ],
+    [
+     30,
+     20
+    ],
+    [
+     31,
+     20
+    ],
+    [
+     32,
+     20
+    ],
+    [
+     33,
+     20
+    ],
+    [
+     34,
+     20
+    ],
+    [
+     35,
+     20
+    ],
+    [
+     36,
+     20
+    ],
+    [
+     37,
+     20
+    ],
+    [
+     38,
+     20
+    ],
+    [
+     39,
+     20
+    ],
+    [
+     40,
+     20
+    ],
+    [
+     41,
+     20
+    ],
+    [
+     42,
+     20
+    ],
+    [
+     43,
+     20
+    ],
+    [
+     44,
+     20
+    ],
+    [
+     45,
+     20
+    ],
+    [
+     46,
+     20
+    ],
+    [
+     47,
+     20
+    ],
+    [
+     48,
+     20
+    ],
+    [
+     49,
+     20
+    ],
+    [
+     49,
+     21
+    ],
+    [
+     49,
+     22
+    ],
+    [
+     49,
+     23
+    ],
+    [
+     49,
+     24
+    ],
+    [
+     49,
+     25
+    ],
+    [
+     49,
+     26
+    ],
+    [
+     49,
+     27
+    ],
+    [
+     49,
+     28
+    ],
+    [
+     49,
+     29
+    ],
+    [
+     49,
+     30
+    ],
+    [
+     49,
+     31
+    ],
+    [
+     49,
+     32
+    ],
+    [
+     49,
+     33
+    ],
+    [
+     49,
+     34
+    ],
+    [
+     49,
+     35
+    ],
+    [
+     49,
+     36
+    ]
+   ]
+  },
+  {
+   "id": "murcielagos",
+   "enemies": [
+    "Murciélago Sombrío",
+    "Murciélago Sombrío"
+   ],
+   "route": [
+    [
+     28,
+     47
+    ],
+    [
+     29,
+     47
+    ],
+    [
+     30,
+     47
+    ],
+    [
+     31,
+     47
+    ],
+    [
+     32,
+     47
+    ],
+    [
+     33,
+     47
+    ],
+    [
+     34,
+     47
+    ],
+    [
+     35,
+     47
+    ],
+    [
+     36,
+     47
+    ],
+    [
+     37,
+     47
+    ],
+    [
+     38,
+     47
+    ],
+    [
+     39,
+     47
+    ],
+    [
+     40,
+     47
+    ],
+    [
+     41,
+     47
+    ],
+    [
+     42,
+     47
+    ],
+    [
+     43,
+     47
+    ],
+    [
+     44,
+     47
+    ],
+    [
+     45,
+     47
+    ],
+    [
+     46,
+     47
+    ],
+    [
+     46,
+     48
+    ],
+    [
+     46,
+     49
+    ],
+    [
+     46,
+     50
+    ],
+    [
+     46,
+     51
+    ],
+    [
+     46,
+     52
+    ],
+    [
+     46,
+     53
+    ],
+    [
+     46,
+     54
+    ],
+    [
+     46,
+     55
+    ]
+   ]
+  },
+  {
+   "id": "mineros-norte",
+   "enemies": [
+    "Trasgo Minero",
+    "Bandido del Robledal"
+   ],
+   "route": [
+    [
+     28,
+     9
+    ],
+    [
+     29,
+     9
+    ],
+    [
+     30,
+     9
+    ],
+    [
+     31,
+     9
+    ],
+    [
+     32,
+     9
+    ],
+    [
+     33,
+     9
+    ],
+    [
+     34,
+     9
+    ],
+    [
+     35,
+     9
+    ],
+    [
+     36,
+     9
+    ],
+    [
+     37,
+     9
+    ],
+    [
+     38,
+     9
+    ],
+    [
+     39,
+     9
+    ],
+    [
+     40,
+     9
+    ],
+    [
+     41,
+     9
+    ],
+    [
+     42,
+     9
+    ],
+    [
+     43,
+     9
+    ],
+    [
+     44,
+     9
+    ],
+    [
+     45,
+     9
+    ]
+   ]
+  },
+  {
+   "id": "guardia-capataz",
+   "enemies": [
+    "Trasgo Minero",
+    "Bandido del Robledal",
+    "Trasgo Minero"
+   ],
+   "route": [
+    [
+     62,
+     22
+    ],
+    [
+     62,
+     23
+    ],
+    [
+     62,
+     24
+    ],
+    [
+     62,
+     25
+    ],
+    [
+     62,
+     26
+    ],
+    [
+     62,
+     27
+    ],
+    [
+     62,
+     28
+    ],
+    [
+     62,
+     29
+    ],
+    [
+     62,
+     30
+    ],
+    [
+     62,
+     31
+    ],
+    [
+     62,
+     32
+    ],
+    [
+     62,
+     33
+    ],
+    [
+     62,
+     34
+    ]
+   ],
+   "elite": true
+  }
+ ]
+}

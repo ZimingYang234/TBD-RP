@@ -1,0 +1,6439 @@
+{
+ "rows": [
+  "################################################################################",
+  "#dddddddddddddddddddddddddddddddddddddddddds~~~sddddddddddddddddddddddddddddddd#",
+  "#dddddddddddddddddddddddddddddddddddddddddds~~~sddddddddddddddddddddddddddddddd#",
+  "#ddlllllllllddddddddddddddddddddddddddddddds~~~sd.........ddddddddddddddddddddd#",
+  "#ddlllllllllddddddddddddddddddddddddddddddds~~~sd.........ddddddddddddddddddddd#",
+  "#ddllllllllldddddddlllllllllllddddddddddddds~~~sd....E....ddddddddddddddddddddd#",
+  "#ddllllllllldddddddlllllllllllddddddddddddds~~~sd.........ddddddddddddddddddddd#",
+  "#ddlllllllldddddddddllllllllllddddddddddddds~~~sd.........ddddddddddddddddddddd#",
+  "#ddllllllllldddddddlllllElllllddddddddddddds~~~sd.........ddddddddddddddddddddd#",
+  "#ddllllllllldddddddlllllllllllddddddddddddds~~~sd...ttt...ddddddddddddddddddddd#",
+  "#ddddddddddddddddddlllllllllllddddddddddddds~~~sddddtttdddddddddddddddddddddddd#",
+  "#ddddddddddddddddddllllllllllldddddddddddddd~~~dddddtttdddddddddddddddddddddddd#",
+  "#ddddddddddddddddddlllltttllllddddddddddtttttttttttdtttdddddddddddddddddddddddd#",
+  "#ddddddddddddddddddddddtttttttttttttttttttttbbbttttttttttttdddddddddddddddddddd#",
+  "#ddddddddddddddddddddddtttttttttttttttttttttbbbtttttttttttttddddddddddddddddddd#",
+  "#dddddddddddddddddddddddttttttttttttttttttttbbbtttttttttttttddddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddtttddddddddtttttttttttddddddtttddddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddtttdddddddddddd~~~ddddddddddtttddddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddtttddddddddddds~~~sdddddddddtttddddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddtttddddddddddds~~~sdddddddddtttddyyyyyyyyyyyyyyyyd#",
+  "#ddddddddddddddddddddddddddddtttddddddddddds~~~sdddddddddtttddyyyyyyyyyyyyyyyyd#",
+  "#ddd...........ddddddddddddddtttddddddddddds~~~sdddddddddtttddyyyyyyyyyyyyyyyyd#",
+  "#ddd...........ddddddddddddddtttddddddddddds~~~sdddddddddtCtddyyyyyyyyyyyyyyyyd#",
+  "#ddd...........ddddddddddddddtttddddddddddds~~~sdddddddddtttddyyyyyyyyyyyyyyyyd#",
+  "#ddd...........ddddddddddddddtttddddddddddds~~~sdddddddddtttddyyyyyyyyyyyyyyyyd#",
+  "#ddd...........ddddddddddddddtttddddddddddds~~~sdddddddddtttddyyyyyyyyyyyyyyyyd#",
+  "#ddd...........ddddddddddddddtttddddddddddds~~~sdddddddddtttddyyyyyyyyyyyyyyyyd#",
+  "#ddd...........tttttttttttttttttddddddddddds~~~sdddddddddtttttyyyyyyyyyyyyyyyyd#",
+  "#dddP..........tttttttCtttttttttddddddddddds~~~sdddddddddtttttyyyyyyyyyyAyyyyyd#",
+  "#ddd...........tttttttttttttttttddddddddddds~~~sddddddddddttttyyyyyyyyyyyyyyyyd#",
+  "#ddd...........ddddddddddddddtttddddddddddds~~~sdddddddddddtttyyyyyyyyyyyyyyyyd#",
+  "#ddd...........ddddddddddddddtttddddddddddds~~~sdddddddddddtttyyyyyyyyyyyyyyyyd#",
+  "#ddd...........ddddddddddddddtttddddddddddds~~~sdddddddddddtttyyyyyyyyyyyyyyyyd#",
+  "#ddd...........ddddddddddddddtttddddddddddds~~~sdddddddddddtttyyyyyyyyyyyyyyyyd#",
+  "#ddd...........ddddddddddddddtttddddddddddds~~~sdddddddddddtttyyyyyyyyyyyyyyyyd#",
+  "#ddd...........ddddddddddddddtttddddddddddds~~~sdddddddddddtttyyyyyyyyyyyyyyyyd#",
+  "#ddddddddddddddddddddddddddddtttddddddddddds~~~sdddddddddddtttyyyyyyyyyyyyyyyyd#",
+  "#ddddddddddddddddddddddddddddtttddddddddddds~~~sdddddddddddtttyyyyyyyyyyyyyyyyd#",
+  "#ddddddddddddddddddddddddddddtCtddddddddddds~~~sdddddddddddtttddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddtttddddddddddds~~~sdddddddddddtttddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddtttddddddddddds~~~sdddddddddddtttddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddtttdddddddddddd~~~ddddddddddddtttddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddtttddddddddtttttttttttddddddddtttddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddtttttttttttttttbbbtttttttttttttttddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddtttttttttttttttbbbtttttttttttttttddddddddddddddddd#",
+  "#dddddddddddddddddddddddddddddttttttttttttttbbbtttttttttttttttddddddddddddddddd#",
+  "#dddddddddddddddddddddddddddddddddddtttdtttttttttttddddddddtttddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddddddllltttlllll~~~ddddddddddddtttddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddddddlllllllllll~~~sdddddddddddtttddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddddddlllllllllll~~~sdddddddddddttttttttdddddddddddd#",
+  "#ddddddddddddddddddddddddddddddddlllllllllll~~~sdddddddddddttttttttdddddddddddd#",
+  "#ddddddddddddddddddddddddddddddddlllllllllll~~~sddddddddddddtttttttdddddddddddd#",
+  "#ddddddddddddddddddddddddddddddddlllllElllll~~~sddddddddddddddddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddddddlllllllllll~~~sddddddddddddddddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddddddlllllllHlll~~~sddddddddddddddddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddddddlllllllllll~~~sddddddddddddddddddddddddddddddd#",
+  "#ddddddddddddddddddddddddddddddddlllllllllll~~~sddddddddddddddddddddddddddddddd#",
+  "#dddddddddddddddddddddddddddddddddddddddddds~~~sddddddddddddddddddddddddddddddd#",
+  "#dddddddddddddddddddddddddddddddddddddddddds~~~sddddddddddddddddddddddddddddddd#",
+  "################################################################################"
+ ],
+ "spawn": {
+  "x": 8,
+  "y": 28
+ },
+ "portals": [
+  {
+   "x": 4,
+   "y": 28,
+   "label": "→ Aldea",
+   "targetRegionId": "valderroble",
+   "targetX": 68,
+   "targetY": 28
+  }
+ ],
+ "secrets": [
+  {
+   "id": "bosque-1",
+   "x": 5,
+   "y": 5,
+   "gold": 40
+  },
+  {
+   "id": "bosque-2",
+   "x": 74,
+   "y": 54,
+   "item": "potion"
+  }
+ ],
+ "chests": [
+  {
+   "x": 40,
+   "y": 54,
+   "rarity": "comun"
+  }
+ ],
+ "triggers": [
+  {
+   "id": "cartel-entrada",
+   "x": 10,
+   "y": 25,
+   "visible": "sign",
+   "once": false,
+   "actions": [
+    {
+     "type": "text",
+     "lines": [
+      {
+       "text": "Bosque del Roble.",
+       "speaker": "Cartel",
+       "emoji": "🪧"
+      },
+      {
+       "text": "Colmillo Alfa ronda el claro del este. Los lobos cazan en grupo.",
+       "speaker": "Cartel",
+       "emoji": "🪧"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "huellas",
+   "x": 64,
+   "y": 28,
+   "visible": "none",
+   "once": true,
+   "actions": [
+    {
+     "type": "text",
+     "lines": [
+      {
+       "text": "Huellas enormes y un aullido muy cerca... Colmillo Alfa está aquí.",
+       "emoji": "🐺"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "decor": [
+  {
+   "id": "pine",
+   "x": 3,
+   "y": 1
+  },
+  {
+   "id": "pine",
+   "x": 8,
+   "y": 1
+  },
+  {
+   "id": "pine",
+   "x": 13,
+   "y": 1
+  },
+  {
+   "id": "oak",
+   "x": 18,
+   "y": 1
+  },
+  {
+   "id": "oak",
+   "x": 23,
+   "y": 1
+  },
+  {
+   "id": "pine",
+   "x": 28,
+   "y": 1
+  },
+  {
+   "id": "oak",
+   "x": 33,
+   "y": 1
+  },
+  {
+   "id": "oak",
+   "x": 38,
+   "y": 1
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 1
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 1
+  },
+  {
+   "id": "oak",
+   "x": 53,
+   "y": 1
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 1
+  },
+  {
+   "id": "oak",
+   "x": 63,
+   "y": 1
+  },
+  {
+   "id": "pine",
+   "x": 68,
+   "y": 1
+  },
+  {
+   "id": "pine",
+   "x": 73,
+   "y": 1
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 1
+  },
+  {
+   "id": "oak",
+   "x": 1,
+   "y": 2
+  },
+  {
+   "id": "bush",
+   "x": 3,
+   "y": 2
+  },
+  {
+   "id": "oak",
+   "x": 4,
+   "y": 2
+  },
+  {
+   "id": "oak",
+   "x": 5,
+   "y": 2
+  },
+  {
+   "id": "oak",
+   "x": 6,
+   "y": 2
+  },
+  {
+   "id": "pine",
+   "x": 7,
+   "y": 2
+  },
+  {
+   "id": "pine",
+   "x": 8,
+   "y": 2
+  },
+  {
+   "id": "bush",
+   "x": 9,
+   "y": 2
+  },
+  {
+   "id": "oak",
+   "x": 10,
+   "y": 2
+  },
+  {
+   "id": "oak",
+   "x": 11,
+   "y": 2
+  },
+  {
+   "id": "pine",
+   "x": 16,
+   "y": 2
+  },
+  {
+   "id": "pine",
+   "x": 21,
+   "y": 2
+  },
+  {
+   "id": "oak",
+   "x": 26,
+   "y": 2
+  },
+  {
+   "id": "oak",
+   "x": 31,
+   "y": 2
+  },
+  {
+   "id": "pine",
+   "x": 36,
+   "y": 2
+  },
+  {
+   "id": "pine",
+   "x": 41,
+   "y": 2
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 2
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 2
+  },
+  {
+   "id": "oak",
+   "x": 49,
+   "y": 2
+  },
+  {
+   "id": "pine",
+   "x": 50,
+   "y": 2
+  },
+  {
+   "id": "oak",
+   "x": 51,
+   "y": 2
+  },
+  {
+   "id": "bush",
+   "x": 52,
+   "y": 2
+  },
+  {
+   "id": "oak",
+   "x": 53,
+   "y": 2
+  },
+  {
+   "id": "pine",
+   "x": 54,
+   "y": 2
+  },
+  {
+   "id": "pine",
+   "x": 55,
+   "y": 2
+  },
+  {
+   "id": "pine",
+   "x": 56,
+   "y": 2
+  },
+  {
+   "id": "bush",
+   "x": 57,
+   "y": 2
+  },
+  {
+   "id": "pine",
+   "x": 61,
+   "y": 2
+  },
+  {
+   "id": "oak",
+   "x": 66,
+   "y": 2
+  },
+  {
+   "id": "oak",
+   "x": 71,
+   "y": 2
+  },
+  {
+   "id": "oak",
+   "x": 76,
+   "y": 2
+  },
+  {
+   "id": "oak",
+   "x": 2,
+   "y": 3
+  },
+  {
+   "id": "oak",
+   "x": 12,
+   "y": 3
+  },
+  {
+   "id": "pine",
+   "x": 14,
+   "y": 3
+  },
+  {
+   "id": "pine",
+   "x": 19,
+   "y": 3
+  },
+  {
+   "id": "oak",
+   "x": 24,
+   "y": 3
+  },
+  {
+   "id": "oak",
+   "x": 29,
+   "y": 3
+  },
+  {
+   "id": "oak",
+   "x": 34,
+   "y": 3
+  },
+  {
+   "id": "oak",
+   "x": 39,
+   "y": 3
+  },
+  {
+   "id": "pine",
+   "x": 42,
+   "y": 3
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 3
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 3
+  },
+  {
+   "id": "pine",
+   "x": 59,
+   "y": 3
+  },
+  {
+   "id": "pine",
+   "x": 64,
+   "y": 3
+  },
+  {
+   "id": "pine",
+   "x": 69,
+   "y": 3
+  },
+  {
+   "id": "oak",
+   "x": 74,
+   "y": 3
+  },
+  {
+   "id": "bush",
+   "x": 2,
+   "y": 4
+  },
+  {
+   "id": "pine",
+   "x": 12,
+   "y": 4
+  },
+  {
+   "id": "pine",
+   "x": 17,
+   "y": 4
+  },
+  {
+   "id": "pine",
+   "x": 19,
+   "y": 4
+  },
+  {
+   "id": "oak",
+   "x": 20,
+   "y": 4
+  },
+  {
+   "id": "pine",
+   "x": 21,
+   "y": 4
+  },
+  {
+   "id": "pine",
+   "x": 22,
+   "y": 4
+  },
+  {
+   "id": "oak",
+   "x": 23,
+   "y": 4
+  },
+  {
+   "id": "oak",
+   "x": 24,
+   "y": 4
+  },
+  {
+   "id": "oak",
+   "x": 25,
+   "y": 4
+  },
+  {
+   "id": "pine",
+   "x": 26,
+   "y": 4
+  },
+  {
+   "id": "pine",
+   "x": 27,
+   "y": 4
+  },
+  {
+   "id": "oak",
+   "x": 28,
+   "y": 4
+  },
+  {
+   "id": "oak",
+   "x": 29,
+   "y": 4
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 4
+  },
+  {
+   "id": "pine",
+   "x": 37,
+   "y": 4
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 4
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 4
+  },
+  {
+   "id": "bush",
+   "x": 58,
+   "y": 4
+  },
+  {
+   "id": "oak",
+   "x": 62,
+   "y": 4
+  },
+  {
+   "id": "pine",
+   "x": 67,
+   "y": 4
+  },
+  {
+   "id": "oak",
+   "x": 72,
+   "y": 4
+  },
+  {
+   "id": "oak",
+   "x": 77,
+   "y": 4
+  },
+  {
+   "id": "oak",
+   "x": 2,
+   "y": 5
+  },
+  {
+   "id": "oak",
+   "x": 12,
+   "y": 5
+  },
+  {
+   "id": "oak",
+   "x": 15,
+   "y": 5
+  },
+  {
+   "id": "oak",
+   "x": 18,
+   "y": 5
+  },
+  {
+   "id": "oak",
+   "x": 30,
+   "y": 5
+  },
+  {
+   "id": "oak",
+   "x": 35,
+   "y": 5
+  },
+  {
+   "id": "oak",
+   "x": 40,
+   "y": 5
+  },
+  {
+   "id": "pine",
+   "x": 42,
+   "y": 5
+  },
+  {
+   "id": "bush",
+   "x": 48,
+   "y": 5
+  },
+  {
+   "id": "pine",
+   "x": 58,
+   "y": 5
+  },
+  {
+   "id": "oak",
+   "x": 60,
+   "y": 5
+  },
+  {
+   "id": "oak",
+   "x": 65,
+   "y": 5
+  },
+  {
+   "id": "oak",
+   "x": 70,
+   "y": 5
+  },
+  {
+   "id": "pine",
+   "x": 75,
+   "y": 5
+  },
+  {
+   "id": "bush",
+   "x": 2,
+   "y": 6
+  },
+  {
+   "id": "bush",
+   "x": 12,
+   "y": 6
+  },
+  {
+   "id": "oak",
+   "x": 13,
+   "y": 6
+  },
+  {
+   "id": "oak",
+   "x": 14,
+   "y": 6
+  },
+  {
+   "id": "pine",
+   "x": 15,
+   "y": 6
+  },
+  {
+   "id": "pine",
+   "x": 16,
+   "y": 6
+  },
+  {
+   "id": "oak",
+   "x": 17,
+   "y": 6
+  },
+  {
+   "id": "pine",
+   "x": 18,
+   "y": 6
+  },
+  {
+   "id": "oak",
+   "x": 30,
+   "y": 6
+  },
+  {
+   "id": "pine",
+   "x": 33,
+   "y": 6
+  },
+  {
+   "id": "pine",
+   "x": 38,
+   "y": 6
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 6
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 6
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 6
+  },
+  {
+   "id": "oak",
+   "x": 63,
+   "y": 6
+  },
+  {
+   "id": "oak",
+   "x": 68,
+   "y": 6
+  },
+  {
+   "id": "oak",
+   "x": 73,
+   "y": 6
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 6
+  },
+  {
+   "id": "pine",
+   "x": 1,
+   "y": 7
+  },
+  {
+   "id": "pine",
+   "x": 2,
+   "y": 7
+  },
+  {
+   "id": "bush",
+   "x": 30,
+   "y": 7
+  },
+  {
+   "id": "pine",
+   "x": 31,
+   "y": 7
+  },
+  {
+   "id": "oak",
+   "x": 36,
+   "y": 7
+  },
+  {
+   "id": "pine",
+   "x": 41,
+   "y": 7
+  },
+  {
+   "id": "bush",
+   "x": 42,
+   "y": 7
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 7
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 7
+  },
+  {
+   "id": "oak",
+   "x": 61,
+   "y": 7
+  },
+  {
+   "id": "oak",
+   "x": 66,
+   "y": 7
+  },
+  {
+   "id": "pine",
+   "x": 71,
+   "y": 7
+  },
+  {
+   "id": "oak",
+   "x": 76,
+   "y": 7
+  },
+  {
+   "id": "bush",
+   "x": 2,
+   "y": 8
+  },
+  {
+   "id": "pine",
+   "x": 12,
+   "y": 8
+  },
+  {
+   "id": "pine",
+   "x": 13,
+   "y": 8
+  },
+  {
+   "id": "pine",
+   "x": 14,
+   "y": 8
+  },
+  {
+   "id": "bush",
+   "x": 15,
+   "y": 8
+  },
+  {
+   "id": "pine",
+   "x": 16,
+   "y": 8
+  },
+  {
+   "id": "oak",
+   "x": 17,
+   "y": 8
+  },
+  {
+   "id": "oak",
+   "x": 18,
+   "y": 8
+  },
+  {
+   "id": "bush",
+   "x": 30,
+   "y": 8
+  },
+  {
+   "id": "oak",
+   "x": 34,
+   "y": 8
+  },
+  {
+   "id": "pine",
+   "x": 39,
+   "y": 8
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 8
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 8
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 8
+  },
+  {
+   "id": "oak",
+   "x": 59,
+   "y": 8
+  },
+  {
+   "id": "pine",
+   "x": 64,
+   "y": 8
+  },
+  {
+   "id": "oak",
+   "x": 69,
+   "y": 8
+  },
+  {
+   "id": "pine",
+   "x": 74,
+   "y": 8
+  },
+  {
+   "id": "pine",
+   "x": 2,
+   "y": 9
+  },
+  {
+   "id": "oak",
+   "x": 12,
+   "y": 9
+  },
+  {
+   "id": "pine",
+   "x": 17,
+   "y": 9
+  },
+  {
+   "id": "pine",
+   "x": 18,
+   "y": 9
+  },
+  {
+   "id": "bush",
+   "x": 30,
+   "y": 9
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 9
+  },
+  {
+   "id": "oak",
+   "x": 37,
+   "y": 9
+  },
+  {
+   "id": "pine",
+   "x": 42,
+   "y": 9
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 9
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 9
+  },
+  {
+   "id": "oak",
+   "x": 62,
+   "y": 9
+  },
+  {
+   "id": "pine",
+   "x": 67,
+   "y": 9
+  },
+  {
+   "id": "oak",
+   "x": 72,
+   "y": 9
+  },
+  {
+   "id": "oak",
+   "x": 77,
+   "y": 9
+  },
+  {
+   "id": "oak",
+   "x": 3,
+   "y": 10
+  },
+  {
+   "id": "oak",
+   "x": 4,
+   "y": 10
+  },
+  {
+   "id": "pine",
+   "x": 5,
+   "y": 10
+  },
+  {
+   "id": "oak",
+   "x": 6,
+   "y": 10
+  },
+  {
+   "id": "oak",
+   "x": 7,
+   "y": 10
+  },
+  {
+   "id": "pine",
+   "x": 8,
+   "y": 10
+  },
+  {
+   "id": "oak",
+   "x": 9,
+   "y": 10
+  },
+  {
+   "id": "oak",
+   "x": 10,
+   "y": 10
+  },
+  {
+   "id": "pine",
+   "x": 11,
+   "y": 10
+  },
+  {
+   "id": "pine",
+   "x": 15,
+   "y": 10
+  },
+  {
+   "id": "pine",
+   "x": 18,
+   "y": 10
+  },
+  {
+   "id": "bush",
+   "x": 30,
+   "y": 10
+  },
+  {
+   "id": "oak",
+   "x": 35,
+   "y": 10
+  },
+  {
+   "id": "oak",
+   "x": 40,
+   "y": 10
+  },
+  {
+   "id": "pine",
+   "x": 42,
+   "y": 10
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 10
+  },
+  {
+   "id": "oak",
+   "x": 49,
+   "y": 10
+  },
+  {
+   "id": "pine",
+   "x": 50,
+   "y": 10
+  },
+  {
+   "id": "bush",
+   "x": 51,
+   "y": 10
+  },
+  {
+   "id": "bush",
+   "x": 55,
+   "y": 10
+  },
+  {
+   "id": "pine",
+   "x": 56,
+   "y": 10
+  },
+  {
+   "id": "bush",
+   "x": 57,
+   "y": 10
+  },
+  {
+   "id": "oak",
+   "x": 60,
+   "y": 10
+  },
+  {
+   "id": "oak",
+   "x": 65,
+   "y": 10
+  },
+  {
+   "id": "pine",
+   "x": 70,
+   "y": 10
+  },
+  {
+   "id": "pine",
+   "x": 75,
+   "y": 10
+  },
+  {
+   "id": "pine",
+   "x": 3,
+   "y": 11
+  },
+  {
+   "id": "oak",
+   "x": 8,
+   "y": 11
+  },
+  {
+   "id": "oak",
+   "x": 13,
+   "y": 11
+  },
+  {
+   "id": "bush",
+   "x": 18,
+   "y": 11
+  },
+  {
+   "id": "oak",
+   "x": 30,
+   "y": 11
+  },
+  {
+   "id": "pine",
+   "x": 33,
+   "y": 11
+  },
+  {
+   "id": "oak",
+   "x": 38,
+   "y": 11
+  },
+  {
+   "id": "pine",
+   "x": 40,
+   "y": 11
+  },
+  {
+   "id": "pine",
+   "x": 41,
+   "y": 11
+  },
+  {
+   "id": "pine",
+   "x": 42,
+   "y": 11
+  },
+  {
+   "id": "oak",
+   "x": 43,
+   "y": 11
+  },
+  {
+   "id": "oak",
+   "x": 47,
+   "y": 11
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 11
+  },
+  {
+   "id": "bush",
+   "x": 49,
+   "y": 11
+  },
+  {
+   "id": "pine",
+   "x": 50,
+   "y": 11
+  },
+  {
+   "id": "oak",
+   "x": 51,
+   "y": 11
+  },
+  {
+   "id": "pine",
+   "x": 55,
+   "y": 11
+  },
+  {
+   "id": "pine",
+   "x": 58,
+   "y": 11
+  },
+  {
+   "id": "pine",
+   "x": 63,
+   "y": 11
+  },
+  {
+   "id": "oak",
+   "x": 68,
+   "y": 11
+  },
+  {
+   "id": "pine",
+   "x": 73,
+   "y": 11
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 11
+  },
+  {
+   "id": "pine",
+   "x": 1,
+   "y": 12
+  },
+  {
+   "id": "oak",
+   "x": 6,
+   "y": 12
+  },
+  {
+   "id": "pine",
+   "x": 11,
+   "y": 12
+  },
+  {
+   "id": "oak",
+   "x": 16,
+   "y": 12
+  },
+  {
+   "id": "bush",
+   "x": 18,
+   "y": 12
+  },
+  {
+   "id": "oak",
+   "x": 30,
+   "y": 12
+  },
+  {
+   "id": "oak",
+   "x": 31,
+   "y": 12
+  },
+  {
+   "id": "bush",
+   "x": 32,
+   "y": 12
+  },
+  {
+   "id": "oak",
+   "x": 33,
+   "y": 12
+  },
+  {
+   "id": "bush",
+   "x": 34,
+   "y": 12
+  },
+  {
+   "id": "oak",
+   "x": 35,
+   "y": 12
+  },
+  {
+   "id": "oak",
+   "x": 36,
+   "y": 12
+  },
+  {
+   "id": "oak",
+   "x": 37,
+   "y": 12
+  },
+  {
+   "id": "oak",
+   "x": 38,
+   "y": 12
+  },
+  {
+   "id": "pine",
+   "x": 39,
+   "y": 12
+  },
+  {
+   "id": "oak",
+   "x": 51,
+   "y": 12
+  },
+  {
+   "id": "pine",
+   "x": 55,
+   "y": 12
+  },
+  {
+   "id": "oak",
+   "x": 56,
+   "y": 12
+  },
+  {
+   "id": "bush",
+   "x": 57,
+   "y": 12
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 12
+  },
+  {
+   "id": "pine",
+   "x": 61,
+   "y": 12
+  },
+  {
+   "id": "pine",
+   "x": 66,
+   "y": 12
+  },
+  {
+   "id": "oak",
+   "x": 71,
+   "y": 12
+  },
+  {
+   "id": "oak",
+   "x": 76,
+   "y": 12
+  },
+  {
+   "id": "pine",
+   "x": 4,
+   "y": 13
+  },
+  {
+   "id": "oak",
+   "x": 9,
+   "y": 13
+  },
+  {
+   "id": "pine",
+   "x": 14,
+   "y": 13
+  },
+  {
+   "id": "oak",
+   "x": 19,
+   "y": 13
+  },
+  {
+   "id": "pine",
+   "x": 20,
+   "y": 13
+  },
+  {
+   "id": "oak",
+   "x": 21,
+   "y": 13
+  },
+  {
+   "id": "oak",
+   "x": 22,
+   "y": 13
+  },
+  {
+   "id": "bush",
+   "x": 59,
+   "y": 13
+  },
+  {
+   "id": "pine",
+   "x": 64,
+   "y": 13
+  },
+  {
+   "id": "pine",
+   "x": 69,
+   "y": 13
+  },
+  {
+   "id": "oak",
+   "x": 74,
+   "y": 13
+  },
+  {
+   "id": "pine",
+   "x": 2,
+   "y": 14
+  },
+  {
+   "id": "pine",
+   "x": 7,
+   "y": 14
+  },
+  {
+   "id": "oak",
+   "x": 12,
+   "y": 14
+  },
+  {
+   "id": "oak",
+   "x": 17,
+   "y": 14
+  },
+  {
+   "id": "bush",
+   "x": 22,
+   "y": 14
+  },
+  {
+   "id": "pine",
+   "x": 60,
+   "y": 14
+  },
+  {
+   "id": "pine",
+   "x": 62,
+   "y": 14
+  },
+  {
+   "id": "pine",
+   "x": 67,
+   "y": 14
+  },
+  {
+   "id": "pine",
+   "x": 72,
+   "y": 14
+  },
+  {
+   "id": "oak",
+   "x": 77,
+   "y": 14
+  },
+  {
+   "id": "pine",
+   "x": 5,
+   "y": 15
+  },
+  {
+   "id": "pine",
+   "x": 10,
+   "y": 15
+  },
+  {
+   "id": "pine",
+   "x": 15,
+   "y": 15
+  },
+  {
+   "id": "oak",
+   "x": 20,
+   "y": 15
+  },
+  {
+   "id": "oak",
+   "x": 23,
+   "y": 15
+  },
+  {
+   "id": "pine",
+   "x": 60,
+   "y": 15
+  },
+  {
+   "id": "oak",
+   "x": 65,
+   "y": 15
+  },
+  {
+   "id": "pine",
+   "x": 70,
+   "y": 15
+  },
+  {
+   "id": "oak",
+   "x": 75,
+   "y": 15
+  },
+  {
+   "id": "pine",
+   "x": 3,
+   "y": 16
+  },
+  {
+   "id": "oak",
+   "x": 8,
+   "y": 16
+  },
+  {
+   "id": "oak",
+   "x": 13,
+   "y": 16
+  },
+  {
+   "id": "oak",
+   "x": 18,
+   "y": 16
+  },
+  {
+   "id": "pine",
+   "x": 23,
+   "y": 16
+  },
+  {
+   "id": "pine",
+   "x": 24,
+   "y": 16
+  },
+  {
+   "id": "oak",
+   "x": 25,
+   "y": 16
+  },
+  {
+   "id": "oak",
+   "x": 26,
+   "y": 16
+  },
+  {
+   "id": "pine",
+   "x": 27,
+   "y": 16
+  },
+  {
+   "id": "pine",
+   "x": 28,
+   "y": 16
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 16
+  },
+  {
+   "id": "oak",
+   "x": 33,
+   "y": 16
+  },
+  {
+   "id": "oak",
+   "x": 34,
+   "y": 16
+  },
+  {
+   "id": "pine",
+   "x": 35,
+   "y": 16
+  },
+  {
+   "id": "pine",
+   "x": 36,
+   "y": 16
+  },
+  {
+   "id": "oak",
+   "x": 37,
+   "y": 16
+  },
+  {
+   "id": "oak",
+   "x": 38,
+   "y": 16
+  },
+  {
+   "id": "bush",
+   "x": 39,
+   "y": 16
+  },
+  {
+   "id": "oak",
+   "x": 51,
+   "y": 16
+  },
+  {
+   "id": "pine",
+   "x": 52,
+   "y": 16
+  },
+  {
+   "id": "bush",
+   "x": 53,
+   "y": 16
+  },
+  {
+   "id": "oak",
+   "x": 54,
+   "y": 16
+  },
+  {
+   "id": "pine",
+   "x": 55,
+   "y": 16
+  },
+  {
+   "id": "oak",
+   "x": 56,
+   "y": 16
+  },
+  {
+   "id": "oak",
+   "x": 60,
+   "y": 16
+  },
+  {
+   "id": "pine",
+   "x": 63,
+   "y": 16
+  },
+  {
+   "id": "oak",
+   "x": 68,
+   "y": 16
+  },
+  {
+   "id": "pine",
+   "x": 73,
+   "y": 16
+  },
+  {
+   "id": "pine",
+   "x": 78,
+   "y": 16
+  },
+  {
+   "id": "pine",
+   "x": 1,
+   "y": 17
+  },
+  {
+   "id": "oak",
+   "x": 6,
+   "y": 17
+  },
+  {
+   "id": "oak",
+   "x": 11,
+   "y": 17
+  },
+  {
+   "id": "pine",
+   "x": 16,
+   "y": 17
+  },
+  {
+   "id": "pine",
+   "x": 21,
+   "y": 17
+  },
+  {
+   "id": "oak",
+   "x": 26,
+   "y": 17
+  },
+  {
+   "id": "oak",
+   "x": 28,
+   "y": 17
+  },
+  {
+   "id": "pine",
+   "x": 32,
+   "y": 17
+  },
+  {
+   "id": "oak",
+   "x": 36,
+   "y": 17
+  },
+  {
+   "id": "pine",
+   "x": 40,
+   "y": 17
+  },
+  {
+   "id": "oak",
+   "x": 41,
+   "y": 17
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 17
+  },
+  {
+   "id": "oak",
+   "x": 43,
+   "y": 17
+  },
+  {
+   "id": "oak",
+   "x": 47,
+   "y": 17
+  },
+  {
+   "id": "bush",
+   "x": 48,
+   "y": 17
+  },
+  {
+   "id": "pine",
+   "x": 49,
+   "y": 17
+  },
+  {
+   "id": "oak",
+   "x": 50,
+   "y": 17
+  },
+  {
+   "id": "oak",
+   "x": 51,
+   "y": 17
+  },
+  {
+   "id": "pine",
+   "x": 56,
+   "y": 17
+  },
+  {
+   "id": "oak",
+   "x": 60,
+   "y": 17
+  },
+  {
+   "id": "pine",
+   "x": 61,
+   "y": 17
+  },
+  {
+   "id": "oak",
+   "x": 66,
+   "y": 17
+  },
+  {
+   "id": "oak",
+   "x": 71,
+   "y": 17
+  },
+  {
+   "id": "pine",
+   "x": 76,
+   "y": 17
+  },
+  {
+   "id": "oak",
+   "x": 4,
+   "y": 18
+  },
+  {
+   "id": "oak",
+   "x": 9,
+   "y": 18
+  },
+  {
+   "id": "oak",
+   "x": 14,
+   "y": 18
+  },
+  {
+   "id": "pine",
+   "x": 19,
+   "y": 18
+  },
+  {
+   "id": "pine",
+   "x": 24,
+   "y": 18
+  },
+  {
+   "id": "bush",
+   "x": 28,
+   "y": 18
+  },
+  {
+   "id": "bush",
+   "x": 32,
+   "y": 18
+  },
+  {
+   "id": "oak",
+   "x": 34,
+   "y": 18
+  },
+  {
+   "id": "pine",
+   "x": 39,
+   "y": 18
+  },
+  {
+   "id": "pine",
+   "x": 42,
+   "y": 18
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 18
+  },
+  {
+   "id": "pine",
+   "x": 49,
+   "y": 18
+  },
+  {
+   "id": "pine",
+   "x": 54,
+   "y": 18
+  },
+  {
+   "id": "pine",
+   "x": 56,
+   "y": 18
+  },
+  {
+   "id": "oak",
+   "x": 60,
+   "y": 18
+  },
+  {
+   "id": "oak",
+   "x": 62,
+   "y": 18
+  },
+  {
+   "id": "pine",
+   "x": 63,
+   "y": 18
+  },
+  {
+   "id": "oak",
+   "x": 64,
+   "y": 18
+  },
+  {
+   "id": "oak",
+   "x": 65,
+   "y": 18
+  },
+  {
+   "id": "bush",
+   "x": 66,
+   "y": 18
+  },
+  {
+   "id": "bush",
+   "x": 67,
+   "y": 18
+  },
+  {
+   "id": "bush",
+   "x": 68,
+   "y": 18
+  },
+  {
+   "id": "pine",
+   "x": 69,
+   "y": 18
+  },
+  {
+   "id": "oak",
+   "x": 70,
+   "y": 18
+  },
+  {
+   "id": "pine",
+   "x": 71,
+   "y": 18
+  },
+  {
+   "id": "pine",
+   "x": 72,
+   "y": 18
+  },
+  {
+   "id": "oak",
+   "x": 73,
+   "y": 18
+  },
+  {
+   "id": "oak",
+   "x": 74,
+   "y": 18
+  },
+  {
+   "id": "pine",
+   "x": 75,
+   "y": 18
+  },
+  {
+   "id": "pine",
+   "x": 76,
+   "y": 18
+  },
+  {
+   "id": "oak",
+   "x": 77,
+   "y": 18
+  },
+  {
+   "id": "oak",
+   "x": 2,
+   "y": 19
+  },
+  {
+   "id": "pine",
+   "x": 7,
+   "y": 19
+  },
+  {
+   "id": "pine",
+   "x": 12,
+   "y": 19
+  },
+  {
+   "id": "pine",
+   "x": 17,
+   "y": 19
+  },
+  {
+   "id": "oak",
+   "x": 22,
+   "y": 19
+  },
+  {
+   "id": "pine",
+   "x": 27,
+   "y": 19
+  },
+  {
+   "id": "bush",
+   "x": 28,
+   "y": 19
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 19
+  },
+  {
+   "id": "oak",
+   "x": 37,
+   "y": 19
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 19
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 19
+  },
+  {
+   "id": "pine",
+   "x": 52,
+   "y": 19
+  },
+  {
+   "id": "pine",
+   "x": 56,
+   "y": 19
+  },
+  {
+   "id": "oak",
+   "x": 60,
+   "y": 19
+  },
+  {
+   "id": "oak",
+   "x": 61,
+   "y": 19
+  },
+  {
+   "id": "pine",
+   "x": 78,
+   "y": 19
+  },
+  {
+   "id": "oak",
+   "x": 4,
+   "y": 20
+  },
+  {
+   "id": "oak",
+   "x": 5,
+   "y": 20
+  },
+  {
+   "id": "oak",
+   "x": 6,
+   "y": 20
+  },
+  {
+   "id": "pine",
+   "x": 7,
+   "y": 20
+  },
+  {
+   "id": "bush",
+   "x": 8,
+   "y": 20
+  },
+  {
+   "id": "pine",
+   "x": 9,
+   "y": 20
+  },
+  {
+   "id": "pine",
+   "x": 10,
+   "y": 20
+  },
+  {
+   "id": "oak",
+   "x": 11,
+   "y": 20
+  },
+  {
+   "id": "pine",
+   "x": 12,
+   "y": 20
+  },
+  {
+   "id": "bush",
+   "x": 13,
+   "y": 20
+  },
+  {
+   "id": "bush",
+   "x": 14,
+   "y": 20
+  },
+  {
+   "id": "pine",
+   "x": 15,
+   "y": 20
+  },
+  {
+   "id": "pine",
+   "x": 20,
+   "y": 20
+  },
+  {
+   "id": "oak",
+   "x": 25,
+   "y": 20
+  },
+  {
+   "id": "pine",
+   "x": 28,
+   "y": 20
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 20
+  },
+  {
+   "id": "pine",
+   "x": 35,
+   "y": 20
+  },
+  {
+   "id": "oak",
+   "x": 40,
+   "y": 20
+  },
+  {
+   "id": "bush",
+   "x": 42,
+   "y": 20
+  },
+  {
+   "id": "bush",
+   "x": 48,
+   "y": 20
+  },
+  {
+   "id": "pine",
+   "x": 50,
+   "y": 20
+  },
+  {
+   "id": "pine",
+   "x": 55,
+   "y": 20
+  },
+  {
+   "id": "oak",
+   "x": 56,
+   "y": 20
+  },
+  {
+   "id": "bush",
+   "x": 60,
+   "y": 20
+  },
+  {
+   "id": "pine",
+   "x": 61,
+   "y": 20
+  },
+  {
+   "id": "pine",
+   "x": 78,
+   "y": 20
+  },
+  {
+   "id": "pine",
+   "x": 3,
+   "y": 21
+  },
+  {
+   "id": "bush",
+   "x": 15,
+   "y": 21
+  },
+  {
+   "id": "pine",
+   "x": 18,
+   "y": 21
+  },
+  {
+   "id": "pine",
+   "x": 23,
+   "y": 21
+  },
+  {
+   "id": "pine",
+   "x": 28,
+   "y": 21
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 21
+  },
+  {
+   "id": "oak",
+   "x": 33,
+   "y": 21
+  },
+  {
+   "id": "oak",
+   "x": 38,
+   "y": 21
+  },
+  {
+   "id": "bush",
+   "x": 42,
+   "y": 21
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 21
+  },
+  {
+   "id": "oak",
+   "x": 53,
+   "y": 21
+  },
+  {
+   "id": "bush",
+   "x": 56,
+   "y": 21
+  },
+  {
+   "id": "oak",
+   "x": 60,
+   "y": 21
+  },
+  {
+   "id": "bush",
+   "x": 61,
+   "y": 21
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 21
+  },
+  {
+   "id": "oak",
+   "x": 1,
+   "y": 22
+  },
+  {
+   "id": "oak",
+   "x": 3,
+   "y": 22
+  },
+  {
+   "id": "oak",
+   "x": 15,
+   "y": 22
+  },
+  {
+   "id": "oak",
+   "x": 16,
+   "y": 22
+  },
+  {
+   "id": "oak",
+   "x": 21,
+   "y": 22
+  },
+  {
+   "id": "pine",
+   "x": 26,
+   "y": 22
+  },
+  {
+   "id": "oak",
+   "x": 28,
+   "y": 22
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 22
+  },
+  {
+   "id": "pine",
+   "x": 36,
+   "y": 22
+  },
+  {
+   "id": "oak",
+   "x": 41,
+   "y": 22
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 22
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 22
+  },
+  {
+   "id": "oak",
+   "x": 51,
+   "y": 22
+  },
+  {
+   "id": "pine",
+   "x": 56,
+   "y": 22
+  },
+  {
+   "id": "oak",
+   "x": 60,
+   "y": 22
+  },
+  {
+   "id": "oak",
+   "x": 61,
+   "y": 22
+  },
+  {
+   "id": "bush",
+   "x": 78,
+   "y": 22
+  },
+  {
+   "id": "pine",
+   "x": 3,
+   "y": 23
+  },
+  {
+   "id": "oak",
+   "x": 15,
+   "y": 23
+  },
+  {
+   "id": "oak",
+   "x": 19,
+   "y": 23
+  },
+  {
+   "id": "pine",
+   "x": 24,
+   "y": 23
+  },
+  {
+   "id": "bush",
+   "x": 28,
+   "y": 23
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 23
+  },
+  {
+   "id": "pine",
+   "x": 34,
+   "y": 23
+  },
+  {
+   "id": "oak",
+   "x": 39,
+   "y": 23
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 23
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 23
+  },
+  {
+   "id": "oak",
+   "x": 49,
+   "y": 23
+  },
+  {
+   "id": "oak",
+   "x": 54,
+   "y": 23
+  },
+  {
+   "id": "pine",
+   "x": 56,
+   "y": 23
+  },
+  {
+   "id": "oak",
+   "x": 60,
+   "y": 23
+  },
+  {
+   "id": "pine",
+   "x": 61,
+   "y": 23
+  },
+  {
+   "id": "pine",
+   "x": 78,
+   "y": 23
+  },
+  {
+   "id": "pine",
+   "x": 2,
+   "y": 24
+  },
+  {
+   "id": "pine",
+   "x": 3,
+   "y": 24
+  },
+  {
+   "id": "bush",
+   "x": 15,
+   "y": 24
+  },
+  {
+   "id": "pine",
+   "x": 17,
+   "y": 24
+  },
+  {
+   "id": "oak",
+   "x": 22,
+   "y": 24
+  },
+  {
+   "id": "pine",
+   "x": 27,
+   "y": 24
+  },
+  {
+   "id": "bush",
+   "x": 28,
+   "y": 24
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 24
+  },
+  {
+   "id": "pine",
+   "x": 37,
+   "y": 24
+  },
+  {
+   "id": "pine",
+   "x": 42,
+   "y": 24
+  },
+  {
+   "id": "bush",
+   "x": 48,
+   "y": 24
+  },
+  {
+   "id": "pine",
+   "x": 52,
+   "y": 24
+  },
+  {
+   "id": "oak",
+   "x": 56,
+   "y": 24
+  },
+  {
+   "id": "oak",
+   "x": 60,
+   "y": 24
+  },
+  {
+   "id": "oak",
+   "x": 61,
+   "y": 24
+  },
+  {
+   "id": "bush",
+   "x": 78,
+   "y": 24
+  },
+  {
+   "id": "bush",
+   "x": 3,
+   "y": 25
+  },
+  {
+   "id": "pine",
+   "x": 15,
+   "y": 25
+  },
+  {
+   "id": "oak",
+   "x": 20,
+   "y": 25
+  },
+  {
+   "id": "oak",
+   "x": 25,
+   "y": 25
+  },
+  {
+   "id": "bush",
+   "x": 28,
+   "y": 25
+  },
+  {
+   "id": "pine",
+   "x": 32,
+   "y": 25
+  },
+  {
+   "id": "oak",
+   "x": 35,
+   "y": 25
+  },
+  {
+   "id": "oak",
+   "x": 40,
+   "y": 25
+  },
+  {
+   "id": "pine",
+   "x": 42,
+   "y": 25
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 25
+  },
+  {
+   "id": "pine",
+   "x": 50,
+   "y": 25
+  },
+  {
+   "id": "pine",
+   "x": 55,
+   "y": 25
+  },
+  {
+   "id": "pine",
+   "x": 56,
+   "y": 25
+  },
+  {
+   "id": "pine",
+   "x": 60,
+   "y": 25
+  },
+  {
+   "id": "pine",
+   "x": 61,
+   "y": 25
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 25
+  },
+  {
+   "id": "pine",
+   "x": 3,
+   "y": 26
+  },
+  {
+   "id": "pine",
+   "x": 15,
+   "y": 26
+  },
+  {
+   "id": "pine",
+   "x": 16,
+   "y": 26
+  },
+  {
+   "id": "oak",
+   "x": 17,
+   "y": 26
+  },
+  {
+   "id": "pine",
+   "x": 18,
+   "y": 26
+  },
+  {
+   "id": "oak",
+   "x": 19,
+   "y": 26
+  },
+  {
+   "id": "oak",
+   "x": 20,
+   "y": 26
+  },
+  {
+   "id": "oak",
+   "x": 21,
+   "y": 26
+  },
+  {
+   "id": "oak",
+   "x": 22,
+   "y": 26
+  },
+  {
+   "id": "bush",
+   "x": 23,
+   "y": 26
+  },
+  {
+   "id": "pine",
+   "x": 24,
+   "y": 26
+  },
+  {
+   "id": "pine",
+   "x": 25,
+   "y": 26
+  },
+  {
+   "id": "oak",
+   "x": 26,
+   "y": 26
+  },
+  {
+   "id": "oak",
+   "x": 27,
+   "y": 26
+  },
+  {
+   "id": "oak",
+   "x": 28,
+   "y": 26
+  },
+  {
+   "id": "pine",
+   "x": 32,
+   "y": 26
+  },
+  {
+   "id": "pine",
+   "x": 33,
+   "y": 26
+  },
+  {
+   "id": "pine",
+   "x": 38,
+   "y": 26
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 26
+  },
+  {
+   "id": "bush",
+   "x": 48,
+   "y": 26
+  },
+  {
+   "id": "pine",
+   "x": 53,
+   "y": 26
+  },
+  {
+   "id": "bush",
+   "x": 56,
+   "y": 26
+  },
+  {
+   "id": "pine",
+   "x": 60,
+   "y": 26
+  },
+  {
+   "id": "oak",
+   "x": 61,
+   "y": 26
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 26
+  },
+  {
+   "id": "oak",
+   "x": 1,
+   "y": 27
+  },
+  {
+   "id": "oak",
+   "x": 3,
+   "y": 27
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 27
+  },
+  {
+   "id": "pine",
+   "x": 36,
+   "y": 27
+  },
+  {
+   "id": "oak",
+   "x": 41,
+   "y": 27
+  },
+  {
+   "id": "pine",
+   "x": 42,
+   "y": 27
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 27
+  },
+  {
+   "id": "oak",
+   "x": 51,
+   "y": 27
+  },
+  {
+   "id": "pine",
+   "x": 56,
+   "y": 27
+  },
+  {
+   "id": "pine",
+   "x": 78,
+   "y": 27
+  },
+  {
+   "id": "pine",
+   "x": 3,
+   "y": 28
+  },
+  {
+   "id": "pine",
+   "x": 32,
+   "y": 28
+  },
+  {
+   "id": "oak",
+   "x": 34,
+   "y": 28
+  },
+  {
+   "id": "oak",
+   "x": 39,
+   "y": 28
+  },
+  {
+   "id": "pine",
+   "x": 42,
+   "y": 28
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 28
+  },
+  {
+   "id": "oak",
+   "x": 49,
+   "y": 28
+  },
+  {
+   "id": "oak",
+   "x": 54,
+   "y": 28
+  },
+  {
+   "id": "pine",
+   "x": 56,
+   "y": 28
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 28
+  },
+  {
+   "id": "pine",
+   "x": 2,
+   "y": 29
+  },
+  {
+   "id": "oak",
+   "x": 3,
+   "y": 29
+  },
+  {
+   "id": "bush",
+   "x": 32,
+   "y": 29
+  },
+  {
+   "id": "pine",
+   "x": 37,
+   "y": 29
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 29
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 29
+  },
+  {
+   "id": "pine",
+   "x": 52,
+   "y": 29
+  },
+  {
+   "id": "oak",
+   "x": 57,
+   "y": 29
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 29
+  },
+  {
+   "id": "pine",
+   "x": 3,
+   "y": 30
+  },
+  {
+   "id": "pine",
+   "x": 15,
+   "y": 30
+  },
+  {
+   "id": "oak",
+   "x": 16,
+   "y": 30
+  },
+  {
+   "id": "oak",
+   "x": 17,
+   "y": 30
+  },
+  {
+   "id": "pine",
+   "x": 18,
+   "y": 30
+  },
+  {
+   "id": "pine",
+   "x": 19,
+   "y": 30
+  },
+  {
+   "id": "oak",
+   "x": 20,
+   "y": 30
+  },
+  {
+   "id": "pine",
+   "x": 21,
+   "y": 30
+  },
+  {
+   "id": "bush",
+   "x": 22,
+   "y": 30
+  },
+  {
+   "id": "pine",
+   "x": 23,
+   "y": 30
+  },
+  {
+   "id": "oak",
+   "x": 24,
+   "y": 30
+  },
+  {
+   "id": "bush",
+   "x": 25,
+   "y": 30
+  },
+  {
+   "id": "oak",
+   "x": 26,
+   "y": 30
+  },
+  {
+   "id": "pine",
+   "x": 27,
+   "y": 30
+  },
+  {
+   "id": "oak",
+   "x": 28,
+   "y": 30
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 30
+  },
+  {
+   "id": "oak",
+   "x": 35,
+   "y": 30
+  },
+  {
+   "id": "pine",
+   "x": 40,
+   "y": 30
+  },
+  {
+   "id": "pine",
+   "x": 42,
+   "y": 30
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 30
+  },
+  {
+   "id": "oak",
+   "x": 50,
+   "y": 30
+  },
+  {
+   "id": "oak",
+   "x": 55,
+   "y": 30
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 30
+  },
+  {
+   "id": "pine",
+   "x": 78,
+   "y": 30
+  },
+  {
+   "id": "pine",
+   "x": 3,
+   "y": 31
+  },
+  {
+   "id": "bush",
+   "x": 15,
+   "y": 31
+  },
+  {
+   "id": "pine",
+   "x": 18,
+   "y": 31
+  },
+  {
+   "id": "pine",
+   "x": 23,
+   "y": 31
+  },
+  {
+   "id": "pine",
+   "x": 28,
+   "y": 31
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 31
+  },
+  {
+   "id": "oak",
+   "x": 33,
+   "y": 31
+  },
+  {
+   "id": "oak",
+   "x": 38,
+   "y": 31
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 31
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 31
+  },
+  {
+   "id": "pine",
+   "x": 53,
+   "y": 31
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 31
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 31
+  },
+  {
+   "id": "oak",
+   "x": 1,
+   "y": 32
+  },
+  {
+   "id": "pine",
+   "x": 3,
+   "y": 32
+  },
+  {
+   "id": "bush",
+   "x": 15,
+   "y": 32
+  },
+  {
+   "id": "oak",
+   "x": 16,
+   "y": 32
+  },
+  {
+   "id": "oak",
+   "x": 21,
+   "y": 32
+  },
+  {
+   "id": "pine",
+   "x": 26,
+   "y": 32
+  },
+  {
+   "id": "pine",
+   "x": 28,
+   "y": 32
+  },
+  {
+   "id": "pine",
+   "x": 32,
+   "y": 32
+  },
+  {
+   "id": "oak",
+   "x": 36,
+   "y": 32
+  },
+  {
+   "id": "pine",
+   "x": 41,
+   "y": 32
+  },
+  {
+   "id": "bush",
+   "x": 42,
+   "y": 32
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 32
+  },
+  {
+   "id": "oak",
+   "x": 51,
+   "y": 32
+  },
+  {
+   "id": "pine",
+   "x": 56,
+   "y": 32
+  },
+  {
+   "id": "bush",
+   "x": 58,
+   "y": 32
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 32
+  },
+  {
+   "id": "pine",
+   "x": 3,
+   "y": 33
+  },
+  {
+   "id": "oak",
+   "x": 15,
+   "y": 33
+  },
+  {
+   "id": "pine",
+   "x": 19,
+   "y": 33
+  },
+  {
+   "id": "oak",
+   "x": 24,
+   "y": 33
+  },
+  {
+   "id": "oak",
+   "x": 28,
+   "y": 33
+  },
+  {
+   "id": "bush",
+   "x": 32,
+   "y": 33
+  },
+  {
+   "id": "oak",
+   "x": 34,
+   "y": 33
+  },
+  {
+   "id": "oak",
+   "x": 39,
+   "y": 33
+  },
+  {
+   "id": "pine",
+   "x": 42,
+   "y": 33
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 33
+  },
+  {
+   "id": "pine",
+   "x": 49,
+   "y": 33
+  },
+  {
+   "id": "oak",
+   "x": 54,
+   "y": 33
+  },
+  {
+   "id": "pine",
+   "x": 58,
+   "y": 33
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 33
+  },
+  {
+   "id": "oak",
+   "x": 2,
+   "y": 34
+  },
+  {
+   "id": "oak",
+   "x": 3,
+   "y": 34
+  },
+  {
+   "id": "pine",
+   "x": 15,
+   "y": 34
+  },
+  {
+   "id": "pine",
+   "x": 17,
+   "y": 34
+  },
+  {
+   "id": "pine",
+   "x": 22,
+   "y": 34
+  },
+  {
+   "id": "pine",
+   "x": 27,
+   "y": 34
+  },
+  {
+   "id": "bush",
+   "x": 28,
+   "y": 34
+  },
+  {
+   "id": "bush",
+   "x": 32,
+   "y": 34
+  },
+  {
+   "id": "pine",
+   "x": 37,
+   "y": 34
+  },
+  {
+   "id": "bush",
+   "x": 42,
+   "y": 34
+  },
+  {
+   "id": "bush",
+   "x": 48,
+   "y": 34
+  },
+  {
+   "id": "oak",
+   "x": 52,
+   "y": 34
+  },
+  {
+   "id": "pine",
+   "x": 57,
+   "y": 34
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 34
+  },
+  {
+   "id": "bush",
+   "x": 78,
+   "y": 34
+  },
+  {
+   "id": "bush",
+   "x": 3,
+   "y": 35
+  },
+  {
+   "id": "oak",
+   "x": 15,
+   "y": 35
+  },
+  {
+   "id": "pine",
+   "x": 20,
+   "y": 35
+  },
+  {
+   "id": "oak",
+   "x": 25,
+   "y": 35
+  },
+  {
+   "id": "oak",
+   "x": 28,
+   "y": 35
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 35
+  },
+  {
+   "id": "oak",
+   "x": 35,
+   "y": 35
+  },
+  {
+   "id": "pine",
+   "x": 40,
+   "y": 35
+  },
+  {
+   "id": "bush",
+   "x": 42,
+   "y": 35
+  },
+  {
+   "id": "bush",
+   "x": 48,
+   "y": 35
+  },
+  {
+   "id": "oak",
+   "x": 50,
+   "y": 35
+  },
+  {
+   "id": "pine",
+   "x": 55,
+   "y": 35
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 35
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 35
+  },
+  {
+   "id": "pine",
+   "x": 3,
+   "y": 36
+  },
+  {
+   "id": "bush",
+   "x": 4,
+   "y": 36
+  },
+  {
+   "id": "oak",
+   "x": 5,
+   "y": 36
+  },
+  {
+   "id": "bush",
+   "x": 6,
+   "y": 36
+  },
+  {
+   "id": "pine",
+   "x": 7,
+   "y": 36
+  },
+  {
+   "id": "pine",
+   "x": 8,
+   "y": 36
+  },
+  {
+   "id": "bush",
+   "x": 9,
+   "y": 36
+  },
+  {
+   "id": "pine",
+   "x": 10,
+   "y": 36
+  },
+  {
+   "id": "oak",
+   "x": 11,
+   "y": 36
+  },
+  {
+   "id": "pine",
+   "x": 12,
+   "y": 36
+  },
+  {
+   "id": "bush",
+   "x": 13,
+   "y": 36
+  },
+  {
+   "id": "pine",
+   "x": 14,
+   "y": 36
+  },
+  {
+   "id": "pine",
+   "x": 18,
+   "y": 36
+  },
+  {
+   "id": "oak",
+   "x": 23,
+   "y": 36
+  },
+  {
+   "id": "oak",
+   "x": 28,
+   "y": 36
+  },
+  {
+   "id": "pine",
+   "x": 32,
+   "y": 36
+  },
+  {
+   "id": "oak",
+   "x": 33,
+   "y": 36
+  },
+  {
+   "id": "oak",
+   "x": 38,
+   "y": 36
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 36
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 36
+  },
+  {
+   "id": "oak",
+   "x": 53,
+   "y": 36
+  },
+  {
+   "id": "pine",
+   "x": 58,
+   "y": 36
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 36
+  },
+  {
+   "id": "oak",
+   "x": 1,
+   "y": 37
+  },
+  {
+   "id": "pine",
+   "x": 6,
+   "y": 37
+  },
+  {
+   "id": "oak",
+   "x": 11,
+   "y": 37
+  },
+  {
+   "id": "oak",
+   "x": 16,
+   "y": 37
+  },
+  {
+   "id": "pine",
+   "x": 21,
+   "y": 37
+  },
+  {
+   "id": "pine",
+   "x": 26,
+   "y": 37
+  },
+  {
+   "id": "pine",
+   "x": 28,
+   "y": 37
+  },
+  {
+   "id": "pine",
+   "x": 32,
+   "y": 37
+  },
+  {
+   "id": "oak",
+   "x": 36,
+   "y": 37
+  },
+  {
+   "id": "oak",
+   "x": 41,
+   "y": 37
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 37
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 37
+  },
+  {
+   "id": "oak",
+   "x": 51,
+   "y": 37
+  },
+  {
+   "id": "oak",
+   "x": 56,
+   "y": 37
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 37
+  },
+  {
+   "id": "bush",
+   "x": 78,
+   "y": 37
+  },
+  {
+   "id": "pine",
+   "x": 4,
+   "y": 38
+  },
+  {
+   "id": "pine",
+   "x": 9,
+   "y": 38
+  },
+  {
+   "id": "oak",
+   "x": 14,
+   "y": 38
+  },
+  {
+   "id": "oak",
+   "x": 19,
+   "y": 38
+  },
+  {
+   "id": "oak",
+   "x": 24,
+   "y": 38
+  },
+  {
+   "id": "pine",
+   "x": 28,
+   "y": 38
+  },
+  {
+   "id": "bush",
+   "x": 32,
+   "y": 38
+  },
+  {
+   "id": "oak",
+   "x": 34,
+   "y": 38
+  },
+  {
+   "id": "oak",
+   "x": 39,
+   "y": 38
+  },
+  {
+   "id": "pine",
+   "x": 42,
+   "y": 38
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 38
+  },
+  {
+   "id": "oak",
+   "x": 49,
+   "y": 38
+  },
+  {
+   "id": "pine",
+   "x": 54,
+   "y": 38
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 38
+  },
+  {
+   "id": "bush",
+   "x": 62,
+   "y": 38
+  },
+  {
+   "id": "pine",
+   "x": 63,
+   "y": 38
+  },
+  {
+   "id": "bush",
+   "x": 64,
+   "y": 38
+  },
+  {
+   "id": "oak",
+   "x": 65,
+   "y": 38
+  },
+  {
+   "id": "pine",
+   "x": 66,
+   "y": 38
+  },
+  {
+   "id": "bush",
+   "x": 67,
+   "y": 38
+  },
+  {
+   "id": "pine",
+   "x": 68,
+   "y": 38
+  },
+  {
+   "id": "pine",
+   "x": 69,
+   "y": 38
+  },
+  {
+   "id": "pine",
+   "x": 70,
+   "y": 38
+  },
+  {
+   "id": "pine",
+   "x": 71,
+   "y": 38
+  },
+  {
+   "id": "oak",
+   "x": 72,
+   "y": 38
+  },
+  {
+   "id": "oak",
+   "x": 73,
+   "y": 38
+  },
+  {
+   "id": "bush",
+   "x": 74,
+   "y": 38
+  },
+  {
+   "id": "pine",
+   "x": 75,
+   "y": 38
+  },
+  {
+   "id": "bush",
+   "x": 76,
+   "y": 38
+  },
+  {
+   "id": "bush",
+   "x": 77,
+   "y": 38
+  },
+  {
+   "id": "pine",
+   "x": 2,
+   "y": 39
+  },
+  {
+   "id": "pine",
+   "x": 7,
+   "y": 39
+  },
+  {
+   "id": "pine",
+   "x": 12,
+   "y": 39
+  },
+  {
+   "id": "oak",
+   "x": 17,
+   "y": 39
+  },
+  {
+   "id": "pine",
+   "x": 22,
+   "y": 39
+  },
+  {
+   "id": "oak",
+   "x": 27,
+   "y": 39
+  },
+  {
+   "id": "pine",
+   "x": 28,
+   "y": 39
+  },
+  {
+   "id": "pine",
+   "x": 32,
+   "y": 39
+  },
+  {
+   "id": "oak",
+   "x": 37,
+   "y": 39
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 39
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 39
+  },
+  {
+   "id": "oak",
+   "x": 52,
+   "y": 39
+  },
+  {
+   "id": "pine",
+   "x": 57,
+   "y": 39
+  },
+  {
+   "id": "pine",
+   "x": 58,
+   "y": 39
+  },
+  {
+   "id": "oak",
+   "x": 62,
+   "y": 39
+  },
+  {
+   "id": "oak",
+   "x": 67,
+   "y": 39
+  },
+  {
+   "id": "oak",
+   "x": 72,
+   "y": 39
+  },
+  {
+   "id": "oak",
+   "x": 77,
+   "y": 39
+  },
+  {
+   "id": "oak",
+   "x": 5,
+   "y": 40
+  },
+  {
+   "id": "pine",
+   "x": 10,
+   "y": 40
+  },
+  {
+   "id": "oak",
+   "x": 15,
+   "y": 40
+  },
+  {
+   "id": "oak",
+   "x": 20,
+   "y": 40
+  },
+  {
+   "id": "oak",
+   "x": 25,
+   "y": 40
+  },
+  {
+   "id": "bush",
+   "x": 28,
+   "y": 40
+  },
+  {
+   "id": "pine",
+   "x": 32,
+   "y": 40
+  },
+  {
+   "id": "pine",
+   "x": 35,
+   "y": 40
+  },
+  {
+   "id": "pine",
+   "x": 40,
+   "y": 40
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 40
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 40
+  },
+  {
+   "id": "oak",
+   "x": 50,
+   "y": 40
+  },
+  {
+   "id": "pine",
+   "x": 55,
+   "y": 40
+  },
+  {
+   "id": "pine",
+   "x": 58,
+   "y": 40
+  },
+  {
+   "id": "oak",
+   "x": 62,
+   "y": 40
+  },
+  {
+   "id": "oak",
+   "x": 65,
+   "y": 40
+  },
+  {
+   "id": "oak",
+   "x": 70,
+   "y": 40
+  },
+  {
+   "id": "oak",
+   "x": 75,
+   "y": 40
+  },
+  {
+   "id": "pine",
+   "x": 3,
+   "y": 41
+  },
+  {
+   "id": "oak",
+   "x": 8,
+   "y": 41
+  },
+  {
+   "id": "pine",
+   "x": 13,
+   "y": 41
+  },
+  {
+   "id": "pine",
+   "x": 18,
+   "y": 41
+  },
+  {
+   "id": "pine",
+   "x": 23,
+   "y": 41
+  },
+  {
+   "id": "oak",
+   "x": 28,
+   "y": 41
+  },
+  {
+   "id": "pine",
+   "x": 32,
+   "y": 41
+  },
+  {
+   "id": "pine",
+   "x": 33,
+   "y": 41
+  },
+  {
+   "id": "oak",
+   "x": 38,
+   "y": 41
+  },
+  {
+   "id": "bush",
+   "x": 40,
+   "y": 41
+  },
+  {
+   "id": "pine",
+   "x": 41,
+   "y": 41
+  },
+  {
+   "id": "pine",
+   "x": 42,
+   "y": 41
+  },
+  {
+   "id": "bush",
+   "x": 43,
+   "y": 41
+  },
+  {
+   "id": "pine",
+   "x": 47,
+   "y": 41
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 41
+  },
+  {
+   "id": "pine",
+   "x": 49,
+   "y": 41
+  },
+  {
+   "id": "bush",
+   "x": 50,
+   "y": 41
+  },
+  {
+   "id": "oak",
+   "x": 53,
+   "y": 41
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 41
+  },
+  {
+   "id": "pine",
+   "x": 62,
+   "y": 41
+  },
+  {
+   "id": "oak",
+   "x": 63,
+   "y": 41
+  },
+  {
+   "id": "oak",
+   "x": 68,
+   "y": 41
+  },
+  {
+   "id": "pine",
+   "x": 73,
+   "y": 41
+  },
+  {
+   "id": "pine",
+   "x": 78,
+   "y": 41
+  },
+  {
+   "id": "pine",
+   "x": 1,
+   "y": 42
+  },
+  {
+   "id": "pine",
+   "x": 6,
+   "y": 42
+  },
+  {
+   "id": "oak",
+   "x": 11,
+   "y": 42
+  },
+  {
+   "id": "oak",
+   "x": 16,
+   "y": 42
+  },
+  {
+   "id": "pine",
+   "x": 21,
+   "y": 42
+  },
+  {
+   "id": "oak",
+   "x": 26,
+   "y": 42
+  },
+  {
+   "id": "bush",
+   "x": 28,
+   "y": 42
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 42
+  },
+  {
+   "id": "pine",
+   "x": 33,
+   "y": 42
+  },
+  {
+   "id": "oak",
+   "x": 34,
+   "y": 42
+  },
+  {
+   "id": "pine",
+   "x": 35,
+   "y": 42
+  },
+  {
+   "id": "pine",
+   "x": 36,
+   "y": 42
+  },
+  {
+   "id": "pine",
+   "x": 37,
+   "y": 42
+  },
+  {
+   "id": "pine",
+   "x": 38,
+   "y": 42
+  },
+  {
+   "id": "pine",
+   "x": 39,
+   "y": 42
+  },
+  {
+   "id": "pine",
+   "x": 51,
+   "y": 42
+  },
+  {
+   "id": "pine",
+   "x": 52,
+   "y": 42
+  },
+  {
+   "id": "oak",
+   "x": 53,
+   "y": 42
+  },
+  {
+   "id": "pine",
+   "x": 54,
+   "y": 42
+  },
+  {
+   "id": "oak",
+   "x": 55,
+   "y": 42
+  },
+  {
+   "id": "bush",
+   "x": 56,
+   "y": 42
+  },
+  {
+   "id": "bush",
+   "x": 57,
+   "y": 42
+  },
+  {
+   "id": "pine",
+   "x": 58,
+   "y": 42
+  },
+  {
+   "id": "oak",
+   "x": 62,
+   "y": 42
+  },
+  {
+   "id": "pine",
+   "x": 66,
+   "y": 42
+  },
+  {
+   "id": "pine",
+   "x": 71,
+   "y": 42
+  },
+  {
+   "id": "pine",
+   "x": 76,
+   "y": 42
+  },
+  {
+   "id": "oak",
+   "x": 4,
+   "y": 43
+  },
+  {
+   "id": "pine",
+   "x": 9,
+   "y": 43
+  },
+  {
+   "id": "oak",
+   "x": 14,
+   "y": 43
+  },
+  {
+   "id": "oak",
+   "x": 19,
+   "y": 43
+  },
+  {
+   "id": "pine",
+   "x": 24,
+   "y": 43
+  },
+  {
+   "id": "pine",
+   "x": 28,
+   "y": 43
+  },
+  {
+   "id": "oak",
+   "x": 62,
+   "y": 43
+  },
+  {
+   "id": "pine",
+   "x": 64,
+   "y": 43
+  },
+  {
+   "id": "pine",
+   "x": 69,
+   "y": 43
+  },
+  {
+   "id": "pine",
+   "x": 74,
+   "y": 43
+  },
+  {
+   "id": "oak",
+   "x": 2,
+   "y": 44
+  },
+  {
+   "id": "pine",
+   "x": 7,
+   "y": 44
+  },
+  {
+   "id": "pine",
+   "x": 12,
+   "y": 44
+  },
+  {
+   "id": "oak",
+   "x": 17,
+   "y": 44
+  },
+  {
+   "id": "oak",
+   "x": 22,
+   "y": 44
+  },
+  {
+   "id": "oak",
+   "x": 27,
+   "y": 44
+  },
+  {
+   "id": "oak",
+   "x": 28,
+   "y": 44
+  },
+  {
+   "id": "oak",
+   "x": 62,
+   "y": 44
+  },
+  {
+   "id": "pine",
+   "x": 66,
+   "y": 44
+  },
+  {
+   "id": "oak",
+   "x": 67,
+   "y": 44
+  },
+  {
+   "id": "pine",
+   "x": 68,
+   "y": 44
+  },
+  {
+   "id": "bush",
+   "x": 69,
+   "y": 44
+  },
+  {
+   "id": "oak",
+   "x": 70,
+   "y": 44
+  },
+  {
+   "id": "bush",
+   "x": 71,
+   "y": 44
+  },
+  {
+   "id": "pine",
+   "x": 72,
+   "y": 44
+  },
+  {
+   "id": "bush",
+   "x": 73,
+   "y": 44
+  },
+  {
+   "id": "pine",
+   "x": 74,
+   "y": 44
+  },
+  {
+   "id": "oak",
+   "x": 75,
+   "y": 44
+  },
+  {
+   "id": "oak",
+   "x": 76,
+   "y": 44
+  },
+  {
+   "id": "oak",
+   "x": 77,
+   "y": 44
+  },
+  {
+   "id": "pine",
+   "x": 5,
+   "y": 45
+  },
+  {
+   "id": "oak",
+   "x": 10,
+   "y": 45
+  },
+  {
+   "id": "pine",
+   "x": 15,
+   "y": 45
+  },
+  {
+   "id": "oak",
+   "x": 20,
+   "y": 45
+  },
+  {
+   "id": "pine",
+   "x": 25,
+   "y": 45
+  },
+  {
+   "id": "oak",
+   "x": 29,
+   "y": 45
+  },
+  {
+   "id": "pine",
+   "x": 62,
+   "y": 45
+  },
+  {
+   "id": "oak",
+   "x": 65,
+   "y": 45
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 45
+  },
+  {
+   "id": "oak",
+   "x": 3,
+   "y": 46
+  },
+  {
+   "id": "oak",
+   "x": 8,
+   "y": 46
+  },
+  {
+   "id": "pine",
+   "x": 13,
+   "y": 46
+  },
+  {
+   "id": "oak",
+   "x": 18,
+   "y": 46
+  },
+  {
+   "id": "oak",
+   "x": 23,
+   "y": 46
+  },
+  {
+   "id": "pine",
+   "x": 28,
+   "y": 46
+  },
+  {
+   "id": "bush",
+   "x": 30,
+   "y": 46
+  },
+  {
+   "id": "pine",
+   "x": 31,
+   "y": 46
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 46
+  },
+  {
+   "id": "oak",
+   "x": 33,
+   "y": 46
+  },
+  {
+   "id": "pine",
+   "x": 34,
+   "y": 46
+  },
+  {
+   "id": "pine",
+   "x": 35,
+   "y": 46
+  },
+  {
+   "id": "pine",
+   "x": 39,
+   "y": 46
+  },
+  {
+   "id": "pine",
+   "x": 51,
+   "y": 46
+  },
+  {
+   "id": "oak",
+   "x": 52,
+   "y": 46
+  },
+  {
+   "id": "oak",
+   "x": 53,
+   "y": 46
+  },
+  {
+   "id": "bush",
+   "x": 54,
+   "y": 46
+  },
+  {
+   "id": "oak",
+   "x": 55,
+   "y": 46
+  },
+  {
+   "id": "bush",
+   "x": 56,
+   "y": 46
+  },
+  {
+   "id": "oak",
+   "x": 57,
+   "y": 46
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 46
+  },
+  {
+   "id": "pine",
+   "x": 62,
+   "y": 46
+  },
+  {
+   "id": "oak",
+   "x": 63,
+   "y": 46
+  },
+  {
+   "id": "oak",
+   "x": 65,
+   "y": 46
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 46
+  },
+  {
+   "id": "pine",
+   "x": 1,
+   "y": 47
+  },
+  {
+   "id": "oak",
+   "x": 6,
+   "y": 47
+  },
+  {
+   "id": "pine",
+   "x": 11,
+   "y": 47
+  },
+  {
+   "id": "oak",
+   "x": 16,
+   "y": 47
+  },
+  {
+   "id": "oak",
+   "x": 21,
+   "y": 47
+  },
+  {
+   "id": "pine",
+   "x": 26,
+   "y": 47
+  },
+  {
+   "id": "pine",
+   "x": 31,
+   "y": 47
+  },
+  {
+   "id": "pine",
+   "x": 32,
+   "y": 47
+  },
+  {
+   "id": "pine",
+   "x": 47,
+   "y": 47
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 47
+  },
+  {
+   "id": "oak",
+   "x": 49,
+   "y": 47
+  },
+  {
+   "id": "pine",
+   "x": 50,
+   "y": 47
+  },
+  {
+   "id": "pine",
+   "x": 51,
+   "y": 47
+  },
+  {
+   "id": "oak",
+   "x": 56,
+   "y": 47
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 47
+  },
+  {
+   "id": "oak",
+   "x": 62,
+   "y": 47
+  },
+  {
+   "id": "bush",
+   "x": 65,
+   "y": 47
+  },
+  {
+   "id": "pine",
+   "x": 78,
+   "y": 47
+  },
+  {
+   "id": "pine",
+   "x": 4,
+   "y": 48
+  },
+  {
+   "id": "oak",
+   "x": 9,
+   "y": 48
+  },
+  {
+   "id": "pine",
+   "x": 14,
+   "y": 48
+  },
+  {
+   "id": "pine",
+   "x": 19,
+   "y": 48
+  },
+  {
+   "id": "oak",
+   "x": 24,
+   "y": 48
+  },
+  {
+   "id": "pine",
+   "x": 29,
+   "y": 48
+  },
+  {
+   "id": "pine",
+   "x": 32,
+   "y": 48
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 48
+  },
+  {
+   "id": "oak",
+   "x": 49,
+   "y": 48
+  },
+  {
+   "id": "pine",
+   "x": 54,
+   "y": 48
+  },
+  {
+   "id": "oak",
+   "x": 58,
+   "y": 48
+  },
+  {
+   "id": "bush",
+   "x": 62,
+   "y": 48
+  },
+  {
+   "id": "oak",
+   "x": 63,
+   "y": 48
+  },
+  {
+   "id": "oak",
+   "x": 64,
+   "y": 48
+  },
+  {
+   "id": "pine",
+   "x": 65,
+   "y": 48
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 48
+  },
+  {
+   "id": "oak",
+   "x": 2,
+   "y": 49
+  },
+  {
+   "id": "oak",
+   "x": 7,
+   "y": 49
+  },
+  {
+   "id": "pine",
+   "x": 12,
+   "y": 49
+  },
+  {
+   "id": "oak",
+   "x": 17,
+   "y": 49
+  },
+  {
+   "id": "oak",
+   "x": 22,
+   "y": 49
+  },
+  {
+   "id": "pine",
+   "x": 27,
+   "y": 49
+  },
+  {
+   "id": "bush",
+   "x": 32,
+   "y": 49
+  },
+  {
+   "id": "bush",
+   "x": 48,
+   "y": 49
+  },
+  {
+   "id": "oak",
+   "x": 52,
+   "y": 49
+  },
+  {
+   "id": "pine",
+   "x": 57,
+   "y": 49
+  },
+  {
+   "id": "pine",
+   "x": 58,
+   "y": 49
+  },
+  {
+   "id": "pine",
+   "x": 78,
+   "y": 49
+  },
+  {
+   "id": "pine",
+   "x": 5,
+   "y": 50
+  },
+  {
+   "id": "oak",
+   "x": 10,
+   "y": 50
+  },
+  {
+   "id": "pine",
+   "x": 15,
+   "y": 50
+  },
+  {
+   "id": "pine",
+   "x": 20,
+   "y": 50
+  },
+  {
+   "id": "pine",
+   "x": 25,
+   "y": 50
+  },
+  {
+   "id": "pine",
+   "x": 30,
+   "y": 50
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 50
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 50
+  },
+  {
+   "id": "oak",
+   "x": 50,
+   "y": 50
+  },
+  {
+   "id": "pine",
+   "x": 55,
+   "y": 50
+  },
+  {
+   "id": "pine",
+   "x": 58,
+   "y": 50
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 50
+  },
+  {
+   "id": "oak",
+   "x": 3,
+   "y": 51
+  },
+  {
+   "id": "oak",
+   "x": 8,
+   "y": 51
+  },
+  {
+   "id": "oak",
+   "x": 13,
+   "y": 51
+  },
+  {
+   "id": "pine",
+   "x": 18,
+   "y": 51
+  },
+  {
+   "id": "pine",
+   "x": 23,
+   "y": 51
+  },
+  {
+   "id": "oak",
+   "x": 28,
+   "y": 51
+  },
+  {
+   "id": "pine",
+   "x": 32,
+   "y": 51
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 51
+  },
+  {
+   "id": "pine",
+   "x": 53,
+   "y": 51
+  },
+  {
+   "id": "pine",
+   "x": 58,
+   "y": 51
+  },
+  {
+   "id": "oak",
+   "x": 59,
+   "y": 51
+  },
+  {
+   "id": "pine",
+   "x": 78,
+   "y": 51
+  },
+  {
+   "id": "pine",
+   "x": 1,
+   "y": 52
+  },
+  {
+   "id": "oak",
+   "x": 6,
+   "y": 52
+  },
+  {
+   "id": "pine",
+   "x": 11,
+   "y": 52
+  },
+  {
+   "id": "oak",
+   "x": 16,
+   "y": 52
+  },
+  {
+   "id": "pine",
+   "x": 21,
+   "y": 52
+  },
+  {
+   "id": "oak",
+   "x": 26,
+   "y": 52
+  },
+  {
+   "id": "pine",
+   "x": 31,
+   "y": 52
+  },
+  {
+   "id": "bush",
+   "x": 32,
+   "y": 52
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 52
+  },
+  {
+   "id": "pine",
+   "x": 51,
+   "y": 52
+  },
+  {
+   "id": "oak",
+   "x": 56,
+   "y": 52
+  },
+  {
+   "id": "pine",
+   "x": 60,
+   "y": 52
+  },
+  {
+   "id": "bush",
+   "x": 61,
+   "y": 52
+  },
+  {
+   "id": "pine",
+   "x": 62,
+   "y": 52
+  },
+  {
+   "id": "oak",
+   "x": 63,
+   "y": 52
+  },
+  {
+   "id": "pine",
+   "x": 64,
+   "y": 52
+  },
+  {
+   "id": "pine",
+   "x": 65,
+   "y": 52
+  },
+  {
+   "id": "pine",
+   "x": 78,
+   "y": 52
+  },
+  {
+   "id": "oak",
+   "x": 4,
+   "y": 53
+  },
+  {
+   "id": "pine",
+   "x": 9,
+   "y": 53
+  },
+  {
+   "id": "pine",
+   "x": 14,
+   "y": 53
+  },
+  {
+   "id": "oak",
+   "x": 19,
+   "y": 53
+  },
+  {
+   "id": "pine",
+   "x": 24,
+   "y": 53
+  },
+  {
+   "id": "pine",
+   "x": 29,
+   "y": 53
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 53
+  },
+  {
+   "id": "bush",
+   "x": 48,
+   "y": 53
+  },
+  {
+   "id": "pine",
+   "x": 49,
+   "y": 53
+  },
+  {
+   "id": "oak",
+   "x": 54,
+   "y": 53
+  },
+  {
+   "id": "oak",
+   "x": 59,
+   "y": 53
+  },
+  {
+   "id": "pine",
+   "x": 64,
+   "y": 53
+  },
+  {
+   "id": "pine",
+   "x": 65,
+   "y": 53
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 53
+  },
+  {
+   "id": "pine",
+   "x": 2,
+   "y": 54
+  },
+  {
+   "id": "oak",
+   "x": 7,
+   "y": 54
+  },
+  {
+   "id": "oak",
+   "x": 12,
+   "y": 54
+  },
+  {
+   "id": "pine",
+   "x": 17,
+   "y": 54
+  },
+  {
+   "id": "pine",
+   "x": 22,
+   "y": 54
+  },
+  {
+   "id": "oak",
+   "x": 27,
+   "y": 54
+  },
+  {
+   "id": "pine",
+   "x": 32,
+   "y": 54
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 54
+  },
+  {
+   "id": "pine",
+   "x": 52,
+   "y": 54
+  },
+  {
+   "id": "pine",
+   "x": 57,
+   "y": 54
+  },
+  {
+   "id": "oak",
+   "x": 62,
+   "y": 54
+  },
+  {
+   "id": "bush",
+   "x": 65,
+   "y": 54
+  },
+  {
+   "id": "pine",
+   "x": 78,
+   "y": 54
+  },
+  {
+   "id": "pine",
+   "x": 5,
+   "y": 55
+  },
+  {
+   "id": "oak",
+   "x": 10,
+   "y": 55
+  },
+  {
+   "id": "pine",
+   "x": 15,
+   "y": 55
+  },
+  {
+   "id": "oak",
+   "x": 20,
+   "y": 55
+  },
+  {
+   "id": "oak",
+   "x": 25,
+   "y": 55
+  },
+  {
+   "id": "oak",
+   "x": 30,
+   "y": 55
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 55
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 55
+  },
+  {
+   "id": "oak",
+   "x": 50,
+   "y": 55
+  },
+  {
+   "id": "pine",
+   "x": 55,
+   "y": 55
+  },
+  {
+   "id": "oak",
+   "x": 60,
+   "y": 55
+  },
+  {
+   "id": "oak",
+   "x": 65,
+   "y": 55
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 55
+  },
+  {
+   "id": "oak",
+   "x": 3,
+   "y": 56
+  },
+  {
+   "id": "pine",
+   "x": 8,
+   "y": 56
+  },
+  {
+   "id": "oak",
+   "x": 13,
+   "y": 56
+  },
+  {
+   "id": "pine",
+   "x": 18,
+   "y": 56
+  },
+  {
+   "id": "oak",
+   "x": 23,
+   "y": 56
+  },
+  {
+   "id": "oak",
+   "x": 28,
+   "y": 56
+  },
+  {
+   "id": "bush",
+   "x": 32,
+   "y": 56
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 56
+  },
+  {
+   "id": "pine",
+   "x": 53,
+   "y": 56
+  },
+  {
+   "id": "pine",
+   "x": 58,
+   "y": 56
+  },
+  {
+   "id": "pine",
+   "x": 63,
+   "y": 56
+  },
+  {
+   "id": "pine",
+   "x": 65,
+   "y": 56
+  },
+  {
+   "id": "oak",
+   "x": 78,
+   "y": 56
+  },
+  {
+   "id": "oak",
+   "x": 1,
+   "y": 57
+  },
+  {
+   "id": "pine",
+   "x": 6,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 11,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 16,
+   "y": 57
+  },
+  {
+   "id": "pine",
+   "x": 21,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 26,
+   "y": 57
+  },
+  {
+   "id": "pine",
+   "x": 31,
+   "y": 57
+  },
+  {
+   "id": "pine",
+   "x": 33,
+   "y": 57
+  },
+  {
+   "id": "pine",
+   "x": 34,
+   "y": 57
+  },
+  {
+   "id": "bush",
+   "x": 35,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 36,
+   "y": 57
+  },
+  {
+   "id": "pine",
+   "x": 37,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 38,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 39,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 40,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 41,
+   "y": 57
+  },
+  {
+   "id": "pine",
+   "x": 42,
+   "y": 57
+  },
+  {
+   "id": "bush",
+   "x": 48,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 51,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 56,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 61,
+   "y": 57
+  },
+  {
+   "id": "pine",
+   "x": 66,
+   "y": 57
+  },
+  {
+   "id": "pine",
+   "x": 67,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 68,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 69,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 70,
+   "y": 57
+  },
+  {
+   "id": "bush",
+   "x": 71,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 72,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 73,
+   "y": 57
+  },
+  {
+   "id": "pine",
+   "x": 74,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 75,
+   "y": 57
+  },
+  {
+   "id": "pine",
+   "x": 76,
+   "y": 57
+  },
+  {
+   "id": "oak",
+   "x": 77,
+   "y": 57
+  },
+  {
+   "id": "pine",
+   "x": 4,
+   "y": 58
+  },
+  {
+   "id": "pine",
+   "x": 9,
+   "y": 58
+  },
+  {
+   "id": "oak",
+   "x": 14,
+   "y": 58
+  },
+  {
+   "id": "pine",
+   "x": 19,
+   "y": 58
+  },
+  {
+   "id": "pine",
+   "x": 24,
+   "y": 58
+  },
+  {
+   "id": "oak",
+   "x": 29,
+   "y": 58
+  },
+  {
+   "id": "oak",
+   "x": 34,
+   "y": 58
+  },
+  {
+   "id": "oak",
+   "x": 39,
+   "y": 58
+  },
+  {
+   "id": "oak",
+   "x": 42,
+   "y": 58
+  },
+  {
+   "id": "oak",
+   "x": 48,
+   "y": 58
+  },
+  {
+   "id": "pine",
+   "x": 49,
+   "y": 58
+  },
+  {
+   "id": "pine",
+   "x": 54,
+   "y": 58
+  },
+  {
+   "id": "oak",
+   "x": 59,
+   "y": 58
+  },
+  {
+   "id": "pine",
+   "x": 64,
+   "y": 58
+  },
+  {
+   "id": "pine",
+   "x": 69,
+   "y": 58
+  },
+  {
+   "id": "oak",
+   "x": 74,
+   "y": 58
+  },
+  {
+   "id": "tall_grass",
+   "x": 12,
+   "y": 7
+  },
+  {
+   "id": "tall_grass",
+   "x": 13,
+   "y": 7
+  },
+  {
+   "id": "tall_grass",
+   "x": 14,
+   "y": 7
+  },
+  {
+   "id": "tall_grass",
+   "x": 15,
+   "y": 7
+  },
+  {
+   "id": "tall_grass",
+   "x": 16,
+   "y": 7
+  },
+  {
+   "id": "tall_grass",
+   "x": 17,
+   "y": 7
+  },
+  {
+   "id": "tall_grass",
+   "x": 18,
+   "y": 7
+  },
+  {
+   "id": "tall_grass",
+   "x": 14,
+   "y": 30
+  },
+  {
+   "id": "flowers_blue",
+   "x": 4,
+   "y": 25
+  },
+  {
+   "id": "flowers_blue",
+   "x": 7,
+   "y": 26
+  },
+  {
+   "id": "flowers_red",
+   "x": 14,
+   "y": 28
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 12,
+   "y": 27
+  },
+  {
+   "id": "flowers_blue",
+   "x": 12,
+   "y": 26
+  },
+  {
+   "id": "tall_grass",
+   "x": 5,
+   "y": 30
+  },
+  {
+   "id": "tall_grass",
+   "x": 6,
+   "y": 25
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 8,
+   "y": 29
+  },
+  {
+   "id": "tall_grass",
+   "x": 9,
+   "y": 30
+  },
+  {
+   "id": "stump",
+   "x": 12,
+   "y": 23
+  },
+  {
+   "id": "stump",
+   "x": 12,
+   "y": 32
+  },
+  {
+   "id": "stump",
+   "x": 5,
+   "y": 23
+  },
+  {
+   "id": "tall_grass",
+   "x": 26,
+   "y": 11
+  },
+  {
+   "id": "flowers_red",
+   "x": 24,
+   "y": 10
+  },
+  {
+   "id": "mushrooms",
+   "x": 24,
+   "y": 9
+  },
+  {
+   "id": "tall_grass",
+   "x": 20,
+   "y": 12
+  },
+  {
+   "id": "tall_grass",
+   "x": 21,
+   "y": 8
+  },
+  {
+   "id": "tall_grass",
+   "x": 27,
+   "y": 6
+  },
+  {
+   "id": "tall_grass",
+   "x": 23,
+   "y": 7
+  },
+  {
+   "id": "flowers_red",
+   "x": 24,
+   "y": 7
+  },
+  {
+   "id": "tall_grass",
+   "x": 19,
+   "y": 9
+  },
+  {
+   "id": "mushrooms",
+   "x": 28,
+   "y": 6
+  },
+  {
+   "id": "stump",
+   "x": 28,
+   "y": 11
+  },
+  {
+   "id": "rock_small",
+   "x": 22,
+   "y": 10
+  },
+  {
+   "id": "bush",
+   "x": 27,
+   "y": 9
+  },
+  {
+   "id": "tall_grass",
+   "x": 69,
+   "y": 21
+  },
+  {
+   "id": "mushrooms",
+   "x": 73,
+   "y": 36
+  },
+  {
+   "id": "tall_grass",
+   "x": 67,
+   "y": 26
+  },
+  {
+   "id": "flowers_red",
+   "x": 75,
+   "y": 37
+  },
+  {
+   "id": "tall_grass",
+   "x": 64,
+   "y": 22
+  },
+  {
+   "id": "tall_grass",
+   "x": 66,
+   "y": 22
+  },
+  {
+   "id": "flowers_blue",
+   "x": 76,
+   "y": 19
+  },
+  {
+   "id": "flowers_red",
+   "x": 69,
+   "y": 28
+  },
+  {
+   "id": "flowers_red",
+   "x": 72,
+   "y": 24
+  },
+  {
+   "id": "tall_grass",
+   "x": 76,
+   "y": 33
+  },
+  {
+   "id": "log",
+   "x": 74,
+   "y": 23
+  },
+  {
+   "id": "log",
+   "x": 62,
+   "y": 33
+  },
+  {
+   "id": "bush",
+   "x": 71,
+   "y": 29
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 35,
+   "y": 54
+  },
+  {
+   "id": "tall_grass",
+   "x": 36,
+   "y": 51
+  },
+  {
+   "id": "flowers_blue",
+   "x": 33,
+   "y": 50
+  },
+  {
+   "id": "flowers_red",
+   "x": 38,
+   "y": 54
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 35,
+   "y": 55
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 41,
+   "y": 50
+  },
+  {
+   "id": "flowers_blue",
+   "x": 33,
+   "y": 48
+  },
+  {
+   "id": "flowers_blue",
+   "x": 39,
+   "y": 49
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 34,
+   "y": 49
+  },
+  {
+   "id": "tall_grass",
+   "x": 37,
+   "y": 48
+  },
+  {
+   "id": "stump",
+   "x": 42,
+   "y": 55
+  },
+  {
+   "id": "rock_small",
+   "x": 41,
+   "y": 48
+  },
+  {
+   "id": "stump",
+   "x": 42,
+   "y": 53
+  },
+  {
+   "id": "flowers_blue",
+   "x": 56,
+   "y": 7
+  },
+  {
+   "id": "mushrooms",
+   "x": 52,
+   "y": 5
+  },
+  {
+   "id": "tall_grass",
+   "x": 57,
+   "y": 4
+  },
+  {
+   "id": "flowers_red",
+   "x": 56,
+   "y": 5
+  },
+  {
+   "id": "tall_grass",
+   "x": 52,
+   "y": 7
+  },
+  {
+   "id": "mushrooms",
+   "x": 49,
+   "y": 7
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 51,
+   "y": 5
+  },
+  {
+   "id": "mushrooms",
+   "x": 55,
+   "y": 7
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 50,
+   "y": 3
+  },
+  {
+   "id": "tall_grass",
+   "x": 57,
+   "y": 7
+  },
+  {
+   "id": "stump",
+   "x": 54,
+   "y": 4
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 69,
+   "y": 52
+  },
+  {
+   "id": "flowers_red",
+   "x": 74,
+   "y": 49
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 76,
+   "y": 55
+  },
+  {
+   "id": "mushrooms",
+   "x": 68,
+   "y": 51
+  },
+  {
+   "id": "flowers_red",
+   "x": 76,
+   "y": 56
+  },
+  {
+   "id": "tall_grass",
+   "x": 76,
+   "y": 49
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 76,
+   "y": 46
+  },
+  {
+   "id": "flowers_blue",
+   "x": 75,
+   "y": 52
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 72,
+   "y": 46
+  },
+  {
+   "id": "tall_grass",
+   "x": 76,
+   "y": 51
+  },
+  {
+   "id": "stump",
+   "x": 71,
+   "y": 48
+  },
+  {
+   "id": "rock_small",
+   "x": 67,
+   "y": 53
+  },
+  {
+   "id": "log",
+   "x": 74,
+   "y": 47
+  },
+  {
+   "id": "mushrooms",
+   "x": 10,
+   "y": 3
+  },
+  {
+   "id": "flowers_red",
+   "x": 8,
+   "y": 9
+  },
+  {
+   "id": "flowers_blue",
+   "x": 6,
+   "y": 9
+  },
+  {
+   "id": "flowers_red",
+   "x": 4,
+   "y": 5
+  },
+  {
+   "id": "mushrooms",
+   "x": 5,
+   "y": 4
+  },
+  {
+   "id": "flowers_blue",
+   "x": 3,
+   "y": 8
+  },
+  {
+   "id": "flowers_red",
+   "x": 11,
+   "y": 4
+  },
+  {
+   "id": "flowers_red",
+   "x": 11,
+   "y": 6
+  },
+  {
+   "id": "tall_grass",
+   "x": 4,
+   "y": 9
+  },
+  {
+   "id": "flowers_blue",
+   "x": 3,
+   "y": 7
+  },
+  {
+   "id": "rock_small",
+   "x": 7,
+   "y": 4
+  },
+  {
+   "id": "stump",
+   "x": 5,
+   "y": 7
+  },
+  {
+   "id": "log",
+   "x": 8,
+   "y": 7
+  },
+  {
+   "id": "bone_pile",
+   "x": 67,
+   "y": 36
+  },
+  {
+   "id": "dead_tree",
+   "x": 65,
+   "y": 24
+  },
+  {
+   "id": "rock_big",
+   "x": 63,
+   "y": 29
+  },
+  {
+   "id": "dead_tree",
+   "x": 74,
+   "y": 26
+  },
+  {
+   "id": "dead_tree",
+   "x": 72,
+   "y": 34
+  },
+  {
+   "id": "tall_grass",
+   "x": 43,
+   "y": 43
+  },
+  {
+   "id": "tall_grass",
+   "x": 58,
+   "y": 16
+  },
+  {
+   "id": "tall_grass",
+   "x": 51,
+   "y": 44
+  },
+  {
+   "id": "tall_grass",
+   "x": 60,
+   "y": 46
+  },
+  {
+   "id": "tall_grass",
+   "x": 57,
+   "y": 19
+  },
+  {
+   "id": "tall_grass",
+   "x": 39,
+   "y": 15
+  },
+  {
+   "id": "tall_grass",
+   "x": 54,
+   "y": 13
+  },
+  {
+   "id": "tall_grass",
+   "x": 40,
+   "y": 14
+  },
+  {
+   "id": "tall_grass",
+   "x": 20,
+   "y": 29
+  },
+  {
+   "id": "tall_grass",
+   "x": 25,
+   "y": 27
+  },
+  {
+   "id": "tall_grass",
+   "x": 30,
+   "y": 32
+  },
+  {
+   "id": "tall_grass",
+   "x": 23,
+   "y": 14
+  },
+  {
+   "id": "tall_grass",
+   "x": 53,
+   "y": 45
+  },
+  {
+   "id": "tall_grass",
+   "x": 61,
+   "y": 42
+  },
+  {
+   "id": "tall_grass",
+   "x": 56,
+   "y": 44
+  },
+  {
+   "id": "tall_grass",
+   "x": 58,
+   "y": 18
+  },
+  {
+   "id": "tall_grass",
+   "x": 50,
+   "y": 44
+  },
+  {
+   "id": "tall_grass",
+   "x": 18,
+   "y": 28
+  },
+  {
+   "id": "tall_grass",
+   "x": 20,
+   "y": 28
+  },
+  {
+   "id": "tall_grass",
+   "x": 42,
+   "y": 42
+  },
+  {
+   "id": "tall_grass",
+   "x": 49,
+   "y": 16
+  },
+  {
+   "id": "tall_grass",
+   "x": 61,
+   "y": 31
+  },
+  {
+   "id": "tall_grass",
+   "x": 39,
+   "y": 44
+  },
+  {
+   "id": "tall_grass",
+   "x": 43,
+   "y": 12
+  },
+  {
+   "id": "tall_grass",
+   "x": 43,
+   "y": 42
+  },
+  {
+   "id": "tall_grass",
+   "x": 37,
+   "y": 13
+  },
+  {
+   "id": "tall_grass",
+   "x": 43,
+   "y": 45
+  },
+  {
+   "id": "tall_grass",
+   "x": 65,
+   "y": 49
+  },
+  {
+   "id": "tall_grass",
+   "x": 59,
+   "y": 40
+  },
+  {
+   "id": "tall_grass",
+   "x": 37,
+   "y": 46
+  },
+  {
+   "id": "tall_grass",
+   "x": 31,
+   "y": 22
+  },
+  {
+   "id": "tall_grass",
+   "x": 61,
+   "y": 28
+  },
+  {
+   "id": "tall_grass",
+   "x": 51,
+   "y": 15
+  },
+  {
+   "id": "tall_grass",
+   "x": 53,
+   "y": 10
+  },
+  {
+   "id": "tall_grass",
+   "x": 29,
+   "y": 28
+  },
+  {
+   "id": "tall_grass",
+   "x": 57,
+   "y": 18
+  },
+  {
+   "id": "tall_grass",
+   "x": 56,
+   "y": 45
+  },
+  {
+   "id": "tall_grass",
+   "x": 25,
+   "y": 28
+  },
+  {
+   "id": "tall_grass",
+   "x": 35,
+   "y": 13
+  },
+  {
+   "id": "tall_grass",
+   "x": 49,
+   "y": 14
+  }
+ ],
+ "npcs": [
+  {
+   "id": "lenador",
+   "name": "Leñador Iván",
+   "pic": "aldeano",
+   "x": 10,
+   "y": 31,
+   "lines": [
+    {
+     "text": "Me escondí aquí cuando llegaron los trasgos."
+    },
+    {
+     "text": "Si os agacháis en la hierba alta, las patrullas no os ven."
+    },
+    {
+     "text": "Dicen que hay un claro escondido al noroeste, detrás de los arbustos."
+    }
+   ],
+   "area": {
+    "x": 5,
+    "y": 29,
+    "w": 9,
+    "h": 6
+   },
+   "emoji": "🪓"
+  }
+ ],
+ "patrols": [
+  {
+   "id": "lobos-norte",
+   "enemies": [
+    "Lobo Huargo",
+    "Lobo Huargo"
+   ],
+   "route": [
+    [
+     30,
+     24
+    ],
+    [
+     30,
+     23
+    ],
+    [
+     30,
+     22
+    ],
+    [
+     30,
+     21
+    ],
+    [
+     30,
+     20
+    ],
+    [
+     30,
+     19
+    ],
+    [
+     30,
+     18
+    ],
+    [
+     30,
+     17
+    ],
+    [
+     30,
+     16
+    ],
+    [
+     30,
+     15
+    ],
+    [
+     30,
+     14
+    ],
+    [
+     31,
+     14
+    ],
+    [
+     32,
+     14
+    ],
+    [
+     33,
+     14
+    ],
+    [
+     34,
+     14
+    ],
+    [
+     35,
+     14
+    ],
+    [
+     36,
+     14
+    ],
+    [
+     37,
+     14
+    ],
+    [
+     38,
+     14
+    ],
+    [
+     39,
+     14
+    ],
+    [
+     40,
+     14
+    ]
+   ]
+  },
+  {
+   "id": "arqueros-sur",
+   "enemies": [
+    "Trasgo Arquero",
+    "Trasgo Saqueador"
+   ],
+   "route": [
+    [
+     32,
+     44
+    ],
+    [
+     33,
+     44
+    ],
+    [
+     34,
+     44
+    ],
+    [
+     35,
+     44
+    ],
+    [
+     36,
+     44
+    ],
+    [
+     37,
+     44
+    ],
+    [
+     38,
+     44
+    ],
+    [
+     39,
+     44
+    ],
+    [
+     40,
+     44
+    ],
+    [
+     41,
+     44
+    ],
+    [
+     42,
+     44
+    ],
+    [
+     43,
+     44
+    ],
+    [
+     44,
+     44
+    ],
+    [
+     45,
+     44
+    ],
+    [
+     46,
+     44
+    ],
+    [
+     47,
+     44
+    ],
+    [
+     48,
+     44
+    ],
+    [
+     49,
+     44
+    ],
+    [
+     50,
+     44
+    ],
+    [
+     51,
+     44
+    ],
+    [
+     52,
+     44
+    ],
+    [
+     53,
+     44
+    ],
+    [
+     54,
+     44
+    ],
+    [
+     55,
+     44
+    ],
+    [
+     56,
+     44
+    ]
+   ]
+  },
+  {
+   "id": "saqueadores-este",
+   "enemies": [
+    "Trasgo Saqueador",
+    "Trasgo Saqueador"
+   ],
+   "route": [
+    [
+     58,
+     16
+    ],
+    [
+     58,
+     17
+    ],
+    [
+     58,
+     18
+    ],
+    [
+     58,
+     19
+    ],
+    [
+     58,
+     20
+    ],
+    [
+     58,
+     21
+    ],
+    [
+     58,
+     22
+    ],
+    [
+     58,
+     23
+    ],
+    [
+     58,
+     24
+    ],
+    [
+     58,
+     25
+    ],
+    [
+     58,
+     26
+    ],
+    [
+     58,
+     27
+    ]
+   ]
+  },
+  {
+   "id": "lobo-claro",
+   "enemies": [
+    "Lobo Huargo"
+   ],
+   "route": [
+    [
+     64,
+     22
+    ],
+    [
+     65,
+     22
+    ],
+    [
+     66,
+     22
+    ],
+    [
+     67,
+     22
+    ],
+    [
+     68,
+     22
+    ],
+    [
+     69,
+     22
+    ],
+    [
+     70,
+     22
+    ],
+    [
+     71,
+     22
+    ],
+    [
+     72,
+     22
+    ],
+    [
+     73,
+     22
+    ],
+    [
+     74,
+     22
+    ],
+    [
+     75,
+     22
+    ],
+    [
+     76,
+     22
+    ],
+    [
+     76,
+     23
+    ],
+    [
+     76,
+     24
+    ],
+    [
+     76,
+     25
+    ],
+    [
+     76,
+     26
+    ],
+    [
+     76,
+     27
+    ],
+    [
+     76,
+     28
+    ],
+    [
+     76,
+     29
+    ],
+    [
+     76,
+     30
+    ],
+    [
+     76,
+     31
+    ],
+    [
+     76,
+     32
+    ],
+    [
+     76,
+     33
+    ],
+    [
+     76,
+     34
+    ],
+    [
+     76,
+     35
+    ]
+   ]
+  },
+  {
+   "id": "emboscada",
+   "enemies": [
+    "Trasgo Arquero",
+    "Lobo Huargo",
+    "Trasgo Saqueador"
+   ],
+   "route": [
+    [
+     50,
+     13
+    ],
+    [
+     51,
+     13
+    ],
+    [
+     52,
+     13
+    ],
+    [
+     53,
+     13
+    ],
+    [
+     54,
+     13
+    ],
+    [
+     55,
+     13
+    ],
+    [
+     56,
+     13
+    ]
+   ],
+   "elite": true
+  }
+ ]
+}

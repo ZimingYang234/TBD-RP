@@ -1,0 +1,86 @@
+{
+ "type": "interior",
+ "name": "Taberna El Roble",
+ "outside": "valderroble",
+ "rows": [
+  "##############",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "######P#######"
+ ],
+ "spawn": {
+  "x": 6,
+  "y": 8
+ },
+ "portals": [
+  {
+   "x": 6,
+   "y": 9,
+   "label": "→ Aldea",
+   "targetRegionId": "valderroble",
+   "targetX": 25,
+   "targetY": 41
+  }
+ ],
+ "decor": [
+  {
+   "id": "market_stall",
+   "x": 3,
+   "y": 2
+  },
+  {
+   "id": "market_stall",
+   "x": 8,
+   "y": 2
+  },
+  {
+   "id": "barrels",
+   "x": 1,
+   "y": 7
+  },
+  {
+   "id": "barrels",
+   "x": 12,
+   "y": 7
+  },
+  {
+   "id": "crates",
+   "x": 12,
+   "y": 5
+  },
+  {
+   "id": "lamp_post",
+   "x": 1,
+   "y": 3
+  }
+ ],
+ "npcs": [
+  {
+   "id": "tabernero",
+   "name": "Tabernero Gus",
+   "pic": "tabernero",
+   "x": 6,
+   "y": 3,
+   "lines": [
+    {
+     "text": "¡Una ronda para los héroes!",
+     "speaker": "Tabernero Gus",
+     "emoji": "🧑‍🍳"
+    },
+    {
+     "text": "Dicen que Gruk no actúa solo... que alguien de armadura negra le paga.",
+     "speaker": "Tabernero Gus",
+     "emoji": "🧑‍🍳"
+    }
+   ],
+   "role": "tabernero",
+   "emoji": "🧑‍🍳"
+  }
+ ]
+}

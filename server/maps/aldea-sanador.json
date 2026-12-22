@@ -1,0 +1,81 @@
+{
+ "type": "interior",
+ "name": "Casa del Sanador",
+ "outside": "valderroble",
+ "rows": [
+  "##############",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "######P#######"
+ ],
+ "spawn": {
+  "x": 6,
+  "y": 8
+ },
+ "portals": [
+  {
+   "x": 6,
+   "y": 9,
+   "label": "→ Aldea",
+   "targetRegionId": "valderroble",
+   "targetX": 54,
+   "targetY": 21
+  }
+ ],
+ "decor": [
+  {
+   "id": "flowers_red",
+   "x": 2,
+   "y": 2
+  },
+  {
+   "id": "flowers_blue",
+   "x": 3,
+   "y": 2
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 10,
+   "y": 2
+  },
+  {
+   "id": "barrels",
+   "x": 11,
+   "y": 7
+  },
+  {
+   "id": "crates",
+   "x": 2,
+   "y": 7
+  },
+  {
+   "id": "lamp_post",
+   "x": 11,
+   "y": 2
+  }
+ ],
+ "npcs": [
+  {
+   "id": "sanador",
+   "name": "Sanadora Elena",
+   "pic": "sanador",
+   "x": 6,
+   "y": 3,
+   "lines": [
+    {
+     "text": "Pasa, pasa. Por un poco de oro te dejo como nuevo.",
+     "speaker": "Sanadora Elena",
+     "emoji": "🧑‍⚕️"
+    }
+   ],
+   "role": "sanador",
+   "emoji": "🧑‍⚕️"
+  }
+ ]
+}

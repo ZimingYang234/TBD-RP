@@ -1,123 +1,1815 @@
 {
-  "rows": [
-    "################################################################################",
-    "################################################################################",
-    "################################################################################",
-    "################################################################################",
-    "####................................,,,,P,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................########P.......####",
-    "####................................,,,,,,,,................########........####",
-    "####................................,,,,,,,,................########........####",
-    "####................................,,,,,,,,................########........####",
-    "####................................,,,,,,,,........F.......................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................E,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####............P,,,................,,,,,,,,........M,,,....................####",
-    "####............,,,,................,,,,,,,,........,,,,....................####",
-    "####............,,,,................,,,,,,,,........,,,,....................####",
-    "####............,,,,................,,,,,,,,........,,,,....................####",
-    "####P,,,,,,,,,,,,,,,,,,,,,,,,,,,S,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,P,,,####",
-    "####,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,####",
-    "####,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,####",
-    "####,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,####",
-    "####................................,,,,,,,,........XXXX....................####",
-    "####................................,,,,,,,,........XXXX....................####",
-    "####................................,,,,,,,,........XXXX....................####",
-    "####................................,,,,,,,,........XXXX....................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####....................E...........,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................~~~~~~~~........,,,,,,,,................................####",
-    "####................~~~~~~~~........,,,,,,,,................................####",
-    "####................~~~~~~~~........,,,,,,,,................................####",
-    "####................~~~~~~~~........,,,,,,,,................................####",
-    "####................................,,,,,,,,........................P.......####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "####................................,,,,,,,,................................####",
-    "################################################################################",
-    "################################################################################",
-    "################################################################################",
-    "################################################################################"
-  ],
-  "spawn": {
-    "x": 36,
-    "y": 28
+ "rows": [
+  "################################################################################",
+  "#..............................................................................#",
+  "#..............................................................................#",
+  "#..##########...llllllll...............ddddd.......s...........................#",
+  "#..#oooooooo#...llllllll...............dPddd.......s~~~~~~~~~~~................#",
+  "#..#oooooooo#...llllllll...............,,,dd.......s~~~~~~~~~~~dd..............#",
+  "#..#ooooHooo#dddllllllll...............,,,dd.......s~~~~~~~~~~~dd.lllll........#",
+  "#..#oooooooo#ddddddd...................,,,dd.......s~~~~~~~~~~~dd.lllll........#",
+  "#..#oooooooo#ddddddd...................,,,dd.......s~~~~~~~~~~~dd.llPll........#",
+  "#..#oooooooo#ddddddd.ddddddddd.........,,,.........s~~~~~~~~~~~dd.ll,llllllll..#",
+  "#..##########ddddddd.ddddddddd.........,,,.........s~~~~~~~~~~~dd.ll,llllllll..#",
+  "#.......#............ddddddddd.........,,,.llllllllsssssssssssssd...,..llllll..#",
+  "#....................ddddddddd.........,,,.llllllllddddddddd........,..llllll..#",
+  "#....................ddddddddd.........,,,.lllllllldddddddddlll.....,..llllll..#",
+  "#............lllll.....................,,,.lllllllldddddddddlll.....,..llllll..#",
+  "#............lllll.....................,,,.lllllllldddddddddlll.....,..llllll..#",
+  "#............lllll.....................,,,.lllllllldddddddddlll....d,dd........#",
+  "#............lllll.....................,,,.lllllllll.......llll....d,dd........#",
+  "#......................................,,,llll.....................d,dd........#",
+  "#......................................,,,llll......................,..........#",
+  "#........................P....ooooooooooooooooooooo...P.....E.......,..........#",
+  "#........................,....ooooooooooooooooooooo...,.............,..........#",
+  "#........................,....ooooooooooooooooooooo...,.............,..........#",
+  "#........................,....ooooooooooooooooooooo...,.............,..........#",
+  "#...............P,,,,....,....ooooooooooooooooFoooo...,.............,..........#",
+  "#...............,........,....ooooooooooooooooooooo...,.......lllll.,..........#",
+  "#...............,........,.lllooooooooooooooooooooo...,.......lllll.,..........#",
+  "#....,,,,,,,,,,,,,,,,,,,,,,,,,ooooooooooooooooooooo,,,,,,,,,,,,,,,,,,,,,,,,,...#",
+  "#...P,,,,,,,,,,,,,,,,,,,,,,,,,ooooooooooooooooooooo,,,,,,,,,,,,,,,,,,,,,P,,,...#",
+  "#....,,,,,,,,,,,,,,,,,,,,,,,,,ooooooooooooooooooooo,,,,,,,,,,,,,,,,,,,,,,,,,...#",
+  "#...................ddddddddllooooooooooooooooooooo..ddddddd..lllll.,..........#",
+  "#...................ddddddddddooooooooooooooooooooo...........lllll.,..........#",
+  "#...................ddddddddddooooooooooooooooooooo.................,..........#",
+  "#...................Edddddddddooooooooooooooooooooodd.........llllll,..........#",
+  "#...dddddddd........ddddddddddooooooooooooooooooooodd.........llllll,..........#",
+  "#...dddddddd............ddddddooooooooooooooooooooodd.........llllll,..........#",
+  "#...dddddddd............ddddddooooooooooooooooooooo...........llllll,.ttttttt..#",
+  "#...dddddddd............ddddddd........,,,ddddddddd...........llllll,.ttttttt..#",
+  "#......................................,,,ddddddlll.................,.ttttttt..#",
+  "#.........llll.........................,,,ddddddlll.................,.ttttttt..#",
+  "#.........llll...........P.............,,,ddddddlll...P.............,.ttttttt..#",
+  "#.........llll...........,.............,,,dllllllll...,.............,.ttttttt..#",
+  "#.........ddddd..........,.............,,,d......llll.,.............,.ttttttt..#",
+  "#.........ddddd..........,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,.............,.ttttttt..#",
+  "#.....yyyyyyyyyyyyyyyyyyyyy............,,,.......llll...ttttttttttt.,.ttttttt..#",
+  "#.....yyyyyyyyyyyyyyyyyyyyy............,,,..............ttttttttttt.,..........#",
+  "#.....yytttttttttttttttttyy............,,,......lllllll.ttttttttttt.,..........#",
+  "#.....yyyyyyyyyyyyyyyyyyyyy............,,,....ddlllllll.ttttttttttt.,..........#",
+  "#.....yytttttttttttttttttyy............,,,llllddlllllll.ttttttttttt.,..........#",
+  "#.....yyyyyyyyyyyyyyyyyyyyy............,,,llllddlllllll.ttttttttttt.,..........#",
+  "#.....yytttttttttttttttttyy............,,,lllldddddd....ttttttttttt.,..........#",
+  "#.....yyyyyyyyyyyyyyyyyyyyyddd.........,,,lllldddddd....ttttttttttt.,..........#",
+  "#.....yytttttttttttttttttyyddd.........,,,lllldddddd....tttttttttttdPd.........#",
+  "#.....yyyyyyyyyyyyyyyyyyyyyddd.........,,,....dddddd....tttttttttttddd.........#",
+  "#.....yytttttttttttttttttyyddd.........,,,..............tttttttttttddd.........#",
+  "#.....yyyyyyyyyyyyyyyyyyyyy............,,,..............tttttttttttddd.........#",
+  "#......................................,,,..............tttttttttttddd.........#",
+  "#..............................................................................#",
+  "#..............................................................................#",
+  "################################################################################"
+ ],
+ "spawn": {
+  "x": 36,
+  "y": 28
+ },
+ "portals": [
+  {
+   "x": 40,
+   "y": 4,
+   "label": "🔒 Campamento Trasgo",
+   "targetRegionId": "valderroble-campamento",
+   "targetX": 40,
+   "targetY": 48,
+   "requiresAreaKey": "valderroble"
   },
-  "portals": [
+  {
+   "x": 4,
+   "y": 28,
+   "label": "→ Mina Abandonada",
+   "targetRegionId": "valderroble-mina",
+   "targetX": 8,
+   "targetY": 28
+  },
+  {
+   "x": 72,
+   "y": 28,
+   "label": "→ Bosque del Roble",
+   "targetRegionId": "valderroble-bosque",
+   "targetX": 8,
+   "targetY": 28
+  },
+  {
+   "x": 68,
+   "y": 52,
+   "label": "→ Sala Secreta (?)",
+   "targetRegionId": "sala-secreta",
+   "targetX": 2,
+   "targetY": 1,
+   "requiresFinalUnlock": true
+  },
+  {
+   "x": 16,
+   "y": 24,
+   "label": "→ Slot machine",
+   "targetRegionId": "sala-fortuna",
+   "targetX": 2,
+   "targetY": 1
+  },
+  {
+   "x": 68,
+   "y": 8,
+   "label": "🔒 Claro Secreto",
+   "targetRegionId": "santuario-roble",
+   "targetX": 2,
+   "targetY": 7,
+   "minLevel": 15,
+   "requiredKey": "key_valderroble",
+   "requiredKeyLabel": "Llave de Valderroble"
+  },
+  {
+   "x": 25,
+   "y": 20,
+   "label": "🚪 Herrería",
+   "targetRegionId": "aldea-herreria",
+   "targetX": 6,
+   "targetY": 8
+  },
+  {
+   "x": 54,
+   "y": 20,
+   "label": "🚪 Casa del Sanador",
+   "targetRegionId": "aldea-sanador",
+   "targetX": 6,
+   "targetY": 8
+  },
+  {
+   "x": 25,
+   "y": 40,
+   "label": "🚪 Taberna El Roble",
+   "targetRegionId": "aldea-taberna",
+   "targetX": 6,
+   "targetY": 8
+  },
+  {
+   "x": 54,
+   "y": 40,
+   "label": "🚪 Casa del Maestro",
+   "targetRegionId": "aldea-maestro",
+   "targetX": 6,
+   "targetY": 8
+  }
+ ],
+ "secrets": [
+  {
+   "id": "aldea-llave",
+   "x": 74,
+   "y": 54,
+   "piece": "valderroble:aldea"
+  },
+  {
+   "id": "aldea-1",
+   "x": 4,
+   "y": 54,
+   "gold": 30
+  },
+  {
+   "id": "aldea-2",
+   "x": 76,
+   "y": 4,
+   "item": "potion"
+  }
+ ],
+ "chests": [
+  {
+   "x": 8,
+   "y": 6,
+   "rarity": "raro"
+  }
+ ],
+ "triggers": [
+  {
+   "id": "humo",
+   "x": 56,
+   "y": 30,
+   "visible": "none",
+   "once": true,
+   "actions": [
     {
-      "x": 40,
-      "y": 4,
-      "label": "🔒 Campamento Trasgo",
-      "targetRegionId": "valderroble-campamento",
-      "targetX": 40,
-      "targetY": 48,
-      "requiresAreaKey": "valderroble"
-    },
-    {
-      "x": 4,
-      "y": 28,
-      "label": "→ Mina Abandonada",
-      "targetRegionId": "valderroble-mina",
-      "targetX": 8,
-      "targetY": 28
-    },
-    {
-      "x": 72,
-      "y": 28,
-      "label": "→ Bosque del Roble",
-      "targetRegionId": "valderroble-bosque",
-      "targetX": 8,
-      "targetY": 28
-    },
-    {
-      "x": 68,
-      "y": 52,
-      "label": "→ Sala Secreta (?)",
-      "targetRegionId": "sala-secreta",
-      "targetX": 2,
-      "targetY": 1,
-      "requiresFinalUnlock": true
-    },
-    {
-      "x": 16,
-      "y": 24,
-      "label": "→ Slot machine",
-      "targetRegionId": "sala-fortuna",
-      "targetX": 2,
-      "targetY": 1
-    },
-    {
-      "x": 68,
-      "y": 8,
-      "label": "🔒 Claro Secreto",
-      "targetRegionId": "santuario-roble",
-      "targetX": 2,
-      "targetY": 7,
-      "minLevel": 15,
-      "requiredKey": "key_valderroble",
-      "requiredKeyLabel": "Llave de Valderroble"
+     "type": "text",
+     "lines": [
+      {
+       "text": "Huele a humo. Al sur se ven casas quemadas.",
+       "emoji": "🔥"
+      }
+     ]
     }
-  ]
+   ]
+  },
+  {
+   "id": "clic",
+   "x": 20,
+   "y": 8,
+   "visible": "none",
+   "once": true,
+   "actions": [
+    {
+     "type": "text",
+     "lines": [
+      {
+       "text": "Al pisar las raíces del roble viejo se oye un \"clic\"...",
+       "emoji": "🌳"
+      },
+      {
+       "text": "Una pared de piedra se abre al oeste.",
+       "emoji": "🌳"
+      }
+     ]
+    },
+    {
+     "type": "switch",
+     "squares": [
+      [
+       8,
+       10
+      ],
+      [
+       8,
+       11
+      ]
+     ],
+     "to": ","
+    }
+   ]
+  },
+  {
+   "id": "cartel-roble",
+   "x": 18,
+   "y": 9,
+   "visible": "sign",
+   "once": false,
+   "actions": [
+    {
+     "type": "text",
+     "lines": [
+      {
+       "text": "\"El roble más viejo guarda lo que no se ve.\"",
+       "speaker": "Cartel",
+       "emoji": "🪧"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cartel-cruce",
+   "x": 37,
+   "y": 31,
+   "visible": "sign",
+   "once": false,
+   "actions": [
+    {
+     "type": "text",
+     "lines": [
+      {
+       "text": "↑ Campamento Trasgo (cerrado)",
+       "speaker": "Cartel",
+       "emoji": "🪧"
+      },
+      {
+       "text": "← Mina Abandonada   → Bosque del Roble",
+       "speaker": "Cartel",
+       "emoji": "🪧"
+      },
+      {
+       "text": "↓ Granjas y Taberna",
+       "speaker": "Cartel",
+       "emoji": "🪧"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cartel-mina",
+   "x": 8,
+   "y": 25,
+   "visible": "sign",
+   "once": false,
+   "actions": [
+    {
+     "type": "text",
+     "lines": [
+      {
+       "text": "← Mina Abandonada. Peligro: trasgos mineros.",
+       "speaker": "Cartel",
+       "emoji": "🪧"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cartel-bosque",
+   "x": 69,
+   "y": 25,
+   "visible": "sign",
+   "once": false,
+   "actions": [
+    {
+     "type": "text",
+     "lines": [
+      {
+       "text": "→ Bosque del Roble. Ojo con Colmillo Alfa.",
+       "speaker": "Cartel",
+       "emoji": "🪧"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "decor": [
+  {
+   "id": "house_big_red",
+   "x": 24,
+   "y": 20
+  },
+  {
+   "id": "house_small_blue",
+   "x": 53,
+   "y": 20
+  },
+  {
+   "id": "house_big_straw",
+   "x": 24,
+   "y": 40
+  },
+  {
+   "id": "house_small_red",
+   "x": 53,
+   "y": 40
+  },
+  {
+   "id": "well",
+   "x": 44,
+   "y": 33
+  },
+  {
+   "id": "market_stall",
+   "x": 31,
+   "y": 23
+  },
+  {
+   "id": "market_stall",
+   "x": 34,
+   "y": 23
+  },
+  {
+   "id": "barrels",
+   "x": 33,
+   "y": 25
+  },
+  {
+   "id": "lamp_post",
+   "x": 30,
+   "y": 20
+  },
+  {
+   "id": "lamp_post",
+   "x": 50,
+   "y": 20
+  },
+  {
+   "id": "lamp_post",
+   "x": 30,
+   "y": 36
+  },
+  {
+   "id": "lamp_post",
+   "x": 50,
+   "y": 36
+  },
+  {
+   "id": "lamp_post",
+   "x": 38,
+   "y": 26
+  },
+  {
+   "id": "lamp_post",
+   "x": 42,
+   "y": 30
+  },
+  {
+   "id": "fence",
+   "x": 30,
+   "y": 9
+  },
+  {
+   "id": "fence",
+   "x": 31,
+   "y": 9
+  },
+  {
+   "id": "fence",
+   "x": 32,
+   "y": 9
+  },
+  {
+   "id": "fence",
+   "x": 33,
+   "y": 9
+  },
+  {
+   "id": "fence",
+   "x": 34,
+   "y": 9
+  },
+  {
+   "id": "fence",
+   "x": 35,
+   "y": 9
+  },
+  {
+   "id": "fence",
+   "x": 36,
+   "y": 9
+  },
+  {
+   "id": "fence",
+   "x": 37,
+   "y": 9
+  },
+  {
+   "id": "fence",
+   "x": 43,
+   "y": 9
+  },
+  {
+   "id": "fence",
+   "x": 44,
+   "y": 9
+  },
+  {
+   "id": "fence",
+   "x": 45,
+   "y": 9
+  },
+  {
+   "id": "fence",
+   "x": 46,
+   "y": 9
+  },
+  {
+   "id": "fence",
+   "x": 47,
+   "y": 9
+  },
+  {
+   "id": "fence",
+   "x": 48,
+   "y": 9
+  },
+  {
+   "id": "fence",
+   "x": 49,
+   "y": 9
+  },
+  {
+   "id": "fence",
+   "x": 50,
+   "y": 9
+  },
+  {
+   "id": "fence",
+   "x": 6,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 7,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 8,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 9,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 10,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 11,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 12,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 13,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 14,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 15,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 17,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 18,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 19,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 20,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 21,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 22,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 23,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 24,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 25,
+   "y": 43
+  },
+  {
+   "id": "fence",
+   "x": 26,
+   "y": 43
+  },
+  {
+   "id": "fence_side",
+   "x": 5,
+   "y": 44
+  },
+  {
+   "id": "fence_side",
+   "x": 27,
+   "y": 44
+  },
+  {
+   "id": "fence_side",
+   "x": 5,
+   "y": 45
+  },
+  {
+   "id": "fence_side",
+   "x": 27,
+   "y": 45
+  },
+  {
+   "id": "fence_side",
+   "x": 5,
+   "y": 46
+  },
+  {
+   "id": "fence_side",
+   "x": 27,
+   "y": 46
+  },
+  {
+   "id": "fence_side",
+   "x": 5,
+   "y": 47
+  },
+  {
+   "id": "fence_side",
+   "x": 27,
+   "y": 47
+  },
+  {
+   "id": "fence_side",
+   "x": 5,
+   "y": 48
+  },
+  {
+   "id": "fence_side",
+   "x": 27,
+   "y": 48
+  },
+  {
+   "id": "fence_side",
+   "x": 5,
+   "y": 49
+  },
+  {
+   "id": "fence_side",
+   "x": 5,
+   "y": 50
+  },
+  {
+   "id": "fence_side",
+   "x": 5,
+   "y": 51
+  },
+  {
+   "id": "fence_side",
+   "x": 27,
+   "y": 51
+  },
+  {
+   "id": "fence_side",
+   "x": 5,
+   "y": 52
+  },
+  {
+   "id": "fence_side",
+   "x": 27,
+   "y": 52
+  },
+  {
+   "id": "fence_side",
+   "x": 5,
+   "y": 53
+  },
+  {
+   "id": "fence_side",
+   "x": 27,
+   "y": 53
+  },
+  {
+   "id": "fence_side",
+   "x": 5,
+   "y": 54
+  },
+  {
+   "id": "fence_side",
+   "x": 27,
+   "y": 54
+  },
+  {
+   "id": "fence_side",
+   "x": 5,
+   "y": 55
+  },
+  {
+   "id": "fence_side",
+   "x": 27,
+   "y": 55
+  },
+  {
+   "id": "gate",
+   "x": 16,
+   "y": 43
+  },
+  {
+   "id": "haystack",
+   "x": 10,
+   "y": 47
+  },
+  {
+   "id": "haystack",
+   "x": 14,
+   "y": 51
+  },
+  {
+   "id": "haystack",
+   "x": 21,
+   "y": 47
+  },
+  {
+   "id": "haystack",
+   "x": 11,
+   "y": 53
+  },
+  {
+   "id": "haystack",
+   "x": 22,
+   "y": 53
+  },
+  {
+   "id": "pumpkins",
+   "x": 9,
+   "y": 49
+  },
+  {
+   "id": "pumpkins",
+   "x": 13,
+   "y": 49
+  },
+  {
+   "id": "pumpkins",
+   "x": 18,
+   "y": 49
+  },
+  {
+   "id": "pumpkins",
+   "x": 23,
+   "y": 51
+  },
+  {
+   "id": "pumpkins",
+   "x": 17,
+   "y": 53
+  },
+  {
+   "id": "pumpkins",
+   "x": 19,
+   "y": 45
+  },
+  {
+   "id": "house_small_straw",
+   "x": 58,
+   "y": 49
+  },
+  {
+   "id": "dead_tree",
+   "x": 60,
+   "y": 46
+  },
+  {
+   "id": "dead_tree",
+   "x": 63,
+   "y": 54
+  },
+  {
+   "id": "dead_tree",
+   "x": 72,
+   "y": 38
+  },
+  {
+   "id": "dead_tree",
+   "x": 57,
+   "y": 55
+  },
+  {
+   "id": "barrels",
+   "x": 62,
+   "y": 47
+  },
+  {
+   "id": "bone_pile",
+   "x": 64,
+   "y": 50
+  },
+  {
+   "id": "crates",
+   "x": 73,
+   "y": 42
+  },
+  {
+   "id": "bone_pile",
+   "x": 58,
+   "y": 51
+  },
+  {
+   "id": "campfire",
+   "x": 61,
+   "y": 52
+  },
+  {
+   "id": "fallen_leaves",
+   "x": 65,
+   "y": 45
+  },
+  {
+   "id": "oak",
+   "x": 20,
+   "y": 7
+  },
+  {
+   "id": "house_small_straw",
+   "x": 10,
+   "y": 16
+  },
+  {
+   "id": "house_big_blue",
+   "x": 60,
+   "y": 17
+  },
+  {
+   "id": "house_small_red",
+   "x": 12,
+   "y": 37
+  },
+  {
+   "id": "house_small_blue",
+   "x": 46,
+   "y": 50
+  },
+  {
+   "id": "house_big_red",
+   "x": 30,
+   "y": 52
+  },
+  {
+   "id": "bush",
+   "x": 4,
+   "y": 15
+  },
+  {
+   "id": "oak",
+   "x": 69,
+   "y": 21
+  },
+  {
+   "id": "pine",
+   "x": 23,
+   "y": 24
+  },
+  {
+   "id": "pine",
+   "x": 30,
+   "y": 41
+  },
+  {
+   "id": "oak",
+   "x": 32,
+   "y": 54
+  },
+  {
+   "id": "oak",
+   "x": 31,
+   "y": 14
+  },
+  {
+   "id": "pine",
+   "x": 48,
+   "y": 7
+  },
+  {
+   "id": "oak",
+   "x": 15,
+   "y": 16
+  },
+  {
+   "id": "pine",
+   "x": 27,
+   "y": 23
+  },
+  {
+   "id": "oak",
+   "x": 63,
+   "y": 41
+  },
+  {
+   "id": "bush",
+   "x": 63,
+   "y": 43
+  },
+  {
+   "id": "pine",
+   "x": 51,
+   "y": 52
+  },
+  {
+   "id": "oak",
+   "x": 44,
+   "y": 7
+  },
+  {
+   "id": "pine",
+   "x": 22,
+   "y": 12
+  },
+  {
+   "id": "oak",
+   "x": 5,
+   "y": 11
+  },
+  {
+   "id": "oak",
+   "x": 20,
+   "y": 41
+  },
+  {
+   "id": "pine",
+   "x": 46,
+   "y": 11
+  },
+  {
+   "id": "oak",
+   "x": 4,
+   "y": 2
+  },
+  {
+   "id": "pine",
+   "x": 69,
+   "y": 49
+  },
+  {
+   "id": "pine",
+   "x": 57,
+   "y": 57
+  },
+  {
+   "id": "bush",
+   "x": 29,
+   "y": 3
+  },
+  {
+   "id": "bush",
+   "x": 77,
+   "y": 22
+  },
+  {
+   "id": "pine",
+   "x": 66,
+   "y": 10
+  },
+  {
+   "id": "oak",
+   "x": 69,
+   "y": 34
+  },
+  {
+   "id": "pine",
+   "x": 2,
+   "y": 51
+  },
+  {
+   "id": "oak",
+   "x": 24,
+   "y": 11
+  },
+  {
+   "id": "oak",
+   "x": 17,
+   "y": 37
+  },
+  {
+   "id": "oak",
+   "x": 43,
+   "y": 45
+  },
+  {
+   "id": "bush",
+   "x": 33,
+   "y": 14
+  },
+  {
+   "id": "oak",
+   "x": 66,
+   "y": 30
+  },
+  {
+   "id": "bush",
+   "x": 10,
+   "y": 30
+  },
+  {
+   "id": "pine",
+   "x": 66,
+   "y": 40
+  },
+  {
+   "id": "bush",
+   "x": 66,
+   "y": 17
+  },
+  {
+   "id": "oak",
+   "x": 73,
+   "y": 14
+  },
+  {
+   "id": "bush",
+   "x": 52,
+   "y": 30
+  },
+  {
+   "id": "pine",
+   "x": 20,
+   "y": 18
+  },
+  {
+   "id": "pine",
+   "x": 52,
+   "y": 33
+  },
+  {
+   "id": "oak",
+   "x": 30,
+   "y": 12
+  },
+  {
+   "id": "bush",
+   "x": 55,
+   "y": 14
+  },
+  {
+   "id": "bush",
+   "x": 42,
+   "y": 7
+  },
+  {
+   "id": "oak",
+   "x": 4,
+   "y": 23
+  },
+  {
+   "id": "bush",
+   "x": 51,
+   "y": 23
+  },
+  {
+   "id": "oak",
+   "x": 67,
+   "y": 6
+  },
+  {
+   "id": "oak",
+   "x": 35,
+   "y": 19
+  },
+  {
+   "id": "oak",
+   "x": 4,
+   "y": 42
+  },
+  {
+   "id": "pine",
+   "x": 35,
+   "y": 7
+  },
+  {
+   "id": "oak",
+   "x": 10,
+   "y": 18
+  },
+  {
+   "id": "bush",
+   "x": 60,
+   "y": 2
+  },
+  {
+   "id": "pine",
+   "x": 18,
+   "y": 4
+  },
+  {
+   "id": "bush",
+   "x": 16,
+   "y": 12
+  },
+  {
+   "id": "pine",
+   "x": 8,
+   "y": 13
+  },
+  {
+   "id": "oak",
+   "x": 34,
+   "y": 4
+  },
+  {
+   "id": "pine",
+   "x": 67,
+   "y": 32
+  },
+  {
+   "id": "oak",
+   "x": 65,
+   "y": 36
+  },
+  {
+   "id": "pine",
+   "x": 66,
+   "y": 21
+  },
+  {
+   "id": "oak",
+   "x": 57,
+   "y": 12
+  },
+  {
+   "id": "bush",
+   "x": 33,
+   "y": 46
+  },
+  {
+   "id": "pine",
+   "x": 7,
+   "y": 31
+  },
+  {
+   "id": "oak",
+   "x": 22,
+   "y": 19
+  },
+  {
+   "id": "bush",
+   "x": 2,
+   "y": 18
+  },
+  {
+   "id": "bush",
+   "x": 44,
+   "y": 37
+  },
+  {
+   "id": "pine",
+   "x": 29,
+   "y": 24
+  },
+  {
+   "id": "oak",
+   "x": 2,
+   "y": 23
+  },
+  {
+   "id": "bush",
+   "x": 12,
+   "y": 32
+  },
+  {
+   "id": "pine",
+   "x": 66,
+   "y": 43
+  },
+  {
+   "id": "oak",
+   "x": 13,
+   "y": 18
+  },
+  {
+   "id": "bush",
+   "x": 52,
+   "y": 3
+  },
+  {
+   "id": "pine",
+   "x": 12,
+   "y": 39
+  },
+  {
+   "id": "bush",
+   "x": 51,
+   "y": 50
+  },
+  {
+   "id": "oak",
+   "x": 20,
+   "y": 4
+  },
+  {
+   "id": "flowers_red",
+   "x": 66,
+   "y": 38
+  },
+  {
+   "id": "rock_small",
+   "x": 76,
+   "y": 53
+  },
+  {
+   "id": "flowers_red",
+   "x": 31,
+   "y": 7
+  },
+  {
+   "id": "tall_grass",
+   "x": 48,
+   "y": 8
+  },
+  {
+   "id": "flowers_red",
+   "x": 59,
+   "y": 37
+  },
+  {
+   "id": "flowers_red",
+   "x": 2,
+   "y": 31
+  },
+  {
+   "id": "flowers_red",
+   "x": 66,
+   "y": 36
+  },
+  {
+   "id": "rock_small",
+   "x": 69,
+   "y": 6
+  },
+  {
+   "id": "flowers_red",
+   "x": 62,
+   "y": 18
+  },
+  {
+   "id": "rock_small",
+   "x": 35,
+   "y": 17
+  },
+  {
+   "id": "rock_small",
+   "x": 28,
+   "y": 16
+  },
+  {
+   "id": "tall_grass",
+   "x": 60,
+   "y": 33
+  },
+  {
+   "id": "rock_small",
+   "x": 11,
+   "y": 32
+  },
+  {
+   "id": "flowers_red",
+   "x": 38,
+   "y": 51
+  },
+  {
+   "id": "mushrooms",
+   "x": 27,
+   "y": 6
+  },
+  {
+   "id": "flowers_blue",
+   "x": 20,
+   "y": 23
+  },
+  {
+   "id": "tall_grass",
+   "x": 19,
+   "y": 2
+  },
+  {
+   "id": "flowers_blue",
+   "x": 9,
+   "y": 33
+  },
+  {
+   "id": "rock_small",
+   "x": 64,
+   "y": 20
+  },
+  {
+   "id": "flowers_red",
+   "x": 61,
+   "y": 31
+  },
+  {
+   "id": "flowers_blue",
+   "x": 72,
+   "y": 14
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 51,
+   "y": 15
+  },
+  {
+   "id": "flowers_red",
+   "x": 11,
+   "y": 39
+  },
+  {
+   "id": "flowers_red",
+   "x": 67,
+   "y": 19
+  },
+  {
+   "id": "tall_grass",
+   "x": 48,
+   "y": 16
+  },
+  {
+   "id": "tall_grass",
+   "x": 22,
+   "y": 2
+  },
+  {
+   "id": "flowers_blue",
+   "x": 44,
+   "y": 2
+  },
+  {
+   "id": "tall_grass",
+   "x": 45,
+   "y": 55
+  },
+  {
+   "id": "rock_small",
+   "x": 17,
+   "y": 14
+  },
+  {
+   "id": "flowers_blue",
+   "x": 3,
+   "y": 49
+  },
+  {
+   "id": "mushrooms",
+   "x": 52,
+   "y": 26
+  },
+  {
+   "id": "tall_grass",
+   "x": 11,
+   "y": 25
+  },
+  {
+   "id": "flowers_red",
+   "x": 37,
+   "y": 56
+  },
+  {
+   "id": "flowers_red",
+   "x": 37,
+   "y": 8
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 38,
+   "y": 42
+  },
+  {
+   "id": "tall_grass",
+   "x": 33,
+   "y": 19
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 67,
+   "y": 22
+  },
+  {
+   "id": "tall_grass",
+   "x": 49,
+   "y": 52
+  },
+  {
+   "id": "mushrooms",
+   "x": 53,
+   "y": 37
+  },
+  {
+   "id": "flowers_red",
+   "x": 28,
+   "y": 48
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 59,
+   "y": 41
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 72,
+   "y": 10
+  },
+  {
+   "id": "rock_small",
+   "x": 17,
+   "y": 12
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 22,
+   "y": 6
+  },
+  {
+   "id": "tall_grass",
+   "x": 72,
+   "y": 16
+  },
+  {
+   "id": "tall_grass",
+   "x": 44,
+   "y": 50
+  },
+  {
+   "id": "mushrooms",
+   "x": 24,
+   "y": 23
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 13,
+   "y": 22
+  },
+  {
+   "id": "mushrooms",
+   "x": 49,
+   "y": 18
+  },
+  {
+   "id": "rock_small",
+   "x": 27,
+   "y": 3
+  },
+  {
+   "id": "tall_grass",
+   "x": 69,
+   "y": 15
+  },
+  {
+   "id": "mushrooms",
+   "x": 65,
+   "y": 19
+  },
+  {
+   "id": "rock_small",
+   "x": 48,
+   "y": 10
+  },
+  {
+   "id": "rock_small",
+   "x": 66,
+   "y": 35
+  },
+  {
+   "id": "flowers_blue",
+   "x": 29,
+   "y": 7
+  },
+  {
+   "id": "flowers_red",
+   "x": 77,
+   "y": 33
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 61,
+   "y": 30
+  },
+  {
+   "id": "rock_small",
+   "x": 21,
+   "y": 35
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 7,
+   "y": 2
+  },
+  {
+   "id": "flowers_red",
+   "x": 31,
+   "y": 38
+  },
+  {
+   "id": "flowers_blue",
+   "x": 14,
+   "y": 6
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 69,
+   "y": 39
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 51,
+   "y": 18
+  },
+  {
+   "id": "mushrooms",
+   "x": 2,
+   "y": 2
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 62,
+   "y": 35
+  },
+  {
+   "id": "flowers_red",
+   "x": 72,
+   "y": 17
+  },
+  {
+   "id": "rock_small",
+   "x": 54,
+   "y": 47
+  },
+  {
+   "id": "rock_small",
+   "x": 26,
+   "y": 33
+  },
+  {
+   "id": "tall_grass",
+   "x": 31,
+   "y": 44
+  },
+  {
+   "id": "tall_grass",
+   "x": 49,
+   "y": 16
+  },
+  {
+   "id": "rock_small",
+   "x": 55,
+   "y": 25
+  },
+  {
+   "id": "flowers_red",
+   "x": 52,
+   "y": 14
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 27,
+   "y": 21
+  },
+  {
+   "id": "flowers_blue",
+   "x": 35,
+   "y": 50
+  },
+  {
+   "id": "tall_grass",
+   "x": 15,
+   "y": 41
+  },
+  {
+   "id": "tall_grass",
+   "x": 25,
+   "y": 16
+  },
+  {
+   "id": "flowers_red",
+   "x": 55,
+   "y": 44
+  },
+  {
+   "id": "tall_grass",
+   "x": 9,
+   "y": 13
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 16,
+   "y": 7
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 44,
+   "y": 14
+  },
+  {
+   "id": "rock_small",
+   "x": 6,
+   "y": 21
+  },
+  {
+   "id": "flowers_blue",
+   "x": 50,
+   "y": 55
+  },
+  {
+   "id": "flowers_red",
+   "x": 15,
+   "y": 2
+  },
+  {
+   "id": "flowers_blue",
+   "x": 28,
+   "y": 26
+  },
+  {
+   "id": "rock_small",
+   "x": 13,
+   "y": 5
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 71,
+   "y": 30
+  },
+  {
+   "id": "rock_small",
+   "x": 62,
+   "y": 3
+  },
+  {
+   "id": "rock_small",
+   "x": 54,
+   "y": 17
+  },
+  {
+   "id": "flowers_red",
+   "x": 6,
+   "y": 31
+  },
+  {
+   "id": "flowers_yellow",
+   "x": 9,
+   "y": 18
+  },
+  {
+   "id": "tall_grass",
+   "x": 61,
+   "y": 3
+  },
+  {
+   "id": "flowers_blue",
+   "x": 55,
+   "y": 11
+  },
+  {
+   "id": "tall_grass",
+   "x": 54,
+   "y": 2
+  },
+  {
+   "id": "tall_grass",
+   "x": 62,
+   "y": 11
+  },
+  {
+   "id": "flowers_blue",
+   "x": 51,
+   "y": 2
+  },
+  {
+   "id": "tall_grass",
+   "x": 51,
+   "y": 9
+  },
+  {
+   "id": "rock_small",
+   "x": 64,
+   "y": 8
+  },
+  {
+   "id": "tall_grass",
+   "x": 50,
+   "y": 6
+  },
+  {
+   "id": "flowers_blue",
+   "x": 51,
+   "y": 10
+  },
+  {
+   "id": "tall_grass",
+   "x": 56,
+   "y": 3
+  }
+ ],
+ "npcs": [
+  {
+   "id": "mercader",
+   "name": "Mercader del Reino",
+   "pic": "mercader",
+   "x": 36,
+   "y": 24,
+   "lines": [
+    {
+     "text": "¡Bienvenidos! Tengo de todo para la aventura.",
+     "speaker": "Mercader",
+     "emoji": "🧑‍💼"
+    }
+   ],
+   "role": "tienda"
+  },
+  {
+   "id": "anciano",
+   "name": "Anciano Bartolomé",
+   "pic": "anciano",
+   "x": 44,
+   "y": 26,
+   "lines": [
+    {
+     "text": "Los trasgos de Gruk llegaron hace tres noches."
+    },
+    {
+     "text": "Se llevaron a gente del pueblo a su campamento, al norte."
+    },
+    {
+     "text": "La puerta del campamento solo se abre con la Llave del Campamento."
+    },
+    {
+     "text": "Un trozo está escondido en la aldea. Los otros dos los tienen sus capitanes: uno en el Bosque, otro en la Mina."
+    }
+   ],
+   "area": {
+    "x": 32,
+    "y": 22,
+    "w": 17,
+    "h": 13
+   },
+   "emoji": "👴"
+  },
+  {
+   "id": "nino",
+   "name": "Pablito",
+   "pic": "nino",
+   "x": 34,
+   "y": 32,
+   "lines": [
+    {
+     "text": "¡Mi abuelo dice que hay un tesoro detrás del roble más viejo!"
+    },
+    {
+     "text": "Yo no lo he visto... pero suena a clic."
+    }
+   ],
+   "area": {
+    "x": 31,
+    "y": 30,
+    "w": 19,
+    "h": 6
+   },
+   "emoji": "👦"
+  },
+  {
+   "id": "guardia",
+   "name": "Guardia Marta",
+   "pic": "aldeana",
+   "x": 37,
+   "y": 7,
+   "lines": [
+    {
+     "text": "Esa es la puerta del Campamento Trasgo. Está cerrada a cal y canto."
+    },
+    {
+     "text": "Si reunís los 3 trozos de la llave, se abrirá. Tened cuidado con Gruk."
+    }
+   ],
+   "emoji": "💂"
+  },
+  {
+   "id": "granjero",
+   "name": "Granjero Tomás",
+   "pic": "aldeano",
+   "x": 15,
+   "y": 50,
+   "lines": [
+    {
+     "text": "Los trasgos se comieron la mitad de mis calabazas."
+    },
+    {
+     "text": "Si vais al Bosque, cuidado con los lobos. Van en manada."
+    }
+   ],
+   "area": {
+    "x": 7,
+    "y": 45,
+    "w": 19,
+    "h": 10
+   },
+   "emoji": "🧑‍🌾"
+  },
+  {
+   "id": "aldeana",
+   "name": "Rosa la panadera",
+   "pic": "aldeana",
+   "x": 62,
+   "y": 51,
+   "lines": [
+    {
+     "text": "Mi casa... los trasgos le prendieron fuego."
+    },
+    {
+     "text": "Gruk iba delante, con una corona torcida y un cuerno enorme."
+    },
+    {
+     "text": "Gritaba algo de un \"caballero negro\" que les pagaba en oro."
+    },
+    {
+     "text": "Por favor, traed de vuelta a los que se llevaron."
+    }
+   ],
+   "area": {
+    "x": 59,
+    "y": 50,
+    "w": 8,
+    "h": 6
+   },
+   "emoji": "👩"
+  }
+ ],
+ "patrols": []
 }

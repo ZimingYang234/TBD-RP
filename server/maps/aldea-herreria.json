@@ -1,0 +1,86 @@
+{
+ "type": "interior",
+ "name": "Herrería",
+ "outside": "valderroble",
+ "rows": [
+  "##############",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "#wwwwwwwwwwww#",
+  "######P#######"
+ ],
+ "spawn": {
+  "x": 6,
+  "y": 8
+ },
+ "portals": [
+  {
+   "x": 6,
+   "y": 9,
+   "label": "→ Aldea",
+   "targetRegionId": "valderroble",
+   "targetX": 25,
+   "targetY": 21
+  }
+ ],
+ "decor": [
+  {
+   "id": "campfire",
+   "x": 2,
+   "y": 3
+  },
+  {
+   "id": "barrels",
+   "x": 11,
+   "y": 2
+  },
+  {
+   "id": "crates",
+   "x": 11,
+   "y": 7
+  },
+  {
+   "id": "weapon_rack",
+   "x": 2,
+   "y": 7
+  },
+  {
+   "id": "wall_torch",
+   "x": 1,
+   "y": 1
+  },
+  {
+   "id": "wall_torch",
+   "x": 12,
+   "y": 1
+  }
+ ],
+ "npcs": [
+  {
+   "id": "herrero",
+   "name": "Herrero Bruno",
+   "pic": "herrero",
+   "x": 6,
+   "y": 3,
+   "lines": [
+    {
+     "text": "¿Necesitas mejorar tu arma? Para eso está la forja.",
+     "speaker": "Herrero Bruno",
+     "emoji": "🧔"
+    },
+    {
+     "text": "Aquí en Valderroble puedo forjar hasta +2.",
+     "speaker": "Herrero Bruno",
+     "emoji": "🧔"
+    }
+   ],
+   "role": "herrero",
+   "emoji": "🧔"
+  }
+ ]
+}
