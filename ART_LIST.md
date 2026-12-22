@@ -6,7 +6,7 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 The `ground` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
-`[x]` = the file exists. Done: 283/289.
+`[x]` = the file exists. Done: 283/298.
 
 ## Sheets
 
@@ -53,6 +53,9 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **critters-1** (3 columns x 1 rows): bird, butterfly, rabbit
 - **npcs-3** (1 columns x 1 rows): sir_aldric
 - **items-9** (1 columns x 1 rows): black_knight_seal
+- **items-10** (3 columns x 2 rows): collect_clover, collect_acorn, collect_crystal, collect_banner, lost_top, lost_axe
+- **npcs-4** (1 columns x 1 rows): tablon_caza
+- **enemies-4** (2 columns x 1 rows): garrarroja, muelapiedra
 
 ## Characters (class_race)
 
@@ -79,6 +82,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `npcs/tabernero.png` — Tabernero — cheerful tavern keeper with rolled-up sleeves, holding a beer mug
 - [x] `npcs/maestro.png` — Maestro — wise old master in a blue robe with a long white beard, holding a book
 - [ ] `npcs/sir_aldric.png` — Sir Aldric — fallen knight in black full plate armor with a torn dark red cape, glowing red eyes behind the helmet, cracked oak emblem on the chest
+- [ ] `npcs/tablon_caza.png` — Tablón de caza — wooden notice board on two posts with wanted posters of monsters and a red ribbon
 - [ ] `npcs/cartel.png` — Cartel — fantasy villager
 
 ## Enemies
@@ -104,6 +108,8 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `enemies/murcielago_sombrio.png` — Murciélago Sombrío — dark purple shadow bat with glowing pink eyes, wings open
 - [x] `enemies/colmillo_alfa.png` — Colmillo Alfa — huge black alpha wolf with a scar over one eye and long white fangs
 - [x] `enemies/capataz_trasgo.png` — Capataz Trasgo — fat goblin foreman with a pickaxe, iron helmet and whip
+- [ ] `enemies/garrarroja.png` — Garrarroja — big one-eyed warg with dark red claws and scars
+- [ ] `enemies/muelapiedra.png` — Muelapiedra — bulky goblin with huge stone teeth, grey rocky skin and a boulder in one hand
 
 ## Bosses
 
@@ -178,6 +184,12 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `items/amulet_quartz_core.png` — Núcleo de Cuarzo — glowing pink quartz core crystal
 - [x] `items/sanctum_key.png` — Llave del Eclipse — black key with an engraved eclipse ring
 - [ ] `items/black_knight_seal.png` — Sello del Caballero Negro — round black iron seal engraved with an oak tree split in two, faint red glow
+- [ ] `items/collect_clover.png` — Trébol de la suerte — four-leaf clover with a soft golden glow
+- [ ] `items/collect_acorn.png` — Bellota dorada — shiny golden acorn with its cap
+- [ ] `items/collect_crystal.png` — Cristal azul — cluster of bright blue crystals
+- [ ] `items/collect_banner.png` — Estandarte robado — torn green village banner with an oak tree, on a broken pole
+- [ ] `items/lost_top.png` — Peonza de Pablito — red wooden spinning top with a white stripe and a string
+- [ ] `items/lost_axe.png` — Hacha de Iván — old woodcutter axe with a carved oak handle
 
 ## Skills
 

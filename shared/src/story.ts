@@ -265,5 +265,5 @@ export function markedNpcs(room: StoryRoom & { regionId: string }): string[] {
 export type StoryBeat =
   | { kind: 'chapter'; number: number; title: string; teaser: string }
   | { kind: 'scene'; lines: DialogueLine[] }
-  /** What each player got (playerId -> text). */
-  | { kind: 'done'; text: string; gains: Record<string, string> };
+  /** What each player got (playerId -> text). `side`: not a step of the main story. */
+  | { kind: 'done'; text: string; gains: Record<string, string>; side?: boolean };

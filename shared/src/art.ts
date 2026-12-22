@@ -396,6 +396,25 @@ const SHEET_LIST: ArtSheet[] = [
       'black_knight_seal',
     ],
   },
+  {
+    id: 'items-10', type: 'items', cols: 3, rows: 2,
+    ids: [
+      'collect_clover', 'collect_acorn', 'collect_crystal',
+      'collect_banner', 'lost_top', 'lost_axe',
+    ],
+  },
+  {
+    id: 'npcs-4', type: 'npcs', cols: 1, rows: 1,
+    ids: [
+      'tablon_caza',
+    ],
+  },
+  {
+    id: 'enemies-4', type: 'enemies', cols: 2, rows: 1,
+    ids: [
+      'garrarroja', 'muelapiedra',
+    ],
+  },
 ];
 
 /** Never reorder a sheet: the drawings already made follow this order. New things go to a new sheet. */

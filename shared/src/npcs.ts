@@ -8,6 +8,7 @@ export const NPC_ROLES: Record<NpcRole, { name: string; pic: string; emoji: stri
   tabernero: { name: 'Tabernero', pic: 'tabernero', emoji: '🧑‍🍳' },
   maestro: { name: 'Maestro', pic: 'maestro', emoji: '🧙' },
   tienda: { name: 'Tienda', pic: 'mercader', emoji: '🧑‍💼' },
+  caza: { name: 'Tablón de caza', pic: 'tablon_caza', emoji: '📋' },
 };
 
 /** Picture ids the editor offers (art type "npcs"), with the emoji shown until the PNG exists. */
@@ -23,6 +24,7 @@ export const NPC_PICS: Record<string, { name: string; emoji: string }> = {
   maestro: { name: 'Maestro', emoji: '🧙' },
   mercader: { name: 'Mercader', emoji: '🧑‍💼' },
   sir_aldric: { name: 'Sir Aldric', emoji: '🗡️' },
+  tablon_caza: { name: 'Tablón de caza', emoji: '📋' },
 };
 
 /** Emoji of a villager while its picture does not exist. */

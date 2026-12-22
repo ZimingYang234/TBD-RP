@@ -1349,6 +1349,8 @@ export const ENEMY_EMOJI: Record<string, string> = {
   'Trasgo Minero': '🧨',
   'Colmillo Alfa': '🐺',
   'Capataz Trasgo': '⛏️',
+  Garrarroja: '🐺',
+  Muelapiedra: '👹',
   'Escorpión de Ceniza': '🦂',
   'Salamandra Ígnea': '🦎',
   'Espectro de Escarcha': '👻',

@@ -716,9 +716,9 @@ function resetStory(): void {
 }
 
 /** "Step done" card: it never blocks the game. */
-function showStepDone(text: string, gains: string | undefined): void {
+function showStepDone(text: string, gains: string | undefined, side = false): void {
   document.querySelector('.story-done')?.remove();
-  const next = currentRoom ? storyNow(currentRoom) : null;
+  const next = currentRoom && !side ? storyNow(currentRoom) : null;
   const el = document.createElement('div');
   el.className = 'story-done';
   el.setAttribute('role', 'status');
@@ -740,7 +740,7 @@ window.setInterval(() => {
   }
   const beat = storyQueue.shift()!;
   if (beat.kind === 'chapter') chapterCard.show(beat);
-  else if (beat.kind === 'done') showStepDone(beat.text, myPlayerId ? beat.gains[myPlayerId] : undefined);
+  else if (beat.kind === 'done') showStepDone(beat.text, myPlayerId ? beat.gains[myPlayerId] : undefined, beat.side);
   else {
     inScene = true;
     dialogueBox.show(beat.lines);

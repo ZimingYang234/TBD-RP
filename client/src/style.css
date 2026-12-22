@@ -5043,3 +5043,7 @@ body:has(.bt-prep) .hint-card { display: none; }
 }
 @keyframes npc-mark { to { transform: translate(-50%, -4px); } }
 @media (prefers-reduced-motion: reduce) { .map-npc-label.quest::before, .chapter-card { animation: none; } }
+
+/* Phase 32: side quests */
+.quest-part { margin: 16px 0 8px; font-size: 0.95rem; color: var(--accent-hover); }
+.quest-part:first-of-type { margin-top: 0; }

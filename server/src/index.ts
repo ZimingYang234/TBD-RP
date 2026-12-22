@@ -868,7 +868,11 @@ io.on('connection', (socket) => {
     const result = roomManager.talkToNpc(socket.id, payload.npcId);
     if ('error' in result) socket.emit('room_error', { message: result.error });
     else if ('story' in result) sendStory();
-    else socket.emit('npc_dialogue', result.payload);
+    else {
+      socket.emit('npc_dialogue', result.payload);
+      // Phase 32: a request was given or ended
+      if (result.changed) io.to(result.changed.code).emit('room_state', roomManager.toPublicRoom(result.changed));
+    }
   });
 
   socket.on('npc_heal', (payload) => {

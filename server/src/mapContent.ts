@@ -5,9 +5,11 @@
  */
 import {
   AREA_KEYS,
+  COLLECTIBLE_SETS,
   DECOR_BY_ID,
   GROUND_CHARS,
   ITEMS_BY_ID,
+  MAX_COLLECTIBLES,
   MAX_DECOR,
   MAX_NPCS,
   MAX_PATROLS,
@@ -24,6 +26,7 @@ import {
   type DialogueLine,
   type EnemyTemplateDef,
   type ItemRarity,
+  type MapCollectibleDef,
   type MapNpcDef,
   type MapSecretDef,
   type WeatherId,
@@ -86,6 +89,8 @@ export interface MapContent {
   npcs: MapNpc[];
   /** Phase 29: visible enemies (they never leave the server with their route). */
   patrols: MapPatrol[];
+  /** Phase 32: squares of the set of this map (COLLECTIBLE_SETS). */
+  collectibles: MapCollectibleDef[];
   /** Phase 30: the weather changes between these. */
   weather: WeatherId[];
   /** Which sections came from the map file (for the editor). */
@@ -392,6 +397,24 @@ function parsePatrols(raw: unknown, g: Grid): MapPatrol[] {
   return out;
 }
 
+/** Phase 32: hidden things of the set of this map. */
+function parseCollectibles(raw: unknown, g: Grid, regionId: string): MapCollectibleDef[] {
+  if (!Array.isArray(raw)) throw new Error('must be a list');
+  if (raw.length > 0 && !Object.hasOwn(COLLECTIBLE_SETS, regionId)) throw new Error('this map has no set');
+  if (raw.length > MAX_COLLECTIBLES) throw new Error(`too many (max ${MAX_COLLECTIBLES})`);
+  const out: MapCollectibleDef[] = [];
+  for (const c of raw) {
+    if (!isObj(c)) throw new Error('each one must be an object');
+    const id = str(c.id, 20, 'id')!;
+    if (!/^[a-z0-9_-]+$/i.test(id) || out.some((o) => o.id === id)) throw new Error(`bad or repeated id "${id}"`);
+    if (!isInt(c.x, 0, g.w - 1) || !isInt(c.y, 0, g.h - 1) || !walkable(g, c.x, c.y) || g.rows[c.y][c.x] === 'P') {
+      throw new Error(`"${id}" must be on a walkable square that is not a portal`);
+    }
+    out.push({ id, x: c.x, y: c.y });
+  }
+  return out;
+}
+
 /** Phase 30: one kind of weather, or two it changes between. */
 function parseWeather(raw: unknown): WeatherId[] {
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_WEATHERS) throw new Error(`needs 1-${MAX_WEATHERS} kinds`);
@@ -443,6 +466,7 @@ export function readMapContent(
     decor: [],
     npcs: [],
     patrols: [],
+    collectibles: COLLECTIBLE_SETS[regionId]?.spots ?? [],
     weather: [],
     fromFile: [],
   };
@@ -463,6 +487,7 @@ export function readMapContent(
   section('decor', (r) => parseDecor(r, g), (v) => (content.decor = v));
   section('npcs', (r) => parseNpcs(r, g), (v) => (content.npcs = v));
   if (!noFights) section('patrols', (r) => parsePatrols(r, g), (v) => (content.patrols = v));
+  if (!noFights) section('collectibles', (r) => parseCollectibles(r, g, regionId), (v) => (content.collectibles = v));
   if (!noFights) section('weather', parseWeather, (v) => (content.weather = v));
   for (const s of content.secrets) usedSecretIds.add(s.id);
   return content;

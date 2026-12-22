@@ -45,6 +45,7 @@ import { groundArtCount, groundPicture, loadGroundArt, paintGroundPictures } fro
 import { addInsideLight } from './insideLight';
 import { LivingMap } from './livingMap';
 import { NpcLayer, type NpcHost } from './npcLayer';
+import { QuestLayer } from './questLayer';
 import { PatrolLayer } from './patrolLayer';
 import { findPath, type Step } from './pathfinding';
 
@@ -119,6 +120,8 @@ export class OverworldScene extends Phaser.Scene {
   private readonly npcs = new NpcLayer(this, this.layerHost);
   /** Phase 29: visible enemies. */
   private readonly patrols = new PatrolLayer(this, this.layerHost);
+  /** Phase 32: lost things and collectibles. */
+  private readonly questThings = new QuestLayer(this, () => this.quality === 'low' || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
   /** Phase 30: day and night, weather, critters, water. */
   private readonly living = new LivingMap(this);
   /** Phase 30: signs that are only there by day or by night. */
@@ -270,6 +273,7 @@ export class OverworldScene extends Phaser.Scene {
       this.syncRoamingMonsters(room.roamingMonsters ?? []);
       this.npcs.sync(room);
       this.patrols.sync(room.patrols ?? []);
+      this.questThings.sync(room);
       this.syncBlueCreature(room.blueCreature ?? null);
       this.syncGmObjects(room.gmChests ?? [], room.gmBoss ?? null);
       this.spawnQuestBoards(room.map);
@@ -713,6 +717,7 @@ export class OverworldScene extends Phaser.Scene {
       this.syncRoamingMonsters(this.room.roamingMonsters ?? []);
       this.npcs.sync(this.room);
       this.patrols.sync(this.room.patrols ?? []);
+      this.questThings.sync(this.room);
       this.syncBlueCreature(this.room.blueCreature ?? null);
       this.syncGmObjects(this.room.gmChests ?? [], this.room.gmBoss ?? null);
       this.showRegionBanner(this.room.map.name, this.room.map.subtitle);
@@ -887,6 +892,7 @@ export class OverworldScene extends Phaser.Scene {
     this.living.clear();
     this.npcs.clear();
     this.patrols.clear();
+    this.questThings.clear();
     for (const el of this.domPortalEls) {
       el.remove();
     }
@@ -1320,6 +1326,7 @@ export class OverworldScene extends Phaser.Scene {
 
     this.npcs.sync(this.room);
     this.patrols.sync(this.room.patrols ?? []);
+    this.questThings.sync(this.room);
     this.updateCameraBounds();
     this.refreshDomLabels(true);
   }
@@ -1973,7 +1980,10 @@ export class OverworldScene extends Phaser.Scene {
 
   /** Phase 27: whoever stands lower on the screen is in front (my player wins ties). */
   private sortPlayer(playerId: string, bundle: PlayerSpriteBundle): void {
-    if (playerId === this.myPlayerId) this.npcs.setMe(bundle.tileX, bundle.tileY);
+    if (playerId === this.myPlayerId) {
+      this.npcs.setMe(bundle.tileX, bundle.tileY);
+      this.questThings.setMe(bundle.tileX, bundle.tileY);
+    }
     bundle.container.setDepth(sortDepth(bundle.tileY, playerId === this.myPlayerId ? SORT_ORDER.me : SORT_ORDER.friend));
   }
 

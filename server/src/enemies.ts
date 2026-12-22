@@ -31,6 +31,7 @@ import {
   type EliteTrait,
   type EnemySpecial,
   type EnemyTemplateDef,
+  type HuntDef,
 } from '@tbd/shared';
 
 function partyX(avgLevel: number): number {
@@ -130,7 +131,20 @@ export function spawnFromTemplates(
 export function spawnCaptainFight(areaId: string, partySize: number, world: WorldSpawn): CombatEnemy[] {
   const cap = AREA_CAPTAINS[areaId];
   const enemies = spawnEnemiesForParty(areaId, partySize, world);
-  if (!cap) return enemies;
+  return cap ? withLeader({ ...cap, dmgMult: 1 }, { captainOf: areaId }, enemies, partySize, world) : enemies;
+}
+
+/** Phase 32: the monster of a hunt with its friends (alone against one player). */
+export function spawnHuntFight(hunt: HuntDef, partySize: number, world: WorldSpawn, friend: (name: string) => EnemyTemplateDef): CombatEnemy[] {
+  // The first one becomes the leader
+  const group = spawnFromTemplates((i) => friend(hunt.friends[Math.max(0, i - 1)]), partySize, world);
+  return withLeader(hunt, { huntOf: hunt.id }, group, partySize, world);
+}
+
+type Leader = Pick<HuntDef, 'name' | 'role' | 'hpMult' | 'dmgMult' | 'initiativeMod' | 'special' | 'tell'>;
+
+/** An always elite leader with more HP takes the place of the first enemy. */
+function withLeader(cap: Leader, mark: Pick<CombatEnemy, 'captainOf' | 'huntOf'>, enemies: CombatEnemy[], partySize: number, world: WorldSpawn): CombatEnemy[] {
   const players = Math.max(1, partySize);
   const x = partyX(world.level);
   const level = Math.max(1, Math.round(world.level));
@@ -147,17 +161,17 @@ export function spawnCaptainFight(areaId: string, partySize: number, world: Worl
     maxHp,
     ac: enemyDefense(level),
     level,
-    dmg: normalEnemyDmg(x) * partyFactor(NORMAL_DMG_PARTY_FACTOR, players) * role.dmg * mults.dmg,
+    dmg: normalEnemyDmg(x) * partyFactor(NORMAL_DMG_PARTY_FACTOR, players) * role.dmg * mults.dmg * cap.dmgMult,
     initiativeMod: cap.initiativeMod,
     role: cap.role,
     attacksMade: 0,
     special: cap.special,
     heavyEvery: HEAVY_EVERY_BY_TIER[tierIdx(world.tier)],
     tellMove: cap.tell,
-    captainOf: areaId,
+    ...mark,
     ...pickElites(world.tier),
   };
-  // Nobody else is elite in a captain fight
+  // Nobody else is elite in this fight
   const rest = enemies.slice(1).map((e) => {
     const { elite: _e, elite2: _e2, ...plain } = e;
     return plain as CombatEnemy;

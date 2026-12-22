@@ -1,6 +1,6 @@
 // Phase 28: villagers of the map (picture or emoji, name on top).
 import Phaser from 'phaser';
-import { ART_SIZE, TILE_SIZE, isNextTo, markedNpcs, npcEmoji, type MapNpcDef, type NpcSpot, type PublicRoomState } from '@tbd/shared';
+import { ART_SIZE, TILE_SIZE, isNextTo, markedNpcs, npcEmoji, sideMarks, type MapNpcDef, type NpcSpot, type PublicRoomState } from '@tbd/shared';
 import { artUrl, hasArt } from '../ui/art';
 import { SORT_ORDER, sortDepth } from './decorLayer';
 
@@ -53,7 +53,7 @@ export class NpcLayer {
       this.remove(s);
       this.sprites.delete(id);
     }
-    this.marked = new Set(markedNpcs(room));
+    this.marked = new Set([...markedNpcs(room), ...sideMarks(room)]);
     for (const def of room.map.npcs ?? []) {
       const spot = spots.get(def.id);
       if (!spot) continue;
