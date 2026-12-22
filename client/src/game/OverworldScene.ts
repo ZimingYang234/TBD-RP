@@ -24,11 +24,13 @@ import {
   type PlayerClass,
   type PublicPlayerState,
   type PublicRoomState,
+  type RegionMap,
   type TileType,
 } from '@tbd/shared';
 import { getSavedQuality, type GraphicsQuality } from '../ui/quality';
 import { DecorLayer, SORT_ORDER, sortDepth } from './decorLayer';
-import { drawGround, groundUnder, hash2D } from './ground';
+import { drawGround, drawPictureEdges, groundUnder, hash2D } from './ground';
+import { groundArtCount, groundPicture, loadGroundArt, paintGroundPictures } from './groundArt';
 import { findPath, type Step } from './pathfinding';
 import { THEME_PALETTES, type ThemePalette } from './palettes';
 
@@ -140,6 +142,7 @@ export class OverworldScene extends Phaser.Scene {
   constructor(initialQuality: GraphicsQuality = getSavedQuality()) {
     super({ key: 'OverworldScene' });
     this.quality = initialQuality;
+    void loadGroundArt();
   }
 
   public setInputBlocked(blocked: boolean): void {
@@ -633,6 +636,12 @@ export class OverworldScene extends Phaser.Scene {
       this.syncGmObjects(this.room.gmChests ?? [], this.room.gmBoss ?? null);
       this.showRegionBanner(this.room.map.name, this.room.map.subtitle);
     }
+
+    // Phase 27B: the pictures usually arrive before the first map; if not, draw it again once
+    const drawnWith = groundArtCount();
+    void loadGroundArt().then(() => {
+      if (this.isSceneReady && this.renderedRegionId !== null && groundArtCount() !== drawnWith) this.redrawMap();
+    });
   }
 
   public update(time: number, delta: number): void {
@@ -799,10 +808,23 @@ export class OverworldScene extends Phaser.Scene {
    * Phase 17: draws a layer once into a plain canvas, then cuts it into textures of at most
    * BAKE_CHUNK_PX per side, so an 80x60 map (3840x2880) never needs one texture over the WebGL limit.
    */
-  private bakeLayerInChunks(layer: Phaser.GameObjects.Graphics, keyBase: string, width: number, height: number, depth: number): void {
+  private bakeLayerInChunks(
+    layer: Phaser.GameObjects.Graphics,
+    keyBase: string,
+    width: number,
+    height: number,
+    depth: number,
+    /** Draws on the canvas before the layer. */
+    under?: (ctx: CanvasRenderingContext2D) => void
+  ): void {
     const full = document.createElement('canvas');
     full.width = width;
     full.height = height;
+    if (under) {
+      // Same options as generateTexture: the first getContext decides them
+      const ctx = full.getContext('2d', { willReadFrequently: true });
+      if (ctx) under(ctx);
+    }
     layer.setVisible(true).setActive(true);
     layer.generateTexture(full, width, height);
     for (let cy = 0; cy < height; cy += BAKE_CHUNK_PX) {
@@ -832,7 +854,9 @@ export class OverworldScene extends Phaser.Scene {
     const height = map.height * TILE_SIZE;
 
     this.releaseBakes();
-    this.bakeLayerInChunks(this.mapLayer, `bake-map-${map.id}-${quality}`, width, height, 1);
+    this.bakeLayerInChunks(this.mapLayer, `bake-map-${map.id}-${quality}`, width, height, 1, (ctx) =>
+      paintGroundPictures(ctx, map)
+    );
     this.mapLayer.clear();
     this.mapLayer.setVisible(false).setActive(false);
 
@@ -843,6 +867,13 @@ export class OverworldScene extends Phaser.Scene {
       this.shadowLayer.clear();
       this.shadowLayer.setVisible(false).setActive(false);
     }
+  }
+
+  private drawWallShadow(s: Phaser.GameObjects.Graphics, map: RegionMap, x: number, y: number, q: GraphicsQuality): void {
+    const below = map.tiles[y + 1]?.[x];
+    if (!below || below === 'wall') return;
+    s.fillStyle(0x000000, q === 'high' ? 0.28 : 0.18);
+    s.fillRect(x * ART_TILE_SIZE, (y + 1) * ART_TILE_SIZE, ART_TILE_SIZE, q === 'high' ? 10 : 7);
   }
 
   private redrawMap(): void {
@@ -879,6 +910,8 @@ export class OverworldScene extends Phaser.Scene {
         const rnd = hash2D(x, y);
 
         const ground = groundUnder(map, x, y);
+        // Phase 27B: the picture is painted when the map is baked, under this layer
+        const picture = groundPicture(map, x, y);
         if (
           (tile === ground && tile !== 'path') ||
           tile === 'event' ||
@@ -893,11 +926,12 @@ export class OverworldScene extends Phaser.Scene {
           tile === 'captain'
         ) {
           // Phase 27: every ground type varies a little from square to square
-          drawGround(g, map, ground, x, y, palette, q);
+          if (picture) drawPictureEdges(g, map, picture, x, y, palette, q);
+          else drawGround(g, map, ground, x, y, palette, q);
 
           // Extra terrain detail is high quality only. It is baked once, but it
           // still makes region changes heavier on Chromebooks.
-          if (ground === 'grass' && q === 'high' && rnd < 0.42) {
+          if (!picture && ground === 'grass' && q === 'high' && rnd < 0.42) {
             const dx = px + 14 + Math.floor(rnd * 30);
             const dy = py + 14 + Math.floor(hash2D(y, x) * 30);
 
@@ -964,6 +998,9 @@ export class OverworldScene extends Phaser.Scene {
             const chest = map.chests?.find((c) => c.x === x && c.y === y);
             this.scaledMarker(wx, wy, () => this.spawnChestMarker(0, 0, chest?.rarity ?? 'comun'));
           }
+        } else if (picture) {
+          drawPictureEdges(g, map, picture, x, y, palette, q);
+          if (picture === 'wall') this.drawWallShadow(s, map, x, y, q);
         } else if (tile === 'path') {
           g.fillStyle(palette.pathBase, 1);
           g.fillRect(px, py, B, B);
@@ -1010,11 +1047,7 @@ export class OverworldScene extends Phaser.Scene {
             g.lineBetween(px + B / 2, py + 8, px + B / 2, py + B - 14);
 
             // Soft shadow onto walkable tile below
-            const below = map.tiles[y + 1]?.[x];
-            if (below && below !== 'wall') {
-              s.fillStyle(0x000000, q === 'high' ? 0.28 : 0.18);
-              s.fillRect(px, py + B, B, q === 'high' ? 10 : 7);
-            }
+            this.drawWallShadow(s, map, x, y, q);
           }
         } else if (tile === 'water') {
           g.fillStyle(palette.waterDeep, 1);
@@ -1047,7 +1080,7 @@ export class OverworldScene extends Phaser.Scene {
           }
         }
 
-        if (q === 'high') {
+        if (q === 'high' && !picture) {
           g.lineStyle(1, 0x000000, 0.08);
           g.strokeRect(px, py, B, B);
         }

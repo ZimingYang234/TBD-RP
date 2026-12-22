@@ -5,7 +5,8 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 **Style prompt:** Pixel art, 64x64, single character centered, transparent background, 1px dark outline, limited 24-colour palette, soft top-left light, no text, fantasy RPG
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
-`[x]` = the file exists. Done: 169/243.
+The `ground` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
+`[x]` = the file exists. Done: 169/274.
 
 ## Sheets
 
@@ -44,6 +45,10 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **tiles-2** (3 columns x 3 rows): mushrooms, log, stump, house_small_red, house_small_blue, house_small_straw, house_big_red, house_big_blue, house_big_straw
 - **tiles-3** (3 columns x 3 rows): fence, fence_side, gate, well, cart, market_stall, lamp_post, barrels, sign
 - **tiles-4** (3 columns x 3 rows): tent, totem, campfire, rail, rail_corner, mine_cart, crates, wall_torch, cave_entrance
+- **tiles-5** (3 columns x 3 rows): oak_autumn, birch, birch_autumn, dead_tree, dead_bush, fallen_leaves, leaf_pile, pumpkins, haystack
+- **tiles-6** (3 columns x 3 rows): spikes, goblin_banner, cage, bone_pile, skull_pole, weapon_rack, war_drum, cooking_pot, palisade
+- **ground-1** (3 columns x 3 rows): grass, grass_light, grass_dark, grass_dry, path, dirt, sand, stone_floor, wood_floor
+- **ground-2** (2 columns x 2 rows): water, wall, bridge, stairs
 
 ## Characters (class_race)
 
@@ -290,6 +295,15 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [ ] `tiles/mushrooms.png` — Setas — three small red mushrooms with white dots
 - [ ] `tiles/log.png` — Tronco caído — fallen tree log lying sideways, wider than tall
 - [ ] `tiles/stump.png` — Tocón — cut tree stump with rings on top
+- [ ] `tiles/oak_autumn.png` — Roble otoñal — leafy oak tree in autumn with orange and red leaves, full tree
+- [ ] `tiles/birch.png` — Abedul — tall birch tree with white bark, black marks and light green leaves, full tree
+- [ ] `tiles/birch_autumn.png` — Abedul otoñal — tall birch tree with white bark, black marks and golden yellow leaves, full tree
+- [ ] `tiles/dead_tree.png` — Árbol seco — dead tree with bare twisted grey-brown branches, no leaves, full tree
+- [ ] `tiles/dead_bush.png` — Matorral seco — dry leafless brown bush with thorny twigs
+- [ ] `tiles/fallen_leaves.png` — Hojas caídas — scattered orange and red fallen leaves seen from above
+- [ ] `tiles/leaf_pile.png` — Montón de hojas — low heap of orange, red and yellow autumn leaves
+- [ ] `tiles/pumpkins.png` — Calabazas — three orange pumpkins with green vines
+- [ ] `tiles/haystack.png` — Pajar — big round golden haystack with a pitchfork stuck in it, wider than tall
 - [ ] `tiles/house_small_red.png` — Casa pequeña roja — small medieval cottage, front view, red tiled roof, wooden door in the middle, two windows
 - [ ] `tiles/house_small_blue.png` — Casa pequeña azul — small medieval cottage, front view, blue tiled roof, wooden door in the middle, two windows
 - [ ] `tiles/house_small_straw.png` — Casa pequeña de paja — small medieval cottage, front view, straw thatched roof, wooden door in the middle, two windows
@@ -314,3 +328,28 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [ ] `tiles/crates.png` — Cajas — two stacked wooden crates
 - [ ] `tiles/wall_torch.png` — Antorcha de pared — burning torch on an iron wall holder
 - [ ] `tiles/cave_entrance.png` — Entrada de cueva — cave entrance in a grey rock hill, wooden frame around a dark opening in the middle, front view
+- [ ] `tiles/spikes.png` — Estacas — row of sharpened wooden stakes pointing up, front view, reaches both side edges
+- [ ] `tiles/goblin_banner.png` — Estandarte trasgo — tall ragged red goblin war banner on a crooked pole, painted goblin face
+- [ ] `tiles/cage.png` — Jaula — empty iron and wood prison cage with bars, front view
+- [ ] `tiles/bone_pile.png` — Montón de huesos — small pile of old bones and a skull seen from above
+- [ ] `tiles/skull_pole.png` — Poste de calaveras — wooden pole with three skulls stacked on it and feathers
+- [ ] `tiles/weapon_rack.png` — Armero — wooden weapon rack with goblin axes, spears and swords, front view, wider than tall
+- [ ] `tiles/war_drum.png` — Tambor de guerra — goblin war drum of stretched hide with red paint and two bone drumsticks
+- [ ] `tiles/cooking_pot.png` — Olla trasga — black iron cauldron of bubbling green stew over a small fire
+- [ ] `tiles/palisade.png` — Empalizada — wall of thick vertical wooden logs with sharpened tops tied with rope, front view, reaches both side edges
+
+## Ground (fills the whole square, no transparent background)
+
+- [ ] `ground/grass.png` — Hierba — seamless texture of medium green grass seen from above
+- [ ] `ground/grass_light.png` — Hierba clara — seamless texture of light green sunny grass seen from above
+- [ ] `ground/grass_dark.png` — Hierba oscura — seamless texture of dark green forest grass seen from above
+- [ ] `ground/grass_dry.png` — Hierba seca — seamless texture of dry yellowish grass seen from above
+- [ ] `ground/path.png` — Camino — seamless texture of a beige cobblestone path seen from above
+- [ ] `ground/dirt.png` — Tierra — seamless texture of brown packed dirt with small pebbles seen from above
+- [ ] `ground/sand.png` — Arena — seamless texture of pale yellow sand with soft ripples seen from above
+- [ ] `ground/stone_floor.png` — Suelo de piedra — seamless texture of grey stone slabs seen from above
+- [ ] `ground/wood_floor.png` — Suelo de madera — seamless texture of horizontal brown floor boards seen from above
+- [ ] `ground/water.png` — Agua — seamless texture of blue water with small light waves seen from above
+- [ ] `ground/wall.png` — Muro — seamless texture of a dark grey stone brick wall
+- [ ] `ground/bridge.png` — Puente — seamless texture of horizontal wooden bridge planks seen from above
+- [ ] `ground/stairs.png` — Escaleras — seamless texture of horizontal grey stone steps going up, seen from above

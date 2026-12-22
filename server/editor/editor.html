@@ -128,7 +128,7 @@
     <div id="tabArt" style="display:none">
       <div class="panel">
         <h2>Arte</h2>
-        <p class="hint">Sube una hoja de dibujos con fondo magenta (#FF00FF). El editor la corta en imágenes de 64x64 y las guarda en el juego.</p>
+        <p class="hint">Sube una hoja de dibujos con fondo magenta (#FF00FF). El editor la corta en imágenes de 64x64 y las guarda en el juego. Las hojas <b>ground</b> son suelos: cada dibujo llena su casilla y solo hay una línea magenta entre ellos.</p>
       </div>
     </div>
     <div id="tabDecor" style="display:none">
@@ -1792,12 +1792,49 @@
     return y0 < 0 || x0 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
   }
 
-  /** Area-averaging resize of the box into a 64x64 picture, with hard alpha. */
-  function artShrink(px, w, box, ART) {
+  /** Phase 27B, ground sheets: the full cell without the magenta gap. From the middle out, until a line is mostly magenta. */
+  function artGroundBox(keep, w, h) {
+    const rows = new Uint32Array(h);
+    const cols = new Uint32Array(w);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (keep[y * w + x]) { rows[y]++; cols[x]++; }
+    // The first pixels next to the gap are mixed with magenta
+    const trim = Math.max(1, Math.round(Math.min(w, h) / 170)) + 1;
+    const span = (counts, full) => {
+      const mid = counts.length >> 1;
+      let a = mid, b = mid;
+      while (a > 0 && counts[a - 1] >= full / 2) a--;
+      while (b < counts.length - 1 && counts[b + 1] >= full / 2) b++;
+      return [a > 0 ? a + trim : a, b < counts.length - 1 ? b - trim : b];
+    };
+    const [y0, y1] = span(rows, w);
+    const [x0, x1] = span(cols, h);
+    return x1 - x0 < w / 4 || y1 - y0 < h / 4 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  }
+
+  /** Ground pictures have no see-through pixels: the few left (round corners) copy the nearest colour. */
+  function artFillHoles(px, size) {
+    let holes = [];
+    for (let i = 0; i < size * size; i++) if (!px[i * 4 + 3]) holes.push(i);
+    while (holes.length) {
+      const left = [];
+      const found = [];
+      for (const i of holes) {
+        const x = i % size;
+        const from = [x > 0 ? i - 1 : -1, x < size - 1 ? i + 1 : -1, i - size, i + size].find((n) => n >= 0 && n < size * size && px[n * 4 + 3]);
+        if (from === undefined) left.push(i); else found.push([i, from]);
+      }
+      if (!found.length) return;
+      for (const [i, from] of found) px.copyWithin(i * 4, from * 4, from * 4 + 4);
+      holes = left;
+    }
+  }
+
+  /** Area-averaging resize of the box into a 64x64 picture, with hard alpha. `fill`: no border, the box fills the picture. */
+  function artShrink(px, w, box, ART, fill) {
     const room = ART - ART_PAD * 2;
     const scale = Math.min(room / box.w, room / box.h);
-    const tw = Math.max(1, Math.round(box.w * scale));
-    const th = Math.max(1, Math.round(box.h * scale));
+    const tw = fill ? ART : Math.max(1, Math.round(box.w * scale));
+    const th = fill ? ART : Math.max(1, Math.round(box.h * scale));
     const ox = Math.floor((ART - tw) / 2);
     const oy = Math.floor((ART - th) / 2);
     const out = new Uint8ClampedArray(ART * ART * 4);
@@ -1883,20 +1920,22 @@
     const r = artRect(i);
     const px = artRead(r);
     const keep = artKey(px, r.w, r.h);
-    const box = artBox(keep, r.w, r.h);
+    const ground = art.sheet.type === 'ground';
+    const box = ground ? artGroundBox(keep, r.w, r.h) : artBox(keep, r.w, r.h);
     c.saved = false;
     c.out = null;
     c.err = '';
     if (!box) { c.err = 'Casilla vacía: no hay dibujo.'; c.on = false; return; }
     const size = art.sheet.sizes?.[art.sheet.ids[i]] ?? ART;
-    const out = artShrink(px, r.w, box, size);
+    const out = artShrink(px, r.w, box, size, ground);
+    if (ground) artFillHoles(out, size);
     artQuantize(out);
     if (!out.some((v, o) => o % 4 === 3 && v)) { c.err = 'El dibujo es demasiado fino.'; c.on = false; return; }
     c.out = artCanvas(size, size);
     c.out.getContext('2d').putImageData(new ImageData(out, size, size), 0, 0);
     let kept = 0;
     for (const v of keep) kept += v;
-    if (kept > keep.length * 0.95) c.err = 'Casi no hay fondo magenta aquí. Revisa la imagen.';
+    if (!ground && kept > keep.length * 0.95) c.err = 'Casi no hay fondo magenta aquí. Revisa la imagen.';
   }
 
   /** Small copy of the sheet with the cut lines. */

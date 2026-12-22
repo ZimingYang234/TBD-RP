@@ -4,7 +4,7 @@ import { DECOR_BY_ID } from './decor.js';
 import { isTreeAction, treeActionId } from './loadout.js';
 import type { PlayerClass, PublicPlayerState, Race, StatusKind } from './types.js';
 
-export const ART_TYPES = ['characters', 'npcs', 'enemies', 'bosses', 'items', 'skills', 'statuses', 'traits', 'tiles'] as const;
+export const ART_TYPES = ['characters', 'npcs', 'enemies', 'bosses', 'items', 'skills', 'statuses', 'traits', 'tiles', 'ground'] as const;
 export type ArtType = (typeof ART_TYPES)[number];
 
 export interface ArtRef {
@@ -337,6 +337,37 @@ const SHEET_LIST: ArtSheet[] = [
       'tent', 'totem', 'campfire',
       'rail', 'rail_corner', 'mine_cart',
       'crates', 'wall_torch', 'cave_entrance',
+    ],
+  },
+  {
+    id: 'tiles-5', type: 'tiles', cols: 3, rows: 3,
+    ids: [
+      'oak_autumn', 'birch', 'birch_autumn',
+      'dead_tree', 'dead_bush', 'fallen_leaves',
+      'leaf_pile', 'pumpkins', 'haystack',
+    ],
+  },
+  {
+    id: 'tiles-6', type: 'tiles', cols: 3, rows: 3,
+    ids: [
+      'spikes', 'goblin_banner', 'cage',
+      'bone_pile', 'skull_pole', 'weapon_rack',
+      'war_drum', 'cooking_pot', 'palisade',
+    ],
+  },
+  {
+    id: 'ground-1', type: 'ground', cols: 3, rows: 3,
+    ids: [
+      'grass', 'grass_light', 'grass_dark',
+      'grass_dry', 'path', 'dirt',
+      'sand', 'stone_floor', 'wood_floor',
+    ],
+  },
+  {
+    id: 'ground-2', type: 'ground', cols: 2, rows: 2,
+    ids: [
+      'water', 'wall',
+      'bridge', 'stairs',
     ],
   },
 ];

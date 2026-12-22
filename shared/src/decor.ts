@@ -64,6 +64,16 @@ export const DECOR_DEFS: DecorDef[] = [
   def('nature', 'mushrooms', 'Setas', [1, 1], [1, 1], false, { layer: 'flat' }),
   def('nature', 'log', 'Tronco caído', [2, 1], [2, 1], true),
   def('nature', 'stump', 'Tocón', [1, 1], [1, 1], true),
+  // Phase 27B: autumn and dead
+  def('nature', 'oak_autumn', 'Roble otoñal', [1, 1], [2, 2.5], true),
+  def('nature', 'birch', 'Abedul', [1, 1], [1.5, 2.75], true),
+  def('nature', 'birch_autumn', 'Abedul otoñal', [1, 1], [1.5, 2.75], true),
+  def('nature', 'dead_tree', 'Árbol seco', [1, 1], [2, 2.5], true),
+  def('nature', 'dead_bush', 'Matorral seco', [1, 1], [1, 1], true),
+  def('nature', 'fallen_leaves', 'Hojas caídas', [1, 1], [1, 1], false, { layer: 'flat' }),
+  def('nature', 'leaf_pile', 'Montón de hojas', [1, 1], [1, 1], false, { layer: 'cover' }),
+  def('nature', 'pumpkins', 'Calabazas', [1, 1], [1, 1], true),
+  def('nature', 'haystack', 'Pajar', [2, 1], [2, 1.75], true),
 
   def('village', 'house_small_red', 'Casa pequeña roja', [3, 3], [3, 4], true, SMALL_DOOR),
   def('village', 'house_small_blue', 'Casa pequeña azul', [3, 3], [3, 4], true, SMALL_DOOR),
@@ -90,6 +100,16 @@ export const DECOR_DEFS: DecorDef[] = [
   def('dungeon', 'crates', 'Cajas', [1, 1], [1, 1.5], true),
   def('dungeon', 'wall_torch', 'Antorcha de pared', [1, 1], [1, 1], false),
   def('dungeon', 'cave_entrance', 'Entrada de cueva', [3, 2], [3, 3], true, SMALL_DOOR),
+  // Phase 27B: goblin camp
+  def('dungeon', 'spikes', 'Estacas', [1, 1], [1, 1.25], true, { fill: true }),
+  def('dungeon', 'goblin_banner', 'Estandarte trasgo', [1, 1], [1, 2.25], true),
+  def('dungeon', 'cage', 'Jaula', [1, 1], [1, 1.5], true),
+  def('dungeon', 'bone_pile', 'Montón de huesos', [1, 1], [1, 1], false, { layer: 'flat' }),
+  def('dungeon', 'skull_pole', 'Poste de calaveras', [1, 1], [1, 2], true),
+  def('dungeon', 'weapon_rack', 'Armero', [2, 1], [2, 1.5], true),
+  def('dungeon', 'war_drum', 'Tambor de guerra', [1, 1], [1, 1.25], true),
+  def('dungeon', 'cooking_pot', 'Olla trasga', [1, 1], [1, 1.25], true),
+  def('dungeon', 'palisade', 'Empalizada', [1, 1], [1, 1.5], true, { fill: true }),
 ];
 
 export const DECOR_BY_ID: Record<string, DecorDef> = Object.fromEntries(DECOR_DEFS.map((d) => [d.id, d]));
@@ -139,6 +159,24 @@ export const GROUND_CHARS: Record<string, TileType> = {
   b: 'bridge',
   z: 'stairs',
 };
+
+/** Phase 27B: ground types that can have a picture (art type "ground"). `turns`: each square turns or flips it, to hide the repetition. */
+export const GROUND_ART = {
+  grass: { name: 'Hierba', turns: true },
+  grass_light: { name: 'Hierba clara', turns: true },
+  grass_dark: { name: 'Hierba oscura', turns: true },
+  grass_dry: { name: 'Hierba seca', turns: true },
+  path: { name: 'Camino', turns: true },
+  dirt: { name: 'Tierra', turns: true },
+  sand: { name: 'Arena', turns: true },
+  stone_floor: { name: 'Suelo de piedra', turns: false },
+  wood_floor: { name: 'Suelo de madera', turns: false },
+  water: { name: 'Agua', turns: false },
+  wall: { name: 'Muro', turns: false },
+  bridge: { name: 'Puente', turns: false },
+  stairs: { name: 'Escaleras', turns: false },
+} satisfies Partial<Record<TileType, { name: string; turns: boolean }>>;
+export type GroundArtId = keyof typeof GROUND_ART;
 
 /** Plain ground with nothing on it: monsters, treasure and small finds can be here. */
 const OPEN_GROUND: ReadonlySet<TileType> = new Set<TileType>(['grass', 'path', ...Object.values(GROUND_CHARS)]);
