@@ -1829,7 +1829,7 @@ export class CombatModal {
           <div class="bt-dr-total"><span>Total</span><strong>${sign(info.total)}</strong></div>
           <div class="bt-dr-dodge">${
             info.elfDodge
-              ? `Si esquivas: 1 perfecta -${info.elfDodge[1]}%, 2 -${info.elfDodge[2]}%, 3 -${info.elfDodge[3]}%.`
+              ? `Si esquivas: ${info.elfDodge[0] > 0 ? `0 perfectas -${info.elfDodge[0]}%, ` : ''}1 perfecta -${info.elfDodge[1]}%, 2 -${info.elfDodge[2]}%, 3 -${info.elfDodge[3]}%.`
               : `Si esquivas, encima: perfecta -${info.dodgePerfect}%, media -${info.dodgeMedium}%.`
           }</div>
         </div>`
@@ -1961,6 +1961,9 @@ export class CombatModal {
     const gap = 150;
     const barMs = Math.max(400, Math.floor((windowMs - gap * (ELF_DODGE_BANDS.length - 1)) / ELF_DODGE_BANDS.length));
     const results: boolean[] = [];
+    // Phase 23: talents can add perfects to this dodge, the server sends the ladder with them
+    const ladder = this.lastRoom?.combat?.reductions?.[this.myPlayerId ?? '']?.elfDodge ?? ELF_DODGE_PCT;
+    const helped = ladder[0] > 0;
     const marks = (): string =>
       ELF_DODGE_BANDS.map((_, i) =>
         i < results.length
@@ -1972,9 +1975,9 @@ export class CombatModal {
       this.clearActionListeners();
       const perfects = results.filter(Boolean).length;
       this.callbacks.onElfDodge(perfects);
-      const pct = ELF_DODGE_PCT[perfects] ?? 0;
-      const label = perfects > 0 ? `¡${perfects}/3 perfectas! (-${pct}% daño)` : '¡0/3 perfectas! (0% reducción)';
-      slot.innerHTML = `<div class="qte-banner ${perfects > 0 ? 'qte-success' : 'qte-watch'}"><span class="elf-marks">${marks()}</span> ${label}</div>`;
+      const pct = ladder[perfects] ?? 0;
+      const label = `¡${perfects}/3 perfectas!${helped ? ' + talento' : ''} ${pct > 0 ? `(-${pct}% daño)` : '(0% reducción)'}`;
+      slot.innerHTML = `<div class="qte-banner ${pct > 0 ? 'qte-success' : 'qte-watch'}"><span class="elf-marks">${marks()}</span> ${label}</div>`;
     };
 
     const runBar = (index: number) => {

@@ -463,8 +463,9 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
           maxHp: t.enemy?.maxHp ?? players.find((p) => p.id === t.id)?.maxHp ?? t.hp,
           statuses: statuses.listOf(combat, t.id),
           aimsAlly: Boolean(intent && ((intent.targetId && intent.targetId !== me.id) || (intent.area && players.length > 1))),
+          dodged: traits.dodgedWell(combat, me.id),
         });
-        return estimateHit(ctx, base * mult, t, act);
+        return estimateHit(ctx, base * mult, t, act, skill.pierce, coop && skill.sureWeak);
       };
       if (skill.target === 'enemies' && targets.length > 1) {
         const sum = targets.reduce((a, t) => a + hitOn(t).dmg, 0);
@@ -473,6 +474,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
         for (const t of targets) {
           const h = hitOn(t);
           const p = dmgPreview(h.dmg, t, h.weak, detail);
+          if (r.spirits && !p.kills) p.short += ` + 👻 x${r.spirits}`;
           put(act, t.id, r.win === undefined ? p : { ...p, kills: false, short: `${Math.round(r.win * 100)}%: ${h.dmg >= t.hp ? '¡lo mata!' : `~${h.dmg}`}` });
         }
       }
@@ -480,7 +482,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     }
     const pctOf = (n: number): string => `${Math.round(n * 100)}%`;
     const who = !coop || players.length <= 1 || skill.target === 'self' ? '' : skill.target === 'party' ? ' al grupo' : ' al más herido';
-    const short = r.shield ? `Escudo ${pctOf(r.shield)}${who}` : r.heal ? `Cura ${pctOf(r.heal)}${who}` : `Furia${who}`;
+    const short = r.shield ? `Escudo ${pctOf(r.shield)}${who}` : r.heal ? `Cura ${pctOf(r.heal)}${who}` : r.dodge ? `Triple esquiva +${r.dodge}` : `Furia${who}`;
     put(act, '_', { short, detail });
   }
   const usedMythics = combat.mythicsUsedByPlayer?.[me.id] ?? [];

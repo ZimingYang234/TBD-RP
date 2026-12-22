@@ -7,6 +7,8 @@ export interface TreeHitTarget {
   statuses: CombatStatus[];
   /** Its next attack is aimed at an ally of the attacker. */
   aimsAlly: boolean;
+  /** The attacker's last triple dodge was good enough for `dodged` skills. */
+  dodged: boolean;
 }
 
 /** Good statuses do not count for "has a status" and are never cleansed. */
@@ -25,6 +27,8 @@ export function bonusActive(skill: TreeSkill, t: TreeHitTarget): boolean {
       return t.statuses.some((s) => s.kind === 'burn');
     case 'low-hp':
       return t.hp < t.maxHp * TALENT.lowHp;
+    case 'dodged':
+      return t.dodged;
     default:
       return false;
   }

@@ -25,6 +25,12 @@ export interface TreeRank {
   duo?: number;
   /** Turns taken off the group's cooldowns. */
   cdCut?: number;
+  /** Extra hits of the Invocador's spirit this turn (each at RACE_TUNING.summonerPct). */
+  spirits?: number;
+  /** Elfo: perfects added to the user's next triple dodge (never over 3). */
+  dodge?: number;
+  /** Damage multiplier given back to the attacker on the user's next perfect dodge. */
+  riposte?: number;
 }
 
 export interface TreeSkill {
@@ -45,7 +51,7 @@ export interface TreeSkill {
   /** Tier 2 exclusive pair of the tree: learning one locks the other. */
   exclusive?: boolean;
   /** When `bonus` applies. */
-  bonusIf?: 'aims-ally' | 'has-status' | 'burning' | 'low-hp';
+  bonusIf?: 'aims-ally' | 'has-status' | 'burning' | 'low-hp' | 'dodged';
   /** Statuses put on each enemy hit. */
   inflict?: StatusKind[];
   /** Statuses given to the allies of `target`. */
@@ -54,6 +60,10 @@ export interface TreeSkill {
   guard?: boolean;
   /** Takes the bad statuses off the allies of `target`. */
   cleanse?: boolean;
+  /** Ignores the Defense of the enemies hit. */
+  pierce?: boolean;
+  /** Always counts as hitting the enemy's weakness. */
+  sureWeak?: boolean;
   /** Winning the gamble also raises the Suerte streak. */
   streak?: boolean;
 }
@@ -62,6 +72,9 @@ export const TREE_PATHS: Partial<Record<SubclassId, [string, string, string]>> =
   knight: ['Espada', 'Escudo', 'Mando'],
   rogue: ['Sombra', 'Veneno', 'Fortuna'],
   mage: ['Fuego', 'Hielo', 'Arcano'],
+  explorer: ['Arco', 'Caza', 'Viento'],
+  summoner: ['Espíritu', 'Bosque', 'Luna'],
+  dancer: ['Filo', 'Ritmo', 'Escenario'],
 };
 
 /** Talent points: 1 every 2 levels from level 2, never more than the cap (about 60% of a tree). */
@@ -76,6 +89,8 @@ export const TALENT = {
   controlOnBoss: 0.4,
   /** HP % under which `low-hp` skills hit harder. */
   lowHp: 0.3,
+  /** Perfects of the last triple dodge that `dodged` skills need. */
+  dodgedMin: 2,
   /** Turns of the Escudo given by skills. */
   shieldTurns: 2,
 };
@@ -229,6 +244,144 @@ export const TREE_SKILLS: TreeSkill[] = [
     text: 'Recargas del grupo -{cdCut} y cura un {heal} de vida.', cooldown: 8, target: 'party',
     ranks: three({ cdCut: 1, heal: 0.1 }, { cdCut: 2, heal: 0.1 }, { cdCut: 2, heal: 0.16 }),
   },
+  // ------------------------------------------------------------------ Explorador
+  {
+    id: 'explorer_shot', subclass: 'explorer', path: 0, tier: 1, name: 'Flecha Precisa', emoji: '🏹', rarity: 'comun',
+    text: '{dmg} de daño. Ignora la Defensa.', cooldown: 3, target: 'enemy', pierce: true,
+    ranks: three({ dmg: 1.2 }, { dmg: 1.3 }, { dmg: 1.4 }),
+  },
+  {
+    id: 'explorer_hawk', subclass: 'explorer', path: 0, tier: 2, name: 'Ojo de Halcón', emoji: '🦅', rarity: 'raro', exclusive: true,
+    text: '{dmg} de daño. Siempre da en el punto débil.', cooldown: 5, target: 'enemy', sureWeak: true,
+    ranks: three({ dmg: 1.2 }, { dmg: 1.3 }, { dmg: 1.4 }),
+  },
+  {
+    id: 'explorer_star', subclass: 'explorer', path: 0, tier: 3, name: 'Flecha Celestial', emoji: '🌠', rarity: 'legendario',
+    text: '{dmg} de daño. Ignora la Defensa y da en el punto débil.', cooldown: 8, target: 'enemy', pierce: true, sureWeak: true,
+    ranks: three({ dmg: 1.4 }, { dmg: 1.5 }, { dmg: 1.65 }),
+  },
+  {
+    id: 'explorer_snare', subclass: 'explorer', path: 1, tier: 1, name: 'Lazo de Caza', emoji: '🪢', rarity: 'comun',
+    text: '{dmg} de daño y Lento ({turns}).', cooldown: 4, target: 'enemy', inflict: ['slow'],
+    ranks: three({ dmg: 1.2, turns: 1 }, { dmg: 1.3, turns: 2 }, { dmg: 1.4, turns: 2 }),
+  },
+  {
+    id: 'explorer_rain', subclass: 'explorer', path: 1, tier: 2, name: 'Lluvia de Flechas', emoji: '🌧️', rarity: 'epico', exclusive: true,
+    text: '{dmg} de daño a todos los enemigos.', cooldown: 5, target: 'enemies',
+    ranks: three({ dmg: 0.6 }, { dmg: 0.66 }, { dmg: 0.72 }),
+  },
+  {
+    id: 'explorer_prey', subclass: 'explorer', path: 1, tier: 3, name: 'Presa Marcada', emoji: '🎯', rarity: 'legendario',
+    text: '{dmg} de daño. +{bonus} si el enemigo tiene algún estado.', cooldown: 7, target: 'enemy', bonusIf: 'has-status',
+    ranks: three({ dmg: 2, bonus: 0.25 }, { dmg: 2.15, bonus: 0.3 }, { dmg: 2.3, bonus: 0.3 }),
+  },
+  {
+    id: 'explorer_step', subclass: 'explorer', path: 2, tier: 1, name: 'Paso de Viento', emoji: '🍃', rarity: 'comun',
+    text: '{dmg} de daño. Próxima triple esquiva: {dodge}.', cooldown: 4, target: 'enemy',
+    ranks: three({ dmg: 0.9, dodge: 1 }, { dmg: 1.05, dodge: 1 }, { dmg: 1.2, dodge: 1 }),
+  },
+  {
+    id: 'explorer_camo', subclass: 'explorer', path: 2, tier: 2, name: 'Camuflaje', emoji: '🦎', rarity: 'raro',
+    text: 'Escudo del {shield}. Próxima triple esquiva: {dodge}.', cooldown: 5, target: 'self', grant: ['shield'],
+    ranks: three({ shield: 0.1, dodge: 1 }, { shield: 0.13, dodge: 1 }, { shield: 0.16, dodge: 1 }),
+  },
+  {
+    id: 'explorer_gale', subclass: 'explorer', path: 2, tier: 3, name: 'Ojo del Huracán', emoji: '🌀', rarity: 'legendario',
+    text: '{dmg} de daño a todos. Próxima triple esquiva: {dodge}.', cooldown: 8, target: 'enemies',
+    ranks: three({ dmg: 0.75, dodge: 1 }, { dmg: 0.8, dodge: 2 }, { dmg: 0.9, dodge: 2 }),
+  },
+  // ------------------------------------------------------------------ Invocador
+  {
+    id: 'summoner_call', subclass: 'summoner', path: 0, tier: 1, name: 'Llamar al Espíritu', emoji: '👻', rarity: 'comun',
+    text: '{dmg} de daño y tu espíritu golpea {spirits}.', cooldown: 3, target: 'enemy',
+    ranks: three({ dmg: 0.8, spirits: 1 }, { dmg: 0.9, spirits: 1 }, { dmg: 1, spirits: 1 }),
+  },
+  {
+    id: 'summoner_pack', subclass: 'summoner', path: 0, tier: 2, name: 'Manada Espectral', emoji: '🐺', rarity: 'epico', exclusive: true,
+    text: '{dmg} de daño y tu espíritu golpea {spirits}.', cooldown: 5, target: 'enemy',
+    ranks: three({ dmg: 0.6, spirits: 2 }, { dmg: 0.8, spirits: 2 }, { dmg: 0.95, spirits: 2 }),
+  },
+  {
+    id: 'summoner_avatar', subclass: 'summoner', path: 0, tier: 3, name: 'Gran Espíritu', emoji: '🦌', rarity: 'legendario',
+    text: '{dmg} de daño y tu espíritu golpea {spirits}.', cooldown: 8, target: 'enemy',
+    ranks: three({ dmg: 0.6, spirits: 3 }, { dmg: 0.9, spirits: 3 }, { dmg: 1.2, spirits: 3 }),
+  },
+  {
+    id: 'summoner_roots', subclass: 'summoner', path: 1, tier: 1, name: 'Raíces', emoji: '🌿', rarity: 'comun',
+    text: '{dmg} de daño y Débil ({turns}).', cooldown: 4, target: 'enemy', inflict: ['weak'],
+    ranks: three({ dmg: 1, turns: 1 }, { dmg: 1.1, turns: 2 }, { dmg: 1.2, turns: 2 }),
+  },
+  {
+    id: 'summoner_spring', subclass: 'summoner', path: 1, tier: 2, name: 'Manantial', emoji: '⛲', rarity: 'raro', exclusive: true,
+    text: 'Cura un {heal} al grupo y le da Regeneración ({turns}).', cooldown: 6, target: 'party', grant: ['regen'],
+    ranks: three({ heal: 0.06, turns: 2 }, { heal: 0.09, turns: 2 }, { heal: 0.1, turns: 3 }),
+  },
+  {
+    id: 'summoner_tree', subclass: 'summoner', path: 1, tier: 3, name: 'Árbol de la Vida', emoji: '🌲', rarity: 'legendario',
+    text: 'Cura un {heal} al grupo y le quita los estados malos.', cooldown: 8, target: 'party', cleanse: true,
+    ranks: three({ heal: 0.22 }, { heal: 0.27 }, { heal: 0.32 }),
+  },
+  {
+    id: 'summoner_moon', subclass: 'summoner', path: 2, tier: 1, name: 'Rayo de Luna', emoji: '🌙', rarity: 'comun',
+    text: '{dmg} de daño. Siempre da en el punto débil.', cooldown: 4, target: 'enemy', sureWeak: true,
+    ranks: three({ dmg: 0.95 }, { dmg: 1.05 }, { dmg: 1.15 }),
+  },
+  {
+    id: 'summoner_veil', subclass: 'summoner', path: 2, tier: 2, name: 'Velo Lunar', emoji: '🌫️', rarity: 'epico',
+    text: 'Escudo del {shield} al grupo. Tu triple esquiva: {dodge}.', cooldown: 5, target: 'party', grant: ['shield'],
+    ranks: three({ shield: 0.07, dodge: 1 }, { shield: 0.09, dodge: 1 }, { shield: 0.11, dodge: 1 }),
+  },
+  {
+    id: 'summoner_fullmoon', subclass: 'summoner', path: 2, tier: 3, name: 'Luna Llena', emoji: '🌕', rarity: 'legendario',
+    text: '{dmg} de daño a todos y {chance} de Aturdir a cada uno.', cooldown: 9, target: 'enemies', inflict: ['stun'],
+    ranks: three({ dmg: 0.6, chance: 0.3 }, { dmg: 0.7, chance: 0.4 }, { dmg: 0.8, chance: 0.5 }),
+  },
+  // ------------------------------------------------------------------ Bailarín
+  {
+    id: 'dancer_twirl', subclass: 'dancer', path: 0, tier: 1, name: 'Giro Cortante', emoji: '💃', rarity: 'comun',
+    text: '{dmg} de daño a todos los enemigos.', cooldown: 4, target: 'enemies',
+    ranks: three({ dmg: 0.45 }, { dmg: 0.5 }, { dmg: 0.55 }),
+  },
+  {
+    id: 'dancer_step', subclass: 'dancer', path: 0, tier: 2, name: 'Paso Mortal', emoji: '👠', rarity: 'raro', exclusive: true,
+    text: '{dmg} de daño. +{bonus} si tu última triple esquiva dio 2+ perfectas.', cooldown: 4, target: 'enemy', bonusIf: 'dodged',
+    ranks: three({ dmg: 1.5, bonus: 0.2 }, { dmg: 1.6, bonus: 0.25 }, { dmg: 1.7, bonus: 0.25 }),
+  },
+  {
+    id: 'dancer_cuts', subclass: 'dancer', path: 0, tier: 3, name: 'Mil Cortes', emoji: '🎇', rarity: 'legendario',
+    text: '{dmg} de daño. Ignora la Defensa.', cooldown: 8, target: 'enemy', pierce: true,
+    ranks: three({ dmg: 2.1 }, { dmg: 2.3 }, { dmg: 2.5 }),
+  },
+  {
+    id: 'dancer_beat', subclass: 'dancer', path: 1, tier: 1, name: 'Compás', emoji: '🎵', rarity: 'comun',
+    text: 'Te curas un {heal}. Próxima triple esquiva: {dodge}.', cooldown: 4, target: 'self',
+    ranks: three({ heal: 0.08, dodge: 1 }, { heal: 0.11, dodge: 1 }, { heal: 0.14, dodge: 1 }),
+  },
+  {
+    id: 'dancer_riposte', subclass: 'dancer', path: 1, tier: 2, name: 'Contragolpe', emoji: '🤺', rarity: 'epico', exclusive: true,
+    text: 'Triple esquiva: {dodge}. Si sale perfecta, devuelves {riposte}.', cooldown: 5, target: 'self',
+    ranks: three({ dodge: 1, riposte: 1.4 }, { dodge: 1, riposte: 1.7 }, { dodge: 1, riposte: 2 }),
+  },
+  {
+    id: 'dancer_perfect', subclass: 'dancer', path: 1, tier: 3, name: 'Danza Perfecta', emoji: '🌟', rarity: 'legendario',
+    text: '{dmg} de daño. Esquiva: {dodge}. Si es perfecta, devuelves {riposte}.', cooldown: 8, target: 'enemy',
+    ranks: three({ dmg: 1.2, dodge: 1, riposte: 1.2 }, { dmg: 1.3, dodge: 2, riposte: 1.3 }, { dmg: 1.5, dodge: 2, riposte: 1.5 }),
+  },
+  {
+    id: 'dancer_ovation', subclass: 'dancer', path: 2, tier: 1, name: 'Ovación', emoji: '👏', rarity: 'comun',
+    text: 'Cura un {heal} al grupo y llena +{duo} de la barra Dúo.', cooldown: 4, target: 'party',
+    ranks: three({ heal: 0.05, duo: 10 }, { heal: 0.07, duo: 13 }, { heal: 0.09, duo: 16 }),
+  },
+  {
+    id: 'dancer_fan', subclass: 'dancer', path: 2, tier: 2, name: 'Abanico Cegador', emoji: '🪭', rarity: 'raro',
+    text: '{dmg} de daño y Débil ({turns}) a todos.', cooldown: 5, target: 'enemies', inflict: ['weak'],
+    ranks: three({ dmg: 0.4, turns: 1 }, { dmg: 0.5, turns: 2 }, { dmg: 0.6, turns: 2 }),
+  },
+  {
+    id: 'dancer_show', subclass: 'dancer', path: 2, tier: 3, name: 'Gran Función', emoji: '🎭', rarity: 'legendario',
+    text: 'Furia al grupo ({turns}) y recargas del grupo -{cdCut}.', cooldown: 8, target: 'party', grant: ['fury'],
+    ranks: three({ turns: 1, cdCut: 1 }, { turns: 2, cdCut: 1 }, { turns: 2, cdCut: 2 }),
+  },
 ];
 
 /** Skill scrolls: one rank, any class, no talent points. */
@@ -275,8 +428,10 @@ export function skillText(skill: TreeSkill, rank = 1): string {
   const r = skill.ranks[Math.max(0, Math.min(skill.ranks.length, rank) - 1)];
   return skill.text.replace(/\{(\w+)\}/g, (_m, key: string) => {
     const v = r[key as keyof TreeRank] ?? 0;
-    if (key === 'dmg' || key === 'lose') return `x${v}`;
+    if (key === 'dmg' || key === 'lose' || key === 'riposte') return `x${v}`;
     if (key === 'turns') return `${v} turno${v === 1 ? '' : 's'}`;
+    if (key === 'spirits') return `${v} ${v === 1 ? 'vez' : 'veces'}`;
+    if (key === 'dodge') return `+${v} perfecta${v === 1 ? '' : 's'}`;
     if (key === 'duo' || key === 'cdCut') return String(v);
     return `${Math.round(v * 100)}%`;
   });
