@@ -2076,6 +2076,8 @@
   const ART_KEY_DIST = 90;    // this close to pure magenta is background
   const ART_GLOW = 0.08;      // how far in from the edge a see-through glow can reach, as a part of the cell
   const ART_PINK_MAX = 0.35;  // more hot pink than this: the drawing itself is pink, not a tinted glow
+  const ART_TINT = 5;         // ground: a border line this much pinker than the middle still has magenta in it
+  const ART_TINT_MAX = 0.03;  // ground: most lines cut for that on each side, as a part of the drawing
   const ART_NUDGE = 0.03;     // "Rehacer" steps, as a part of the cell
   const ART_ZOOM = 0.05;
   let art = null;             // { sheet, bitmap, cells: [{ id, on, dx, dy, grow, redo, out, err, saved }] }
@@ -2199,7 +2201,7 @@
   }
 
   /** Phase 27B, ground sheets: the full cell without the magenta gap. From the middle out, until a line is mostly magenta. */
-  function artGroundBox(keep, w, h) {
+  function artGroundBox(px, keep, w, h) {
     const rows = new Uint32Array(h);
     const cols = new Uint32Array(w);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (keep[y * w + x]) { rows[y]++; cols[x]++; }
@@ -2214,7 +2216,26 @@
     };
     const [y0, y1] = span(rows, w);
     const [x0, x1] = span(cols, h);
-    return x1 - x0 < w / 4 || y1 - y0 < h / 4 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+    if (x1 - x0 < w / 4 || y1 - y0 < h / 4) return null;
+    return artTrimTint(px, w, { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 });
+  }
+
+  /** A soft gap leaves pinkish lines at the border of the drawing (seams on the map): drop lines pinker than the middle. */
+  function artTrimTint(px, w, box) {
+    const pink = (xa, xb, ya, yb) => {
+      let sum = 0;
+      for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) { const o = (y * w + x) * 4; sum += Math.min(px[o], px[o + 2]) - px[o + 1]; }
+      return sum / ((xb - xa + 1) * (yb - ya + 1));
+    };
+    let x0 = box.x, y0 = box.y, x1 = box.x + box.w - 1, y1 = box.y + box.h - 1;
+    const qx = box.w >> 2, qy = box.h >> 2;
+    const limit = pink(x0 + qx, x1 - qx, y0 + qy, y1 - qy) + ART_TINT;
+    const most = Math.ceil(Math.min(box.w, box.h) * ART_TINT_MAX);
+    for (let n = 0; n < most && pink(x0, x1, y0, y0) > limit; n++) y0++;
+    for (let n = 0; n < most && pink(x0, x1, y1, y1) > limit; n++) y1--;
+    for (let n = 0; n < most && pink(x0, x0, y0, y1) > limit; n++) x0++;
+    for (let n = 0; n < most && pink(x1, x1, y0, y1) > limit; n++) x1--;
+    return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
   }
 
   /** Ground pictures have no see-through pixels: the few left (round corners) copy the nearest colour. */
@@ -2327,7 +2348,7 @@
     const px = artRead(r);
     const keep = artKey(px, r.w, r.h);
     const ground = art.sheet.type === 'ground';
-    const box = ground ? artGroundBox(keep, r.w, r.h) : artBox(keep, r.w, r.h);
+    const box = ground ? artGroundBox(px, keep, r.w, r.h) : artBox(keep, r.w, r.h);
     c.saved = false;
     c.out = null;
     c.err = '';

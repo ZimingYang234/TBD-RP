@@ -737,10 +737,6 @@ function renderGameShell(room: PublicRoomState): void {
             </div>
             <div class="hud-combat-row">
               <button type="button" id="hud-pvp-btn" class="btn btn-pvp-outline">Duelo PvP</button>
-              <button type="button" id="hud-tavern-btn" class="btn btn-tavern-outline">Taberna</button>
-            </div>
-            <div class="hud-combat-row">
-              <button type="button" id="hud-shop-btn" class="btn btn-shop-outline">Tienda</button>
               <button type="button" id="hud-bag-btn" class="btn btn-secondary">Mochila (0/5)</button>
             </div>
             <div class="hud-combat-row">
@@ -821,21 +817,6 @@ function renderGameShell(room: PublicRoomState): void {
 
     document.querySelector('#hud-pvp-btn')?.addEventListener('click', () => {
       socket.emit('start_pvp_duel');
-    });
-
-    document.querySelector('#hud-tavern-btn')?.addEventListener('click', () => {
-      if (currentRoom && currentRoom.phase === 'playing') {
-        tavernModal.show(currentRoom, myPlayerId);
-        syncInputLock();
-      }
-    });
-
-    document.querySelector('#hud-shop-btn')?.addEventListener('click', () => {
-      if (currentRoom && currentRoom.phase === 'playing') {
-        shopModal.show(currentRoom, myPlayerId);
-        hintOnce('shop', 'Tienda: compra pociones. Pestañas Forja y Vender para mejorar o vender equipo.');
-        syncInputLock();
-      }
     });
 
     document.querySelector('#hud-bag-btn')?.addEventListener('click', () => {
@@ -997,16 +978,6 @@ function updateGameHud(room: PublicRoomState): void {
   }
 
   updateBossButton(room);
-
-  const tavernBtn = document.querySelector<HTMLButtonElement>('#hud-tavern-btn');
-  if (tavernBtn) {
-    tavernBtn.disabled = room.phase !== 'playing';
-  }
-
-  const shopBtn = document.querySelector<HTMLButtonElement>('#hud-shop-btn');
-  if (shopBtn) {
-    shopBtn.disabled = room.phase !== 'playing';
-  }
 
   const bagBtn = document.querySelector<HTMLButtonElement>('#hud-bag-btn');
   if (bagBtn) {

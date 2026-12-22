@@ -2235,18 +2235,6 @@ body {
   }
 }
 
-.btn-shop-outline {
-  width: 100%;
-  background: rgba(45, 212, 191, 0.14);
-  color: #5eead4;
-  border: 1px solid rgba(45, 212, 191, 0.5);
-  box-shadow: none;
-}
-
-.btn-shop-outline:hover:not(:disabled) {
-  background: rgba(45, 212, 191, 0.24);
-}
-
 .shop-modal-card {
   max-width: 620px;
 }
@@ -2368,17 +2356,6 @@ body {
 
 .btn-boss-outline:hover:not(:disabled) {
   background: rgba(245, 158, 11, 0.28);
-}
-
-.btn-tavern-outline {
-  background: rgba(167, 139, 250, 0.16);
-  color: #ddd6fe;
-  border: 1px solid rgba(167, 139, 250, 0.5);
-  box-shadow: none;
-}
-
-.btn-tavern-outline:hover:not(:disabled) {
-  background: rgba(167, 139, 250, 0.28);
 }
 
 .btn-special {
