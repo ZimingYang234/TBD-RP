@@ -415,6 +415,13 @@ const SHEET_LIST: ArtSheet[] = [
       'garrarroja', 'muelapiedra',
     ],
   },
+  {
+    id: 'enemies-5', type: 'enemies', cols: 3, rows: 2,
+    ids: [
+      'chaman_trasgo', 'jabali_acorazado', 'arana_de_la_mina',
+      'trasgo_lanzabombas', 'murcielago_vampiro', 'caballero_hueco',
+    ],
+  },
 ];
 
 /** Never reorder a sheet: the drawings already made follow this order. New things go to a new sheet. */

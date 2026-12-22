@@ -1,4 +1,6 @@
 import {
+  GOAL_VILLAGER_ID,
+  GOAL_XP_BONUS,
   MYTHICS,
   PLAYER_CLASSES,
   DUO_BAR_MAX,
@@ -420,7 +422,8 @@ export class CombatModal {
           // Phase 13: telegraphed move, one round ahead, with what to do
           const tellLine =
             enemy.tellText && !isDead ? `<div class="enemy-tell">${this.escapeHtml(enemy.tellText)}</div>` : '';
-          const captainBadge = enemy.captainOf || enemy.huntOf ? `<span class="status-tag tag-elite">${enemy.huntOf ? 'Caza' : 'Capitán'}</span>` : '';
+          const rank = enemy.huntOf ? 'Caza' : enemy.captainOf ? 'Capitán' : enemy.miniBoss ? 'Mini-jefe' : '';
+          const captainBadge = rank ? `<span class="status-tag tag-elite">${rank}</span>` : '';
           const addBadge = enemy.summoned ? '<span class="status-tag tag-formation">Refuerzo</span>' : '';
           const weakLine =
             enemy.weakness && !isDead
@@ -465,7 +468,7 @@ export class CombatModal {
         })
         .join('');
 
-      partyHtml = room.players.map((p) => playerUnit(p, false)).join('');
+      partyHtml = room.players.map((p) => playerUnit(p, false)).join('') + this.villagerHtml(combat);
     }
 
     const myLevel = me?.level ?? 1;
@@ -538,6 +541,7 @@ export class CombatModal {
           </div>
         </div>
         ${this.renderRegionBanner(combat)}
+        ${this.renderGoalBanner(combat)}
         ${this.renderSupportBanner(combat)}
 
         <div class="bt-scene">
@@ -1589,6 +1593,7 @@ export class CombatModal {
     const units = [
       ...combat.enemies.map((e) => ({ id: e.id, hp: e.hp })),
       ...room.players.map((p) => ({ id: p.id, hp: p.hp })),
+      ...(combat.goal?.kind === 'protect' ? [{ id: GOAL_VILLAGER_ID, hp: combat.goal.hp }] : []),
     ];
 
     if (fresh) {
@@ -2174,6 +2179,40 @@ export class CombatModal {
     if (r.trap) live.push(`🪤 Trampa en ${TRAP_LABELS[r.trap]}`);
     const liveHtml = live.length > 0 ? ` <span class="region-banner-live">${this.escapeHtml(live.join(' • '))}</span>` : '';
     return `<div class="region-banner ${combat.round === 1 ? 'region-banner-new' : ''}">${artHtml(traitArt(r.id), '')} <strong>${this.escapeHtml(r.name)}:</strong> ${this.escapeHtml(r.desc)}${liveHtml}</div>`;
+  }
+
+  /** Phase 33: what this fight asks for, and how it goes. */
+  private renderGoalBanner(combat: CombatState): string {
+    const g = combat.goal;
+    if (!g) return '';
+    const bonus = `+${Math.round(GOAL_XP_BONUS * 100)}% de EXP`;
+    if (g.kind === 'survive') {
+      return `<div class="region-banner goal-banner">🎯 <strong>Aguantad ${g.rounds} rondas</strong> <span class="region-banner-live">Ronda ${Math.min(combat.round, g.rounds)}/${g.rounds} · ${bonus}</span></div>`;
+    }
+    return g.hp > 0
+      ? `<div class="region-banner goal-banner">🎯 <strong>Proteged a ${this.escapeHtml(g.name)}</strong> <span class="region-banner-live">Defender para la mitad de su daño · ${bonus}</span></div>`
+      : `<div class="region-banner goal-banner lost">🎯 ${this.escapeHtml(g.name)} no aguantó: sin EXP extra</div>`;
+  }
+
+  /** Phase 33: the villager to protect stands with the party. */
+  private villagerHtml(combat: CombatState): string {
+    const g = combat.goal;
+    if (g?.kind !== 'protect') return '';
+    const dead = g.hp <= 0;
+    const pct = Math.max(0, Math.min(100, (g.hp / g.maxHp) * 100));
+    return `
+      <div class="bt-unit bt-ally bt-villager${dead ? ' dead' : ''}" data-fx-id="${GOAL_VILLAGER_ID}">
+        <div class="bt-stage">
+          <span class="bt-ground" aria-hidden="true"></span>
+          ${this.portraitHtml(artHtml({ type: 'npcs', id: g.pic }, g.emoji, 'art-face'), 'normal', dead)}
+        </div>
+        <div class="bt-plate">
+          <div class="bt-name-row"><strong class="bt-name">${this.escapeHtml(g.name)}</strong></div>
+          <div class="hp-bar"><div class="hp-fill" style="width:${pct}%"></div></div>
+          <div class="bt-hp-text">${ICON_HEART} ${g.hp}/${g.maxHp}</div>
+          ${dead ? '<div class="target-tag dead-tag">Huyó</div>' : '<div class="target-tag villager-tag">A proteger</div>'}
+        </div>
+      </div>`;
   }
 
   /** Phase 7: what this enemy will do next, above its card. */

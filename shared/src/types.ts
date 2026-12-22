@@ -616,10 +616,23 @@ export interface CombatEnemy {
   captainOf?: string;
   /** Phase 32: the monster of a hunt (its id). */
   huntOf?: string;
+  /** Phase 33: stronger than the rest of its area. */
+  miniBoss?: boolean;
+  /** Phase 33: every hit leaves the target Débil, unless it defends. */
+  hitWeak?: boolean;
+  /** Phase 33: its next attack goes to the villager of the goal. */
+  onVillager?: boolean;
 }
 
+/** Phase 33: some fights ask for something more, for extra EXP. */
+export type CombatGoal =
+  /** The villager is still standing at the end. */
+  | { kind: 'protect'; name: string; pic: string; emoji: string; hp: number; maxHp: number }
+  /** The fight is won when these rounds are over. */
+  | { kind: 'survive'; rounds: number };
+
 /** Phase 13: telegraphed enemy moves. */
-export type EnemyTellKind = 'steal' | 'howl' | 'aim' | 'cover' | 'bomb' | 'horn';
+export type EnemyTellKind = 'steal' | 'howl' | 'aim' | 'cover' | 'bomb' | 'horn' | 'chant' | 'charge' | 'web' | 'lob' | 'bite' | 'shadow';
 
 export interface EnemyTell {
   kind: EnemyTellKind;
@@ -629,6 +642,8 @@ export interface EnemyTell {
   targetId?: string | null;
   /** Steal: a player hit it after the warning. */
   hit?: boolean;
+  /** Lob: damage it took after the warning. */
+  damage?: number;
 }
 
 /** Phase 13: action groups a Trampa Trasga can catch. */
@@ -825,6 +840,8 @@ export interface CombatState {
   raceFeed?: string[];
   /** Damage reduction of each player right now (only in public state). */
   reductions?: Record<string, DamageReductionInfo>;
+  /** Phase 33: goal of this fight, if it has one. */
+  goal?: CombatGoal;
   /** Phase 19: fight started by the game master (a boss gives no boss key). */
   gmFight?: boolean;
   /** Phase 19: Asalto de jefe event this boss belongs to (ends it when beaten). */

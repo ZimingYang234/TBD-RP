@@ -68,7 +68,19 @@ function pickElites(tier: number): { elite: EliteTrait; elite2?: EliteTrait } {
 
 export function spawnEnemiesForParty(regionId: string, partySize: number, world: WorldSpawn): CombatEnemy[] {
   const pool = REGION_ENEMIES[regionId] ?? REGION_ENEMIES.valderroble;
-  return spawnFromTemplates(() => pool[Math.floor(Math.random() * pool.length)], partySize, world);
+  const pick = poolPicker(pool);
+  return spawnFromTemplates(pick, partySize, world);
+}
+
+/** Phase 33: picks by weight, with one mini-boss at most in the same fight. */
+export function poolPicker(pool: EnemyTemplateDef[]): () => EnemyTemplateDef {
+  let left = pool;
+  return () => {
+    let roll = Math.random() * left.reduce((sum, e) => sum + (e.weight ?? 1), 0);
+    const tpl = left.find((e) => (roll -= e.weight ?? 1) < 0) ?? left[left.length - 1];
+    if (tpl.miniBossHp) left = left.filter((e) => !e.miniBossHp);
+    return tpl;
+  };
 }
 
 /**
@@ -99,8 +111,8 @@ export function spawnFromTemplates(
   for (let i = 0; i < count; i++) {
     const tpl = pick(i);
     const role = ENEMY_ROLES[tpl.role];
-    const suffix = count > 1 ? ` ${numerals[i] ?? String(i + 1)}` : '';
-    const maxHp = Math.max(1, Math.round(normalEnemyHp(x) * role.hp * mults.hp * hpFactor));
+    const suffix = count > 1 && !tpl.miniBossHp ? ` ${numerals[i] ?? String(i + 1)}` : '';
+    const maxHp = Math.max(1, Math.round(normalEnemyHp(x) * role.hp * mults.hp * hpFactor * (tpl.miniBossHp ?? 1)));
     const special = tpl.special ?? 'plain';
     enemies.push({
       id: crypto.randomUUID(),
@@ -116,6 +128,8 @@ export function spawnFromTemplates(
       special,
       heavyEvery,
       ...(tpl.tell ? { tellMove: tpl.tell } : {}),
+      ...(tpl.miniBossHp ? { miniBoss: true } : {}),
+      ...(tpl.hitWeak ? { hitWeak: true } : {}),
       ...(world.tier >= DUAL_EFFECT_TIER ? { specials: dualSpecials(special) } : {}),
       ...(i === eliteIndex ? pickElites(world.tier) : {}),
     });

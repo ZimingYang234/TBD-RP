@@ -6,7 +6,7 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 The `ground` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
-`[x]` = the file exists. Done: 283/298.
+`[x]` = the file exists. Done: 283/304.
 
 ## Sheets
 
@@ -56,6 +56,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **items-10** (3 columns x 2 rows): collect_clover, collect_acorn, collect_crystal, collect_banner, lost_top, lost_axe
 - **npcs-4** (1 columns x 1 rows): tablon_caza
 - **enemies-4** (2 columns x 1 rows): garrarroja, muelapiedra
+- **enemies-5** (3 columns x 2 rows): chaman_trasgo, jabali_acorazado, arana_de_la_mina, trasgo_lanzabombas, murcielago_vampiro, caballero_hueco
 
 ## Characters (class_race)
 
@@ -91,7 +92,13 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `enemies/lobo_huargo.png` — Lobo Huargo — big grey dire wolf with yellow eyes, snarling
 - [x] `enemies/bandido_del_robledal.png` — Bandido del Robledal — burly forest bandit with a brown hood, face scarf and wooden shield
 - [x] `enemies/trasgo_arquero.png` — Trasgo Arquero — skinny green goblin archer with a short bow and feathered cap
+- [ ] `enemies/chaman_trasgo.png` — Chamán Trasgo — thin goblin shaman with a skull staff, feather headdress and red glowing runes
+- [ ] `enemies/jabali_acorazado.png` — Jabalí Acorazado — big wild boar with iron plates strapped on its back and long tusks
 - [x] `enemies/trasgo_minero.png` — Trasgo Minero — green goblin miner with a candle helmet holding a lit dynamite stick
+- [ ] `enemies/arana_de_la_mina.png` — Araña de la Mina — huge dark grey cave spider with blue crystals on its back and glowing eyes
+- [ ] `enemies/trasgo_lanzabombas.png` — Trasgo Lanzabombas — grinning goblin holding a round lit bomb over its head, belt full of bombs
+- [ ] `enemies/murcielago_vampiro.png` — Murciélago Vampiro — big dark red bat with open wings, long fangs and yellow eyes
+- [ ] `enemies/caballero_hueco.png` — Caballero Hueco — empty suit of black armor with blue flames inside the helmet, long sword and a broken oak emblem
 - [x] `enemies/escorpion_de_ceniza.png` — Escorpión de Ceniza — ash-grey scorpion with glowing orange cracks and a raised stinger
 - [x] `enemies/salamandra_ignea.png` — Salamandra Ígnea — red fire salamander with flames along its back
 - [x] `enemies/espectro_de_escarcha.png` — Espectro de Escarcha — pale blue frost ghost with a tattered icy cloak
