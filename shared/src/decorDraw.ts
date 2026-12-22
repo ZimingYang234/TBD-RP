@@ -20,6 +20,12 @@ const WOOD: Tones = [0x573821, 0x7b5230, 0xa27444];
 const PLANK: Tones = [0x6d4a2b, 0x946a3e, 0xb98d57];
 const ROCK: Tones = [0x565d6b, 0x7e8694, 0xaab1bb];
 const STEEL: Tones = [0x434a57, 0x6d7685, 0xa4adba];
+const EMBER: Tones = [0x9c4322, 0xcf6a2a, 0xf0a040];
+const GOLD: Tones = [0xa8772a, 0xd6a637, 0xf3d468];
+const FRESH: Tones = [0x3f7a3c, 0x66a84c, 0x9fd06a];
+const DEAD: Tones = [0x4a3f3a, 0x6f6057, 0x958578];
+const BONE: Tones = [0xa99b80, 0xd8ccb0, 0xf4ead4];
+const HAY: Tones = [0xa5822f, 0xcfa845, 0xeacb70];
 const PLASTER: Tones = [0xb79f7c, 0xd6c19b, 0xeadcbc];
 const HIDE: Tones = [0x6b4630, 0x916543, 0xb78959];
 const FIRE: Tones = [0xd9481c, 0xf59a2c, 0xffe27a];
@@ -163,6 +169,42 @@ function flowers(tones: Tones): Pix {
   return p;
 }
 
+function oak(leaf: Tones): Pix {
+  const p = new Pix(32, 40);
+  p.post(13, 24, 6, 15, WOOD);
+  p.rect(11, 37, 10, 2, WOOD[0]);
+  p.blob(8, 18, 7, 7, leaf, 1);
+  p.blob(23, 18, 7.5, 7, leaf, 2);
+  p.blob(16, 21, 9, 6, leaf, 3);
+  p.blob(15.5, 11, 11, 9.5, leaf, 4);
+  return p.outline();
+}
+
+function birch(leaf: Tones): Pix {
+  const p = new Pix(24, 44);
+  p.post(10, 18, 4, 25, [0xb9b4a8, 0xdedacd, 0xf6f3ea]);
+  for (const [x, y, w] of [[10, 28, 2], [12, 32, 2], [10, 36, 2], [11, 40, 2]]) p.rect(x, y, w, 1, 0x3a3436);
+  p.blob(7, 20, 5.5, 6, leaf, 81);
+  p.blob(16.5, 18, 5.5, 6.5, leaf, 82);
+  p.blob(12, 10, 7.5, 8.5, leaf, 83);
+  return p.outline();
+}
+
+function skull(p: Pix, x: number, y: number): void {
+  p.rect(x, y, 6, 4, BONE[1]);
+  p.rect(x, y, 6, 1, BONE[2]);
+  p.rect(x + 1, y + 4, 4, 1, BONE[0]);
+  p.dot(x + 1, y + 2, OUTLINE);
+  p.dot(x + 4, y + 2, OUTLINE);
+}
+
+/** Pointed log. */
+function stake(p: Pix, x: number, top: number, w: number, h: number, t: Tones): void {
+  p.post(x, top + 2, w, h - 2, t);
+  p.rect(x + 1, top + 1, w - 2, 1, PLANK[2]);
+  p.dot(x + (w >> 1), top, PLANK[2]);
+}
+
 /** Roof with rows of tiles, narrower at the top. */
 function roof(p: Pix, x: number, y: number, w: number, h: number, inset: number, t: Tones): void {
   for (let i = 0; i < h; i++) {
@@ -223,16 +265,7 @@ function house(big: boolean, color: string): Pix {
 }
 
 const DRAW: Record<string, () => Pix> = {
-  oak: () => {
-    const p = new Pix(32, 40);
-    p.post(13, 24, 6, 15, WOOD);
-    p.rect(11, 37, 10, 2, WOOD[0]);
-    p.blob(8, 18, 7, 7, LEAF, 1);
-    p.blob(23, 18, 7.5, 7, LEAF, 2);
-    p.blob(16, 21, 9, 6, LEAF, 3);
-    p.blob(15.5, 11, 11, 9.5, LEAF, 4);
-    return p.outline();
-  },
+  oak: () => oak(LEAF),
   pine: () => {
     const p = new Pix(24, 44);
     p.post(10, 36, 4, 7, WOOD);
@@ -554,6 +587,175 @@ const DRAW: Record<string, () => Pix> = {
     for (const [x, y] of [[6, 24], [40, 28], [21, 8]]) p.line(x, y, x + 3, y + 4, ROCK[0]);
     p.rect(8, 45, 5, 2, LEAF[1]);
     return p.outline();
+  },
+
+  // Phase 27B: autumn and dead
+  oak_autumn: () => oak(EMBER),
+  birch: () => birch(FRESH),
+  birch_autumn: () => birch(GOLD),
+  dead_tree: () => {
+    const p = new Pix(32, 40);
+    p.post(13, 16, 5, 23, DEAD);
+    p.rect(11, 37, 9, 2, DEAD[0]);
+    const branches = [[14, 20, 5, 11], [5, 11, 2, 11], [8, 14, 8, 6], [16, 18, 25, 10], [25, 10, 29, 11], [22, 13, 22, 5], [15, 17, 13, 5], [14, 9, 18, 3], [17, 25, 24, 21]];
+    branches.forEach(([x0, y0, x1, y1], i) => p.line(x0, y0, x1, y1, DEAD[i % 2 ? 2 : 1], i < 5 ? 2 : 1));
+    p.rect(14, 26, 2, 3, DEAD[0]);
+    return p.outline();
+  },
+  dead_bush: () => {
+    const p = new Pix(16, 16);
+    for (const [x, y, t] of [[2, 6, 1], [4, 3, 2], [8, 2, 1], [11, 4, 2], [14, 7, 1], [1, 10, 2], [14, 11, 0]]) p.line(8, 14, x, y, DEAD[t]);
+    for (const [x, y] of [[3, 3], [6, 5], [10, 2], [13, 4]]) p.dot(x, y, DEAD[2]);
+    return p.outline();
+  },
+  fallen_leaves: () => {
+    const p = new Pix(16, 16);
+    const leaves = [[1, 2], [6, 1], [12, 3], [4, 6], [9, 6], [14, 8], [2, 10], [7, 11], [11, 12], [4, 14]];
+    leaves.forEach(([x, y], i) => {
+      const t = i % 3 === 0 ? GOLD : EMBER;
+      p.rect(x, y, 2, 1, t[1]);
+      p.dot(x + (i % 2), y - 1, t[2]);
+      p.dot(x + 1 - (i % 2), y + 1, t[0]);
+    });
+    return p;
+  },
+  leaf_pile: () => {
+    const p = new Pix(16, 16);
+    p.blob(7.5, 12.5, 7, 5, EMBER, 84, 0.8);
+    p.rect(1, 14, 14, 1, EMBER[0]);
+    for (const [x, y] of [[4, 11], [8, 9], [11, 12], [6, 13]]) p.rect(x, y, 2, 1, GOLD[1]);
+    p.dot(9, 11, 0xb3363b);
+    p.dot(3, 13, 0xb3363b);
+    return p.outline();
+  },
+  pumpkins: () => {
+    const p = new Pix(16, 16);
+    const orange: Tones = [0xa8481c, 0xdd7424, 0xf6a040];
+    for (const [cx, cy, r] of [[5, 6, 3.4], [11.5, 9.5, 3.6], [4.5, 11.5, 3.6]]) {
+      p.blob(cx, cy, r, r * 0.85, orange, 85, 0);
+      p.rect(Math.round(cx), Math.round(cy - r * 0.6), 1, Math.round(r * 1.3), orange[0]);
+      p.rect(Math.round(cx), Math.round(cy - r) - 1, 1, 2, LEAF[1]);
+    }
+    return p.outline();
+  },
+  haystack: () => {
+    const p = new Pix(32, 28);
+    p.blob(15.5, 15, 14, 12, HAY, 86, 0.5);
+    p.rect(2, 16, 27, 10, HAY[1]);
+    for (let i = 0; i < 46; i++) {
+      p.rect(3 + Math.floor(noise(i, 1, 87) * 23), 8 + Math.floor(noise(i, 2, 87) * 17), 3, 1, HAY[i % 2 ? 0 : 2]);
+    }
+    p.rect(2, 25, 27, 1, HAY[0]);
+    p.line(22, 12, 28, 2, WOOD[2]);
+    return p.outline();
+  },
+
+  // Phase 27B: goblin camp
+  spikes: () => {
+    const p = new Pix(16, 20);
+    p.rect(0, 14, 16, 3, WOOD[0]);
+    [[0, 4], [4, 1], [8, 3], [12, 0]].forEach(([x, y]) => {
+      p.rect(x, y + 2, 4, 18 - y, OUTLINE);
+      stake(p, x, y, 3, 19 - y, PLANK);
+    });
+    p.rect(0, 12, 16, 1, 0xd8c79a);
+    return p;
+  },
+  goblin_banner: () => {
+    const p = new Pix(16, 36);
+    p.post(2, 2, 2, 33, WOOD);
+    p.rect(1, 4, 14, 1, WOOD[2]);
+    for (let x = 4; x < 14; x++) p.rect(x, 5, 1, 17 + ((x * 5) % 4), x < 6 ? 0xc9443e : 0xa8323a);
+    // Goblin face
+    p.rect(6, 10, 6, 5, LEAF[1]);
+    p.rect(4, 10, 2, 1, LEAF[1]);
+    p.rect(12, 10, 2, 1, LEAF[1]);
+    p.dot(7, 11, 0xffd15c);
+    p.dot(10, 11, 0xffd15c);
+    p.rect(7, 13, 4, 1, OUTLINE);
+    p.rect(1, 1, 4, 1, BONE[2]);
+    return p.outline();
+  },
+  cage: () => {
+    const p = new Pix(16, 24);
+    p.rect(2, 5, 12, 16, 0x241f28);
+    for (const x of [1, 5, 9, 13]) p.post(x, 4, 2, 17, STEEL);
+    p.box(1, 3, 14, 3, WOOD);
+    p.box(1, 19, 14, 4, WOOD);
+    p.rect(7, 1, 2, 2, STEEL[1]);
+    p.rect(9, 12, 3, 3, FIRE[1]);
+    return p.outline();
+  },
+  bone_pile: () => {
+    const p = new Pix(16, 16);
+    for (const [x0, y0, x1, y1] of [[2, 12, 9, 9], [7, 13, 14, 11], [3, 7, 6, 12], [10, 6, 13, 9]]) {
+      p.line(x0, y0, x1, y1, BONE[1]);
+      p.dot(x0, y0 - 1, BONE[2]);
+      p.dot(x1, y1 + 1, BONE[0]);
+    }
+    skull(p, 5, 4);
+    return p.outline();
+  },
+  skull_pole: () => {
+    const p = new Pix(16, 32);
+    p.post(7, 3, 2, 28, WOOD);
+    p.line(4, 2, 7, 6, 0xb3363b);
+    p.line(11, 2, 8, 6, LEAF[2]);
+    for (const y of [5, 12, 19]) skull(p, 5, y);
+    p.rect(5, 29, 6, 2, ROCK[1]);
+    return p.outline();
+  },
+  weapon_rack: () => {
+    const p = new Pix(32, 24);
+    for (const x of [2, 27]) p.post(x, 5, 3, 18, WOOD);
+    // Spear, axe, sword
+    p.rect(8, 3, 1, 19, PLANK[2]);
+    p.rect(7, 2, 3, 3, STEEL[2]);
+    p.rect(15, 4, 1, 18, PLANK[2]);
+    p.box(12, 4, 7, 5, STEEL);
+    p.rect(22, 3, 2, 12, STEEL[2]);
+    p.rect(20, 15, 6, 1, FIRE[1]);
+    p.rect(22, 16, 2, 4, WOOD[0]);
+    p.box(1, 10, 30, 2, PLANK);
+    p.box(1, 18, 30, 3, PLANK);
+    return p.outline();
+  },
+  war_drum: () => {
+    const p = new Pix(16, 20);
+    p.post(2, 7, 12, 11, [0x7c2c2a, 0xa8423a, 0xcb6450]);
+    for (let x = 2; x < 13; x += 4) {
+      p.line(x, 8, x + 2, 16, BONE[1]);
+      p.line(x + 2, 16, x + 3, 9, BONE[1]);
+    }
+    p.rect(2, 17, 12, 1, WOOD[0]);
+    p.blob(7.5, 6, 6.5, 3, [HIDE[2], BONE[1], BONE[2]], 88, 0);
+    p.line(4, 1, 8, 5, BONE[2]);
+    p.line(12, 1, 9, 5, BONE[2]);
+    return p.outline();
+  },
+  cooking_pot: () => {
+    const p = new Pix(16, 20);
+    p.line(2, 18, 13, 17, WOOD[1]);
+    for (const x of [4, 8, 11]) flame(p, x, 18, 5);
+    p.blob(7.5, 10, 6.5, 5.5, [0x23222b, 0x3a3a47, 0x5d5f70], 89, 0);
+    p.rect(1, 6, 14, 2, 0x5d5f70);
+    p.rect(3, 5, 10, 2, 0x7fbf45);
+    p.dot(5, 4, 0xb5e27a);
+    p.dot(9, 3, 0xb5e27a);
+    p.dot(10, 5, 0xb5e27a);
+    return p.outline();
+  },
+  palisade: () => {
+    const p = new Pix(16, 24);
+    [[0, 2], [4, 0], [8, 1], [12, 0]].forEach(([x, y], i) => {
+      p.rect(x, y + 1, 4, 23 - y, OUTLINE);
+      stake(p, x, y, 3, 24 - y, i % 2 ? WOOD : PLANK);
+    });
+    for (const y of [8, 17]) {
+      p.rect(0, y, 16, 2, 0xb59a66);
+      p.rect(0, y + 1, 16, 1, 0x7d6840);
+    }
+    return p;
   },
 };
 

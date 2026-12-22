@@ -9,6 +9,7 @@ import {
   ART_TYPES,
   CELESTIAL_ART_ID,
   DECOR_DEFS,
+  GROUND_ART,
   ITEMS_BY_ID,
   PLAYER_CLASSES,
   PLAYER_CLASS_LIST,
@@ -52,6 +53,7 @@ const TYPE_TITLES: Record<ArtType, string> = {
   statuses: 'Statuses',
   traits: 'Map traits',
   tiles: 'Tiles (map decorations)',
+  ground: 'Ground (fills the whole square, no transparent background)',
 };
 
 const lists = Object.fromEntries(ART_TYPES.map((t) => [t, new Map<string, string>()])) as Record<ArtType, Map<string, string>>;
@@ -89,6 +91,7 @@ for (const k of Object.keys(STATUS_DEFS) as StatusKind[]) add(statusArt(k), STAT
 for (const id of Object.keys(REGION_TRAITS)) add(traitArt(id), REGION_TRAITS[id].name);
 
 for (const d of DECOR_DEFS) add({ type: 'tiles', id: d.id }, d.name);
+for (const [id, g] of Object.entries(GROUND_ART)) add({ type: 'ground', id }, g.name);
 
 const missing: string[] = [];
 const sections: string[] = [];
@@ -138,6 +141,7 @@ Made by \`npm run art-list\` from the game data: do not edit it by hand.
 **Style prompt:** ${STYLE_PROMPT}
 
 Files go in \`client/public/art/\`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
+The \`ground\` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
 \`[x]\` = the file exists. Done: ${done}/${total}.
 
 ## Sheets

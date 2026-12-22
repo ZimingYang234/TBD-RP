@@ -83,6 +83,57 @@ function crossesSideways(map: RegionMap, x: number, y: number): boolean {
   return end(-1) !== 'water' && end(1) !== 'water';
 }
 
+/** Rails along the open sides of a bridge. */
+function drawBridgeRails(g: Phaser.GameObjects.Graphics, map: RegionMap, x: number, y: number): void {
+  const px = x * B;
+  const py = y * B;
+  const rail = (rx: number, ry: number, w: number, h: number): void => {
+    g.fillStyle(0x4a2f1b, 1);
+    g.fillRect(rx, ry, w, h);
+    g.fillStyle(0xb98d57, 1);
+    g.fillRect(rx, ry, w > h ? w : 3, w > h ? 3 : h);
+  };
+  if (crossesSideways(map, x, y)) {
+    if (map.tiles[y - 1]?.[x] !== 'bridge') rail(px, py, B, 9);
+    if (map.tiles[y + 1]?.[x] !== 'bridge') rail(px, py + B - 9, B, 9);
+  } else {
+    if (map.tiles[y][x - 1] !== 'bridge') rail(px, py, 9, B);
+    if (map.tiles[y][x + 1] !== 'bridge') rail(px + B - 9, py, 9, B);
+  }
+}
+
+/** Phase 27B: over a ground picture, the border with other ground types (same colours as the code drawings). */
+export function drawPictureEdges(
+  g: Phaser.GameObjects.Graphics,
+  map: RegionMap,
+  type: TileType,
+  x: number,
+  y: number,
+  palette: ThemePalette,
+  q: GraphicsQuality
+): void {
+  const px = x * B;
+  const py = y * B;
+  const typeAt = (nx: number, ny: number): TileType | undefined => {
+    const tile = map.tiles[ny]?.[nx];
+    return tile === undefined || tile === 'wall' || tile === 'water' || tile === 'portal' ? tile : groundUnder(map, nx, ny);
+  };
+  const differs = (nx: number, ny: number): boolean => {
+    const other = typeAt(nx, ny);
+    return other !== undefined && other !== type;
+  };
+  const line = type === 'water' ? palette.waterDeep : type === 'path' ? palette.pathBase : type === 'wall' ? palette.wallFace : null;
+  if (line !== null || q === 'high') {
+    const size = line !== null ? 4 : 1;
+    g.fillStyle(line ?? 0x000000, line !== null ? 1 : 0.08);
+    if (differs(x, y - 1)) g.fillRect(px, py, B, size);
+    if (differs(x, y + 1)) g.fillRect(px, py + B - size, B, size);
+    if (differs(x - 1, y)) g.fillRect(px, py, size, B);
+    if (differs(x + 1, y)) g.fillRect(px + B - size, py, size, B);
+  }
+  if (type === 'bridge') drawBridgeRails(g, map, x, y);
+}
+
 /** Fills one square with plain ground. `g` is in art units (B per square). */
 export function drawGround(
   g: Phaser.GameObjects.Graphics,
@@ -169,19 +220,7 @@ export function drawGround(
         if (sideways) g.fillRect(px + i * 16, py, 2, B);
         else g.fillRect(px, py + i * 16, B, 2);
       }
-      const rail = (rx: number, ry: number, w: number, h: number): void => {
-        g.fillStyle(0x4a2f1b, 1);
-        g.fillRect(rx, ry, w, h);
-        g.fillStyle(0xb98d57, 1);
-        g.fillRect(rx, ry, w > h ? w : 3, w > h ? 3 : h);
-      };
-      if (sideways) {
-        if (map.tiles[y - 1]?.[x] !== 'bridge') rail(px, py, B, 9);
-        if (map.tiles[y + 1]?.[x] !== 'bridge') rail(px, py + B - 9, B, 9);
-      } else {
-        if (map.tiles[y][x - 1] !== 'bridge') rail(px, py, 9, B);
-        if (map.tiles[y][x + 1] !== 'bridge') rail(px + B - 9, py, 9, B);
-      }
+      drawBridgeRails(g, map, x, y);
       break;
     }
     case 'stairs':
