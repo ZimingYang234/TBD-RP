@@ -216,6 +216,10 @@ setInterval(() => {
   for (const n of roomManager.drainRoomNotices()) {
     io.to(n.code).emit('system_notice', { message: n.message });
   }
+  // Phase 21B: an old save was rebalanced (told once, when the player can read it)
+  for (const n of roomManager.drainRebalanceNotices()) {
+    emitToPlayer(n.code, n.playerId, 'map_dialogue', { x: 0, y: 0, lines: [{ speaker: 'Rebalanceo', emoji: '⚖️', text: n.text }] });
+  }
   // Phase 20: level-up banner for the player, a line for the whole group
   for (const up of roomManager.drainLevelUps()) {
     emitToPlayer(up.code, up.playerId, 'level_up', up.payload);

@@ -7,6 +7,7 @@ import {
   PLAYER_CLASSES,
   RARITY_LABELS,
   AREA_CAPTAINS,
+  countdown,
   TILE_SIZE,
   enemyEmoji,
   questBoardSpot,
@@ -812,7 +813,8 @@ export class OverworldScene extends Phaser.Scene {
       } else if (tile === 'secret_question') {
         tip = 'Enigma Secreto (?)';
       } else if (tile === 'boss') {
-        tip = 'Jefe por turnos (2 llaves de monstruo)';
+        const left = (this.room.bossReadyAt ?? 0) - Date.now();
+        tip = left > 0 ? `El jefe vuelve en ${countdown(left)}` : 'Jefe por turnos (2 llaves de monstruo)';
       } else if (tile === 'captain') {
         const cap = AREA_CAPTAINS[this.room.map.id];
         tip = cap ? `Capitán: ${cap.name} (fragmento de llave + objeto raro)` : 'Capitán';
@@ -854,6 +856,7 @@ export class OverworldScene extends Phaser.Scene {
 
   public update(time: number, delta: number): void {
     this.tickWalkAnims(time, delta);
+    this.tickBossTimers();
     this.checkPredictionTimeout(time);
     if (this.inputBlocked || !this.room || this.room.phase !== 'playing' || !this.onMoveRequest) {
       return;
@@ -1163,6 +1166,7 @@ export class OverworldScene extends Phaser.Scene {
             this.spawnSlotLabel(wx, wy);
           } else if (tile === 'boss') {
             this.scaledMarker(wx, wy, () => this.spawnBossMarker(0, 0));
+            this.spawnBossTimer(wx, wy);
           } else if (tile === 'captain') {
             this.scaledMarker(wx, wy, () => this.spawnCaptainMarker(0, 0, map.id));
           } else if (tile === 'chest') {
@@ -1419,6 +1423,28 @@ export class OverworldScene extends Phaser.Scene {
       this.positionDomLabel(label, cx, cy - 36 * ART_SCALE);
       this.domPortalEls.push(label);
     }
+  }
+
+  /** Phase 21B: time left over a beaten boss's square (hidden while the boss is there). */
+  private spawnBossTimer(cx: number, cy: number): void {
+    const overlay = this.ensureDomOverlay();
+    if (!overlay) return;
+    const label = document.createElement('div');
+    label.className = 'map-portal-label map-boss-timer';
+    overlay.appendChild(label);
+    this.positionDomLabel(label, cx, cy - 36 * ART_SCALE);
+    this.domPortalEls.push(label);
+    this.tickBossTimers();
+  }
+
+  private tickBossTimers(): void {
+    const left = (this.room?.bossReadyAt ?? 0) - Date.now();
+    const text = left > 0 ? `💤 ${countdown(left)}` : '';
+    this.domPortalEls.forEach((el) => {
+      if (!el.classList.contains('map-boss-timer')) return;
+      if (el.textContent !== text) el.textContent = text;
+      el.hidden = !text;
+    });
   }
 
   private spawnMinigameMarker(cx: number, cy: number): void {

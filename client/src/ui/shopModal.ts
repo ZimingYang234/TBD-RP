@@ -1,6 +1,7 @@
 import { hintOnce } from './hints';
 import {
   FORGE_MAX_LEVEL,
+  forgeCap,
   ITEMS_BY_ID,
   RARITY_COLORS,
   RARITY_LABELS,
@@ -167,7 +168,7 @@ export class ShopModal {
         </div>
 
         <div class="shop-items-list">${
-          this.tab === 'forge' ? this.forgeHtml(me) : this.tab === 'sell' ? this.sellHtml(me) : itemsHtml + respecHtml
+          this.tab === 'forge' ? this.forgeHtml(me, room) : this.tab === 'sell' ? this.sellHtml(me) : itemsHtml + respecHtml
         }</div>
 
         <div class="modal-footer" style="justify-content: space-between; flex-wrap: wrap;">
@@ -197,7 +198,7 @@ export class ShopModal {
       btn.addEventListener('click', () => {
         this.tab = (btn.dataset.tab as ShopTab) ?? 'shop';
         if (this.tab === 'forge') {
-          hintOnce('forge', `Forja: mejora un objeto hasta +${FORGE_MAX_LEVEL}. Si falla pierdes el oro, no el objeto.`);
+          hintOnce('forge', `Forja: mejora un objeto hasta +${forgeCap(this.lastRoom?.visitedRegions)}. Si falla pierdes el oro, no el objeto.`);
         }
         this.render(this.lastRoom, this.lastPlayerId);
       });
@@ -229,7 +230,9 @@ export class ShopModal {
     });
   }
 
-  private forgeHtml(me: PublicPlayerState): string {
+  private forgeHtml(me: PublicPlayerState, room: PublicRoomState): string {
+    // Phase 21B: the cap follows the hardest world the group has visited
+    const cap = forgeCap(room.visitedRegions);
     const gold = me.gold ?? 0;
     const slots: EquipSlot[] = ['weapon', 'armor', 'amulet'];
     const rows = slots.map((slot) => {
@@ -246,7 +249,7 @@ export class ShopModal {
       }
       const color = RARITY_COLORS[def.rarity];
       const lvl = me.itemUpgrades?.[id] ?? 0;
-      const maxed = lvl >= FORGE_MAX_LEVEL;
+      const maxed = lvl >= cap;
       // Phase 9: Forjador pays -25%, +15 points of success, bonuses x1.5
       const cost = maxed ? 0 : forgeCostFor(def.rarity, lvl + 1, me.subclass);
       const pct = maxed ? 0 : forgeSuccessFor(lvl, me.subclass);
@@ -263,7 +266,7 @@ export class ShopModal {
             </div>
             <div class="item-stats-line">${escapeHtml(statsLine(def, lvl))}</div>
             <div class="shop-item-desc">${
-              maxed ? 'Mejora máxima alcanzada.' : `Siguiente: +${lvl + 1} (${per}). Éxito ${pct}%. Si falla pierdes el oro, nunca el objeto.`
+              maxed ? (lvl >= FORGE_MAX_LEVEL ? 'Mejora máxima alcanzada.' : `Límite actual: +${cap}. Visita mundos más difíciles para subir más.`) : `Siguiente: +${lvl + 1} (${per}). Éxito ${pct}%. Si falla pierdes el oro, nunca el objeto.`
             }</div>
             ${
               cursed
@@ -277,7 +280,11 @@ export class ShopModal {
           </button>
         </div>`;
     });
-    return rows.join('');
+    const note =
+      cap < FORGE_MAX_LEVEL
+        ? `La Forja llega a +${cap}. El límite sube al visitar mundos más difíciles (máximo +${FORGE_MAX_LEVEL}).`
+        : `La Forja llega a +${FORGE_MAX_LEVEL}.`;
+    return `<div class="shop-item-desc forge-cap-note" style="padding:4px 12px 10px;">${note}</div>${rows.join('')}`;
   }
 
   private sellHtml(me: PublicPlayerState): string {

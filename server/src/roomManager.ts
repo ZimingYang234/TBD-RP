@@ -115,8 +115,18 @@ import {
   EXCLUSIVE_BY_REGION,
   EXCLUSIVE_DROP_CHANCE,
   EXCLUSIVE_ELITE_DROP_CHANCE,
-  OVERLEVEL_REWARD_CUT,
-  OVERLEVEL_REWARD_MIN,
+  overlevelMult,
+  BALANCE_VERSION,
+  BOSS_COOLDOWN_MS,
+  EVENT_REPEAT_REWARD_MS,
+  QUEST_FIGHTS,
+  RARO_CAP_MAX_TIER,
+  REBALANCE_MAX_FORGE,
+  REBALANCE_MAX_LEVEL,
+  WORLD_LEVELS,
+  countdown,
+  forgeCap,
+  highestTier,
   RISK_PASS_BLOCKED_REGIONS,
   RISK_PASS_GOLD_PER_LEVEL,
   RISK_PASS_MAX_GAP,
@@ -407,6 +417,12 @@ export interface InternalRoom {
   triggersFired?: string[];
   /** Phase 18: squares changed by "switch" triggers: regionId -> "x,y" -> tile char. */
   switchedTiles?: Record<string, Record<string, string>>;
+  /** Phase 21B: event id -> when it last paid EXP or gold to the room. */
+  eventPaidAt?: Record<string, number>;
+  /** Phase 21B: boss region -> when the room can fight it again. */
+  bossReadyAt?: Record<string, number>;
+  /** Phase 21B: boss regions the room has beaten (the first win guarantees the legendary). */
+  bossesBeaten?: string[];
 }
 
 /** Phase 10: a spin waiting for Retener (never saved). */
@@ -501,23 +517,23 @@ const QUEST_ROTATION: Omit<QuestState, 'progress'>[] = [
     id: 'quest-combat',
     title: 'Cazador de Monstruos',
     type: 'combat',
-    target: 2,
+    target: QUEST_FIGHTS,
     rewardGold: 50,
     rewardXp: 60,
   },
   {
     id: 'quest-portal',
     title: 'Viajero de Reinos',
-    type: 'portal',
-    target: 2,
+    type: 'combat',
+    target: QUEST_FIGHTS,
     rewardGold: 45,
     rewardXp: 55,
   },
   {
     id: 'quest-event',
     title: 'Explorador Curioso',
-    type: 'event',
-    target: 2,
+    type: 'combat',
+    target: QUEST_FIGHTS,
     rewardGold: 45,
     rewardXp: 55,
   },
@@ -527,6 +543,16 @@ function createQuestByIndex(idx: number): QuestState {
   const tpl = QUEST_ROTATION[idx % QUEST_ROTATION.length];
   return { ...tpl, progress: 0 };
 }
+
+/** Phase 21B: skill tree nodes that change stats when learned. */
+const SKILL_NODE_STATS: Partial<Record<SkillNodeId, { atk?: number; def?: number; hp?: number; luck?: number }>> = {
+  martial_1: { atk: 2 },
+  martial_3: { atk: 3 },
+  guard_1: { def: 2, hp: 4 },
+  guard_3: { def: 3, hp: 6 },
+  focus_1: { atk: 1, luck: 3 },
+  focus_3: { luck: 4 },
+};
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const BOSS_AREA_TOKEN = '__area__';
@@ -761,10 +787,22 @@ export class RoomManager {
           p.xp = clampSavedXp(p.xp, p.level);
           // Phase 9: old flat subclass perks become the new effects
           this.migrateSubclass(p);
+          this.rebalanceOldSave(p);
         }
-        if (!room.quest || typeof room.quest.target !== 'number') {
-          room.quest = createQuestByIndex(0);
+        if (!room.quest || room.quest.type !== 'combat' || room.quest.target !== QUEST_FIGHTS) {
+          room.quest = createQuestByIndex(Math.max(0, QUEST_ROTATION.findIndex((q) => q.id === room.quest?.id)));
         }
+        room.eventPaidAt = room.eventPaidAt && typeof room.eventPaidAt === 'object' ? room.eventPaidAt : {};
+        room.bossReadyAt = room.bossReadyAt && typeof room.bossReadyAt === 'object' ? room.bossReadyAt : {};
+        // Rooms from before Phase 21B: a boss key or a claimed legendary means that boss was beaten
+        room.bossesBeaten = Array.isArray(room.bossesBeaten)
+          ? room.bossesBeaten
+          : [
+              ...new Set([
+                ...Object.keys(BOSS_KEY_BY_REGION).filter((id) => room.bossKeys.includes(BOSS_KEY_BY_REGION[id].id)),
+                ...room.players.flatMap((p) => p.legendaryClaimed ?? []),
+              ]),
+            ];
 
         this.rooms.set(room.code, room);
       }
@@ -871,6 +909,7 @@ export class RoomManager {
       tavernPlays: [],
       subclassHpBonus: 0,
       subclassV: 2,
+      balanceV: BALANCE_VERSION,
       discovered: [],
       collectionClaimed: 0,
       connected: true,
@@ -935,6 +974,7 @@ export class RoomManager {
       riskPasses: room.riskPasses ?? [],
       boardTasks: room.boardTasks ?? [],
       slotBote: room.slotBote ?? SLOT_BOTE_START,
+      bossReadyAt: room.bossReadyAt?.[enemyRegionFor(room.regionId)] ?? 0,
       keyPieces: [...(room.keyPieces ?? [])],
       secretSpotsFound: [...(room.secretSpotsFound ?? [])],
       secretCounts: SECRET_COUNTS,
@@ -1015,8 +1055,9 @@ export class RoomManager {
     const have = this.piecesOf(room, hub);
     const total = key.pieces.length;
     if (have < total) return `🗝️ ¡Fragmento de la ${key.name}! (${have}/${total})`;
-    for (const p of room.players) p.gold = (p.gold ?? 0) + key.reward;
-    return `🗝️ ¡${key.name} completa (${total}/${total})! +${key.reward} oro para cada uno. La puerta del ${REGIONS[key.gateArea]?.name ?? 'Campamento'} se abre.`;
+    const reward = this.cutGold(room, key.reward);
+    for (const p of room.players) p.gold = (p.gold ?? 0) + reward;
+    return `🗝️ ¡${key.name} completa (${total}/${total})! +${reward} oro para cada uno. La puerta del ${REGIONS[key.gateArea]?.name ?? 'Campamento'} se abre.`;
   }
 
   /** Phase 13: a hidden secret spot under the player. Returns the notice, or null. */
@@ -1027,19 +1068,22 @@ export class RoomManager {
     room.secretSpotsFound = room.secretSpotsFound ?? [];
     if (room.secretSpotsFound.includes(spot.id)) return null;
     room.secretSpotsFound.push(spot.id);
-    const xpText = `+${this.grantXp(player, XP_REWARD.secret(player.level ?? 1), room).gained} EXP.`;
+    const xpText = `+${this.grantXp(player, XP_REWARD.secret(this.worldLevel(room)), room).gained} EXP.`;
     if (spot.piece) {
       return `✨ ¡Lugar secreto! ${player.name} encuentra algo entre las raíces. ${this.grantKeyPiece(room, spot.piece) ?? ''} ${xpText}`.replace(/\s+/g, ' ');
     }
     if (spot.gold) {
-      player.gold = (player.gold ?? 0) + spot.gold;
-      return `✨ ¡Lugar secreto! ${player.name} encuentra ${spot.gold} monedas escondidas. ${xpText}`;
+      const gold = this.cutGold(room, spot.gold);
+      player.gold = (player.gold ?? 0) + gold;
+      return `✨ ¡Lugar secreto! ${player.name} encuentra ${gold} monedas escondidas. ${xpText}`;
     }
     if (spot.item) {
-      const label = spot.item === 'potion' ? 'una Poción' : spot.item === 'bomb' ? 'una Bomba' : (ITEMS_BY_ID[spot.item]?.name ?? spot.item);
-      if (!this.addItemToInventory(player, spot.item)) {
-        player.gold = (player.gold ?? 0) + 25;
-        return `✨ ¡Lugar secreto! ${player.name} encuentra ${label}, pero la mochila está llena: la vende por 25 monedas. ${xpText}`;
+      const itemId = this.capItem(room, spot.item);
+      const label = itemId === 'potion' ? 'una Poción' : itemId === 'bomb' ? 'una Bomba' : (ITEMS_BY_ID[itemId]?.name ?? itemId);
+      if (!this.addItemToInventory(player, itemId)) {
+        const sold = this.cutGold(room, 25);
+        player.gold = (player.gold ?? 0) + sold;
+        return `✨ ¡Lugar secreto! ${player.name} encuentra ${label}, pero la mochila está llena: la vende por ${sold} monedas. ${xpText}`;
       }
       return `✨ ¡Lugar secreto! ${player.name} encuentra ${label}. ${xpText}`;
     }
@@ -1173,6 +1217,9 @@ export class RoomManager {
       riskPasses: [],
       boardTasks: [],
       recentEventIds: [],
+      eventPaidAt: {},
+      bossReadyAt: {},
+      bossesBeaten: [],
     };
 
     this.rooms.set(code, room);
@@ -1549,7 +1596,6 @@ export class RoomManager {
       room.roamingMonsters = spawnRoamingMonstersForRegion(targetMap);
       room.visitedRegions = room.visitedRegions ?? ['valderroble'];
       if (!room.visitedRegions.includes(targetMap.id)) room.visitedRegions.push(targetMap.id);
-      this.advanceQuest(room, 'portal');
       this.scheduleSave();
       return {
         type: 'teleported',
@@ -1742,7 +1788,7 @@ export class RoomManager {
         const chest = g.chests.splice(chestIdx, 1)[0];
         const run = g.runs.find((r) => r.id === chest.runId);
         if (run) run.remaining = Math.max(0, run.remaining - 1);
-        openedChest = this.grantChestReward(player, chest.rarity, this.gmMults(room));
+        openedChest = this.grantChestReward(room, player, chest.rarity, this.gmMults(room));
       } else if (g.boss && here(g.boss)) {
         const run = g.runs.find((r) => r.id === g.boss!.runId);
         if (run?.bossRegion) gmFight = { bossRegion: run.bossRegion, bossEventId: run.id };
@@ -1775,8 +1821,9 @@ export class RoomManager {
       if (now >= surpriseReadyAt && Math.random() < 0.06) {
         this.surpriseCooldowns.set(room.code, now + 35_000);
         if (Math.random() < 0.6) {
-          player.gold = (player.gold ?? 0) + 6;
-          mapNotice = `¡Hallazgo en el camino! ${player.name} encontró una bolsita con +6 monedas.`;
+          const found = Math.max(1, this.cutGold(room, 6));
+          player.gold = (player.gold ?? 0) + found;
+          mapNotice = `¡Hallazgo en el camino! ${player.name} encontró una bolsita con +${found} monedas.`;
         } else {
           player.hp = Math.min(player.maxHp, player.hp + 3);
           mapNotice = `¡Fruta silvestre! ${player.name} recuperó +3 de Vida.`;
@@ -1802,13 +1849,30 @@ export class RoomManager {
       const have = room.monsterKeys[room.regionId] ?? 0;
       const tileKey = `${room.code}:${room.regionId}:${nextX},${nextY}`;
       const cooling = now < (this.combatTileCooldowns.get(tileKey) ?? 0);
-      if (have < 2) {
+      const bossLeft = this.bossCooldownText(room);
+      if (bossLeft) {
+        mapNotice = bossLeft;
+      } else if (have < 2) {
         mapNotice = 'Hacen falta 2 llaves de monstruo de este reino.';
       } else if (cooling) {
         mapNotice = 'El jefe todavía se está recuperando.';
       } else {
         room.monsterKeys[room.regionId] = have - 2;
         openBossTile = true;
+      }
+    }
+    // Phase 21B: a fight or event square still resting says so and starts nothing
+    let tileResting = false;
+    const finalBossTile = currentMap.id === 'camara-final' && landedTile === 'combat';
+    if (!hitRoamingMonster && !hitBlueCreature && (landedTile === 'combat' || landedTile === 'captain' || landedTile === 'event')) {
+      const tileKey = `${room.code}:${room.regionId}:${nextX},${nextY}`;
+      const readyAt = (landedTile === 'event' ? this.eventTileCooldowns : this.combatTileCooldowns).get(tileKey) ?? 0;
+      const bossLeft = finalBossTile ? this.bossCooldownText(room) : null;
+      tileResting = now < readyAt || Boolean(bossLeft);
+      if (bossLeft) mapNotice = bossLeft;
+      else if (tileResting) {
+        const left = this.timeLeftText(readyAt - now);
+        mapNotice = landedTile === 'event' ? `Aquí no pasa nada nuevo. Vuelve en ${left}.` : `Aquí ya no quedan enemigos. Vuelve en ${left}.`;
       }
     }
 
@@ -1827,11 +1891,12 @@ export class RoomManager {
       ...(trig?.event ? { triggerEvent: trig.event } : {}),
       ...(trig?.changed || gmTouched ? { stateChanged: true } : {}),
       ...(gmFight && !trigTakesOver ? { gmFight } : {}),
-      steppedOnEventTile: landedTile === 'event' && !trigTakesOver,
+      steppedOnEventTile: landedTile === 'event' && !tileResting && !trigTakesOver,
       steppedOnCombatTile:
         !trigTakesOver &&
+        !tileResting &&
         (landedTile === 'combat' || landedTile === 'captain' || hitRoamingMonster || hitBlueCreature || openBossTile),
-      isBossCombatTile: openBossTile || (currentMap.id === 'camara-final' && landedTile === 'combat'),
+      isBossCombatTile: openBossTile || finalBossTile,
       steppedOnShopTile: landedTile === 'shop',
       steppedOnMinigameTile: landedTile === 'minigame',
       steppedOnSecretQuestionTile: landedTile === 'secret_question',
@@ -1902,7 +1967,7 @@ export class RoomManager {
         }
         case 'gold': {
           const before = player.gold ?? 0;
-          player.gold = Math.max(0, before + action.amount);
+          player.gold = Math.max(0, before + (action.amount > 0 ? this.cutGold(room, action.amount) : action.amount));
           const diff = player.gold - before;
           if (diff > 0) result.notices.push(`💰 ${player.name} recibe ${diff} monedas.`);
           else if (diff < 0) result.notices.push(`💸 ${player.name} pierde ${-diff} monedas.`);
@@ -1994,13 +2059,16 @@ export class RoomManager {
     return [...room.players].sort((a, b) => (a.level ?? 1) - (b.level ?? 1));
   }
 
-  private grantXp(player: PlayerState, amount: number, roomHint?: InternalRoom): { levels: number; gained: number } {
+  /** `cut`: overlevel factor from before a shared reward (default: the one of the room's map now). */
+  private grantXp(player: PlayerState, amount: number, roomHint?: InternalRoom, cut?: number): { levels: number; gained: number } {
     if (amount <= 0) return { levels: 0, gained: 0 };
     player.level = player.level ?? 1;
     // Phase 8: players behind the highest one get x2/x3/x4
     const room = roomHint ?? this.roomOfPlayer(player);
     const mult = (room ? party.catchupMult(player, room.players) : 1) * (player.race === 'Human' ? HUMAN_XP_MULT : 1);
-    const gained = Math.max(1, Math.round(amount * mult));
+    // Phase 21B: the overlevel cut is on all EXP (an Aprendiz ignores it)
+    const over = !room || party.isAprendiz(player, room.players) ? 1 : cut ?? this.overlevelFactor(room);
+    const gained = Math.max(1, Math.round(amount * over * mult));
     player.xp = (player.xp ?? 0) + gained;
     let levels = 0;
     while (player.xp >= xpForNextLevel(player.level)) {
@@ -2033,7 +2101,7 @@ export class RoomManager {
     if (player.level % LEVEL_DICE_STEP === 0) unlocks.push('+1d6 al daño de tus golpes');
 
     const rarity = milestoneChest(player.level);
-    const milestone = rarity ? this.grantMilestoneChest(player, rarity) : null;
+    const milestone = rarity ? this.grantMilestoneChest(player, rarity, room) : null;
     if (!room) return;
 
     // Several levels in one go are shown as one banner
@@ -2059,8 +2127,9 @@ export class RoomManager {
   }
 
   /** Phase 20: chest of a milestone level: gold and an item, no EXP. With a full bag the item is sold, never lost. */
-  private grantMilestoneChest(player: PlayerState, rarity: ItemRarity): MilestoneReward {
-    const loot = this.rollChestLoot(player, rarity);
+  private grantMilestoneChest(player: PlayerState, wanted: ItemRarity, room: InternalRoom | null): MilestoneReward {
+    const rarity = this.capRarity(room, wanted);
+    const loot = this.rollChestLoot(room, player, rarity);
     const def = loot.itemId ? ITEMS_BY_ID[loot.itemId] : undefined;
     const soldFor = def && loot.inventoryFull ? sellPrice(def.rarity) : undefined;
     if (soldFor) player.gold += soldFor;
@@ -2154,7 +2223,7 @@ export class RoomManager {
   }
 
   /** Gold and one item of a chest (no EXP). */
-  private rollChestLoot(player: PlayerState, rarity: ItemRarity, goldMult = 1) {
+  private rollChestLoot(room: InternalRoom | null, player: PlayerState, rarity: ItemRarity, goldMult = 1) {
     const goldByRarity: Record<ItemRarity, number> = {
       comun: 15,
       raro: 30,
@@ -2165,10 +2234,10 @@ export class RoomManager {
     };
     // Same item pool as drops; a "legendario" result gives an épico item + gold. Exclusivos never come from chests.
     const poolRarity: ItemRarity = rarity === 'legendario' || rarity === 'exclusivo' ? 'epico' : rarity;
-    const gold = Math.round(goldByRarity[rarity] * traits.goldMult(player) * goldMult);
+    const gold = Math.round(goldByRarity[rarity] * traits.goldMult(player) * goldMult * (room ? this.overlevelFactor(room) : 1));
     player.gold = (player.gold ?? 0) + gold;
 
-    const pool = gearPool(poolRarity);
+    const pool = gearPool(this.capRarity(room, poolRarity));
     const pickedId = pool[Math.floor(Math.random() * pool.length)];
     const itemDef = pickedId ? ITEMS_BY_ID[pickedId] : undefined;
     const added = itemDef ? this.addItemToInventory(player, itemDef.id) : false;
@@ -2181,9 +2250,9 @@ export class RoomManager {
     };
   }
 
-  private grantChestReward(player: PlayerState, rarity: ItemRarity, mult: { gold: number; xp: number } = { gold: 1, xp: 1 }) {
-    const loot = this.rollChestLoot(player, rarity, mult.gold);
-    const xp = this.grantXp(player, chestXp(rarity, player.level ?? 1) * mult.xp).gained;
+  private grantChestReward(room: InternalRoom, player: PlayerState, rarity: ItemRarity, mult: { gold: number; xp: number } = { gold: 1, xp: 1 }) {
+    const loot = this.rollChestLoot(room, player, rarity, mult.gold);
+    const xp = this.grantXp(player, chestXp(rarity, this.worldLevel(room)) * mult.xp, room).gained;
     return { playerId: player.id, playerName: player.name, rarity, xp, ...loot };
   }
 
@@ -2206,9 +2275,7 @@ export class RoomManager {
 
   /** Phase 6: highest world tier the group has visited (the "normal drop table" outside fights). */
   private highestVisitedTier(room: InternalRoom): number {
-    let tier = 1;
-    for (const id of room.visitedRegions ?? []) tier = Math.max(tier, worldInfo(id)?.tier ?? 1);
-    return tier;
+    return highestTier(room.visitedRegions);
   }
 
   /** Phase 6: tier of a world (special rooms use the highest visited tier). */
@@ -2228,13 +2295,57 @@ export class RoomManager {
     return { tier: info.tier, level };
   }
 
-  /** Phase 6: EXP and gold drop 15% per party level above the world's maxLv (min 10%). */
-  private overlevelFactor(room: InternalRoom, regionId: string): number {
+  /** Level range of a map; special rooms use the highest world the group has visited. */
+  private worldRange(room: InternalRoom, regionId = room.regionId): { minLv: number; maxLv: number } {
     const info = worldInfo(regionId);
-    if (!info) return 1;
-    const above = Math.floor(this.avgPartyLevel(room)) - info.maxLv;
-    if (above <= 0) return 1;
-    return Math.max(OVERLEVEL_REWARD_MIN, 1 - OVERLEVEL_REWARD_CUT * above);
+    if (info) return info;
+    const tier = this.highestVisitedTier(room);
+    const id = (room.visitedRegions ?? []).find((r) => worldInfo(r)?.tier === tier);
+    return (id && worldInfo(id)) || WORLD_LEVELS.valderroble;
+  }
+
+  /** Phase 21B: W = party level clamped to the map's range. All EXP that is not from an enemy uses it. */
+  private worldLevel(room: InternalRoom): number {
+    const { minLv, maxLv } = this.worldRange(room);
+    return Math.max(minLv, Math.min(maxLv, Math.floor(this.avgPartyLevel(room))));
+  }
+
+  /** Phase 21B: all EXP and gold x0.6 per party level above the world's maxLv (min 5%). */
+  private overlevelFactor(room: InternalRoom, regionId = room.regionId): number {
+    return overlevelMult(this.avgPartyLevel(room), this.worldRange(room, regionId).maxLv);
+  }
+
+  private cutGold(room: InternalRoom, gold: number): number {
+    return Math.round(gold * this.overlevelFactor(room));
+  }
+
+  /** Phase 21B: tier-1 worlds give at most raro (boss legendary and exclusive items do not pass through here). */
+  private capRarity(room: InternalRoom | null, rarity: ItemRarity): ItemRarity {
+    if (!room || rarity === 'comun' || rarity === 'exclusivo') return rarity;
+    return this.tierOf(room, room.regionId) <= RARO_CAP_MAX_TIER ? 'raro' : rarity;
+  }
+
+  private capItem(room: InternalRoom, itemId: string): string {
+    const def = ITEMS_BY_ID[itemId];
+    if (!def || this.capRarity(room, def.rarity) === def.rarity) return itemId;
+    const raros = gearPool('raro');
+    const same = raros.filter((id) => ITEMS_BY_ID[id].kind === def.kind);
+    const pool = same.length > 0 ? same : raros;
+    return pool[Math.floor(Math.random() * pool.length)] ?? itemId;
+  }
+
+  private timeLeftText(ms: number): string {
+    return ms <= 59_000 ? `${Math.max(1, Math.ceil(ms / 1000))} s` : `${countdown(ms)} min`;
+  }
+
+  /** Phase 21B: "the boss comes back in..." while the boss of this map rests, or null. */
+  private bossCooldownText(room: InternalRoom): string | null {
+    const left = (room.bossReadyAt?.[enemyRegionFor(room.regionId)] ?? 0) - Date.now();
+    return left > 0 ? `El jefe se está recuperando. Vuelve en ${this.timeLeftText(left)}.` : null;
+  }
+
+  private restBoss(room: InternalRoom): void {
+    room.bossReadyAt = { ...(room.bossReadyAt ?? {}), [enemyRegionFor(room.regionId)]: Date.now() + BOSS_COOLDOWN_MS };
   }
 
   private giveDrop(player: PlayerState, itemId: string): LootDrop | null {
@@ -2246,21 +2357,24 @@ export class RoomManager {
 
   /**
    * Item drops after a win, rolled per player. Normal: 35% by level rarity.
-   * Boss: first win in a region gives its legendary to everyone, later wins 25%.
+   * Boss: the room's first win gives its legendary to everyone, later wins 10%.
    */
   private rollFightLoot(room: InternalRoom, bossRegionId: string | null, eliteFight = false, celestial = false): Record<string, LootDrop[]> {
     const loot: Record<string, LootDrop[]> = {};
     // Phase 6: drops by world, not player level
     const tier = this.tierOf(room, room.regionId);
     const exclusiveId = !bossRegionId && !celestial ? EXCLUSIVE_BY_REGION[areaHub(room.regionId)] : undefined;
+    // Phase 21B: the legendary is guaranteed the first time the room beats the boss
+    room.bossesBeaten = room.bossesBeaten ?? [];
+    const firstWin = Boolean(bossRegionId) && !room.bossesBeaten.includes(bossRegionId as string);
+    if (firstWin) room.bossesBeaten.push(bossRegionId as string);
     for (const p of room.players) {
       const drops: LootDrop[] = [];
       const legendaryId = bossRegionId ? LEGENDARY_BY_REGION[bossRegionId] : undefined;
       if (legendaryId) {
         p.legendaryClaimed = p.legendaryClaimed ?? [];
-        const first = !p.legendaryClaimed.includes(bossRegionId as string);
-        if (first || Math.random() < BOSS_REPEAT_DROP_CHANCE) {
-          if (first) p.legendaryClaimed.push(bossRegionId as string);
+        if (firstWin || Math.random() < BOSS_REPEAT_DROP_CHANCE) {
+          if (!p.legendaryClaimed.includes(bossRegionId as string)) p.legendaryClaimed.push(bossRegionId as string);
           const d = this.giveDrop(p, legendaryId);
           if (d) drops.push(d);
         }
@@ -2268,12 +2382,12 @@ export class RoomManager {
         // Phase 4: elite = guaranteed drop, one rarity step better (max épico)
         const base = this.rollDropRarity(tier);
         const rarity: ItemRarity = base === 'comun' ? 'raro' : 'epico';
-        const pool = gearPool(rarity);
+        const pool = gearPool(this.capRarity(room, rarity));
         const id = pool[Math.floor(Math.random() * pool.length)];
         const d = id ? this.giveDrop(p, id) : null;
         if (d) drops.push(d);
       } else if (Math.random() < NORMAL_DROP_CHANCE) {
-        const pool = gearPool(this.rollDropRarity(tier));
+        const pool = gearPool(this.capRarity(room, this.rollDropRarity(tier)));
         const id = pool[Math.floor(Math.random() * pool.length)];
         const d = id ? this.giveDrop(p, id) : null;
         if (d) drops.push(d);
@@ -2301,7 +2415,7 @@ export class RoomManager {
     if (now < readyAt) return null;
     this.chestTileCooldowns.set(chestKey, now + CHEST_RESPAWN_MS);
 
-    return this.grantChestReward(player, rarity, this.gmMults(room));
+    return this.grantChestReward(room, player, rarity, this.gmMults(room));
   }
 
   public completeMinigame(
@@ -2370,7 +2484,7 @@ export class RoomManager {
       }
     }
 
-    const chest = this.grantChestReward(player, rarity);
+    const chest = this.grantChestReward(room, player, rarity);
     this.scheduleSave();
     return { room, chest };
   }
@@ -2409,6 +2523,7 @@ export class RoomManager {
     }
 
     const expectedRegionId = initialRoom.regionId;
+    let started = false;
     this.pendingEventRooms.add(initialRoom.code);
 
     try {
@@ -2463,9 +2578,12 @@ export class RoomManager {
         ...(currentRoom.recentEventIds ?? []).filter((id) => id !== result.event.id),
       ].slice(0, 12);
 
+      started = true;
       this.scheduleSave();
       return { room: currentRoom };
     } finally {
+      // An event that never opened does not leave its square resting
+      if (!started && tileKey) this.eventTileCooldowns.delete(tileKey);
       this.pendingEventRooms.delete(initialRoom.code);
     }
   }
@@ -2553,7 +2671,19 @@ export class RoomManager {
 
     const hpDelta = winningChoice.effects.hpDelta ?? 0;
     const xpDelta = winningChoice.effects.xpDelta ?? 0;
-    const goldDelta = winningChoice.effects.goldDelta ?? 0;
+    // Phase 21B: the same event pays a room once every 30 min; the overlevel cut is on its EXP and gold
+    const now = Date.now();
+    const paidAt = Object.fromEntries(
+      Object.entries(room.eventPaidAt ?? {}).filter(([, t]) => now - t < EVENT_REPEAT_REWARD_MS)
+    );
+    const known = paidAt[active.event.id] !== undefined;
+    const cut = this.overlevelFactor(room);
+    const baseGold = winningChoice.effects.goldDelta ?? 0;
+    const goldDelta = baseGold > 0 ? (known ? 0 : Math.round(baseGold * cut)) : baseGold;
+    const paysXp = xpDelta > 0 && !known;
+    const eventXp = XP_REWARD.event(this.worldLevel(room));
+    if (paysXp || goldDelta > 0) paidAt[active.event.id] = now;
+    room.eventPaidAt = paidAt;
 
     const xpByPlayer: Record<string, number> = {};
     // Lowest first, so the catch-up multiplier uses the levels from before the event
@@ -2561,8 +2691,8 @@ export class RoomManager {
       if (hpDelta !== 0) {
         p.hp = Math.max(1, Math.min(p.maxHp, p.hp + hpDelta));
       }
-      if (xpDelta > 0) {
-        xpByPlayer[p.id] = this.grantXp(p, XP_REWARD.event(p.level ?? 1), room).gained;
+      if (paysXp) {
+        xpByPlayer[p.id] = this.grantXp(p, eventXp, room, cut).gained;
       }
       if (goldDelta !== 0) {
         p.gold = Math.max(0, (p.gold ?? 0) + goldDelta);
@@ -2575,9 +2705,22 @@ export class RoomManager {
 
     room.activeInternalEvent = null;
     room.phase = 'playing';
-    this.advanceQuest(room, 'event');
     this.noteBoardProgress(room, 'event');
     this.scheduleSave();
+
+    // The texts of events.json carry old amounts: say what was really paid
+    const signed = (n: number): string => (n > 0 ? `+${n}` : String(n));
+    const xpAmounts = [...new Set(Object.values(xpByPlayer))];
+    const parts = [
+      ...(hpDelta ? [`${signed(hpDelta)} PV`] : []),
+      ...(goldDelta ? [`${signed(goldDelta)} oro`] : []),
+      ...(xpAmounts.length > 0 ? [xpAmounts.length === 1 ? `+${xpAmounts[0]} EXP` : 'EXP para cada uno'] : []),
+    ];
+    const noReward = known && (xpDelta > 0 || baseGold > 0);
+    const summary = [
+      ...(noReward ? ['Ya conocéis esta historia: sin recompensa'] : []),
+      ...(parts.length > 0 ? [parts.join(', ')] : noReward ? [] : ['Sin cambios']),
+    ].join('. ');
 
     return {
       eventTitle: active.event.title,
@@ -2585,9 +2728,9 @@ export class RoomManager {
       outcomeNarration: winningChoice.outcomeNarration,
       effects: {
         hpDelta: winningChoice.effects.hpDelta,
-        ...(xpDelta > 0 ? { xpByPlayer } : {}),
-        goldDelta: winningChoice.effects.goldDelta,
-        summary: winningChoice.effects.summary,
+        ...(paysXp ? { xpByPlayer } : {}),
+        goldDelta,
+        summary,
       },
       room: this.toPublicRoom(room),
     };
@@ -2679,22 +2822,26 @@ export class RoomManager {
     }
   }
 
-  private advanceQuest(room: InternalRoom, type: 'combat' | 'portal' | 'event'): string | null {
-    if (!room.quest || room.quest.type !== type) return null;
+  /** Phase 21B: one HUD mission every QUEST_FIGHTS fights won. */
+  private advanceQuest(room: InternalRoom): string | null {
+    if (!room.quest) return null;
     room.quest.progress += 1;
     if (room.quest.progress < room.quest.target) {
       return null;
     }
 
     const completed = room.quest;
+    const cut = this.overlevelFactor(room);
+    const gold = Math.round(completed.rewardGold * cut);
+    const xp = XP_REWARD.request(this.worldLevel(room));
     for (const p of this.lowestFirst(room)) {
-      p.gold = (p.gold ?? 0) + completed.rewardGold;
-      this.grantXp(p, XP_REWARD.request(p.level ?? 1), room);
+      p.gold = (p.gold ?? 0) + gold;
+      this.grantXp(p, xp, room, cut);
     }
 
     const currentIdx = QUEST_ROTATION.findIndex((q) => q.id === completed.id);
     room.quest = createQuestByIndex((currentIdx + 1) % QUEST_ROTATION.length);
-    return `¡Misión completada: "${completed.title}"! (+${completed.rewardGold} monedas y EXP). Nueva misión: "${room.quest.title}".`;
+    return `¡Misión completada: "${completed.title}"! (+${gold} monedas y EXP). Nueva misión: "${room.quest.title}".`;
   }
 
   public startCombatBySocket(socketId: string): { room: InternalRoom } | { error: string } {
@@ -2727,6 +2874,8 @@ export class RoomManager {
 
     const bossErr = this.bossAreaError(room.regionId);
     if (bossErr) return { error: bossErr };
+    const resting = this.bossCooldownText(room);
+    if (resting) return { error: resting };
     const started = this.startCombatForRoom(room.code, undefined, undefined, true);
     if (!started) return { error: 'No se pudo iniciar el combate contra el jefe.' };
     return { room: started };
@@ -2758,7 +2907,11 @@ export class RoomManager {
     }
 
     const now = Date.now();
-    if (!isBlueCreature && tileX !== undefined && tileY !== undefined) {
+    if (isBoss && !gm && this.bossCooldownText(room)) return null;
+    // Phase 21B: only fight squares rest (a roaming monster on grass does not)
+    const startTile = tileX !== undefined && tileY !== undefined ? this.roomTileAt(room, getRegion(room.regionId), tileX, tileY) : undefined;
+    const fightSquare = Boolean(forced) || startTile === 'combat' || startTile === 'captain' || startTile === 'boss';
+    if (!isBlueCreature && fightSquare) {
       const tileKey = `${room.code}:${room.regionId}:${tileX},${tileY}`;
       const cooldownUntil = this.combatTileCooldowns.get(tileKey) ?? 0;
       if (now < cooldownUntil) return null;
@@ -4809,6 +4962,8 @@ export class RoomManager {
     const arenaRegion = regionId || room.regionId;
     const arenaErr = this.bossAreaError(room.regionId);
     if (arenaErr) return { error: arenaErr };
+    const resting = this.bossCooldownText(room);
+    if (resting) return { error: resting };
     const boss = spawnBossForRegion(enemyRegionFor(arenaRegion), room.players.length, this.worldSpawn(room, arenaRegion));
 
     if (!victory) {
@@ -4832,6 +4987,7 @@ export class RoomManager {
     }
 
     const rewards = this.grantFightRewards(room, true, areaHub(room.regionId));
+    this.restBoss(room);
 
     const BOSS_KEY_BY_REGION: Record<string, { id: string; label: string }> = {
       valderroble: { id: 'key_valderroble', label: 'Llave del Roble' },
@@ -4847,7 +5003,7 @@ export class RoomManager {
       keyNotice = ` ¡Conseguisteis la ${keyDef.label}!`;
     }
 
-    this.advanceQuest(room, 'combat');
+    this.advanceQuest(room);
     this.noteBoardProgress(room, 'combat');
     this.scheduleSave();
 
@@ -5812,7 +5968,7 @@ export class RoomManager {
     // Phase 6: normal fight gold uses the enemy level L; over the world's maxLv rewards drop
     const fightRegion = bossRegionId ?? room.regionId;
     const worldLevel = Math.max(1, Math.round(this.worldSpawn(room, fightRegion).level));
-    const cut = celestial ? 1 : this.overlevelFactor(room, fightRegion);
+    const cut = this.overlevelFactor(room, fightRegion);
     // Phase 8: lowest first, so the catch-up multiplier uses the levels from before this fight
     const byLevel = this.lowestFirst(room);
     // Phase 20: fixed EXP from the kind of fight and the enemy level
@@ -5821,16 +5977,13 @@ export class RoomManager {
     // Phase 19: Doble oro / Doble EXP (x2, never stacks)
     const gmMult = this.gmMults(room);
     for (const p of byLevel) {
-      // Phase 8: an Aprendiz ignores the old-world EXP cut
-      const xpCut = party.isAprendiz(p, room.players) ? 1 : cut;
-      const xp = Math.max(1, Math.round(baseXp * xpCut * gmMult.xp));
       const gold = Math.round(
         (bossFight ? normalFightGold(p.level ?? 1) * BOSS_GOLD_MULT : normalFightGold(worldLevel)) *
           traits.goldMult(p) *
           cut *
           gmMult.gold
       );
-      xpByPlayer[p.id] = this.grantXp(p, xp, room).gained;
+      xpByPlayer[p.id] = this.grantXp(p, baseXp * gmMult.xp, room, cut).gained;
       goldByPlayer[p.id] = gold;
       p.gold = (p.gold ?? 0) + gold;
       if (bossFight) {
@@ -5874,7 +6027,7 @@ export class RoomManager {
       const source = combat.isBlueCreature ? 'hunt' : combat.isBoss ? 'boss' : captain ? 'captain' : null;
       if (source) {
         for (const p of room.players) {
-          const d = Math.random() < SCROLL_DROP[source] ? this.giveScroll(p) : null;
+          const d = Math.random() < SCROLL_DROP[source] ? this.giveScroll(room, p) : null;
           if (d) rewards.lootByPlayer[p.id] = [...(rewards.lootByPlayer[p.id] ?? []), d];
         }
       }
@@ -5934,8 +6087,9 @@ export class RoomManager {
         // Phase 10: every boss win gives a Ficha Dorada to each player
         for (const p of room.players) p.goldenTokens = (p.goldenTokens ?? 0) + 1;
         stolenPart += ' +1 Ficha Dorada para cada jugador.';
+        if (!combat.gmFight) this.restBoss(room);
         if (combat.gmFight) {
-          // Phase 19: a game master boss gives no boss key; the boss assault ends
+          // Phase 19: a game master boss gives no boss key (and does not rest); the boss assault ends
           if (combat.gmBossEventId) this.gmEndBossRun(room, combat.gmBossEventId);
         } else if (room.regionId === 'camara-final') {
           room.bossKeys = room.bossKeys ?? [];
@@ -5954,7 +6108,7 @@ export class RoomManager {
           }
         }
       }
-      this.advanceQuest(room, 'combat');
+      this.advanceQuest(room);
       this.noteBoardProgress(room, 'combat');
     } else {
       const map = getRegion(room.regionId);
@@ -5990,11 +6144,10 @@ export class RoomManager {
   }
 
   private finishPvpCombat(room: InternalRoom, winner: PlayerState | null): CombatEndedPayload {
-    const xpGained = winner ? 30 : 0;
-    const goldGained = winner ? 25 : 0;
+    const goldGained = winner ? this.cutGold(room, 25) : 0;
+    const xpGained = winner ? this.grantXp(winner, 30, room).gained : 0;
 
     if (winner) {
-      this.grantXp(winner, xpGained);
       winner.gold = (winner.gold ?? 0) + goldGained;
     }
 
@@ -6243,7 +6396,7 @@ export class RoomManager {
     let summary = '';
     const tier = this.highestVisitedTier(room);
     const dropItem = (): string | undefined => {
-      const pool = gearPool(this.rollDropRarity(tier));
+      const pool = gearPool(this.capRarity(room, this.rollDropRarity(tier)));
       return pool[Math.floor(Math.random() * pool.length)];
     };
 
@@ -6259,9 +6412,10 @@ export class RoomManager {
         player.unlockedMythics = [...owned, mythicId];
         summary = `¡JACKPOT! ${MYTHICS[mythicId].name}, ${MYTHICS[mythicId].title}, y todo el Bote: +${bote} monedas.`;
       } else {
-        const legs = gearPool('legendario');
+        const rarity = this.capRarity(room, 'legendario');
+        const legs = gearPool(rarity);
         itemId = legs[Math.floor(Math.random() * legs.length)];
-        summary = `¡JACKPOT! Un legendario y todo el Bote: +${bote} monedas.`;
+        summary = `¡JACKPOT! Un objeto ${RARITY_LABELS[rarity].toLowerCase()} y todo el Bote: +${bote} monedas.`;
       }
     } else if (triple === 'moneda') {
       prize = 'moneda3';
@@ -6273,9 +6427,10 @@ export class RoomManager {
       summary = '3 Espadas: un objeto del botín.';
     } else if (triple === 'gema') {
       prize = 'gema3';
-      const pool = gearPool('epico');
+      const rarity = this.capRarity(room, 'epico');
+      const pool = gearPool(rarity);
       itemId = pool[Math.floor(Math.random() * pool.length)];
-      summary = '3 Gemas: un objeto épico.';
+      summary = `3 Gemas: un objeto ${RARITY_LABELS[rarity].toLowerCase()}.`;
     } else if (triple === 'pocion') {
       prize = 'pocion3';
       for (const p of room.players) {
@@ -6416,11 +6571,11 @@ export class RoomManager {
       player.inventory.elixir = owned - 1;
       if (player.inventory.elixir <= 0) delete player.inventory.elixir;
       player.hp = player.maxHp;
-      this.grantXp(player, 30);
+      const { gained } = this.grantXp(player, 30, room);
       this.scheduleSave();
       return {
         room,
-        notice: `${player.name} bebió un Elixir Dorado: ¡Vida al máximo y +30 EXP!`,
+        notice: `${player.name} bebió un Elixir Dorado: ¡Vida al máximo y +${gained} EXP!`,
       };
     }
 
@@ -6628,6 +6783,8 @@ export class RoomManager {
     player.itemUpgrades = player.itemUpgrades ?? {};
     const level = player.itemUpgrades[itemId] ?? 0;
     if (level >= FORGE_MAX_LEVEL) return { error: `${def.name} ya está a +${FORGE_MAX_LEVEL}.` };
+    const cap = forgeCap(room.visitedRegions);
+    if (level >= cap) return { error: `Aquí la Forja llega a +${cap}. Visita mundos más difíciles para mejorar más.` };
     const next = level + 1;
     const cost = forgeCostFor(def.rarity, next, player.subclass);
     if ((player.gold ?? 0) < cost) return { error: `No tienes suficientes monedas (cuesta ${cost}).` };
@@ -7169,8 +7326,8 @@ export class RoomManager {
   }
 
   /** A scroll the player does not have yet. With a full bag it is learned on the spot, never lost. */
-  private giveScroll(player: PlayerState): LootDrop | null {
-    const fresh = SCROLL_SKILLS.filter((s) => skillRank(player, s.id) === 0 && !(player.inventory?.[s.id] ?? 0));
+  private giveScroll(room: InternalRoom, player: PlayerState): LootDrop | null {
+    const fresh = SCROLL_SKILLS.filter((s) => this.capRarity(room, s.rarity) === s.rarity && skillRank(player, s.id) === 0 && !(player.inventory?.[s.id] ?? 0));
     const weights = SCROLL_RARITY_WEIGHTS.filter(([rarity]) => fresh.some((s) => s.rarity === rarity));
     let roll = Math.random() * weights.reduce((a, [, w]) => a + w, 0);
     const rarity = weights.find(([, w]) => (roll -= w) < 0)?.[0];
@@ -7267,30 +7424,94 @@ export class RoomManager {
     player.skillPoints -= node.cost;
     player.unlockedSkills.push(node.id);
 
-    if (node.id === 'martial_1') {
-      player.attackMod += 2;
-    } else if (node.id === 'guard_1') {
-      player.ac += 2;
-      player.maxHp += 4;
-      player.hp = Math.min(player.maxHp, player.hp + 4);
-    } else if (node.id === 'martial_3') {
-      player.attackMod += 3;
-    } else if (node.id === 'guard_3') {
-      player.ac += 3;
-      player.maxHp += 6;
-      player.hp = Math.min(player.maxHp, player.hp + 6);
-    } else if (node.id === 'focus_3') {
-      player.luckBonus = (player.luckBonus ?? 0) + 4;
-    } else if (node.id === 'focus_1') {
-      player.attackMod += 1;
-      player.luckBonus = (player.luckBonus ?? 0) + 3;
-    }
+    this.applySkillNodeStats(player, node.id, 1);
 
     this.scheduleSave();
     return {
       room,
       notice: `${player.name} desbloqueó "${node.name}" en el Árbol de Habilidades.`,
     };
+  }
+
+  private applySkillNodeStats(player: PlayerState, id: SkillNodeId, sign: 1 | -1): void {
+    const st = SKILL_NODE_STATS[id];
+    if (!st) return;
+    player.attackMod += sign * (st.atk ?? 0);
+    player.ac += sign * (st.def ?? 0);
+    player.luckBonus = Math.max(0, (player.luckBonus ?? 0) + sign * (st.luck ?? 0));
+    if (st.hp) {
+      player.maxHp = Math.max(1, player.maxHp + sign * st.hp);
+      player.hp = Math.max(1, Math.min(player.maxHp, player.hp + (sign > 0 ? st.hp : 0)));
+    }
+  }
+
+  /** Phase 21B: saves from before the pacing fix go down to level 15 and forge +2, once. Items stay. */
+  private rebalanceOldSave(player: PlayerState): void {
+    if ((player.balanceV ?? 0) >= BALANCE_VERSION) return;
+    player.balanceV = BALANCE_VERSION;
+    const from = player.level ?? 1;
+    const lowered = from > REBALANCE_MAX_LEVEL;
+    if (lowered) {
+      const base = RACE_BASE_STATS[player.race ?? 'Human'] ?? RACE_BASE_STATS.Human;
+      const lost = from - REBALANCE_MAX_LEVEL;
+      let points = 0;
+      for (let l = REBALANCE_MAX_LEVEL + 1; l <= from; l++) {
+        if (skillPointOnLevel(l)) points += 1;
+        if (l % DEF_LEVEL_STEP === 0) player.ac -= 1;
+      }
+      // Never under a plain level 15 (a code can set the level without its stats)
+      const minHp = base.hp + HP_PER_LEVEL * (REBALANCE_MAX_LEVEL - 1) - (player.hpPenalty ?? 0);
+      player.maxHp = Math.max(1, minHp, player.maxHp - HP_PER_LEVEL * lost);
+      player.attackMod = Math.max(base.atk, player.attackMod - ATK_PER_LEVEL * lost);
+      player.level = REBALANCE_MAX_LEVEL;
+      player.xp = 0;
+      // Points already spent come back from the last nodes learned
+      const nodes = [...(player.unlockedSkills ?? [])];
+      let free = player.skillPoints ?? 0;
+      while (free < points && nodes.length > 0) {
+        const id = nodes.pop() as SkillNodeId;
+        this.applySkillNodeStats(player, id, -1);
+        free += SKILL_TREE.find((n) => n.id === id)?.cost ?? 0;
+      }
+      player.unlockedSkills = nodes;
+      player.skillPoints = Math.max(0, free - points);
+      player.talents = cleanTalents(player, player.talents);
+    }
+    let forged = false;
+    const upgrades = { ...(player.itemUpgrades ?? {}) };
+    for (const [id, level] of Object.entries(upgrades)) {
+      if (level <= REBALANCE_MAX_FORGE) continue;
+      forged = true;
+      const kind = ITEMS_BY_ID[id]?.kind ?? '';
+      const diff = this.forgeStat(kind, level, player.subclass) - this.forgeStat(kind, REBALANCE_MAX_FORGE, player.subclass);
+      if (id === player.equippedArmorId) player.ac -= diff;
+      if (id === player.equippedAmuletId) player.luckBonus = Math.max(0, (player.luckBonus ?? 0) - diff);
+      upgrades[id] = REBALANCE_MAX_FORGE;
+    }
+    player.itemUpgrades = upgrades;
+    this.syncSubclassHp(player);
+    player.hp = Math.max(1, Math.min(player.maxHp, player.hp));
+    if (!lowered && !forged) return;
+    const what = [
+      `Tu personaje ${lowered ? 'queda' : 'sigue'} en nivel ${player.level ?? 1}`,
+      ...(forged ? [`tus mejoras de forja ${lowered ? '' : 'quedan '}en +${REBALANCE_MAX_FORGE}`] : []),
+    ].join(' y ');
+    player.rebalanceNotice = `El juego se ha equilibrado. ${what}. Conservas tus objetos.`;
+  }
+
+  /** Phase 21B: rebalance messages to show now, each only once (players connected and exploring). */
+  public drainRebalanceNotices(): Array<{ code: string; playerId: string; text: string }> {
+    const out: Array<{ code: string; playerId: string; text: string }> = [];
+    for (const room of this.rooms.values()) {
+      if (room.phase !== 'playing') continue;
+      for (const p of room.players) {
+        if (!p.connected || !p.rebalanceNotice) continue;
+        out.push({ code: room.code, playerId: p.id, text: p.rebalanceNotice });
+        delete p.rebalanceNotice;
+      }
+    }
+    if (out.length > 0) this.scheduleSave();
+    return out;
   }
 
   private signSavePayload(encoded: string): string {
@@ -7337,6 +7558,7 @@ export class RoomManager {
       atk: player.attackMod,
       rc: player.redeemedCodes ?? [],
       scv: player.subclassV ?? 2,
+      bv: player.balanceV ?? 0,
       shb: player.subclassHpBonus ?? 0,
       sjp: player.slotPity ?? 0,
       sfd: player.goldenTokens ?? 0,
@@ -7463,6 +7685,10 @@ export class RoomManager {
       player.collectionClaimed = Math.max(0, Math.min(COLLECTION_REWARDS.length, Math.floor(Number(parsed.ccl) || 0)));
       this.migrateSubclass(player);
       this.syncSubclassHp(player);
+      // Phase 21B: codes without bv are from before the pacing fix
+      player.balanceV = Math.max(0, Math.floor(Number(parsed.bv) || 0));
+      delete player.rebalanceNotice;
+      this.rebalanceOldSave(player);
 
       this.scheduleSave();
       return {
@@ -7518,6 +7744,7 @@ export class RoomManager {
     player.tavernPlays = [];
     player.subclassHpBonus = 0;
     player.subclassV = 2;
+    player.balanceV = BALANCE_VERSION;
 
     this.scheduleSave();
     return {
@@ -7740,8 +7967,9 @@ export class RoomManager {
 
     const correct = choiceIndex === this.secretQuestion.correctIndex;
     if (correct) {
-      player.gold = (player.gold ?? 0) + 500;
-      this.grantXp(player, 300);
+      const gold = this.cutGold(room, 500);
+      player.gold = (player.gold ?? 0) + gold;
+      const { gained } = this.grantXp(player, 300, room);
 
       const fromMap = getRegion(room.regionId);
       const shipMap = getRegion('nave-rota');
@@ -7759,7 +7987,7 @@ export class RoomManager {
         room,
         correct: true,
         message:
-          '¡Correcto! +500 monedas y +300 EXP. Habéis encontrado los restos de una nave rota... soon...',
+          `¡Correcto! +${gold} monedas y +${gained} EXP. Habéis encontrado los restos de una nave rota... soon...`,
         teleported: {
           fromRegionName: fromMap.name,
           toRegionName: shipMap.name,

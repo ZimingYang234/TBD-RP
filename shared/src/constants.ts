@@ -41,8 +41,20 @@ export const ROAMING_STEP_MS = 2500;
 /** Phase 16: the blue creature ticks twice as often (was 2400 ms); jumps and hiding keep their old pace. */
 export const BLUE_CREATURE_STEP_MS = 1200;
 export const PORTAL_COOLDOWN_MS = 700;
-export const EVENT_TILE_COOLDOWN_MS = 12_000;
-export const COMBAT_TILE_COOLDOWN_MS = 12_000;
+/** Phase 21B: anti-farming. Each event / fight square, per room. */
+export const EVENT_TILE_COOLDOWN_MS = 5 * 60_000;
+export const COMBAT_TILE_COOLDOWN_MS = 90_000;
+/** Phase 21B: the same event pays EXP and gold to a room only once in this time. */
+export const EVENT_REPEAT_REWARD_MS = 30 * 60_000;
+/** Phase 21B: a beaten boss comes back for the room after this time. */
+export const BOSS_COOLDOWN_MS = 20 * 60_000;
+/** "4:05" */
+export function countdown(ms: number): string {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+/** Phase 21B: fights per HUD mission. */
+export const QUEST_FIGHTS = 5;
 export const CHEST_RESPAWN_MS = 45_000;
 export const MINIGAME_COOLDOWN_MS = 20_000;
 /** Minigame tiles (Reflejos, Memoria, Cofre, Acertijos, Arena portal) are off: M tiles become grass. The boss arena (Jefe button) stays. */
@@ -66,10 +78,14 @@ export const BOSS_PORTAL_MIN_LEVEL = 30;
 export const TAVERN_MAX_PLAYS = 3;
 export const TAVERN_WINDOW_MS = 15 * 60 * 1000;
 
-/** Phase 20: EXP needed to pass this level (L1 65, L10 250, L30 905, L60 2520). */
+/** Phase 21B: fights of your level needed to pass it: 3 at level 1, never more than 20. */
+export function fightsPerLevel(level: number): number {
+  return 3 + 17 * (1 - Math.exp(-(Math.max(1, level) - 1) / 7));
+}
+/** Phase 21B: EXP needed to pass this level (L1 55, L10 840, L20 1795, L52 4455). */
 export function xpForNextLevel(level: number): number {
   const l = Math.max(1, level);
-  return Math.round(((2.5 + 0.07 * (l - 1)) * (20 + 6 * l)) / 5) * 5;
+  return Math.round((fightsPerLevel(l) * (15 + 4 * l)) / 5) * 5;
 }
 /** Phase 20: saved EXP always stays under what the level needs (older saves had much bigger needs). */
 export function clampSavedXp(xp: number, level: number): number {
@@ -344,14 +360,15 @@ export const EXCLUSIVE_ELITE_DROP_CHANCE = 0.2;
 
 /** Drops. */
 export const NORMAL_DROP_CHANCE = 0.35;
-export const BOSS_REPEAT_DROP_CHANCE = 0.25;
-/** Phase 6: rarity odds in percent (comun/raro/epico/maldita) by world tier (index = tier - 1). */
+/** Phase 21B: boss legendary after the room's first win (the first one is guaranteed). */
+export const BOSS_REPEAT_DROP_CHANCE = 0.1;
+/** Phase 6: rarity odds in percent (comun/raro/epico/maldita) by world tier (index = tier - 1). Phase 21B: épico halved. */
 export const DROP_RARITY_BY_TIER: Array<[number, number, number, number]> = [
   [80, 20, 0, 0],
-  [40, 52, 8, 0],
-  [12, 55, 31, 2],
-  [0, 40, 55, 5],
-  [0, 40, 55, 5],
+  [40, 56, 4, 0],
+  [12, 70.5, 15.5, 2],
+  [0, 67.5, 27.5, 5],
+  [0, 67.5, 27.5, 5],
 ];
 export function dropOddsForTier(tier: number): [number, number, number, number] {
   return DROP_RARITY_BY_TIER[Math.max(0, Math.min(DROP_RARITY_BY_TIER.length - 1, Math.round(tier) - 1))];
@@ -915,9 +932,13 @@ export const RISK_PASS_GOLD_PER_LEVEL = 20;
 export const RISK_PASS_MIN_LEVEL = 3;
 export const RISK_PASS_MAX_GAP = 5;
 export const RISK_PASS_BLOCKED_REGIONS = ['camara-final', 'sala-secreta'];
-/** Phase 6: EXP and gold drop this much per level above the world's maxLv (min 10%). */
-export const OVERLEVEL_REWARD_CUT = 0.15;
-export const OVERLEVEL_REWARD_MIN = 0.1;
+/** Phase 21B: all EXP and gold x this per party level above the world's maxLv (floor 5%). */
+export const OVERLEVEL_REWARD_CUT = 0.6;
+export const OVERLEVEL_REWARD_MIN = 0.05;
+export function overlevelMult(partyLevel: number, maxLv: number): number {
+  const above = Math.floor(partyLevel) - maxLv;
+  return above <= 0 ? 1 : Math.max(OVERLEVEL_REWARD_MIN, OVERLEVEL_REWARD_CUT ** above);
+}
 export const HEAVY_MULT = 1.6;
 export const BOSS_PHASE2_AT = 0.5;
 export const BOSS_PHASE2_DMG_MULT = 1.2;
@@ -960,23 +981,23 @@ export function potionHeal(maxHp: number): number {
   return Math.max(1, Math.round(maxHp * POTION_HEAL_PCT));
 }
 
-/** Phase 20: fixed EXP by source. e = enemy level, l = player level. */
+/** Fixed EXP by source (Phase 21B amounts). e = enemy level, w = world level: party level clamped to the map's range. */
 export const XP_REWARD = {
-  normal: (e: number) => 20 + 6 * e,
+  normal: (e: number) => 15 + 4 * e,
   eliteMult: 1.5,
-  captain: (e: number) => 60 + 12 * e,
-  boss: (e: number) => 150 + 20 * e,
-  event: (l: number) => 30 + 3 * l,
+  captain: (e: number) => 50 + 10 * e,
+  boss: (e: number) => 120 + 16 * e,
+  event: (w: number) => 20 + 3 * w,
   /** Main story step (Phase 31). */
-  mainQuest: (l: number) => 200 + 10 * l,
+  mainQuest: (w: number) => 200 + 10 * w,
   /** Villager requests (Phase 32) and the repeating "Misión" of the HUD. */
-  request: (l: number) => 50 + 8 * l,
+  request: (w: number) => 30 + 5 * w,
   /** Hunts and collectible sets (Phase 32). */
-  hunt: (l: number) => 100 + 10 * l,
-  collectibleSet: (l: number) => 150 + 10 * l,
-  secret: (l: number) => 20 + 2 * l,
+  hunt: (w: number) => 100 + 10 * w,
+  collectibleSet: (w: number) => 150 + 10 * w,
+  secret: (w: number) => 15 + 2 * w,
   chestPerLevel: 2,
-  chest: { comun: 15, raro: 30, epico: 60, legendario: 100, maldita: 60, exclusivo: 60 } as Record<ItemRarity, number>,
+  chest: { comun: 10, raro: 20, epico: 40, legendario: 70, maldita: 40, exclusivo: 40 } as Record<ItemRarity, number>,
 };
 export type FightKind = 'normal' | 'elite' | 'captain' | 'boss';
 export function fightXp(kind: FightKind, enemyLevel: number): number {
@@ -984,8 +1005,8 @@ export function fightXp(kind: FightKind, enemyLevel: number): number {
   if (kind === 'captain') return XP_REWARD.captain(enemyLevel);
   return Math.round(XP_REWARD.normal(enemyLevel) * (kind === 'elite' ? XP_REWARD.eliteMult : 1));
 }
-export function chestXp(rarity: ItemRarity, level: number): number {
-  return XP_REWARD.chest[rarity] + XP_REWARD.chestPerLevel * level;
+export function chestXp(rarity: ItemRarity, worldLevel: number): number {
+  return XP_REWARD.chest[rarity] + XP_REWARD.chestPerLevel * worldLevel;
 }
 
 /** Phase 20: every MILESTONE_STEP levels: a chest of the next rarity and a new title. */
@@ -1431,7 +1452,7 @@ export const BOSS_AREA_BY_HUB: Record<string, string> = { valderroble: 'valderro
  * Mini worlds use the enemies and boss of their parent region.
  */
 export const WORLD_LEVELS: Record<string, { tier: number; minLv: number; maxLv: number; parent?: string }> = {
-  valderroble: { tier: 1, minLv: 1, maxLv: 8 },
+  valderroble: { tier: 1, minLv: 1, maxLv: 10 },
   solceniza: { tier: 2, minLv: 5, maxLv: 16 },
   ventisca: { tier: 2, minLv: 5, maxLv: 16 },
   'pantano-bruma': { tier: 2, minLv: 5, maxLv: 16 },
@@ -1439,9 +1460,9 @@ export const WORLD_LEVELS: Record<string, { tier: number; minLv: number; maxLv: 
   'ruinas-olvido': { tier: 3, minLv: 15, maxLv: 26 },
   'archipielago-coral': { tier: 3, minLv: 15, maxLv: 26 },
   // Phase 13: Valderroble areas share the hub's tier, levels, drops, exclusive and legendary
-  'valderroble-bosque': { tier: 1, minLv: 1, maxLv: 8, parent: 'valderroble' },
-  'valderroble-mina': { tier: 1, minLv: 1, maxLv: 8, parent: 'valderroble' },
-  'valderroble-campamento': { tier: 1, minLv: 1, maxLv: 8, parent: 'valderroble' },
+  'valderroble-bosque': { tier: 1, minLv: 1, maxLv: 10, parent: 'valderroble' },
+  'valderroble-mina': { tier: 1, minLv: 1, maxLv: 10, parent: 'valderroble' },
+  'valderroble-campamento': { tier: 1, minLv: 1, maxLv: 10, parent: 'valderroble' },
   'santuario-roble': { tier: 3, minLv: 15, maxLv: 26, parent: 'valderroble' },
   'forja-oculta': { tier: 3, minLv: 15, maxLv: 26, parent: 'solceniza' },
   'gruta-hielo': { tier: 3, minLv: 15, maxLv: 26, parent: 'ventisca' },
@@ -1449,6 +1470,22 @@ export const WORLD_LEVELS: Record<string, { tier: number; minLv: number; maxLv: 
   'observatorio-astral': { tier: 4, minLv: 25, maxLv: 32, parent: 'plano-astral' },
   'camara-final': { tier: 5, minLv: 30, maxLv: 34 },
 };
+
+/** Highest world tier among the visited maps (1 at least). */
+export function highestTier(visited: readonly string[] | undefined): number {
+  return Math.max(1, ...(visited ?? []).map((id) => WORLD_LEVELS[id]?.tier ?? 1));
+}
+/** Phase 21B: max forge level by highest visited tier: tier + 1 (Valderroble +2). */
+export function forgeCap(visited: readonly string[] | undefined): number {
+  return Math.min(FORGE_MAX_LEVEL, highestTier(visited) + 1);
+}
+/** Phase 21B: in worlds up to this tier drops are at most raro (except the boss legendary and the exclusive item). */
+export const RARO_CAP_MAX_TIER = 1;
+
+/** Phase 21B: one-time rebalance of saves from before it. */
+export const BALANCE_VERSION = 1;
+export const REBALANCE_MAX_LEVEL = 15;
+export const REBALANCE_MAX_FORGE = 2;
 
 /**
  * Names of the maps listed in the Grimorio (the server map layouts use these names too).

@@ -37,6 +37,15 @@ import {
   FORGE_ARMOR_DEF_PER_LEVEL,
   FORGE_BASE_COST,
   FORGE_MAX_LEVEL,
+  forgeCap,
+  QUEST_FIGHTS,
+  OVERLEVEL_REWARD_CUT,
+  OVERLEVEL_REWARD_MIN,
+  EVENT_REPEAT_REWARD_MS,
+  EVENT_TILE_COOLDOWN_MS,
+  COMBAT_TILE_COOLDOWN_MS,
+  BOSS_COOLDOWN_MS,
+  BOSS_REPEAT_DROP_CHANCE,
   FORGE_SUCCESS_PCT,
   FORGE_WEAPON_DMG_PER_LEVEL,
   FORMATION_ROLES,
@@ -308,10 +317,14 @@ export class GuideModal {
       ['Élite', `x${XP_REWARD.eliteMult} de un combate normal`],
       ['Capitán', `${perLevel(XP_REWARD.captain)} del enemigo`],
       ['Jefe', `${perLevel(XP_REWARD.boss)} del enemigo`],
-      ['Evento', `${perLevel(XP_REWARD.event)} tuyo`],
-      ['Misión', `${perLevel(XP_REWARD.request)} tuyo`],
-      ['Lugar secreto', `${perLevel(XP_REWARD.secret)} tuyo`],
-      ['Cofre', `${(['comun', 'raro', 'epico', 'legendario'] as ItemRarity[]).map((r) => `${RARITY_LABELS[r]} ${XP_REWARD.chest[r]}`).join(', ')} + ${XP_REWARD.chestPerLevel} por nivel tuyo`],
+      ['Evento', `${perLevel(XP_REWARD.event)} del mundo`],
+      ['Misión', `${perLevel(XP_REWARD.request)} del mundo (cada ${QUEST_FIGHTS} combates)`],
+      ['Lugar secreto', `${perLevel(XP_REWARD.secret)} del mundo`],
+      ['Cofre', `${(['comun', 'raro', 'epico', 'legendario'] as ItemRarity[]).map((r) => `${RARITY_LABELS[r]} ${XP_REWARD.chest[r]}`).join(', ')} + ${XP_REWARD.chestPerLevel} por nivel del mundo`],
+    ]) + lines([
+      'Nivel del mundo: el del grupo, sin salir del rango del mapa.',
+      `Si el grupo supera el nivel máximo del mapa, toda la EXP y el oro bajan: x${OVERLEVEL_REWARD_CUT} por cada nivel de más (mínimo ${pct(OVERLEVEL_REWARD_MIN)}).`,
+      `El mismo evento solo da premio una vez cada ${EVENT_REPEAT_REWARD_MS / 60_000} min.`,
     ]));
     add('basico', 'titulos', `Cofres y títulos (cada ${MILESTONE_STEP} niveles)`, table(['Nivel', 'Título', 'Cofre'], PLAYER_TITLES.map((title, i) => {
       const level = (i + 1) * MILESTONE_STEP;
@@ -320,14 +333,14 @@ export class GuideModal {
     })));
     add('basico', 'casillas', 'Casillas del mapa', table(['Casilla', 'Qué hace'], [
       ['Portal', 'Lleva a todo el grupo a otro mapa.'],
-      ['Evento', 'Historia con 3 opciones; votáis juntos.'],
-      ['Combate', 'Pelea por turnos.'],
+      ['Evento', `Historia con 3 opciones; votáis juntos. Vuelve a los ${EVENT_TILE_COOLDOWN_MS / 60_000} min.`],
+      ['Combate', `Pelea por turnos. Vuelve a los ${COMBAT_TILE_COOLDOWN_MS / 1000} s.`],
       ['Tienda', 'Comprar, Forja y vender.'],
       ['Cofre', `Botín aleatorio. Vuelve a los ${Math.round(CHEST_RESPAWN_MS / 1000)} s.`],
       ['Fuente', `Cura al grupo un ${pct(SPRING_HEAL_PCT)}. Una vez cada ${Math.round(SPRING_COOLDOWN_MS / 1000)} s.`],
       ...(MINIGAMES_ENABLED ? [['Minijuego', 'Prueba rápida con premio.']] : []),
       ['Tablón', 'Encargo que abre un portal nuevo.'],
-      ['Jefe', 'Pelea dura en equipo, gran premio.'],
+      ['Jefe', `Pelea dura en equipo, gran premio. Si lo vencéis, vuelve a los ${BOSS_COOLDOWN_MS / 60_000} min.`],
       ['Capitán', 'Élite fijo de un área: fragmento de llave y un objeto raro para cada uno.'],
       ['Lugar secreto', 'Parece hierba y brilla un poco si estás al lado. Oro, un consumible o un fragmento.'],
     ]));
@@ -454,7 +467,7 @@ export class GuideModal {
       const have = defs.filter((d) => found.has(d.id)).length;
       const note =
         rarity === 'legendario'
-          ? 'Los suelta el jefe de cada reino.'
+          ? `Los suelta el jefe de cada reino: seguro la primera vez que lo vence la sala, luego ${pct(BOSS_REPEAT_DROP_CHANCE)}.`
           : rarity === 'exclusivo'
             ? 'Solo caen en su propio mundo.'
             : rarity === 'maldita'
@@ -474,6 +487,7 @@ export class GuideModal {
     }
     add('sets', 'forja', 'Forja', lines([
       `Mejora tu equipo hasta +${FORGE_MAX_LEVEL}. Si falla, pierdes el oro, no el objeto.`,
+      `Límite ahora: +${forgeCap(this.room?.visitedRegions)}. Sube al visitar mundos más difíciles (Valderroble: +${forgeCap([])}).`,
       `Arma: +${pct(FORGE_WEAPON_DMG_PER_LEVEL)} de daño por nivel. Armadura: +${FORGE_ARMOR_DEF_PER_LEVEL} Defensa. Amuleto: +${FORGE_AMULET_LUCK_PER_LEVEL} Suerte.`,
       'El Forjador paga menos, acierta más y sus mejoras valen más.',
     ]) + table(['Nivel', 'Éxito', ...RARITY_ORDER.map((r) => RARITY_LABELS[r])], FORGE_SUCCESS_PCT.map((p, i) => [
