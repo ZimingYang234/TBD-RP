@@ -4,16 +4,17 @@ import {
   MINIMAP_REDRAW_MS,
   MINIMAP_ZOOMS,
   PLAYER_CLASSES,
+  THEME_PALETTES,
   areaHub,
   decodeFog,
+  groundBase,
   isExplored,
   revealFog,
   type PublicRoomState,
   type RegionMap,
+  type ThemePalette,
   type TileType,
 } from '@tbd/shared';
-import { groundBase } from '../game/ground';
-import { THEME_PALETTES, type ThemePalette } from '../game/palettes';
 import { getSavedQuality } from './quality';
 
 /**

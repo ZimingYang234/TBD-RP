@@ -8,3 +8,5 @@ export * from './art.js';
 export * from './decor.js';
 export * from './npcs.js';
 export * from './decorDraw.js';
+export * from './palettes.js';
+export * from './groundBlend.js';
