@@ -1616,9 +1616,10 @@ export const BOSS_TELL_BY_REGION: Record<string, EnemyTellKind> = { valderroble:
 /** Grimorio map order. */
 export const GUIDE_REGION_ORDER = Object.keys(REGION_INFO);
 
-/** Phase 11: collection (Grimorio). Discovered ids: item ids, `boss:<regionId>`, `elite:<trait>`. */
+/** Phase 11: collection (Grimorio). Discovered ids: item ids, `boss:<regionId>`, `elite:<trait>`; Phase 26: `enemy:<picture id>`. */
 export const DISCOVER_BOSS_PREFIX = 'boss:';
 export const DISCOVER_ELITE_PREFIX = 'elite:';
+export const DISCOVER_ENEMY_PREFIX = 'enemy:';
 /** Items that count for the collection (all gear). */
 export const COLLECTION_ITEM_IDS: string[] = Object.keys(ITEMS_BY_ID).filter((id) => isGear(ITEMS_BY_ID[id]));
 /** Rewards at 25/50/75/100% of the items found. */

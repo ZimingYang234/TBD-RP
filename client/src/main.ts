@@ -1101,7 +1101,7 @@ function checkHints(room: PublicRoomState): void {
     hintOnce('talent-points', 'Tienes puntos de talento. Aprende habilidades en Talentos.', '#hud-talents-btn');
   }
   if (me.subclass && SUBCLASSES[me.subclass]) {
-    hintOnce('subclass', `Subclase ${SUBCLASSES[me.subclass].name}: su efecto está en el Grimorio, pestaña Razas.`);
+    hintOnce('subclass', `Subclase ${SUBCLASSES[me.subclass].name}: su efecto está en el Grimorio, sección Razas.`);
   }
   if (me.aprendiz) {
     hintOnce('aprendiz', 'Eres Aprendiz: ganas más EXP y pegas más fuerte hasta alcanzar al grupo.');

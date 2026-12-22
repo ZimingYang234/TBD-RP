@@ -344,7 +344,7 @@ export interface PlayerState {
   balanceV?: number;
   /** Phase 21B: rebalance message the player has not seen yet. */
   rebalanceNotice?: string;
-  /** Phase 11: Grimorio ids found or beaten by the group (item ids, boss:<region>, elite:<trait>). */
+  /** Phase 11: Grimorio ids found, met or beaten by the group (item ids, enemy:<id>, boss:<region>, elite:<trait>). */
   discovered?: string[];
   /** Phase 22: rank (1-3) of each learned skill of the subclass tree. */
   talents?: Record<string, number>;
