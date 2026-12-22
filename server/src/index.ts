@@ -16,6 +16,7 @@ import {
   RACES,
   GM_ANNOUNCE_MAX,
   GM_ELITE_PCT_MAX,
+  ART_SHEETS,
   GM_INVASION_MAX,
   GM_TREASURE_MAX,
   GM_MAX_TRIES,
@@ -78,6 +79,8 @@ app.get('/editor/api/maps', editorAuth, (_req, res) => {
   // Phase 19: the timed events the server is using now, for the "Eventos programados" tab
   res.json({
     ...editorSnapshot(),
+    // Phase 25B: sheets of the "Arte" tab
+    artSheets: ART_SHEETS,
     schedule: loadSchedule(),
     scheduleLimits: { invasionMax: GM_INVASION_MAX, elitePctMax: GM_ELITE_PCT_MAX, treasureMax: GM_TREASURE_MAX },
   });

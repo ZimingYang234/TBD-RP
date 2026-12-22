@@ -59,7 +59,7 @@
   #modeBanner { display: none; padding: 6px 10px; background: #1e3a5f; border: 1px solid #7dd3fc; border-radius: 8px; margin-bottom: 8px; font-size: 0.85rem; }
   /* Phase 18: tabs and content forms */
   .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
-  .tabs button[data-tab=schedule] { flex-basis: 100%; }
+  .tabs button[data-tab=schedule], .tabs button[data-tab=art] { flex-basis: 100%; }
   .tabs button { flex: 1 1 0; min-width: 0; padding: 6px 2px; font-size: 0.74rem; overflow: hidden; text-overflow: ellipsis; }
   .cell .mark.tr { top: 1px; right: 1px; }
   .cell .mark.bl { bottom: 1px; left: 1px; }
@@ -76,7 +76,21 @@
   ul.issues li.info { color: #93c5fd; }
   #contentBody .row label { min-width: 62px; }
   #contentBody input[type=text] { flex: 1; min-width: 0; }
-  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  /* Phase 25B: sprite sheets */
+  #artGrid { display: grid; gap: 10px; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); max-width: 900px; }
+  .art-card { background: #121925; border: 1px solid #34465c; border-radius: 8px; padding: 8px; min-width: 0; }
+  .art-card.off { opacity: 0.55; }
+  .art-card label { display: flex; gap: 6px; align-items: center; font-size: 0.8rem; font-weight: 700; overflow-wrap: anywhere; }
+  .art-pair { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 6px 0; font-size: 0.72rem; color: #9fb3c8; }
+  .art-pair canvas, .art-pair img, .art-none { display: block; border-radius: 6px; image-rendering: pixelated; background: repeating-conic-gradient(#2b3a4d 0 25%, #1d2836 0 50%) 0 0 / 16px 16px; }
+  .art-new { width: 128px; height: 128px; }
+  .art-old { width: 64px; height: 64px; }
+  .art-none { display: flex; align-items: center; justify-content: center; text-align: center; }
+  .art-redo { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 6px; }
+  .art-redo canvas { width: 96px; height: 96px; border-radius: 6px; }
+  .art-err { color: #fca5a5; font-size: 0.78rem; }
+  #artSheetView { max-width: 100%; width: 320px; border-radius: 6px; display: none; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } #schedulePane, #artPane { grid-column: 1 !important; } }
 </style>
 </head>
 <body>
@@ -92,12 +106,18 @@
 <main>
   <div>
     <div class="tabs" id="tabs">
-      <button data-tab="tiles">Casillas</button><button data-tab="content">Contenido</button><button data-tab="enemies">Enemigos</button><button data-tab="schedule" title="Eventos programados">Eventos programados</button>
+      <button data-tab="tiles">Casillas</button><button data-tab="content">Contenido</button><button data-tab="enemies">Enemigos</button><button data-tab="schedule" title="Eventos programados">Eventos programados</button><button data-tab="art">🎨 Arte</button>
     </div>
     <div id="tabSchedule" style="display:none">
       <div class="panel">
         <h2>Eventos programados</h2>
         <p class="hint" style="overflow-wrap:anywhere">Doble oro, Doble EXP, Invasión o Búsqueda del tesoro que se activan solos en todas las salas. Horas de Madrid. Se guarda en <code>server/maps/schedule.json</code>.</p>
+      </div>
+    </div>
+    <div id="tabArt" style="display:none">
+      <div class="panel">
+        <h2>Arte</h2>
+        <p class="hint">Sube una hoja de dibujos con fondo magenta (#FF00FF). El editor la corta en imágenes de 64x64 y las guarda en el juego.</p>
       </div>
     </div>
     <div id="tabContent" style="display:none">
@@ -146,6 +166,26 @@
         <button id="schedDownload" title="Copia de seguridad en tu ordenador">⬇ JSON</button>
       </div>
       <div id="schedStatus" class="hint"></div>
+      <p class="hint">Usa el mismo token de GitHub que los mapas (pestaña Casillas, abajo a la derecha).</p>
+    </div>
+  </div>
+  <div id="artPane" style="display:none; grid-column: 2 / 4">
+    <div class="panel">
+      <h2>Hoja de dibujos</h2>
+      <div class="row"><label for="artSheet">Hoja</label><select id="artSheet" style="flex:0 1 auto"></select>
+        <input type="file" id="artFile" accept="image/png,image/webp,image/jpeg" aria-label="Imagen de la hoja" /></div>
+      <p class="hint" id="artOrder"></p>
+      <canvas id="artSheetView"></canvas>
+      <div id="artMsg" class="hint"></div>
+    </div>
+    <div class="panel">
+      <h2>Resultado</h2>
+      <div id="artGrid"></div>
+    </div>
+    <div class="panel">
+      <h2>Guardar en el juego</h2>
+      <div class="row"><button class="primary" id="artSave" disabled>💾 Guardar en GitHub</button><span id="artCount" class="hint"></span></div>
+      <div id="artStatus" class="hint" role="status"></div>
       <p class="hint">Usa el mismo token de GitHub que los mapas (pestaña Casillas, abajo a la derecha).</p>
     </div>
   </div>
@@ -334,8 +374,13 @@
     // Phase 19: the schedule tab replaces the map and the side panels
     $('tabSchedule').style.display = tab === 'schedule' ? '' : 'none';
     $('schedulePane').style.display = tab === 'schedule' ? '' : 'none';
-    $('colMap').style.display = tab === 'schedule' ? 'none' : '';
-    $('colSide').style.display = tab === 'schedule' ? 'none' : '';
+    // Phase 25B: so does the art tab
+    $('tabArt').style.display = tab === 'art' ? '' : 'none';
+    $('artPane').style.display = tab === 'art' ? '' : 'none';
+    const noMap = tab === 'schedule' || tab === 'art';
+    $('colMap').style.display = noMap ? 'none' : '';
+    $('colSide').style.display = noMap ? 'none' : '';
+    if (tab === 'art') artInit();
     if (tab === 'schedule') renderSchedule();
     const hints = {
       event: 'Toca una casilla ❗ para darle un evento fijo. Sin evento, sale uno al azar como siempre.',
@@ -1125,19 +1170,23 @@
   }
   function status(msg, ok) { $('status').innerHTML = msg; $('status').style.color = ok === false ? '#fca5a5' : ok ? '#86efac' : '#cbd5e1'; }
   function token() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; } }
-  async function gh(method, id, body) {
+  /** A map (or the schedule) file. */
+  function gh(method, id, body) {
+    return ghApi(method, `contents/server/maps/${id}.json` + (method === 'GET' ? `?ref=${BRANCH}` : ''), body);
+  }
+  async function ghApi(method, path, body) {
     const t = token();
     if (!t) throw new Error('Falta el token de GitHub (abre "Token de GitHub" abajo).');
-    const url = `https://api.github.com/repos/${REPO}/contents/server/maps/${id}.json` + (method === 'GET' ? `?ref=${BRANCH}` : '');
-    const res = await fetch(url, {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/${path}`, {
       method,
+      cache: 'no-store', // GitHub lets browsers keep answers for a minute: an old one makes the save fail
       headers: { Authorization: `Bearer ${t}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
     if (method === 'GET' && res.status === 404) return null;
     if (res.status === 401) throw new Error('GitHub no acepta el token (¿caducado o mal copiado?).');
     if (res.status === 403 || res.status === 404) throw new Error('El token no tiene permiso de escritura en TBD-RP.');
-    if (!res.ok) throw new Error(`GitHub respondió ${res.status}.`);
+    if (!res.ok) throw Object.assign(new Error(`GitHub respondió ${res.status}.`), { status: res.status });
     return res.json();
   }
   $('saveBtn').addEventListener('click', async () => {
@@ -1342,6 +1391,358 @@
     renderSchedIssues();
   });
 
+  // ---------- Phase 25B: Arte (sprite sheets -> client/public/art/<folder>/<id>.png) ----------
+  const ART = 64;             // size of each picture
+  const ART_PAD = 2;
+  const ART_COLORS = 32;
+  const ART_KEY_DIST = 90;    // this close to pure magenta is background
+  const ART_NUDGE = 0.03;     // "Rehacer" steps, as a part of the cell
+  const ART_ZOOM = 0.05;
+  let art = null;             // { sheet, bitmap, cells: [{ id, on, dx, dy, grow, redo, out, err, saved }] }
+  let artSaving = false;
+  const artSaved = {};        // "folder/id" -> data URL saved in this visit (the game shows it after the rebuild)
+  const artUnsaved = () => Boolean(art && art.bitmap && art.cells.some((c) => c.on && c.out && !c.saved));
+
+  function artInit() {
+    if (art) return;
+    $('artSheet').innerHTML = data.artSheets.map((s) => `<option value="${esc(s.id)}">${esc(s.id)} (${s.cols}x${s.rows})</option>`).join('');
+    artReset(data.artSheets[0]);
+  }
+  function artReset(sheet) {
+    art = { sheet, bitmap: null, cells: sheet.ids.map((id) => ({ id, on: false, dx: 0, dy: 0, grow: 0, redo: false, out: null, err: '', saved: false })) };
+    $('artSheet').value = sheet.id;
+    $('artFile').value = '';
+    $('artOrder').textContent = `Orden, de izquierda a derecha y de arriba abajo: ${sheet.ids.join(', ')}.`;
+    artMsg('');
+    artStatus('');
+    artRender();
+  }
+  function artMsg(msg, bad) { $('artMsg').textContent = msg; $('artMsg').style.color = bad ? '#fcd34d' : '#9fb3c8'; }
+  function artStatus(msg, ok) { $('artStatus').textContent = msg; $('artStatus').style.color = ok === false ? '#fca5a5' : ok ? '#86efac' : '#cbd5e1'; }
+
+  /** Square of the sheet a cell reads, in sheet pixels. */
+  function artRect(i) {
+    const { sheet, bitmap, cells } = art;
+    const c = cells[i];
+    const cw = bitmap.width / sheet.cols;
+    const ch = bitmap.height / sheet.rows;
+    const w = cw * (1 + c.grow);
+    const h = ch * (1 + c.grow);
+    const cx = (i % sheet.cols + 0.5 + c.dx) * cw;
+    const cy = (Math.floor(i / sheet.cols) + 0.5 + c.dy) * ch;
+    const x = Math.round(cx - w / 2);
+    const y = Math.round(cy - h / 2);
+    return { x, y, w: Math.max(1, Math.round(cx + w / 2) - x), h: Math.max(1, Math.round(cy + h / 2) - y) };
+  }
+
+  /** Magenta -> transparent, and the magenta mixed into the pixels next to it taken out. Returns 1 per kept pixel, 0 per background. */
+  function artKey(px, w, h) {
+    const n = w * h;
+    const keep = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const o = i * 4;
+      const dr = 255 - px[o];
+      const db = 255 - px[o + 2];
+      keep[i] = px[o + 3] >= 128 && dr * dr + px[o + 1] * px[o + 1] + db * db >= ART_KEY_DIST * ART_KEY_DIST ? 1 : 0;
+    }
+    // Distance to the background, only as far as the blended edge goes
+    const radius = Math.max(1, Math.round(Math.min(w, h) / 170));
+    let ring = keep;
+    for (let step = 0; step < radius; step++) {
+      const next = ring.slice();
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = y * w + x;
+          if (!ring[i]) continue;
+          if ((x > 0 && !ring[i - 1]) || (x < w - 1 && !ring[i + 1]) || (y > 0 && !ring[i - w]) || (y < h - 1 && !ring[i + w])) next[i] = 0;
+        }
+      }
+      ring = next;
+    }
+    for (let i = 0; i < n; i++) {
+      const o = i * 4;
+      if (!keep[i]) { px[o + 3] = 0; continue; }
+      px[o + 3] = 255;
+      if (ring[i]) continue;
+      // An edge pixel is (drawing x a) + (magenta x (1 - a)): get both back
+      const spill = Math.min(px[o], px[o + 2]) - px[o + 1];
+      if (spill <= 0) continue;
+      const a = 1 - spill / 255;
+      px[o] = (px[o] - spill) / a;
+      px[o + 1] = px[o + 1] / a;
+      px[o + 2] = (px[o + 2] - spill) / a;
+      px[o + 3] = Math.round(a * 255);
+    }
+    return keep;
+  }
+
+  /** Bounding box of the drawing. Lines with only a speck of noise do not count. */
+  function artBox(keep, w, h) {
+    const rows = new Uint32Array(h);
+    const cols = new Uint32Array(w);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (keep[y * w + x]) { rows[y]++; cols[x]++; }
+    const span = (counts, min) => [counts.findIndex((v) => v >= min), counts.findLastIndex((v) => v >= min)];
+    const [y0, y1] = span(rows, Math.max(1, Math.round(w / 250)));
+    const [x0, x1] = span(cols, Math.max(1, Math.round(h / 250)));
+    return y0 < 0 || x0 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  }
+
+  /** Area-averaging resize of the box into a 64x64 picture, with hard alpha. */
+  function artShrink(px, w, box) {
+    const room = ART - ART_PAD * 2;
+    const scale = Math.min(room / box.w, room / box.h);
+    const tw = Math.max(1, Math.round(box.w * scale));
+    const th = Math.max(1, Math.round(box.h * scale));
+    const ox = Math.floor((ART - tw) / 2);
+    const oy = Math.floor((ART - th) / 2);
+    const out = new Uint8ClampedArray(ART * ART * 4);
+    for (let ty = 0; ty < th; ty++) {
+      const sy0 = (ty * box.h) / th;
+      const sy1 = ((ty + 1) * box.h) / th;
+      for (let tx = 0; tx < tw; tx++) {
+        const sx0 = (tx * box.w) / tw;
+        const sx1 = ((tx + 1) * box.w) / tw;
+        let r = 0, g = 0, b = 0, a = 0;
+        for (let sy = Math.floor(sy0); sy < Math.ceil(sy1); sy++) {
+          const wy = Math.min(sy + 1, sy1) - Math.max(sy, sy0);
+          for (let sx = Math.floor(sx0); sx < Math.ceil(sx1); sx++) {
+            const o = ((box.y + sy) * w + box.x + sx) * 4;
+            const weight = wy * (Math.min(sx + 1, sx1) - Math.max(sx, sx0)) * px[o + 3];
+            r += px[o] * weight; g += px[o + 1] * weight; b += px[o + 2] * weight; a += weight;
+          }
+        }
+        if (a < 127.5 * (sx1 - sx0) * (sy1 - sy0)) continue;
+        const t = ((oy + ty) * ART + ox + tx) * 4;
+        out[t] = r / a; out[t + 1] = g / a; out[t + 2] = b / a; out[t + 3] = 255;
+      }
+    }
+    return out;
+  }
+
+  /** At most 32 colours: median cut, then a few rounds of moving each colour to the middle of its pixels. */
+  function artQuantize(px) {
+    const list = [];
+    const distinct = new Set();
+    for (let o = 0; o < px.length; o += 4) {
+      if (!px[o + 3]) continue;
+      list.push([px[o], px[o + 1], px[o + 2], o]);
+      distinct.add((px[o] << 16) | (px[o + 1] << 8) | px[o + 2]);
+    }
+    if (distinct.size <= ART_COLORS) return;
+    const widest = (box) => {
+      let best = { size: -1, axis: 0 };
+      for (let axis = 0; axis < 3; axis++) {
+        let lo = 255, hi = 0;
+        for (const p of box) { if (p[axis] < lo) lo = p[axis]; if (p[axis] > hi) hi = p[axis]; }
+        if (hi - lo > best.size) best = { size: hi - lo, axis };
+      }
+      return best;
+    };
+    const mean = (box) => [0, 1, 2].map((k) => box.reduce((sum, p) => sum + p[k], 0) / box.length);
+    let boxes = [{ list, ...widest(list) }];
+    while (boxes.length < ART_COLORS) {
+      const pick = boxes.reduce((top, b) => (b.size * Math.sqrt(b.list.length) > top.size * Math.sqrt(top.list.length) ? b : top));
+      if (pick.size <= 0) break;
+      const sorted = [...pick.list].sort((p, q) => p[pick.axis] - q[pick.axis]);
+      const halves = [sorted.slice(0, sorted.length >> 1), sorted.slice(sorted.length >> 1)];
+      boxes = [...boxes.filter((b) => b !== pick), ...halves.map((half) => ({ list: half, ...widest(half) }))];
+    }
+    let palette = boxes.map((b) => mean(b.list));
+    const nearest = (p) => {
+      let best = 0, dist = Infinity;
+      palette.forEach((c, k) => {
+        const d = (c[0] - p[0]) ** 2 + (c[1] - p[1]) ** 2 + (c[2] - p[2]) ** 2;
+        if (d < dist) { dist = d; best = k; }
+      });
+      return best;
+    };
+    for (let round = 0; round < 4; round++) {
+      const groups = palette.map(() => []);
+      for (const p of list) groups[nearest(p)].push(p);
+      palette = palette.map((c, k) => (groups[k].length ? mean(groups[k]) : c));
+    }
+    palette = palette.map((c) => c.map(Math.round));
+    for (const p of list) { const c = palette[nearest(p)]; px[p[3]] = c[0]; px[p[3] + 1] = c[1]; px[p[3] + 2] = c[2]; }
+  }
+
+  function artCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+  /** Part of the sheet as pixels (outside the sheet: transparent). */
+  function artRead(r) {
+    const c = artCanvas(r.w, r.h);
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(art.bitmap, -r.x, -r.y);
+    return ctx.getImageData(0, 0, r.w, r.h).data;
+  }
+  function artCut(i) {
+    const c = art.cells[i];
+    const r = artRect(i);
+    const px = artRead(r);
+    const keep = artKey(px, r.w, r.h);
+    const box = artBox(keep, r.w, r.h);
+    c.saved = false;
+    c.out = null;
+    c.err = '';
+    if (!box) { c.err = 'Casilla vacía: no hay dibujo.'; c.on = false; return; }
+    const out = artShrink(px, r.w, box);
+    artQuantize(out);
+    if (!out.some((v, o) => o % 4 === 3 && v)) { c.err = 'El dibujo es demasiado fino.'; c.on = false; return; }
+    c.out = artCanvas(ART, ART);
+    c.out.getContext('2d').putImageData(new ImageData(out, ART, ART), 0, 0);
+    let kept = 0;
+    for (const v of keep) kept += v;
+    if (kept > keep.length * 0.95) c.err = 'Casi no hay fondo magenta aquí. Revisa la imagen.';
+  }
+
+  /** Small copy of the sheet with the cut lines. */
+  function artDrawSheet() {
+    const view = $('artSheetView');
+    view.style.display = art.bitmap ? 'block' : 'none';
+    if (!art.bitmap) return;
+    const k = Math.min(1, 640 / art.bitmap.width);
+    view.width = Math.round(art.bitmap.width * k);
+    view.height = Math.round(art.bitmap.height * k);
+    const ctx = view.getContext('2d');
+    ctx.drawImage(art.bitmap, 0, 0, view.width, view.height);
+    ctx.lineWidth = 2;
+    art.cells.forEach((c, i) => {
+      const r = artRect(i);
+      ctx.strokeStyle = c.dx || c.dy || c.grow ? '#ffd166' : '#ffffff';
+      ctx.strokeRect(r.x * k + 1, r.y * k + 1, r.w * k - 2, r.h * k - 2);
+    });
+  }
+
+  function artRender() {
+    artDrawSheet();
+    const { sheet, cells, bitmap } = art;
+    const grid = $('artGrid');
+    grid.style.setProperty('--cols', String(sheet.cols));
+    grid.innerHTML = cells.map((c, i) => `
+      <div class="art-card${bitmap && !c.on ? ' off' : ''}" data-i="${i}">
+        <label><input type="checkbox" data-on ${c.on ? 'checked' : ''} ${c.out && !artSaving ? '' : 'disabled'} />${esc(c.id)}</label>
+        <div class="art-pair"><span data-new>${c.out ? 'Nueva' : ''}</span><span data-old>Ahora</span></div>
+        ${c.err ? `<div class="art-err">${esc(c.err)}</div>` : ''}
+        ${c.saved ? '<div class="hint">✅ Guardada</div>' : ''}
+        ${bitmap ? `<button class="mini" data-redo ${artSaving ? 'disabled' : ''} aria-expanded="${c.redo}">Rehacer</button>` : ''}
+        ${bitmap && c.redo ? `<div class="art-redo"><canvas width="96" height="96" title="Trozo de la hoja"></canvas>
+          <button class="mini" data-m="-1,0,0" title="Mover el recorte a la izquierda">◀</button><button class="mini" data-m="1,0,0" title="Mover el recorte a la derecha">▶</button>
+          <button class="mini" data-m="0,-1,0" title="Subir el recorte">▲</button><button class="mini" data-m="0,1,0" title="Bajar el recorte">▼</button>
+          <button class="mini" data-m="0,0,-1" title="Recorte más pequeño">−</button><button class="mini" data-m="0,0,1" title="Recorte más grande">+</button>
+          <button class="mini" data-m="reset">Reiniciar</button></div>` : ''}
+      </div>`).join('');
+    grid.querySelectorAll('[data-i]').forEach((card) => {
+      const i = Number(card.dataset.i);
+      const c = cells[i];
+      if (c.out) { c.out.className = 'art-new'; card.querySelector('[data-new]').prepend(c.out); }
+      const old = new Image();
+      old.className = 'art-old';
+      old.alt = `Imagen actual de ${c.id}`;
+      old.onerror = () => { const none = document.createElement('span'); none.className = 'art-old art-none'; none.textContent = 'Sin imagen'; old.replaceWith(none); };
+      old.src = artSaved[`${sheet.type}/${c.id}`] || `/art/${sheet.type}/${c.id}.png`;
+      card.querySelector('[data-old]').prepend(old);
+      card.querySelector('[data-on]').addEventListener('change', (e) => { c.on = e.target.checked; card.classList.toggle('off', !c.on); artButtons(); });
+      card.querySelector('[data-redo]')?.addEventListener('click', () => { c.redo = !c.redo; artRender(); });
+      const crop = card.querySelector('.art-redo canvas');
+      if (crop) {
+        const r = artRect(i);
+        const k = Math.min(96 / r.w, 96 / r.h);
+        crop.getContext('2d').drawImage(bitmap, r.x, r.y, r.w, r.h, (96 - r.w * k) / 2, (96 - r.h * k) / 2, r.w * k, r.h * k);
+      }
+      card.querySelectorAll('[data-m]').forEach((b) => b.addEventListener('click', () => {
+        if (artSaving) return;
+        const key = b.dataset.m;
+        if (key === 'reset') { c.dx = c.dy = c.grow = 0; }
+        else {
+          const [x, y, z] = key.split(',').map(Number);
+          c.dx = Math.max(-0.5, Math.min(0.5, c.dx + x * ART_NUDGE));
+          c.dy = Math.max(-0.5, Math.min(0.5, c.dy + y * ART_NUDGE));
+          c.grow = Math.max(-0.5, Math.min(0.5, c.grow + z * ART_ZOOM));
+        }
+        artCut(i);
+        c.on = Boolean(c.out);
+        artRender();
+        $('artGrid').querySelector(`[data-i="${i}"] [data-m="${key}"]`)?.focus();
+      }));
+    });
+    artButtons();
+  }
+  function artButtons() {
+    const n = art.cells.filter((c) => c.on && c.out).length;
+    $('artCount').textContent = art.bitmap ? `${n} de ${art.cells.length} marcadas` : 'Sube una hoja primero.';
+    $('artSave').disabled = artSaving || n === 0;
+    $('artSheet').disabled = $('artFile').disabled = artSaving;
+  }
+
+  $('artSheet').addEventListener('change', (e) => {
+    if (artUnsaved() && !confirm('Hay imágenes sin guardar. ¿Cambiar de hoja?')) { e.target.value = art.sheet.id; return; }
+    artReset(data.artSheets.find((s) => s.id === e.target.value));
+  });
+  $('artFile').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const sheet = art.sheet;
+    artMsg('Cortando…');
+    let bitmap;
+    try {
+      bitmap = await createImageBitmap(file, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    } catch {
+      artMsg('No se pudo leer la imagen. Usa un PNG.', true);
+      return;
+    }
+    if (art.sheet !== sheet) return;
+    artReset(sheet);
+    art.bitmap = bitmap;
+    art.cells.forEach((c, i) => { artCut(i); c.on = Boolean(c.out) && !c.err; });
+    const ratio = bitmap.width / sheet.cols / (bitmap.height / sheet.rows);
+    const bad = art.cells.filter((c) => c.err).length;
+    if (bad) artMsg(`${bad} de ${art.cells.length} casillas con avisos. Revisa el fondo magenta y que sea la hoja correcta.`, true);
+    else if (ratio < 0.8 || ratio > 1.25) artMsg(`Las casillas no son cuadradas: esta hoja es de ${sheet.cols} columnas x ${sheet.rows} filas. ¿Es la imagen correcta?`, true);
+    else artMsg(`${file.name}: ${bitmap.width}x${bitmap.height} px.`);
+    artRender();
+  });
+
+  /** All the pictures in one commit, so Render rebuilds once. */
+  async function artCommit(files, message) {
+    const blobs = [];
+    for (const f of files) {
+      artStatus(`Subiendo ${blobs.length + 1}/${files.length}: ${f.path.split('/').pop()}…`);
+      const blob = await ghApi('POST', 'git/blobs', { content: f.base64, encoding: 'base64' });
+      blobs.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha });
+    }
+    artStatus('Guardando…');
+    for (let attempt = 1; ; attempt++) {
+      const ref = await ghApi('GET', `git/ref/heads/${BRANCH}`);
+      if (!ref) throw new Error('El token no tiene permiso en TBD-RP.');
+      const head = await ghApi('GET', `git/commits/${ref.object.sha}`);
+      const tree = await ghApi('POST', 'git/trees', { base_tree: head.tree.sha, tree: blobs });
+      if (tree.sha === head.tree.sha) return false;
+      const commit = await ghApi('POST', 'git/commits', { message, tree: tree.sha, parents: [ref.object.sha] });
+      try {
+        await ghApi('PATCH', `git/refs/heads/${BRANCH}`, { sha: commit.sha });
+        return true;
+      } catch (err) {
+        // Someone saved in between: build the commit again on top of it
+        if (err.status !== 422 && err.status !== 409 || attempt >= 3) throw err;
+      }
+    }
+  }
+  $('artSave').addEventListener('click', async () => {
+    const { sheet } = art;
+    const chosen = art.cells.filter((c) => c.on && c.out);
+    if (!chosen.length || artSaving) return;
+    artSaving = true;
+    artRender();
+    try {
+      const files = chosen.map((c) => ({ c, url: c.out.toDataURL('image/png'), path: `client/public/art/${sheet.type}/${c.id}.png` }));
+      const changed = await artCommit(files.map((f) => ({ path: f.path, base64: f.url.split(',')[1] })), `Editor: update art ${sheet.id} (${files.length})`);
+      files.forEach((f) => { f.c.saved = true; artSaved[`${sheet.type}/${f.c.id}`] = f.url; });
+      artStatus(changed ? `✅ ${files.length} imágenes guardadas. Render las publicará en 3-5 minutos.` : 'Estas imágenes ya estaban guardadas.', true);
+    } catch (err) {
+      artStatus('⛔ ' + err.message + ' No se ha guardado ninguna imagen.', false);
+    }
+    artSaving = false;
+    artRender();
+  });
+
   // ---------- Misc ----------
   $('regionSel').addEventListener('change', (e) => { cur = e.target.value; viewId = cur; mode = 'edit'; hero = null; walkState = null; selPortal = -1; sel = null; moving = false; pickSwitch = -1; render(); });
   $('undoBtn').addEventListener('click', undo);
@@ -1350,7 +1751,7 @@
     if (!dirty.has(cur) || !confirm('¿Quitar los cambios sin guardar de este mapa?')) return;
     delete drafts[cur]; dirty.delete(cur); selPortal = -1; fillRegionSelect(); render();
   });
-  window.addEventListener('beforeunload', (e) => { if (dirty.size || schedDirty) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => { if (dirty.size || schedDirty || artUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
 
   fetch('/editor/api/maps', { credentials: 'same-origin' })
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })

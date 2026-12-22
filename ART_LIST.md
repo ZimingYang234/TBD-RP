@@ -7,6 +7,20 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 `[x]` = the file exists. Done: 0/207.
 
+## Sheets
+
+Several drawings in one image on a solid magenta (#FF00FF) background, left to right and top to bottom in this order.
+Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
+
+- **characters** (3 columns x 3 rows): fighter_human, fighter_elf, fighter_dwarf, wizard_human, wizard_elf, wizard_dwarf, rogue_human, rogue_elf, rogue_dwarf
+- **items-1** (3 columns x 3 rows): potion, bomb, elixir, scroll_gust, scroll_oak, scroll_bolt, scroll_song, scroll_dragon, scroll_eclipse
+- **items-2** (3 columns x 3 rows): weapon_rusty, weapon_club, weapon_chipped, weapon_elven, weapon_bloody, weapon_crossbow, weapon_fiery, weapon_ice, weapon_sister
+- **items-3** (3 columns x 3 rows): weapon_titan_hammer, weapon_hydra_fang, weapon_astral, weapon_reaper, weapon_warg_fang, weapon_ash_sting, weapon_giant_pincer, armor_leather, armor_patched
+- **items-4** (3 columns x 3 rows): armor_woodshield, armor_steel, armor_thorns, armor_light, armor_embers, armor_glacial, armor_twin, armor_frost_mantle, armor_eternal
+- **items-5** (3 columns x 3 rows): armor_leviathan, armor_damned, armor_yeti_hide, armor_gargoyle_wings, amulet_clover, amulet_wolf, amulet_purse, amulet_dice, amulet_flask
+- **items-6** (3 columns x 3 rows): amulet_whistle, amulet_ember, amulet_blackflake, amulet_bond, amulet_goblin_crown, amulet_ash_heart, amulet_emperor_eye, amulet_blood_pact, amulet_witch_cauldron
+- **items-7** (2 columns x 1 rows): amulet_sentinel_lens, amulet_quartz_core
+
 ## Characters (class_race)
 
 - [ ] `characters/fighter_human.png` — Guerrero Humano — human knight in steel armor with a red plume, sword and shield
