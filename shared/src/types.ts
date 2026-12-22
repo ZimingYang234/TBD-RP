@@ -898,6 +898,8 @@ export interface PublicRoomState {
   keyPieces?: string[];
   /** Phase 13: hidden secret spots already found (ids). */
   secretSpotsFound?: string[];
+  /** Phase 24B: explored squares of the current map (see fog.ts). */
+  explored?: string;
   /** Phase 18: how many secret spots (without key pieces) each map has, for the Grimorio. */
   secretCounts?: Record<string, number>;
   /** Phase 18: enemy names of maps whose enemy list was set in the editor, for the Grimorio. */

@@ -292,6 +292,8 @@ export class GuideModal {
     // ---------------- Básico
     add('basico', 'controles', 'Controles', lines([
       '<strong>Moverse:</strong> clic en el mapa, WASD o Flechas.',
+      '<strong>Mapa:</strong> tecla M o toca el minimapa. Se descubre al caminar y se comparte con el grupo.',
+      '<strong>Estrella dorada:</strong> tu próximo objetivo en el mapa.',
       '<strong>Grimorio:</strong> tecla G o botón 📖. También en combate (botón i).',
       '<strong>Tutorial:</strong> botón "? Tutorial" para repetir la práctica.',
       '<strong>Calidad:</strong> arriba; usa Baja si va lento.',

@@ -326,6 +326,9 @@ import {
   type GmEventKind,
   type GmEventPublic,
   type GmStartEventPayload,
+  decodeFog,
+  encodeFog,
+  revealFog,
 } from '@tbd/shared';
 
 /** Phase 19: one live or timed event running in a room (memory only, never saved). */
@@ -411,6 +414,8 @@ export interface InternalRoom {
   keyPieces?: string[];
   /** Phase 13: hidden secret spots already found. */
   secretSpotsFound?: string[];
+  /** Phase 24B: explored squares of each map (regionId -> bitmask, see shared fog.ts). */
+  explored?: Record<string, string>;
   /** Phase 16/17: 2 = Valderroble maps saved on the 40x30 grid, 4 = 80x60 (missing = old 20x15 save). */
   mapScale?: number;
   /** Phase 18: "once" triggers already used ("regionId:triggerId"). */
@@ -780,6 +785,7 @@ export class RoomManager {
         if (room.blueCreature) room.blueCreature.tier = room.blueCreature.tier ?? 1;
         this.migrateAreas(room);
         this.migrateBigMaps(room);
+        room.explored = room.explored && typeof room.explored === 'object' ? room.explored : {};
         for (const p of room.players) {
           if (!p.race) p.race = 'Human';
           if (p.subclass === undefined) p.subclass = null;
@@ -977,6 +983,7 @@ export class RoomManager {
       bossReadyAt: room.bossReadyAt?.[enemyRegionFor(room.regionId)] ?? 0,
       keyPieces: [...(room.keyPieces ?? [])],
       secretSpotsFound: [...(room.secretSpotsFound ?? [])],
+      explored: this.exploreAround(room),
       secretCounts: SECRET_COUNTS,
       mapEnemies: MAP_ENEMY_NAMES,
       ...this.gmPublic(room),
@@ -1035,6 +1042,25 @@ export class RoomManager {
     room.unlockedPortals = (room.unlockedPortals ?? []).map(scaleKey);
     for (const task of room.boardTasks ?? []) task.portalKey = scaleKey(task.portalKey);
     room.mapScale = BIG_MAP_SCALE;
+  }
+
+  /**
+   * Phase 24B: opens the fog around every player on the current map. Runs on each step and before
+   * each room state, so portals, respawns and late friends count too. Returns the map's bitmask.
+   */
+  private exploreAround(room: InternalRoom): string {
+    const map = getRegion(room.regionId);
+    room.explored = room.explored ?? {};
+    const mask = decodeFog(room.explored[map.id], map.width, map.height);
+    let opened = 0;
+    for (const p of room.players) {
+      if (p.regionId === map.id) opened += revealFog(mask, map.width, map.height, p.x, p.y).length;
+    }
+    if (opened > 0 || !room.explored[map.id]) {
+      room.explored[map.id] = encodeFog(mask);
+      this.scheduleSave();
+    }
+    return room.explored[map.id];
   }
 
   /** Phase 13: pieces of a hub's key the room has. */
@@ -1726,6 +1752,7 @@ export class RoomManager {
     this.lastMoveAt.set(player.id, now);
     player.x = nextX;
     player.y = nextY;
+    this.exploreAround(room);
 
     const portal = findPortalAt(currentMap, nextX, nextY);
     if (portal) {
