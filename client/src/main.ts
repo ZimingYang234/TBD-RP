@@ -34,6 +34,8 @@ import {
   type PublicRoomState,
   type GiftReceivedPayload,
   type LevelUpPayload,
+  talentPointsLeft,
+  treeOf,
 } from '@tbd/shared';
 import './style.css';
 import {
@@ -53,6 +55,7 @@ import { hintOnce } from './ui/hints';
 import { InventoryModal } from './ui/inventoryModal';
 import { ChestModal } from './ui/chestModal';
 import { SkillTreeModal } from './ui/skillTreeModal';
+import { TalentModal } from './ui/talentModal';
 import { MinigameModal } from './ui/minigameModal';
 import { ArenaModal } from './ui/arenaModal';
 import { ProgressModal } from './ui/progressModal';
@@ -338,6 +341,9 @@ const combatModal = new CombatModal({
   onAction: (action, targetId, qteScore) => {
     socket.emit('combat_action', { action, targetId, qteScore });
   },
+  onLoadout: (skills) => {
+    socket.emit('set_loadout', { skills });
+  },
   onDodge: (quality) => {
     socket.emit('combat_dodge', { quality });
   },
@@ -377,6 +383,9 @@ const shopModal = new ShopModal({
   },
   onSell: (itemId) => {
     socket.emit('sell_item', { itemId });
+  },
+  onRespec: () => {
+    socket.emit('respec_talents');
   },
   onLiftCurse: (slot) => {
     socket.emit('lift_curse', { slot });
@@ -439,6 +448,23 @@ const skillTreeModal = new SkillTreeModal({
     syncInputLock();
   },
 });
+
+const talentModal = new TalentModal({
+  onLearn: (skillId) => {
+    socket.emit('learn_talent', { skillId });
+  },
+  onRespec: () => {
+    socket.emit('respec_talents');
+  },
+  onClosed: () => {
+    syncInputLock();
+  },
+});
+
+/** Phase 22: free talent points, 0 while the player has no tree. */
+function freeTalentPoints(p: PublicRoomState['players'][number] | undefined): number {
+  return p && treeOf(p.subclass).length > 0 ? talentPointsLeft(p) : 0;
+}
 
 const minigameModal = new MinigameModal({
   onComplete: (payload) => {
@@ -565,6 +591,7 @@ function syncInputLock(): void {
     chestModal.isOpen() ||
     levelUpBanner.isOpen() ||
     skillTreeModal.isOpen() ||
+    talentModal.isOpen() ||
     minigameModal.isOpen() ||
     arenaModal.isOpen() ||
     progressModal.isOpen() ||
@@ -591,6 +618,7 @@ function requestMove(dir: Direction): boolean {
     chestModal.isOpen() ||
     levelUpBanner.isOpen() ||
     skillTreeModal.isOpen() ||
+    talentModal.isOpen() ||
     minigameModal.isOpen() ||
     arenaModal.isOpen() ||
     progressModal.isOpen() ||
@@ -663,7 +691,10 @@ function renderGameShell(room: PublicRoomState): void {
               <button type="button" id="hud-shop-btn" class="btn btn-shop-outline">Tienda</button>
               <button type="button" id="hud-bag-btn" class="btn btn-secondary">Mochila (0/5)</button>
             </div>
-            <button type="button" id="hud-skills-btn" class="btn btn-special-outline">Árbol de Habilidades</button>
+            <div class="hud-combat-row">
+              <button type="button" id="hud-skills-btn" class="btn btn-special-outline">Habilidades</button>
+              <button type="button" id="hud-talents-btn" class="btn btn-special-outline">Talentos</button>
+            </div>
             <div class="map-legend">
               <span class="legend-chip"><span class="legend-dot dot-portal"></span>Portal</span>
               <span class="legend-chip"><span class="legend-dot dot-event"></span>Evento</span>
@@ -758,6 +789,13 @@ function renderGameShell(room: PublicRoomState): void {
     document.querySelector('#hud-bag-btn')?.addEventListener('click', () => {
       if (currentRoom && currentRoom.phase === 'playing') {
         inventoryModal.show(currentRoom, myPlayerId);
+        syncInputLock();
+      }
+    });
+
+    document.querySelector('#hud-talents-btn')?.addEventListener('click', () => {
+      if (currentRoom && currentRoom.phase === 'playing') {
+        talentModal.show(currentRoom, myPlayerId);
         syncInputLock();
       }
     });
@@ -860,6 +898,7 @@ function renderGameShell(room: PublicRoomState): void {
   tavernModal.render(room, myPlayerId);
   inventoryModal.render(room, myPlayerId);
   skillTreeModal.render(room, myPlayerId);
+  talentModal.render(room, myPlayerId);
   syncInputLock();
 }
 
@@ -879,7 +918,7 @@ function updateGameHud(room: PublicRoomState): void {
     room.bossKeys?.length ?? 0,
     ...room.players.map(
       (p) =>
-        `${p.id}:${p.hp}:${p.maxHp}:${p.ac}:${p.attackMod}:${p.gold}:${p.xp}:${p.level}:${p.connected}:${p.catchupMult ?? 1}:${p.luckBonus ?? 0}:${p.skillPoints ?? 0}:${p.equippedWeaponId ?? ''}:${p.equippedArmorId ?? ''}:${p.equippedAmuletId ?? ''}:${Object.keys(p.inventory ?? {}).length}`
+        `${p.id}:${p.hp}:${p.maxHp}:${p.ac}:${p.attackMod}:${p.gold}:${p.xp}:${p.level}:${p.connected}:${p.catchupMult ?? 1}:${p.luckBonus ?? 0}:${p.skillPoints ?? 0}:${freeTalentPoints(p)}:${p.equippedWeaponId ?? ''}:${p.equippedArmorId ?? ''}:${p.equippedAmuletId ?? ''}:${Object.keys(p.inventory ?? {}).length}`
     ),
   ].join('|');
 
@@ -933,8 +972,15 @@ function updateGameHud(room: PublicRoomState): void {
   if (skillsBtn) {
     const me = room.players.find((p) => p.id === myPlayerId);
     const pts = me?.skillPoints ?? 0;
-    skillsBtn.textContent = pts > 0 ? `Habilidades (${pts} pt${pts === 1 ? '' : 's'})` : 'Árbol de Habilidades';
+    skillsBtn.textContent = pts > 0 ? `Habilidades (${pts} pt${pts === 1 ? '' : 's'})` : 'Habilidades';
     skillsBtn.disabled = room.phase !== 'playing';
+  }
+
+  const talentsBtn = document.querySelector<HTMLButtonElement>('#hud-talents-btn');
+  if (talentsBtn) {
+    const pts = freeTalentPoints(room.players.find((p) => p.id === myPlayerId));
+    talentsBtn.textContent = pts > 0 ? `Talentos (${pts} pt${pts === 1 ? '' : 's'})` : 'Talentos';
+    talentsBtn.disabled = room.phase !== 'playing';
   }
 
   const questEl = document.querySelector<HTMLElement>('#hud-quest-box');
@@ -1041,6 +1087,9 @@ function checkHints(room: PublicRoomState): void {
   if ((me.skillPoints ?? 0) > 0) {
     hintOnce('skill-points', 'Tienes puntos de habilidad. Gástalos en el Árbol de Habilidades.', '#hud-skills-btn');
   }
+  if (freeTalentPoints(me) > 0) {
+    hintOnce('talent-points', 'Tienes puntos de talento. Aprende habilidades en Talentos.', '#hud-talents-btn');
+  }
   if (me.subclass && SUBCLASSES[me.subclass]) {
     hintOnce('subclass', `Subclase ${SUBCLASSES[me.subclass].name}: su efecto está en el Grimorio, pestaña Razas.`);
   }
@@ -1114,6 +1163,7 @@ function renderApp(): void {
   inventoryModal.hide();
   chestModal.hide();
   skillTreeModal.hide();
+  talentModal.hide();
   minigameModal.hide();
   arenaModal.hide();
   progressModal.hide();

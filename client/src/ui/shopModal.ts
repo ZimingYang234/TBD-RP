@@ -10,7 +10,9 @@ import {
   forgeCostFor,
   forgeSuccessFor,
   isGear,
+  respecCost,
   sellPrice,
+  talentPointsSpent,
   type EquipSlot,
   type PublicPlayerState,
   type PublicRoomState,
@@ -24,6 +26,8 @@ export interface ShopModalCallbacks {
   onForge: (slot: EquipSlot) => void;
   onSell: (itemId: string) => void;
   onLiftCurse: (slot: EquipSlot) => void;
+  /** Phase 22: resets the talents for gold (level 10+). */
+  onRespec: () => void;
   onClosed: () => void;
 }
 
@@ -39,6 +43,7 @@ export class ShopModal {
   private overlayEl: HTMLElement | null = null;
   private open = false;
   private tab: ShopTab = 'shop';
+  private confirmRespec = false;
   private lastRoom: PublicRoomState | null = null;
   private lastPlayerId: string | null = null;
 
@@ -51,6 +56,7 @@ export class ShopModal {
   public show(room: PublicRoomState, myPlayerId: string | null): void {
     this.open = true;
     this.tab = 'shop';
+    this.confirmRespec = false;
     this.render(room, myPlayerId);
   }
 
@@ -124,6 +130,19 @@ export class ShopModal {
       `;
     }).join('');
 
+    const respec = respecCost(me.level ?? 1);
+    const respecHtml =
+      respec > 0 && talentPointsSpent(me) > 0
+        ? `
+        <div class="shop-item-row">
+          <div class="shop-item-info">
+            <div class="shop-item-head"><strong>🔄 Reiniciar talentos</strong></div>
+            <div class="shop-item-desc">Recuperas todos tus puntos de talento. Los pergaminos no se pierden.</div>
+          </div>
+          <button type="button" class="btn" id="shop-respec-btn" ${myGold < respec ? 'disabled' : ''}>${this.confirmRespec ? '¿Seguro?' : `${respec} monedas`}</button>
+        </div>`
+        : '';
+
     this.overlayEl.innerHTML = `
       <div class="modal-card shop-modal-card" role="dialog" aria-modal="true" aria-labelledby="shop-title">
         <div class="modal-header">
@@ -148,7 +167,7 @@ export class ShopModal {
         </div>
 
         <div class="shop-items-list">${
-          this.tab === 'forge' ? this.forgeHtml(me) : this.tab === 'sell' ? this.sellHtml(me) : itemsHtml
+          this.tab === 'forge' ? this.forgeHtml(me) : this.tab === 'sell' ? this.sellHtml(me) : itemsHtml + respecHtml
         }</div>
 
         <div class="modal-footer" style="justify-content: space-between; flex-wrap: wrap;">
@@ -169,6 +188,11 @@ export class ShopModal {
       });
     });
 
+    this.overlayEl.querySelector('#shop-respec-btn')?.addEventListener('click', () => {
+      if (this.confirmRespec) this.callbacks.onRespec();
+      this.confirmRespec = !this.confirmRespec;
+      this.render(this.lastRoom, this.lastPlayerId);
+    });
     this.overlayEl.querySelectorAll<HTMLButtonElement>('.shop-tab').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.tab = (btn.dataset.tab as ShopTab) ?? 'shop';

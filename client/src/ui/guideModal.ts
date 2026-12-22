@@ -124,6 +124,14 @@ import {
   type ItemRarity,
   type PublicRoomState,
   type SubclassId,
+  LOADOUT_MAX,
+  LOADOUT_MS,
+  SCROLL_DROP,
+  SCROLL_SKILLS,
+  TALENT,
+  TREE_PATHS,
+  skillText,
+  treeOf,
 } from '@tbd/shared';
 import { hintsEnabled, setHintsEnabled } from './hints';
 
@@ -287,6 +295,7 @@ export class GuideModal {
     add('basico', 'niveles', 'Niveles y botones', lines([
       'Ganas EXP en combates, eventos, misiones, cofres y lugares secretos.',
       'Puntos de habilidad: 1 cada 2 niveles hasta el 10, luego cada 3.',
+      `Puntos de talento: 1 cada ${TALENT.levelStep} niveles, hasta ${TALENT.cap}.`,
       `Subclase al llegar a nivel ${SUBCLASS_MIN_LEVEL}.`,
       ...(Object.keys(COMBAT_GROUP_UNLOCK) as CombatGroup[]).map(
         (g) => `Botón <strong>${COMBAT_GROUP_NAMES[g]}</strong>: nivel ${COMBAT_GROUP_UNLOCK[g]}.`
@@ -364,15 +373,15 @@ export class GuideModal {
       'Nadie pierde dos turnos seguidos.',
     ]));
     add('combate', 'estados-origen', 'Quién pone cada estado', table(['Estado', 'Origen'], [
-      ['🔥 Quemadura', 'Bola de Fuego, ataques en área de jefes, algunos golpes pesados y objetos.'],
-      ['☠️ Veneno', 'Mordisco del Lobo Huargo, otros golpes pesados y objetos.'],
-      ['💫 Aturdido', `Explosivo del Trasgo Minero. Descarga Certera (${pct(STATUS_TUNING.pierceStunChance)}, jefes ${pct(STATUS_TUNING.pierceStunChanceBoss)}).`],
-      ['❄️ Congelado', 'Señor de la Escarcha y Manto Helado.'],
-      ['😡 Furia', 'El cuerno de Gruk, a sus trasgos.'],
-      ['💔 Débil', 'Golpe Furtivo y golpes pesados de hielo, sirenas y brujas.'],
-      ['🐌 Lento', 'Tajo Sísmico y golpe pesado del Yeti.'],
-      ['🛡️ Escudo', `Escudo de Grupo (${pct(STATUS_TUNING.groupShieldHp)} de vida) y enemigos que se escudan (${pct(STATUS_TUNING.enemyShieldHp)}).`],
-      ['💚 Regeneración', `Rescate: el aliado vuelve con ${STATUS_TUNING.rescueRegenTurns} turnos.`],
+      ['🔥 Quemadura', 'Bola de Fuego, talentos de Fuego, ataques en área de jefes, algunos golpes pesados y objetos.'],
+      ['☠️ Veneno', 'Talentos de Veneno, mordisco del Lobo Huargo, otros golpes pesados y objetos.'],
+      ['💫 Aturdido', `Explosivo del Trasgo Minero. Descarga Certera (${pct(STATUS_TUNING.pierceStunChance)}, jefes ${pct(STATUS_TUNING.pierceStunChanceBoss)}). Juicio Real y Rayo Certero.`],
+      ['❄️ Congelado', 'Señor de la Escarcha, Manto Helado y talentos de Hielo.'],
+      ['😡 Furia', 'El cuerno de Gruk, a sus trasgos. Talentos de Mando.'],
+      ['💔 Débil', 'Golpe Furtivo, Plaga Final, Eclipse y golpes pesados de hielo, sirenas y brujas.'],
+      ['🐌 Lento', 'Tajo Sísmico, Esquirla y golpe pesado del Yeti.'],
+      ['🛡️ Escudo', `Escudo de Grupo (${pct(STATUS_TUNING.groupShieldHp)} de vida), talentos de Escudo, Barrera Arcana, Piel de Roble y enemigos que se escudan (${pct(STATUS_TUNING.enemyShieldHp)}).`],
+      ['💚 Regeneración', `Rescate: el aliado vuelve con ${STATUS_TUNING.rescueRegenTurns} turnos. Piel de Roble.`],
     ]));
 
     // ---------------- Razas
@@ -392,6 +401,35 @@ export class GuideModal {
       esc(n.branch),
       String(n.cost),
       esc(n.description),
+    ])));
+
+    // Phase 22: talents, loadout and scrolls
+    add('razas', 'talentos', 'Talentos', lines([
+      `Árbol de tu subclase: 3 caminos de 3 habilidades, con 3 rangos. Ganas 1 punto cada ${TALENT.levelStep} niveles, hasta ${TALENT.cap}.`,
+      'Solo un Legendario por árbol. Las marcadas con ⚔️ son exclusivas: eliges una de las dos.',
+      `Reiniciar es gratis antes del nivel ${TALENT.freeRespecBelow}. Después se paga en la Tienda.`,
+      `Antes de cada combate eliges ${LOADOUT_MAX} habilidades. Tienes ${LOADOUT_MS / 1000} segundos; si no eliges, llevas las últimas.`,
+      `Aturdir o congelar funciona menos en jefes y rivales (x${TALENT.controlOnBoss}).`,
+    ]));
+    for (const id of Object.keys(TREE_PATHS) as SubclassId[]) {
+      const paths = TREE_PATHS[id] ?? [];
+      add('razas', `talentos:${id}`, `Talentos: ${SUBCLASSES[id].name}`, table(['Habilidad', 'Camino', 'Rareza', 'Rango 1', 'Rango 3', 'Recarga'], treeOf(id).map((s) => [
+        `${s.emoji} ${esc(s.name)}${s.exclusive ? ' ⚔️' : ''}`,
+        esc(paths[s.path] ?? ''),
+        `<span style="color:${RARITY_COLORS[s.rarity]}">${esc(RARITY_LABELS[s.rarity])}</span>`,
+        esc(skillText(s, 1)),
+        esc(skillText(s, 3)),
+        String(s.cooldown),
+      ])));
+    }
+    add('razas', 'pergaminos', 'Pergaminos de habilidad', lines([
+      `Caen de jefes (${pct(SCROLL_DROP.boss)}), capitanes (${pct(SCROLL_DROP.captain)}) y de la Criatura Celeste (${pct(SCROLL_DROP.hunt)}).`,
+      'Cualquier clase puede aprenderlos desde la Mochila. No gastan puntos de talento.',
+    ]) + table(['Habilidad', 'Rareza', 'Efecto', 'Recarga'], SCROLL_SKILLS.map((s) => [
+      `${s.emoji} ${esc(s.name)}`,
+      `<span style="color:${RARITY_COLORS[s.rarity]}">${esc(RARITY_LABELS[s.rarity])}</span>`,
+      esc(skillText(s)),
+      String(s.cooldown),
     ])));
 
     // ---------------- Objetos

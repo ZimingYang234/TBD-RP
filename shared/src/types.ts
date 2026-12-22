@@ -66,6 +66,8 @@ export interface LootDrop {
   rarity: ItemRarity;
   /** True when the bag was full and the item was lost. */
   lost?: boolean;
+  /** Phase 22: scroll learned on the spot because the bag was full. */
+  learned?: boolean;
 }
 
 export interface ItemDef {
@@ -260,6 +262,9 @@ export interface RiskPassPrompt {
   payerGold: number;
 }
 
+/** Phase 22: combat action of a skill tree or scroll skill ("tree:" + skill id, see skills.ts). */
+export type TreeAction = `tree:${string}`;
+
 export type SkillNodeId =
   | 'martial_1'
   | 'martial_2'
@@ -337,6 +342,12 @@ export interface PlayerState {
   subclassV?: number;
   /** Phase 11: Grimorio ids found or beaten by the group (item ids, boss:<region>, elite:<trait>). */
   discovered?: string[];
+  /** Phase 22: rank (1-3) of each learned skill of the subclass tree. */
+  talents?: Record<string, number>;
+  /** Phase 22: skills learned from scrolls. */
+  scrolls?: string[];
+  /** Phase 22: last loadout (combat actions, max 4). */
+  loadout?: string[];
   /** Phase 11: collection reward steps already paid (0-4). */
   collectionClaimed?: number;
   connected: boolean;
@@ -581,6 +592,7 @@ export interface DiceRollBreakdown {
     | 'skill_shield'
     | 'skill_pierce'
     | 'skill_race'
+    | 'tree'
     | 'spirit'
     | 'defend'
     | 'potion'
@@ -591,6 +603,8 @@ export interface DiceRollBreakdown {
     | 'relay'
     | 'rescue'
     | 'skip';
+  /** Phase 22: skill used by a 'tree' action. */
+  skillId?: string;
   /** Duo attack: the ally who joined it. */
   partnerId?: string;
   partnerName?: string;
@@ -694,6 +708,10 @@ export interface CombatState {
   log: string[];
   /** Phase 7: previews and advice for the acting player (only in public state). */
   guide?: CombatGuide | null;
+  /** Phase 22: choosing skills before the first turn. leftMs is only in public state. */
+  prep?: { expiresAt: number; readyIds: string[]; leftMs?: number } | null;
+  /** Phase 22: skills each player brought to this fight (combat actions). */
+  loadouts?: Record<string, string[]>;
   /** Phase 9: short race/subclass lines for the plain feedback of the current action. */
   raceFeed?: string[];
   /** Damage reduction of each player right now (only in public state). */
@@ -1044,6 +1062,7 @@ export interface ClientToServerEvents {
       | 'skill_shield'
       | 'skill_pierce'
       | 'skill_race'
+      | TreeAction
       | 'defend'
       | 'potion'
       | 'bomb'
@@ -1073,6 +1092,10 @@ export interface ClientToServerEvents {
   give_item: (payload: { itemId: string; targetPlayerId: string; qty?: number }) => void;
   give_gold: (payload: { targetPlayerId: string; amount: number }) => void;
   unlock_skill: (payload: { skillId: SkillNodeId }) => void;
+  /** Phase 22: one more rank of a talent, respec, and the skills for this fight. */
+  learn_talent: (payload: { skillId: string }) => void;
+  respec_talents: () => void;
+  set_loadout: (payload: { skills: string[] }) => void;
   choose_subclass: (payload: { subclassId: SubclassId }) => void;
   accept_board_task: (payload: { portalKey: string; kind: 'combat' | 'event' }) => void;
   buy_risk_pass: (payload: { portalX: number; portalY: number }) => void;

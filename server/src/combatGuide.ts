@@ -58,12 +58,18 @@ import {
   type PlayerState,
   type WeaknessKind,
   type CombatStatus,
+  TREE_SKILLS_BY_ID,
+  isTreeAction,
+  skillRank,
+  skillText,
+  treeActionId,
 } from '@tbd/shared';
 import * as traits from './traits.js';
 import * as regionTraits from './regionTraits.js';
 import * as party from './party.js';
 import * as tells from './goblinTells.js';
 import * as statuses from './statuses.js';
+import * as treeSkills from './treeSkills.js';
 
 // ---------------------------------------------------------------------------
 // Weakness
@@ -306,7 +312,7 @@ export function groupOfAction(action: string): CombatGroup | null {
   if (action === 'defend') return 'defend';
   if (action === 'potion' || action === 'bomb') return 'items';
   if (action === 'relay' || action === 'rescue' || action === 'duo') return 'team';
-  if (action === 'special' || action.startsWith('skill_') || action.startsWith('mythic_')) return 'skills';
+  if (action === 'special' || isTreeAction(action) || action.startsWith('skill_') || action.startsWith('mythic_')) return 'skills';
   return null;
 }
 
@@ -409,8 +415,10 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     }
   }
 
-  // Habilidades
-  if ((cds.special ?? 0) <= 0) {
+  // Habilidades. Phase 22: only the ones chosen for this fight
+  const slots = combat.loadouts?.[me.id];
+  const inSlots = (a: string): boolean => !slots || slots.includes(a);
+  if (inSlots('special') && (cds.special ?? 0) <= 0) {
     const cls = PLAYER_CLASSES[me.playerClass];
     if (me.playerClass === 'Fighter' && coop && targets.length > 1) {
       let sum = 0;
@@ -427,7 +435,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
   const unlocked = me.unlockedSkills ?? [];
   for (const node of SKILL_TREE) {
     const act = node.combatAction;
-    if (!act || !unlocked.includes(node.id) || (cds[act] ?? 0) > 0) continue;
+    if (!act || !inSlots(act) || !unlocked.includes(node.id) || (cds[act] ?? 0) > 0) continue;
     if (act === 'skill_shield') {
       const heal = 8 + Math.round(me.maxHp * 0.2);
       put(act, '_', { short: `Cura ~${heal} al grupo`, detail: `${node.name}: cura ~${heal} a cada aliado vivo y todos reciben -20% de daño hasta su turno, con un Escudo del ${Math.round(STATUS_TUNING.groupShieldHp * 100)}% de su vida.` });
@@ -440,6 +448,41 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
       }
     }
   }
+  // Phase 22: talents and scrolls
+  for (const act of (slots ?? []).filter(isTreeAction)) {
+    const skill = TREE_SKILLS_BY_ID[treeActionId(act)];
+    const lvl = skill ? skillRank(me, skill.id) : 0;
+    if (!skill || lvl <= 0 || (cds[act] ?? 0) > 0) continue;
+    const r = skill.ranks[lvl - 1];
+    const detail = `${skill.name}: ${skillText(skill, lvl)} Recarga ${skill.cooldown} turnos.`;
+    if (skill.target === 'enemy' || skill.target === 'enemies') {
+      const hitOn = (t: HitTarget): { dmg: number; weak: boolean } => {
+        const intent = t.enemy?.intent;
+        const mult = treeSkills.damageMult(skill, r, {
+          hp: t.hp,
+          maxHp: t.enemy?.maxHp ?? players.find((p) => p.id === t.id)?.maxHp ?? t.hp,
+          statuses: statuses.listOf(combat, t.id),
+          aimsAlly: Boolean(intent && ((intent.targetId && intent.targetId !== me.id) || (intent.area && players.length > 1))),
+        });
+        return estimateHit(ctx, base * mult, t, act);
+      };
+      if (skill.target === 'enemies' && targets.length > 1) {
+        const sum = targets.reduce((a, t) => a + hitOn(t).dmg, 0);
+        put(act, '_', { short: `~${sum} a todos`, detail });
+      } else {
+        for (const t of targets) {
+          const h = hitOn(t);
+          const p = dmgPreview(h.dmg, t, h.weak, detail);
+          put(act, t.id, r.win === undefined ? p : { ...p, kills: false, short: `${Math.round(r.win * 100)}%: ${h.dmg >= t.hp ? '¡lo mata!' : `~${h.dmg}`}` });
+        }
+      }
+      continue;
+    }
+    const pctOf = (n: number): string => `${Math.round(n * 100)}%`;
+    const who = !coop || players.length <= 1 || skill.target === 'self' ? '' : skill.target === 'party' ? ' al grupo' : ' al más herido';
+    const short = r.shield ? `Escudo ${pctOf(r.shield)}${who}` : r.heal ? `Cura ${pctOf(r.heal)}${who}` : `Furia${who}`;
+    put(act, '_', { short, detail });
+  }
   const usedMythics = combat.mythicsUsedByPlayer?.[me.id] ?? [];
   for (const id of me.unlockedMythics ?? []) {
     if (usedMythics.includes(id)) continue;
@@ -451,7 +494,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
   }
 
   // Phase 9: race skill (PvE only)
-  if (coop && (cds.skill_race ?? 0) <= 0) {
+  if (coop && inSlots('skill_race') && (cds.skill_race ?? 0) <= 0) {
     const race = me.race ?? 'Human';
     const name = RACE_SKILL[race].name;
     const cd = RACE_SKILL[race].cooldown;
@@ -562,13 +605,18 @@ function buildAdvice(
       if (w === 'attack' && open('attack')) return { group: 'attack', action: 'attack', targetId: e.id, reason: `Punto débil de ${e.name}` };
       if (w === 'luck' && open('luck')) return { group: 'luck', action: 'luck', targetId: e.id, reason: `Punto débil de ${e.name}` };
       if (w === 'skill' && open('skills')) {
-        const act = ['special', 'skill_safe', 'skill_pierce'].find((a) => previews[a]?.[e.id] || previews[a]?._);
+        const attacks = Object.keys(previews).filter((a) => {
+          const skill = isTreeAction(a) ? TREE_SKILLS_BY_ID[treeActionId(a)] : undefined;
+          return skill?.target === 'enemy' || skill?.target === 'enemies';
+        });
+        const act = ['special', 'skill_safe', 'skill_pierce', ...attacks].find((a) => previews[a]?.[e.id] || previews[a]?._);
         if (act) return { group: 'skills', action: act, targetId: e.id, reason: `Punto débil de ${e.name}` };
       }
     }
   }
-  if (open('skills') && ['special', 'skill_safe', 'skill_pierce', 'skill_shield', 'skill_race'].some(has)) {
-    return { group: 'skills', reason: 'Tienes una habilidad lista' };
+  const readySkill = ['special', 'skill_safe', 'skill_pierce', 'skill_shield', 'skill_race', ...Object.keys(previews).filter(isTreeAction)].find(has);
+  if (open('skills') && readySkill) {
+    return { group: 'skills', action: readySkill, reason: 'Tienes una habilidad lista' };
   }
   return { group: 'attack', action: 'attack', reason: 'Ataca al enemigo' };
 }

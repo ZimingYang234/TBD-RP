@@ -11,6 +11,7 @@ import {
   type PublicPlayerState,
   type EquipSlot,
   type PublicRoomState,
+  SCROLL_ITEMS,
 } from '@tbd/shared';
 import { SLOT_LABELS, equippedIn, escapeHtml, setProgress, slotIcon, statsLine } from './itemText';
 
@@ -150,7 +151,7 @@ export class InventoryModal {
       const rarityColor = RARITY_COLORS[rarity];
       const gear = isGear(def);
       const lvl = upgrades[itemId] ?? 0;
-      const isUsable = itemId === 'potion' || itemId === 'elixir';
+      const isUsable = itemId === 'potion' || itemId === 'elixir' || Boolean(SCROLL_ITEMS[itemId]);
       const confirming = this.confirmingCursed === itemId;
       const setName = def?.set ? ` · Set ${def.set === 'igneo' ? 'Ígneo' : def.set === 'glacial' ? 'Glacial' : 'Hermandad'}` : '';
 
@@ -179,7 +180,7 @@ export class InventoryModal {
                   : `<button type="button" class="btn btn-sm inv-equip-btn" data-item-id="${itemId}">Equipar</button>`
                 : ''
             }
-            ${isUsable ? `<button type="button" class="btn btn-sm inv-use-btn" data-item-id="${itemId}">Usar</button>` : ''}
+            ${isUsable ? `<button type="button" class="btn btn-sm inv-use-btn" data-item-id="${itemId}">${SCROLL_ITEMS[itemId] ? 'Aprender' : 'Usar'}</button>` : ''}
             ${
               allies.length > 0
                 ? `<button type="button" class="btn btn-secondary btn-sm inv-give-btn" data-item-id="${itemId}">🎁 Regalar</button>`

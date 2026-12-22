@@ -237,6 +237,27 @@ import {
   type SkillNodeId,
   type TavernResultPayload,
   type DamageReductionInfo,
+  LOADOUT_MAX,
+  LOADOUT_MS,
+  SCROLL_DROP,
+  SCROLL_RARITY_WEIGHTS,
+  SCROLL_SKILLS,
+  TALENT,
+  TREE_SKILLS_BY_ID,
+  cleanScrolls,
+  cleanTalents,
+  defaultLoadout,
+  isTreeAction,
+  learnedActions,
+  needsSlot,
+  respecCost,
+  skillActionInfo,
+  skillRank,
+  talentError,
+  talentPointsTotal,
+  treeActionId,
+  type StatusKind,
+  type TreeAction,
 } from '@tbd/shared';
 import { generateEventForParty, type DmEvent } from './aiDm.js';
 import { rollD20, rollDiceExpression, rollDie } from './dice.js';
@@ -246,6 +267,7 @@ import * as guide from './combatGuide.js';
 import * as party from './party.js';
 import * as tells from './goblinTells.js';
 import * as statuses from './statuses.js';
+import * as treeSkills from './treeSkills.js';
 import {
   spawnBlueCreatureEnemy,
   spawnBossForRegion,
@@ -508,6 +530,7 @@ function createQuestByIndex(idx: number): QuestState {
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const BOSS_AREA_TOKEN = '__area__';
+const PREP_ERROR = 'El grupo está eligiendo habilidades.';
 
 /** Phase 20: a level-up waiting to be sent to its player. */
 export interface LevelUpNotice {
@@ -658,6 +681,9 @@ export class RoomManager {
             level: typeof p.level === 'number' && Number.isFinite(p.level) ? Math.max(1, p.level) : 1,
             skillPoints: typeof p.skillPoints === 'number' && Number.isFinite(p.skillPoints) ? Math.max(0, p.skillPoints) : 1,
             unlockedSkills: Array.isArray(p.unlockedSkills) ? [...p.unlockedSkills] : [],
+            talents: cleanTalents(p, p.talents),
+            scrolls: cleanScrolls(p.scrolls),
+            loadout: Array.isArray(p.loadout) ? p.loadout.filter((x) => typeof x === 'string').slice(0, LOADOUT_MAX) : [],
             luckBonus: typeof p.luckBonus === 'number' && Number.isFinite(p.luckBonus) ? Math.max(0, p.luckBonus) : 0,
             inventory: cleanInv,
             shopUpgrades: upgrades,
@@ -691,6 +717,7 @@ export class RoomManager {
           room.combat.luckStreakByPlayer = room.combat.luckStreakByPlayer ?? {};
           room.combat.bossQueue = [];
           room.combat.duoRequest = null;
+          room.combat.prep = null;
           statuses.cleanSaved(room.combat);
         }
 
@@ -826,6 +853,9 @@ export class RoomManager {
       level: 1,
       skillPoints: race === 'Human' ? 2 : 1,
       unlockedSkills: [],
+      talents: {},
+      scrolls: [],
+      loadout: [],
       unlockedMythics: [],
       luckBonus: race === 'Elf' ? ELF_LUCK_BONUS : 0,
       inventory: {},
@@ -1066,7 +1096,7 @@ export class RoomManager {
     tells.refreshTellTexts(combat, room.players);
     const reductions: Record<string, DamageReductionInfo> = {};
     for (const p of room.players) reductions[p.id] = this.reductionInfo(room, p);
-    return { ...combat, guide: guide.buildGuide(combat, room.players), reductions };
+    return { ...combat, guide: guide.buildGuide(combat, room.players), reductions, prep: this.publicPrep(combat) };
   }
 
   /** Same factors as resolveIncomingDamage, before the hit (item effects that trigger on the hit are not included). */
@@ -1989,6 +2019,7 @@ export class RoomManager {
       player.skillPoints = (player.skillPoints ?? 0) + 1;
       unlocks.push('+1 punto de habilidad');
     }
+    if (talentPointsTotal(player.level) > talentPointsTotal(player.level - 1)) unlocks.push('+1 punto de talento');
     player.maxHp += HP_PER_LEVEL;
     player.hp = Math.min(player.maxHp, player.hp + HP_PER_LEVEL);
     player.attackMod += ATK_PER_LEVEL;
@@ -2897,6 +2928,7 @@ export class RoomManager {
     this.announceTells(room);
     this.refreshAllAlerts(room);
     room.phase = 'combat';
+    this.startPrep(room);
     this.scheduleSave();
     return room;
   }
@@ -2960,13 +2992,14 @@ export class RoomManager {
       ],
     };
     room.phase = 'combat';
+    this.startPrep(room);
     this.scheduleSave();
     return { room };
   }
 
   public isEnemyTurnActive(roomCode: string): boolean {
     const room = this.rooms.get(roomCode);
-    if (!room || room.phase !== 'combat' || !room.combat) return false;
+    if (!room || room.phase !== 'combat' || !room.combat || room.combat.prep) return false;
     const entry = room.combat.turnOrder[room.combat.turnIndex];
     return entry?.kind === 'enemy';
   }
@@ -3141,6 +3174,7 @@ export class RoomManager {
       | 'skill_shield'
       | 'skill_pierce'
       | 'skill_race'
+      | TreeAction
       | 'defend'
       | 'potion'
       | 'bomb'
@@ -3158,6 +3192,7 @@ export class RoomManager {
     if (!room || room.phase !== 'combat' || !room.combat) {
       return { error: 'No hay un combate activo.' };
     }
+    if (room.combat.prep) return { error: PREP_ERROR };
     if (room.combat.duoRequest) {
       return { error: 'Esperando la respuesta al Dúo.' };
     }
@@ -3183,6 +3218,7 @@ export class RoomManager {
       | 'skill_shield'
       | 'skill_pierce'
       | 'skill_race'
+      | TreeAction
       | 'defend'
       | 'potion'
       | 'bomb'
@@ -3242,10 +3278,23 @@ export class RoomManager {
 
     // Validate cooldowns before anything changes
     const myCooldowns = combat.cooldownsByPlayer[player.id] ?? {};
-    const cooldownKey: SkillCooldownKey | null =
-      action === 'special' || action === 'skill_safe' || action === 'skill_pierce' || action === 'skill_shield' || action === 'skill_race'
+    const cooldownKey: SkillCooldownKey | TreeAction | null =
+      action === 'special' ||
+      action === 'skill_safe' ||
+      action === 'skill_pierce' ||
+      action === 'skill_shield' ||
+      action === 'skill_race' ||
+      isTreeAction(action)
         ? action
         : null;
+    // Phase 22: only the skills chosen for this fight
+    const slots = combat.loadouts?.[player.id];
+    if (needsSlot(action) && slots && !slots.includes(action)) {
+      return { error: 'No elegiste esa habilidad para este combate.' };
+    }
+    const treeSkill = isTreeAction(action) ? TREE_SKILLS_BY_ID[treeActionId(action)] : undefined;
+    const treeRank = treeSkill ? skillRank(player, treeSkill.id) : 0;
+    if (isTreeAction(action) && treeRank <= 0) return { error: 'No has aprendido esa habilidad.' };
     if (cooldownKey && (myCooldowns[cooldownKey] ?? 0) > 0) {
       const left = myCooldowns[cooldownKey];
       return { error: `Esa habilidad se está recargando (${left} turno${left === 1 ? '' : 's'}).` };
@@ -3318,43 +3367,48 @@ export class RoomManager {
         e.intent && ((e.intent.targetId && e.intent.targetId !== player.id) || (e.intent.area && room.players.length > 1))
       ),
     });
+    const rivalTarget = (target: PlayerState): ResolvedTarget => ({
+      id: target.id,
+      name: target.name,
+      def: this.playerDef(room, target),
+      defending: combat.defendingIds.includes(target.id),
+      defMult: traits.defendMultFor(target),
+      info: {
+        id: target.id,
+        hp: target.hp,
+        maxHp: target.maxHp,
+        isBoss: false,
+        burning: (combat.playerStatuses?.[target.id] ?? []).some((x) => x.kind === 'burn'),
+      },
+      rival: target,
+      applyDamage: (dmg: number) => this.hitRival(room, player, target, dmg * this.regionHitMult(hitCtx), traitNotes),
+    });
+    const enemyTarget = (target: CombatEnemy): ResolvedTarget => ({
+      id: target.id,
+      name: target.name,
+      def: target.ac,
+      defending: false,
+      info: enemyInfo(target),
+      enemy: target,
+      applyDamage: (dmg: number) => this.damageEnemy(room, player, target, dmg, action, hitCtx),
+    });
+    /** Every living enemy (or rival). */
+    const allTargets = (): ResolvedTarget[] =>
+      coop
+        ? combat.enemies.filter((e) => e.hp > 0).map(enemyTarget)
+        : room.players.filter((p) => p.id !== player.id && p.hp > 0).map(rivalTarget);
     const resolveTarget = (): ResolvedTarget | { error: string } => {
       if (combat.mode === 'pvp') {
         const livingRivals = room.players.filter((p) => p.id !== player.id && p.hp > 0);
         const target = livingRivals.find((p) => p.id === targetId) ?? livingRivals[0];
         if (!target) return { error: 'No quedan rivales en pie.' };
-        return {
-          id: target.id,
-          name: target.name,
-          def: this.playerDef(room, target),
-          defending: combat.defendingIds.includes(target.id),
-          defMult: traits.defendMultFor(target),
-          info: {
-            id: target.id,
-            hp: target.hp,
-            maxHp: target.maxHp,
-            isBoss: false,
-            burning: (combat.playerStatuses?.[target.id] ?? []).some((x) => x.kind === 'burn'),
-          },
-          rival: target,
-          applyDamage: (dmg: number) => {
-            return this.hitRival(room, player, target, dmg * this.regionHitMult(hitCtx), traitNotes);
-          },
-        };
+        return rivalTarget(target);
       }
 
       const livingEnemies = combat.enemies.filter((e) => e.hp > 0);
       const target = livingEnemies.find((e) => e.id === targetId) ?? livingEnemies[0];
       if (!target) return { error: 'No quedan enemigos vivos.' };
-      return {
-        id: target.id,
-        name: target.name,
-        def: target.ac,
-        defending: false,
-        info: enemyInfo(target),
-        enemy: target,
-        applyDamage: (dmg: number) => this.damageEnemy(room, player, target, dmg, action, hitCtx),
-      };
+      return enemyTarget(target);
     };
     const preAttack = (act: traits.DamageAction, info: traits.AttackTarget | null) => {
       const r = traits.onAttack(world, player, act, info);
@@ -3759,6 +3813,117 @@ export class RoomManager {
             : `${headline} — ${player.name} provoca a los enemigos: le atacan solo a él y recibe -30% hasta su próximo turno.`,
         };
       }
+    } else if (treeSkill) {
+      // Phase 22: talents and scrolls. Everything comes from the skill's data (shared/src/skills.ts)
+      const rank = treeSkill.ranks[treeRank - 1];
+      let foes: ResolvedTarget[] = [];
+      if (treeSkill.target === 'enemy') {
+        const target = resolveTarget();
+        if ('error' in target) return target;
+        foes = [target];
+      } else if (treeSkill.target === 'enemies') {
+        foes = allTargets();
+      }
+      const parts: string[] = [];
+      let sum = 0;
+      let healSum = 0;
+
+      if (foes.length > 0) {
+        const won = rank.win === undefined || Math.random() < rank.win;
+        if (rank.win !== undefined) parts.push(won ? '¡Sale bien!' : 'Sale mal');
+        const tb = preAttack('tree', foes.length === 1 ? foes[0].info : null);
+        const dmg = this.rollPlayerDamage(player, tb.bonus);
+        const inflicted = new Set<StatusKind>();
+        for (const t of foes) {
+          const mult = treeSkills.damageMult(
+            treeSkill,
+            rank,
+            { hp: t.info.hp, maxHp: t.info.maxHp, statuses: statuses.listOf(combat, t.id), aimsAlly: Boolean(t.info.intentAlly) },
+            won
+          );
+          sum += t.applyDamage(hitFor(dmg.raw * tb.mult * mult, t));
+          const alive = (t.enemy ?? t.rival)?.hp ?? 0;
+          if (alive <= 0) continue;
+          for (const kind of treeSkill.inflict ?? []) {
+            const control = kind === 'stun' || kind === 'frozen';
+            if (control && Math.random() >= treeSkills.controlChance(rank, Boolean(t.enemy?.isBoss) || Boolean(t.rival))) continue;
+            const status = traits.makeStatus(player, kind);
+            if (control) status.turns = 1;
+            else if (rank.turns) status.turns = rank.turns;
+            if (statuses.apply(combat, t.id, status)) inflicted.add(kind);
+          }
+        }
+        for (const kind of inflicted) parts.push(`+${STATUS_DEFS[kind].name}`);
+        landed('tree', sum, foes[0].enemy ?? null, foes[0].rival ?? null);
+        if (won && treeSkill.streak) combat.luckStreakByPlayer[player.id] = (combat.luckStreakByPlayer[player.id] ?? 0) + 1;
+      }
+
+      // Allies (alone or in PvP: only the player)
+      const team = coop ? room.players.filter((p) => p.hp > 0) : [player];
+      const allies =
+        treeSkill.target === 'party'
+          ? team
+          : treeSkill.target === 'weakest'
+            ? [[...team].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0]]
+            : treeSkill.target === 'self'
+              ? [player]
+              : [];
+      for (const ally of allies) {
+        if (treeSkill.cleanse) {
+          for (const st of statuses.listOf(combat, ally.id)) {
+            if (treeSkills.isBadStatus(st.kind)) statuses.remove(combat, ally.id, st.kind);
+          }
+        }
+        if (rank.heal) healSum += traits.onHeal(world, ally, Math.max(1, Math.round(ally.maxHp * rank.heal)));
+        for (const kind of treeSkill.grant ?? []) {
+          statuses.apply(
+            combat,
+            ally.id,
+            kind === 'shield'
+              ? statuses.shieldStatus(ally.maxHp, rank.shield ?? 0, TALENT.shieldTurns)
+              : { kind, turns: rank.turns ?? 1 }
+          );
+        }
+        if (treeSkill.guard && !combat.defendingIds.includes(ally.id)) combat.defendingIds.push(ally.id);
+        if (rank.cdCut) {
+          const cds = ally.id === player.id ? myCooldowns : { ...(combat.cooldownsByPlayer[ally.id] ?? {}) };
+          for (const key of Object.keys(cds)) {
+            if (key !== 'relay') cds[key] = Math.max(0, cds[key] - rank.cdCut);
+          }
+          combat.cooldownsByPlayer[ally.id] = cds;
+        }
+      }
+      if (allies.length > 0) {
+        if (rank.heal) parts.push(`+${healSum} Vida`);
+        if (rank.shield) parts.push(`Escudo ${Math.round(rank.shield * 100)}%`);
+        for (const kind of treeSkill.grant ?? []) if (kind !== 'shield') parts.push(STATUS_DEFS[kind].name);
+        if (treeSkill.guard) parts.push('en guardia');
+        if (rank.cdCut) parts.push(`recargas -${rank.cdCut}`);
+      }
+      if (rank.duo && room.players.length > 1 && coop) {
+        this.addDuo(room, rank.duo, false);
+        parts.push(`barra Dúo +${rank.duo}`);
+      }
+
+      const single = foes.length === 1 ? foes[0] : null;
+      const helped = treeSkill.target === 'weakest' ? allies[0] : null;
+      const dealtText = foes.length > 0 ? `${sum} de daño${foes.length > 1 ? ' en total' : ''}` : '';
+      const headline = `¡${treeSkill.name.replace(/[¡!]/g, '')}!${[dealtText, ...parts].filter(Boolean).length > 0 ? ` ${[dealtText, ...parts].filter(Boolean).join(' · ')}` : ''}`;
+      roll = {
+        actorId: player.id,
+        actorName: player.name,
+        actorKind: 'player',
+        ...(single ? { targetId: single.id, targetName: single.name } : {}),
+        ...(helped ? { targetId: helped.id, targetName: helped.name } : {}),
+        ...(foes.length > 1 ? { targetName: `${foes.length} enemigos` } : {}),
+        actionType: 'tree',
+        skillId: treeSkill.id,
+        headline,
+        hit: true,
+        ...(foes.length > 0 ? { damageTotal: sum } : {}),
+        ...(healSum > 0 ? { healAmount: healSum } : {}),
+        summary: `${headline} — ${player.name} usa ${treeSkill.emoji} ${treeSkill.name}${single ? ` contra ${single.name}` : helped && helped.id !== player.id ? ` en ${helped.name}` : ''}.`,
+      };
     } else if (action === 'mythic_uriel' || action === 'mythic_raphael') {
       const mythicId: MythicId = action === 'mythic_uriel' ? 'uriel' : 'raphael';
       const owned = player.unlockedMythics ?? [];
@@ -4000,7 +4165,11 @@ export class RoomManager {
     // An action taken through a Relevo is not the player's own turn, so nothing counts down.
     const nextCooldowns: Record<string, number> = { ...myCooldowns };
     if (cooldownKey) {
-      const baseCd = cooldownKey === 'skill_race' ? RACE_SKILL[player.race ?? 'Human'].cooldown : SKILL_COOLDOWNS[cooldownKey];
+      const baseCd = treeSkill
+        ? treeSkill.cooldown
+        : cooldownKey === 'skill_race'
+          ? RACE_SKILL[player.race ?? 'Human'].cooldown
+          : SKILL_COOLDOWNS[cooldownKey as SkillCooldownKey];
       nextCooldowns[cooldownKey] = traits.cooldownFor(player, baseCd);
     }
     if (action === 'relay') nextCooldowns.relay = RELAY_COOLDOWN;
@@ -4135,6 +4304,7 @@ export class RoomManager {
     const room = this.rooms.get(binding.roomCode);
     const combat = room?.combat;
     if (!room || room.phase !== 'combat' || !combat) return { error: 'No hay un combate activo.' };
+    if (combat.prep) return { error: PREP_ERROR };
     if (combat.mode !== 'pve') return { error: 'El Dúo solo existe en combates cooperativos.' };
     if (this.actingPlayerId(combat) !== binding.playerId) return { error: 'Aún no es tu turno.' };
     if (combat.duoRequest) return { error: 'Ya hay una invitación de Dúo pendiente.' };
@@ -4280,6 +4450,7 @@ export class RoomManager {
     const room = this.rooms.get(binding.roomCode);
     const combat = room?.combat;
     if (!room || room.phase !== 'combat' || !combat) return { error: 'No hay un combate activo.' };
+    if (combat.prep) return { error: PREP_ERROR };
     if (combat.mode !== 'pve' || room.players.length < SUPPORT_MIN_PLAYERS) {
       return { error: 'Apoyo solo existe en combates de 3 o más jugadores.' };
     }
@@ -4413,6 +4584,7 @@ export class RoomManager {
       return { error: 'No hay un combate activo.' };
     }
 
+    if (room.combat.prep) return { error: PREP_ERROR };
     if (room.hostId !== binding.playerId) {
       return { error: 'Solo el líder del grupo puede saltar un turno.' };
     }
@@ -5245,7 +5417,7 @@ export class RoomManager {
     regionTraits.storeDamage(combat, real);
     if (enemy.hp <= 0) regionTraits.tryRevive(this.traitWorld(room), enemy, actionType);
 
-    const reflectable = actionType === 'luck' || actionType === 'special' || actionType === 'skill_safe' || actionType === 'skill_pierce';
+    const reflectable = actionType === 'luck' || actionType === 'special' || actionType === 'skill_safe' || actionType === 'skill_pierce' || isTreeAction(actionType);
     if (mech === 'mirror' && reflectable && this.mirrorActive(combat) && real > 0) {
       const back = this.hurtPlayerSoft(player, real * BOSS_MIRROR_PCT);
       if (back > 0) ctx.notes.push(`Espejo: te devuelve ${back}`);
@@ -5448,24 +5620,15 @@ export class RoomManager {
           );
         } else if (living.length === 1) {
           const p = living[0];
-          const skills: SkillCooldownKey[] = ['special'];
-          for (const node of SKILL_TREE) {
-            if (node.combatAction && (p.unlockedSkills ?? []).includes(node.id)) {
-              skills.push(node.combatAction as SkillCooldownKey);
-            }
-          }
+          // Phase 22: one of the skills brought to this fight
+          const brought = combat.loadouts?.[p.id] ?? [];
+          const skills = brought.length > 0 ? brought : ['special'];
           const pick = skills[Math.floor(Math.random() * skills.length)];
           combat.cooldownsByPlayer = combat.cooldownsByPlayer ?? {};
           const cds = { ...(combat.cooldownsByPlayer[p.id] ?? {}) };
           cds[pick] = Math.max(cds[pick] ?? 0, BOSS_SKILL_BLOCK_TURNS);
           combat.cooldownsByPlayer[p.id] = cds;
-          const label: Record<string, string> = {
-            special: 'Especial',
-            skill_safe: 'Golpe Seguro',
-            skill_pierce: 'Descarga Certera',
-            skill_shield: 'Escudo de Grupo',
-          };
-          this.pushLog(combat, `¡Vacío! ${enemy.name} bloquea ${label[pick] ?? pick} de ${p.name} durante 2 turnos.`);
+          this.pushLog(combat, `¡Vacío! ${enemy.name} bloquea ${skillActionInfo(pick, p).name} de ${p.name} durante 2 turnos.`);
         }
       } else if (enemy.bossPhase === 2 || enemy.hp <= enemy.maxHp * BOSS_PHASE2_AT) {
         st.swap = 'pending';
@@ -5707,6 +5870,14 @@ export class RoomManager {
         Boolean(combat.isBlueCreature),
         { captain: Boolean(captain), enemyLevel: Math.max(1, ...combat.enemies.map((e) => e.level ?? 1)) }
       );
+      // Phase 22: skill scrolls (the Criatura Celeste counts as a hunt until the real ones exist)
+      const source = combat.isBlueCreature ? 'hunt' : combat.isBoss ? 'boss' : captain ? 'captain' : null;
+      if (source) {
+        for (const p of room.players) {
+          const d = Math.random() < SCROLL_DROP[source] ? this.giveScroll(p) : null;
+          if (d) rewards.lootByPlayer[p.id] = [...(rewards.lootByPlayer[p.id] ?? []), d];
+        }
+      }
       if (captain?.captainOf) {
         const raros = gearPool('raro');
         for (const p of room.players) {
@@ -6251,6 +6422,18 @@ export class RoomManager {
         room,
         notice: `${player.name} bebió un Elixir Dorado: ¡Vida al máximo y +30 EXP!`,
       };
+    }
+
+    const scroll = SCROLL_SKILLS.find((s) => s.id === itemId);
+    if (scroll) {
+      const have = player.inventory?.[itemId] ?? 0;
+      if (have <= 0) return { error: 'No tienes ese pergamino en tu mochila.' };
+      if (skillRank(player, scroll.id) > 0) return { error: `Ya sabes ${scroll.name}. Regálalo a un aliado.` };
+      player.inventory[itemId] = have - 1;
+      if (player.inventory[itemId] <= 0) delete player.inventory[itemId];
+      player.scrolls = [...(player.scrolls ?? []), scroll.id];
+      this.scheduleSave();
+      return { room, notice: `${player.name} aprendió ${scroll.emoji} ${scroll.name} de un pergamino.` };
     }
 
     if (itemId !== 'potion') {
@@ -6944,6 +7127,113 @@ export class RoomManager {
     };
   }
 
+  // ---------------------------------------------------------------------------
+  // Phase 22: talents, scrolls and loadout
+  // ---------------------------------------------------------------------------
+
+  private playerOf(socketId: string): { room: InternalRoom; player: PlayerState } | { error: string } {
+    const binding = this.socketToBinding.get(socketId);
+    const room = binding ? this.rooms.get(binding.roomCode) : undefined;
+    const player = room?.players.find((p) => p.id === binding?.playerId);
+    return room && player ? { room, player } : { error: 'Personaje no encontrado.' };
+  }
+
+  public learnTalent(socketId: string, skillId: string): { room: InternalRoom; notice: string } | { error: string } {
+    const bound = this.playerOf(socketId);
+    if ('error' in bound) return bound;
+    const { room, player } = bound;
+    if (room.phase !== 'playing') return { error: 'Los talentos se aprenden fuera de combate.' };
+    const skill = TREE_SKILLS_BY_ID[skillId];
+    if (!skill) return { error: 'Talento no encontrado.' };
+    const error = talentError(player, skill);
+    if (error) return { error };
+    const rank = (player.talents?.[skill.id] ?? 0) + 1;
+    player.talents = { ...(player.talents ?? {}), [skill.id]: rank };
+    this.scheduleSave();
+    return { room, notice: `${player.name} ${rank === 1 ? 'aprendió' : 'mejoró'} ${skill.emoji} ${skill.name}${rank > 1 ? ` a rango ${rank}` : ''}.` };
+  }
+
+  /** Free below level 10, then gold. Scrolls stay learned. */
+  public respecTalents(socketId: string): { room: InternalRoom; notice: string } | { error: string } {
+    const bound = this.playerOf(socketId);
+    if ('error' in bound) return bound;
+    const { room, player } = bound;
+    if (room.phase !== 'playing') return { error: 'Los talentos se reinician fuera de combate.' };
+    if (Object.keys(player.talents ?? {}).length === 0) return { error: 'No has gastado puntos de talento.' };
+    const cost = respecCost(player.level ?? 1);
+    if ((player.gold ?? 0) < cost) return { error: `Reiniciar los talentos cuesta ${cost} monedas.` };
+    player.gold = (player.gold ?? 0) - cost;
+    player.talents = {};
+    this.scheduleSave();
+    return { room, notice: `${player.name} reinició sus talentos${cost > 0 ? ` por ${cost} monedas` : ''}.` };
+  }
+
+  /** A scroll the player does not have yet. With a full bag it is learned on the spot, never lost. */
+  private giveScroll(player: PlayerState): LootDrop | null {
+    const fresh = SCROLL_SKILLS.filter((s) => skillRank(player, s.id) === 0 && !(player.inventory?.[s.id] ?? 0));
+    const weights = SCROLL_RARITY_WEIGHTS.filter(([rarity]) => fresh.some((s) => s.rarity === rarity));
+    let roll = Math.random() * weights.reduce((a, [, w]) => a + w, 0);
+    const rarity = weights.find(([, w]) => (roll -= w) < 0)?.[0];
+    const pool = fresh.filter((s) => s.rarity === rarity);
+    const skill = pool[Math.floor(Math.random() * pool.length)];
+    if (!skill) return null;
+    const drop: LootDrop = { itemId: skill.id, itemName: ITEMS_BY_ID[skill.id].name, rarity: skill.rarity };
+    if (this.addItemToInventory(player, skill.id)) return drop;
+    player.scrolls = [...(player.scrolls ?? []), skill.id];
+    return { ...drop, learned: true };
+  }
+
+  /** A fight starts: who has more than 4 skills chooses; the rest bring everything they know. */
+  private startPrep(room: InternalRoom): void {
+    const combat = room.combat;
+    if (!combat) return;
+    const pvp = combat.mode === 'pvp';
+    combat.loadouts = {};
+    const readyIds: string[] = [];
+    for (const p of room.players) {
+      combat.loadouts[p.id] = defaultLoadout(p, pvp);
+      if (!p.connected || learnedActions(p, pvp).length <= LOADOUT_MAX) readyIds.push(p.id);
+    }
+    combat.prep = readyIds.length < room.players.length ? { expiresAt: Date.now() + LOADOUT_MS, readyIds } : null;
+  }
+
+  private publicPrep(combat: CombatState): CombatState['prep'] {
+    return combat.prep ? { ...combat.prep, leftMs: Math.max(0, combat.prep.expiresAt - Date.now()) } : null;
+  }
+
+  /** ms until the choice ends by itself, or null when nobody is choosing. */
+  public prepLeft(roomCode: string): { combatId: string; ms: number } | null {
+    const combat = this.rooms.get(roomCode)?.combat;
+    return combat?.prep ? { combatId: combat.id, ms: Math.max(0, combat.prep.expiresAt - Date.now()) } : null;
+  }
+
+  public setLoadout(socketId: string, skills: string[]): { room: InternalRoom } | { error: string } {
+    const bound = this.playerOf(socketId);
+    if ('error' in bound) return bound;
+    const { room, player } = bound;
+    const combat = room.combat;
+    if (!combat?.prep || combat.prep.readyIds.includes(player.id)) return { error: 'Ya no se pueden cambiar las habilidades.' };
+    const known = learnedActions(player, combat.mode === 'pvp');
+    const picked = [...new Set(skills)].filter((a) => known.includes(a)).slice(0, LOADOUT_MAX);
+    if (picked.length === 0) return { error: 'Elige al menos una habilidad.' };
+    combat.loadouts = { ...(combat.loadouts ?? {}), [player.id]: picked };
+    player.loadout = picked;
+    combat.prep.readyIds = [...combat.prep.readyIds, player.id];
+    const ready = combat.prep.readyIds;
+    if (room.players.every((p) => ready.includes(p.id) || !p.connected)) combat.prep = null;
+    this.scheduleSave();
+    return { room };
+  }
+
+  /** Time is up: whoever did not press Listo plays with the last loadout. */
+  public endPrep(roomCode: string, combatId: string): InternalRoom | null {
+    const room = this.rooms.get(roomCode);
+    if (!room?.combat?.prep || room.combat.id !== combatId) return null;
+    room.combat.prep = null;
+    this.scheduleSave();
+    return room;
+  }
+
   public unlockSkill(
     socketId: string,
     skillId: SkillNodeId
@@ -7027,6 +7317,9 @@ export class RoomManager {
       g: player.gold ?? 0,
       sp: player.skillPoints ?? 0,
       sk: player.unlockedSkills ?? [],
+      tl: player.talents ?? {},
+      scr: player.scrolls ?? [],
+      ld: player.loadout ?? [],
       lk: player.luckBonus ?? 0,
       cb: player.critBonus ?? 0,
       inv: player.inventory ?? {},
@@ -7113,6 +7406,12 @@ export class RoomManager {
       player.gold = Math.max(0, Number(parsed.g) || 0);
       player.skillPoints = Math.max(0, Number(parsed.sp) || 0);
       player.unlockedSkills = Array.isArray(parsed.sk) ? (parsed.sk as SkillNodeId[]) : [];
+      // Phase 22: talents, scrolls and last loadout (older codes: none learned, all points free)
+      player.talents = cleanTalents(player, parsed.tl);
+      player.scrolls = cleanScrolls(parsed.scr);
+      player.loadout = Array.isArray(parsed.ld)
+        ? (parsed.ld as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, LOADOUT_MAX)
+        : [];
       player.luckBonus = Math.max(0, Number(parsed.lk) || 0);
       player.critBonus = Math.max(0, Number(parsed.cb) || 0);
       player.inventory = {};
@@ -7202,6 +7501,9 @@ export class RoomManager {
     player.gold = STARTING_GOLD;
     player.skillPoints = race === 'Human' ? 2 : 1;
     player.unlockedSkills = [];
+    player.talents = {};
+    player.scrolls = [];
+    player.loadout = [];
     player.luckBonus = race === 'Elf' ? ELF_LUCK_BONUS : 0;
     player.inventory = {};
     player.shopUpgrades = {};
