@@ -231,7 +231,7 @@ function objective(room: PublicRoomState): Point | null {
     const spot = piece && map.secrets?.find((s) => s.piece === piece.id);
     return spot ?? findTile(map, piece ? 'captain' : 'boss');
   }
-  return map.portals.find((p) => p.targetRegionId === area) ?? map.portals.find((p) => p.targetRegionId === hub) ?? null;
+  return map.portals.find((p) => p.targetRegionId === area) ?? map.portals.find((p) => p.targetRegionId === hub) ?? (map.interior ? map.portals[0] : null) ?? null;
 }
 
 function findTile(map: RegionMap, tile: TileType): Point | null {

@@ -125,6 +125,15 @@ import {
   REBALANCE_MAX_LEVEL,
   WORLD_LEVELS,
   countdown,
+  healerCost,
+  isNextTo,
+  npcEmoji,
+  NPC_SERVICE_RANGE,
+  NPC_STEP_CHANCE,
+  NPC_WAIT_NEAR_MS,
+  NPC_WAIT_TALK_MS,
+  type NpcDialoguePayload,
+  type NpcSpot,
   forgeCap,
   highestTier,
   RISK_PASS_BLOCKED_REGIONS,
@@ -311,7 +320,7 @@ import {
   SECRET_COUNTS,
   MAP_ENEMY_NAMES,
 } from './worldMap.js';
-import { ENEMY_TEMPLATES, findEventById, pickWeighted, type MapTrigger } from './mapContent.js';
+import { ENEMY_TEMPLATES, findEventById, pickWeighted, type MapNpc, type MapTrigger } from './mapContent.js';
 import { activeWindow, entryLabel, loadSchedule, nextStart, type TimedEntry } from './gmSchedule.js';
 import {
   BOSS_MECHANIC_BY_REGION,
@@ -458,12 +467,22 @@ function hasElite(enemy: CombatEnemy, trait: EliteTrait): boolean {
   return enemy.elite === trait || enemy.elite2 === trait;
 }
 
+/** The squares exactly r steps away (up, down, left and right). */
+function ringAround(x: number, y: number, r: number): Array<{ x: number; y: number }> {
+  if (r === 0) return [{ x, y }];
+  const out: Array<{ x: number; y: number }> = [];
+  for (let i = 0; i < r; i++) out.push({ x: x + i, y: y - r + i }, { x: x + r - i, y: y + i }, { x: x - i, y: y + r - i }, { x: x - r + i, y: y - i });
+  return out;
+}
+
 interface SocketBinding {
   roomCode: string;
   playerId: string;
 }
 
 export type MoveOutcome =
+  /** Phase 28: a villager stands there; the client is told where the player still is. */
+  | { type: 'npc_blocked'; room: InternalRoom; player: PlayerState }
   | {
       type: 'moved';
       room: InternalRoom;
@@ -508,6 +527,9 @@ export type MoveOutcome =
   | {
       type: 'teleported';
       room: InternalRoom;
+      /** Phase 28: through the door of a house. */
+      entered?: boolean;
+      left?: boolean;
       fromRegionName: string;
       toRegionName: string;
       triggeredByName: string;
@@ -970,6 +992,7 @@ export class RoomManager {
       };
     });
     this.checkCaughtUp(room);
+    const npcs = this.npcSpots(room);
     return {
       code: room.code,
       hostId: room.hostId,
@@ -996,6 +1019,7 @@ export class RoomManager {
       keyPieces: [...(room.keyPieces ?? [])],
       secretSpotsFound: [...(room.secretSpotsFound ?? [])],
       explored: this.exploreAround(room),
+      ...(npcs.length ? { npcs } : {}),
       secretCounts: SECRET_COUNTS,
       mapEnemies: MAP_ENEMY_NAMES,
       ...this.gmPublic(room),
@@ -1590,6 +1614,7 @@ export class RoomManager {
 
     const key = portalKey(currentMap.id, portal.x, portal.y);
     const roadOpen =
+      Boolean(portal.door) ||
       !portalNeedsRoad(portal.targetRegionId, portal.minLevel) ||
       (room.visitedRegions ?? []).includes(portal.targetRegionId) ||
       (room.unlockedPortals ?? []).includes(key);
@@ -1633,11 +1658,13 @@ export class RoomManager {
 
       room.roamingMonsters = spawnRoamingMonstersForRegion(targetMap);
       room.visitedRegions = room.visitedRegions ?? ['valderroble'];
-      if (!room.visitedRegions.includes(targetMap.id)) room.visitedRegions.push(targetMap.id);
+      if (!targetMap.interior && !room.visitedRegions.includes(targetMap.id)) room.visitedRegions.push(targetMap.id);
+      this.npcs.delete(room.code);
       this.scheduleSave();
       return {
         type: 'teleported',
         room,
+        ...(targetMap.interior ? { entered: true } : currentMap.interior ? { left: true } : {}),
         fromRegionName: currentMap.name,
         toRegionName: targetMap.name,
         triggeredByName: player.name,
@@ -1760,6 +1787,10 @@ export class RoomManager {
     if (!this.roomWalkable(room, currentMap, nextX, nextY)) {
       return null;
     }
+    // Phase 28: nobody walks through a villager (it may have moved there a moment ago)
+    if (this.npcSpots(room).some((n) => n.x === nextX && n.y === nextY)) {
+      return { type: 'npc_blocked', room, player };
+    }
 
     this.lastMoveAt.set(player.id, now);
     player.x = nextX;
@@ -1855,7 +1886,7 @@ export class RoomManager {
             ? `Fuente Curativa: ${player.name} cura al grupo un 20% de su Vida máxima.`
             : `Fuente Curativa: el grupo ya tiene la Vida al máximo.`;
       }
-    } else if (isOpenGround(landedTile) && !hitRoamingMonster) {
+    } else if (isOpenGround(landedTile) && !hitRoamingMonster && !currentMap.interior) {
       const surpriseReadyAt = this.surpriseCooldowns.get(room.code) ?? 0;
       if (now >= surpriseReadyAt && Math.random() < 0.06) {
         this.surpriseCooldowns.set(room.code, now + 35_000);
@@ -2894,6 +2925,7 @@ export class RoomManager {
       return { error: 'No se puede iniciar un combate ahora mismo.' };
     }
 
+    if (getRegion(room.regionId).interior) return { error: 'Dentro de una casa no hay combates.' };
     if (!regionHasFights(room.regionId)) return { error: 'En la Aldea no hay combates: ve al Bosque o a la Mina.' };
     const started = this.startCombatForRoom(room.code);
     if (!started) return { error: 'No se pudo iniciar el combate.' };
@@ -2922,6 +2954,7 @@ export class RoomManager {
 
   /** Phase 13: the hub's boss only fights in its area (Gruk in the Campamento Trasgo). */
   private bossAreaError(regionId: string): string | null {
+    if (getRegion(regionId).interior) return 'Dentro de una casa no hay combates.';
     const hub = areaHub(regionId);
     const area = BOSS_AREA_BY_HUB[hub];
     if (area && regionId !== area) return `El jefe de este reino espera en el ${REGIONS[area]?.name ?? area}.`;
@@ -7168,6 +7201,7 @@ export class RoomManager {
       ...(room.roamingMonsters ?? []).map((m) => `${m.x},${m.y}`),
       ...g.invaders.filter((m) => m.regionId === map.id).map((m) => `${m.x},${m.y}`),
       ...g.chests.filter((c) => c.regionId === map.id).map((c) => `${c.x},${c.y}`),
+      ...this.npcSpots(room).map((n) => `${n.x},${n.y}`),
       ...(g.boss && g.boss.regionId === map.id ? [`${g.boss.x},${g.boss.y}`] : []),
     ]);
     const near: Array<{ x: number; y: number }> = [];
@@ -7189,6 +7223,8 @@ export class RoomManager {
   /** Puts an event's monsters, chests or boss on the room's current map. */
   private gmPlace(room: InternalRoom, g: RoomGm, run: GmRun): void {
     if (run.kind !== 'invasion' && run.kind !== 'tesoro' && run.kind !== 'jefe') return;
+    // Phase 28: they wait outside the houses
+    if (getRegion(room.regionId).interior) return;
     this.gmClearObjects(g, run.id);
     run.spawnedOn = room.regionId;
     const spots = this.gmFreeSquares(room, g, run.remaining);
@@ -7251,7 +7287,8 @@ export class RoomManager {
         } else if (
           (run.kind === 'invasion' || run.kind === 'tesoro' || run.kind === 'jefe') &&
           run.spawnedOn !== room.regionId &&
-          run.remaining > 0
+          run.remaining > 0 &&
+          !getRegion(room.regionId).interior
         ) {
           this.gmPlace(room, g, run);
           changed = true;
@@ -7305,6 +7342,155 @@ export class RoomManager {
       if (moved) updated.push({ code: room.code, monsters: this.roamingWithInvaders(room) });
     }
     return updated;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Phase 28: villagers
+  // ---------------------------------------------------------------------------
+  /** Where the villagers of a room are (never saved: they start again at their place). */
+  private readonly npcs = new Map<string, { regionId: string; spots: Array<NpcSpot & { waitUntil: number; near: boolean }> }>();
+
+  private npcSpots(room: InternalRoom): NpcSpot[] {
+    return this.npcState(room).map(({ id, x, y }) => ({ id, x, y }));
+  }
+
+  private npcState(room: InternalRoom): Array<NpcSpot & { waitUntil: number; near: boolean }> {
+    const had = this.npcs.get(room.code);
+    if (had?.regionId === room.regionId) return had.spots;
+    const map = getRegion(room.regionId);
+    const taken = new Set(room.players.map((p) => `${p.x},${p.y}`));
+    const spots: Array<NpcSpot & { waitUntil: number; near: boolean }> = [];
+    for (const def of getMapContent(map.id).npcs) {
+      // The group may have arrived on its place: the closest free square, or it comes back later
+      for (let r = 0; r <= 4; r++) {
+        const at = ringAround(def.x, def.y, r).find((s) => !taken.has(`${s.x},${s.y}`) && (r === 0 ? this.roomWalkable(room, map, s.x, s.y) : this.npcCanStand(room, map, s.x, s.y)));
+        if (!at) continue;
+        taken.add(`${at.x},${at.y}`);
+        spots.push({ id: def.id, ...at, waitUntil: 0, near: false });
+        break;
+      }
+    }
+    this.npcs.set(room.code, { regionId: map.id, spots });
+    return spots;
+  }
+
+  /** Plain ground without a trigger: villagers never stand on doors, fights, events or signs. */
+  private npcCanStand(room: InternalRoom, map: RegionMap, x: number, y: number): boolean {
+    return (
+      this.roomWalkable(room, map, x, y) &&
+      isOpenGround(this.roomTileAt(room, map, x, y)) &&
+      !findPortalAt(map, x, y) &&
+      !getMapContent(map.id).triggers.some((t) => t.x === x && t.y === y)
+    );
+  }
+
+  /** Slow walk inside their area, around players and each other; they wait a moment for whoever stops next to them. */
+  public tickNpcs(now = Date.now()): Array<{ code: string; regionId: string; npcs: NpcSpot[] }> {
+    const out: Array<{ code: string; regionId: string; npcs: NpcSpot[] }> = [];
+    for (const code of this.npcs.keys()) if (!this.rooms.has(code)) this.npcs.delete(code);
+    for (const room of this.rooms.values()) {
+      if (room.phase !== 'playing' || !room.players.some((p) => p.connected)) continue;
+      const map = getRegion(room.regionId);
+      if (!map.npcs?.length) continue;
+      const spots = this.npcState(room);
+      let moved = false;
+      for (const n of spots) {
+        const def = map.npcs.find((d) => d.id === n.id);
+        if (!def) continue;
+        const near = room.players.some((p) => p.connected && isNextTo(p, n));
+        if (near && !n.near) n.waitUntil = Math.max(n.waitUntil, now + NPC_WAIT_NEAR_MS);
+        n.near = near;
+        if (near && now < n.waitUntil) continue;
+        const free = (x: number, y: number): boolean =>
+          !room.players.some((p) => p.x === x && p.y === y) && !spots.some((o) => o !== n && o.x === x && o.y === y);
+        const area = def.area ?? { x: def.x, y: def.y, w: 1, h: 1 };
+        const inside = (x: number, y: number): boolean => x >= area.x && y >= area.y && x < area.x + area.w && y < area.y + area.h;
+        if (!inside(n.x, n.y)) {
+          // It had to start next to its place: goes back as soon as that is free
+          if (!free(def.x, def.y)) continue;
+          n.x = def.x;
+          n.y = def.y;
+          moved = true;
+          continue;
+        }
+        if (!def.area || Math.random() >= NPC_STEP_CHANCE) continue;
+        const options = ringAround(n.x, n.y, 1).filter((s) => inside(s.x, s.y) && this.npcCanStand(room, map, s.x, s.y) && free(s.x, s.y));
+        const to = options[Math.floor(Math.random() * options.length)];
+        if (!to) continue;
+        n.x = to.x;
+        n.y = to.y;
+        moved = true;
+      }
+      if (moved) out.push({ code: room.code, regionId: map.id, npcs: this.npcSpots(room) });
+    }
+    return out;
+  }
+
+  /** The villager and the player who talks to it, when they are close enough. */
+  private npcFor(
+    socketId: string,
+    npcId: string,
+    range: number
+  ): { room: InternalRoom; player: PlayerState; npc: MapNpc; spot: { x: number; y: number; waitUntil: number } } | { error: string } {
+    const bound = this.bindPlaying(socketId, 'hablar');
+    if ('error' in bound) return bound;
+    const spot = this.npcState(bound.room).find((n) => n.id === npcId);
+    const npc = getMapContent(bound.room.regionId).npcs.find((n) => n.id === npcId);
+    if (!spot || !npc) return { error: 'Aquí no hay nadie con quien hablar.' };
+    if (Math.max(Math.abs(spot.x - bound.player.x), Math.abs(spot.y - bound.player.y)) > range) return { error: `Acércate a ${npc.name}.` };
+    return { ...bound, npc, spot };
+  }
+
+  public talkToNpc(socketId: string, npcId: string): { payload: NpcDialoguePayload } | { error: string } {
+    const found = this.npcFor(socketId, npcId, 1);
+    if ('error' in found) return found;
+    const { room, player, npc, spot } = found;
+    spot.waitUntil = Date.now() + NPC_WAIT_TALK_MS;
+    const emoji = npcEmoji(npc);
+    const lines = npc.lines.map((l) => ({ ...l, speaker: l.speaker ?? npc.name, emoji: l.emoji ?? emoji }));
+    const payload: NpcDialoguePayload = { npcId, name: npc.name, pic: npc.pic, lines, ...(npc.role ? { role: npc.role } : {}) };
+    if (npc.role === 'tabernero') {
+      lines.push({ speaker: npc.name, emoji, text: this.rumour(room) });
+    } else if (npc.role === 'sanador') {
+      payload.cost = healerCost(player.level ?? 1);
+      if (player.hp >= player.maxHp) payload.unavailable = 'Ya tienes la Vida al máximo.';
+    } else if (npc.role === 'maestro') {
+      payload.cost = respecCost(player.level ?? 1);
+      if (Object.keys(player.talents ?? {}).length === 0) payload.unavailable = 'No has gastado puntos de talento.';
+    }
+    if (payload.cost && !payload.unavailable && (player.gold ?? 0) < payload.cost) payload.unavailable = `Te faltan ${payload.cost - (player.gold ?? 0)} monedas.`;
+    return { payload };
+  }
+
+  /** Tabernero: where the main quest goes next. */
+  private rumour(room: InternalRoom): string {
+    const hub = areaHub(room.regionId);
+    const key = AREA_KEYS[hub];
+    const bossKey = BOSS_KEY_BY_REGION[hub];
+    const beaten = Boolean(bossKey && (room.bossKeys ?? []).includes(bossKey.id));
+    if (key && !beaten) {
+      const next = key.pieces.find((p) => !(room.keyPieces ?? []).includes(p.id));
+      return next
+        ? `Dicen que la ${key.name} se partió en ${key.pieces.length}. Para el siguiente trozo: ${next.step}.`
+        : `Ya tienes la ${key.name}. El jefe os espera en el ${getRegion(key.gateArea).name}.`;
+    }
+    if (bossKey && !beaten) return 'Dicen que con 2 llaves de monstruo se puede retar al jefe de este reino.';
+    return bossKey ? `Dicen que la ${bossKey.label} abre un lugar escondido.` : 'Hoy no hay rumores nuevos.';
+  }
+
+  /** Sanador: full heal for gold, only for who pays. */
+  public healAtNpc(socketId: string, npcId: string): { room: InternalRoom; notice: string } | { error: string } {
+    const found = this.npcFor(socketId, npcId, NPC_SERVICE_RANGE);
+    if ('error' in found) return found;
+    const { room, player, npc } = found;
+    if (npc.role !== 'sanador') return { error: `${npc.name} no sabe curar.` };
+    if (player.hp >= player.maxHp) return { error: 'Ya tienes la Vida al máximo.' };
+    const cost = healerCost(player.level ?? 1);
+    if ((player.gold ?? 0) < cost) return { error: `Curarte cuesta ${cost} monedas.` };
+    player.gold = (player.gold ?? 0) - cost;
+    player.hp = player.maxHp;
+    this.scheduleSave();
+    return { room, notice: `${npc.name} curó del todo a ${player.name} por ${cost} monedas.` };
   }
 
   /** Phase 8: give items to any player in the room (quantity, full bag and disconnected checks). */

@@ -370,6 +370,14 @@ const SHEET_LIST: ArtSheet[] = [
       'bridge', 'stairs',
     ],
   },
+  {
+    id: 'npcs-2', type: 'npcs', cols: 3, rows: 3,
+    ids: [
+      'herrero', 'sanador', 'tabernero',
+      'maestro', 'aldeano', 'aldeana',
+      'anciano', 'anciana', 'nino',
+    ],
+  },
 ];
 
 /** Never reorder a sheet: the drawings already made follow this order. New things go to a new sheet. */

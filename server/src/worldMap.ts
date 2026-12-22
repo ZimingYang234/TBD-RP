@@ -9,9 +9,18 @@ import {
   DISABLED_REGIONS,
   AREA_KEYS,
   GROUND_CHARS,
+  INTERIOR_HEIGHT,
+  INTERIOR_MAX_SIDE,
+  INTERIOR_MIN_SIDE,
+  INTERIOR_WIDTH,
   MAX_DECOR,
+  MAX_NPCS,
+  NPC_PICS,
+  NPC_ROLES,
+  areaHub,
   decorBlocked,
   isOpenGround,
+  registerInterior,
   ELITE_CHANCE_BY_TIER,
   ITEMS_BY_ID,
   REGION_ENEMIES,
@@ -82,6 +91,8 @@ interface RegionConfig {
   spawn: { x: number; y: number };
   portals: PortalDef[];
   chests: ChestDef[];
+  /** Phase 28: inside of a house: the map it belongs to. */
+  outside?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -116,8 +127,10 @@ function readMapFile(id: string): Record<string, unknown> | null {
 /** Checks the tiles section (rows, spawn, portals) of a map file. Throws with a reason when it is wrong. */
 function readOverride(config: RegionConfig, data: Record<string, unknown> | null): Pick<RegionConfig, 'rows' | 'spawn' | 'portals'> | null {
   if (!data || data.rows === undefined) return null;
-  const h = config.rows.length;
-  const w = config.rows[0].length;
+  return checkTiles(data, config.rows[0].length, config.rows.length);
+}
+
+function checkTiles(data: Record<string, unknown>, w: number, h: number): Pick<RegionConfig, 'rows' | 'spawn' | 'portals'> {
   const rows = data.rows;
   if (!Array.isArray(rows) || rows.length !== h) throw new Error(`rows must have ${h} lines`);
   for (const row of rows) {
@@ -230,6 +243,7 @@ function buildRegion(config: RegionConfig): RegionMap {
     spawn: config.spawn,
     portals: config.portals,
     chests: config.chests,
+    ...(config.outside ? { interior: true } : {}),
     ...(WORLD_LEVELS[config.id]
       ? {
           tier: WORLD_LEVELS[config.id].tier,
@@ -1321,14 +1335,75 @@ export const REGIONS: Record<string, RegionMap> = {
   }),
 };
 
-// Map editor: an edited map whose portal points to a map that does not exist falls back to the code map.
-for (const id of OVERRIDDEN) {
-  const bad = REGIONS[id].portals.find((p) => !REGIONS[p.targetRegionId]);
-  if (bad) {
-    console.error(`[maps] ${id}.json ignored: portal to unknown map "${bad.targetRegionId}"`);
-    OVERRIDDEN.delete(id);
-    REGIONS[id] = buildRegion(CODE_CONFIGS[id]);
+// ---------------------------------------------------------------------------
+// Phase 28: insides of houses. They only exist as map files: { type: "interior", name, outside, rows, ... }
+// ---------------------------------------------------------------------------
+/** Squares that start fights or lead to a boss: not inside a house. */
+const NO_INTERIOR_TILES = 'CAKQ';
+
+function readInterior(id: string, data: Record<string, unknown>): RegionConfig {
+  if (!/^[a-z0-9-]{1,60}$/.test(id)) throw new Error('the file name may only have a-z, 0-9 and -');
+  if (typeof data.name !== 'string' || !data.name.trim() || data.name.length > 40) throw new Error('name must be text (max 40)');
+  if (typeof data.outside !== 'string' || !CODE_CONFIGS[data.outside] || CODE_CONFIGS[data.outside].outside) {
+    throw new Error('outside must be a map of the game');
   }
+  const rows = Array.isArray(data.rows) ? (data.rows as unknown[]) : [];
+  const h = rows.length;
+  const w = typeof rows[0] === 'string' ? rows[0].length : 0;
+  if ([w, h].some((n) => n < INTERIOR_MIN_SIDE || n > INTERIOR_MAX_SIDE)) {
+    throw new Error(`each side must have ${INTERIOR_MIN_SIDE} to ${INTERIOR_MAX_SIDE} squares`);
+  }
+  const tiles = checkTiles(data, w, h);
+  const bad = tiles.rows.join('').split('').find((ch) => NO_INTERIOR_TILES.includes(ch));
+  if (bad) throw new Error(`tile "${bad}" cannot be inside a house`);
+  return {
+    id,
+    name: data.name,
+    subtitle: `Interior · ${CODE_CONFIGS[data.outside].name}`,
+    theme: 'interior',
+    ...tiles,
+    chests: [],
+    outside: data.outside,
+  };
+}
+
+for (const file of fs.existsSync(MAPS_DIR) ? fs.readdirSync(MAPS_DIR).sort() : []) {
+  const id = file.replace(/\.json$/, '');
+  if (id === file || id === 'schedule' || REGIONS[id]) continue;
+  const data = readMapFile(id);
+  if (data?.type !== 'interior') continue;
+  try {
+    const config = readInterior(id, data);
+    registerInterior(id, config.outside!);
+    CODE_CONFIGS[id] = config;
+    MAP_FILES[id] = data;
+    REGIONS[id] = buildRegion(config);
+  } catch (err) {
+    console.error(`[maps] ${id}.json ignored: ${(err as Error).message}`);
+  }
+}
+// An inside with no way out would trap the group (removing one can close the way out of another)
+for (let again = true; again; ) {
+  again = false;
+  for (const [id, region] of Object.entries(REGIONS)) {
+    if (!region.interior || region.portals.some((p) => REGIONS[p.targetRegionId])) continue;
+    console.error(`[maps] ${id}.json ignored: it has no way out`);
+    delete REGIONS[id];
+    again = true;
+  }
+}
+
+/** Portals as they are in the map file, with the closed ones (for the editor). */
+const FILE_PORTALS: Record<string, PortalDef[]> = {};
+// Map editor: a door to a map that does not exist (its file is broken or deleted) is closed; the rest of the map stays.
+for (const region of Object.values(REGIONS)) {
+  FILE_PORTALS[region.id] = region.portals.map((p) => ({ ...p }));
+  for (const bad of region.portals.filter((p) => !REGIONS[p.targetRegionId])) {
+    console.error(`[maps] ${region.id}.json: portal at ${bad.x},${bad.y} closed: unknown map "${bad.targetRegionId}"`);
+    region.tiles[bad.y][bad.x] = 'path';
+  }
+  region.portals = region.portals.filter((p) => REGIONS[p.targetRegionId]);
+  for (const p of region.portals) if (region.interior || REGIONS[p.targetRegionId].interior) p.door = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -1338,13 +1413,14 @@ const MAP_CONTENT: Record<string, MapContent> = {};
 {
   const usedSecretIds = new Set<string>();
   for (const id of Object.keys(REGIONS)) {
-    const content = readMapContent(id, MAP_FILES[id] ?? null, USED_ROWS[id], CODE_CONFIGS[id].chests, usedSecretIds);
+    const content = readMapContent(id, MAP_FILES[id] ?? null, USED_ROWS[id], CODE_CONFIGS[id].chests, usedSecretIds, Boolean(REGIONS[id].interior));
     MAP_CONTENT[id] = content;
     const region = REGIONS[id];
     region.chests = content.chests;
     region.secrets = content.secrets;
     if (content.decor.length) region.decor = content.decor;
     else delete region.decor;
+    if (content.npcs.length) region.npcs = content.npcs.map(({ lines: _lines, ...npc }) => npc);
     const signs = content.triggers
       .filter((t) => t.visible === 'sign' || t.visible === 'npc')
       .map((t) => ({ id: t.id, x: t.x, y: t.y, icon: t.icon || (t.visible === 'sign' ? '🪧' : '🧙') }));
@@ -1359,9 +1435,12 @@ export function getMapContent(regionId: string): MapContent {
 }
 
 /** Phase 18: for the Grimorio, secret spots per map (key pieces not counted) and editor enemy lists. */
-export const SECRET_COUNTS: Record<string, number> = Object.fromEntries(
-  Object.entries(MAP_CONTENT).map(([id, c]) => [id, c.secrets.filter((s) => !s.piece).length])
-);
+export const SECRET_COUNTS: Record<string, number> = {};
+for (const [id, c] of Object.entries(MAP_CONTENT)) {
+  // Phase 28: the Grimorio does not list the insides of houses, their secrets count for the map outside
+  const map = REGIONS[id].interior ? areaHub(id) : id;
+  SECRET_COUNTS[map] = (SECRET_COUNTS[map] ?? 0) + c.secrets.filter((s) => !s.piece).length;
+}
 export const MAP_ENEMY_NAMES: Record<string, string[]> = Object.fromEntries(
   Object.entries(MAP_CONTENT)
     .filter(([, c]) => c.enemies && c.enemies.pool.length > 0)
@@ -1381,7 +1460,8 @@ export function editorSnapshot() {
       disabled: DISABLED_REGIONS.has(r.id),
       rows: USED_ROWS[r.id] ?? code.rows,
       spawn: r.spawn,
-      portals: r.portals.map(({ targetTier: _t, targetMinLv: _a, targetMaxLv: _b, ...p }) => p),
+      portals: FILE_PORTALS[r.id],
+      ...(code.outside ? { interior: true, outside: code.outside } : {}),
       bossCorner: bossCorner(r.id, r.height),
       hasFights: regionHasFights(r.id),
       content: {
@@ -1391,6 +1471,7 @@ export function editorSnapshot() {
         enemies: c.enemies ?? null,
         triggers: c.triggers,
         decor: c.decor,
+        npcs: c.npcs,
         fromFile: c.fromFile,
       },
       codeSecrets: codeSecrets(r.id),
@@ -1417,7 +1498,10 @@ export function editorSnapshot() {
     keyPieces: Object.values(AREA_KEYS).flatMap((k) => k.pieces.map((p) => ({ id: p.id, area: p.area }))),
     chestRarities: CHEST_RARITIES,
     switchTiles: SWITCH_TILES,
-    limits: { maxRoaming: MAX_ROAMING, maxElitePct: MAX_ELITE_PCT, maxDecor: MAX_DECOR },
+    limits: { maxRoaming: MAX_ROAMING, maxElitePct: MAX_ELITE_PCT, maxDecor: MAX_DECOR, maxNpcs: MAX_NPCS, interiorMin: INTERIOR_MIN_SIDE, interiorMax: INTERIOR_MAX_SIDE },
+    npcRoles: NPC_ROLES,
+    npcPics: NPC_PICS,
+    interiorSize: { w: INTERIOR_WIDTH, h: INTERIOR_HEIGHT },
     effects: {
       hpDelta: { min: -10, max: 10 },
       xpDelta: { min: 0, max: 100 },
@@ -1430,7 +1514,7 @@ export function editorSnapshot() {
 for (const region of Object.values(REGIONS)) {
   for (const portal of region.portals) {
     const target = WORLD_LEVELS[portal.targetRegionId];
-    if (!target) continue;
+    if (!target || portal.door) continue;
     portal.targetTier = target.tier;
     portal.targetMinLv = target.minLv;
     portal.targetMaxLv = target.maxLv;
@@ -1512,7 +1596,7 @@ export function findWalkableNearby(map: RegionMap, originX: number, originY: num
 /** Phase 13: hubs without fights (the Aldea de Valderroble). */
 const NO_FIGHT_REGIONS = new Set(['valderroble']);
 export function regionHasFights(regionId: string): boolean {
-  return !NO_FIGHT_REGIONS.has(regionId);
+  return !NO_FIGHT_REGIONS.has(regionId) && !REGIONS[regionId]?.interior;
 }
 
 /** Roaming monsters per map when the editor does not set a number. */

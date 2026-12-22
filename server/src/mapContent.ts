@@ -9,6 +9,8 @@ import {
   GROUND_CHARS,
   ITEMS_BY_ID,
   MAX_DECOR,
+  MAX_NPCS,
+  NPC_ROLES,
   REGION_ENEMIES,
   SECRET_SPOTS,
   decorSquares,
@@ -17,6 +19,7 @@ import {
   type DialogueLine,
   type EnemyTemplateDef,
   type ItemRarity,
+  type MapNpcDef,
   type MapSecretDef,
 } from '@tbd/shared';
 import { loadFallbackEvents, validateDmEventPayload, type DmEvent } from './aiDm.js';
@@ -48,6 +51,11 @@ export interface MapEnemies {
   roaming?: number;
 }
 
+/** Phase 28: a villager with its lines (they never leave the server). */
+export interface MapNpc extends MapNpcDef {
+  lines: DialogueLine[];
+}
+
 export interface MapContent {
   tileEvents: Record<string, DmEvent>;
   secrets: MapSecretDef[];
@@ -57,6 +65,8 @@ export interface MapContent {
   triggers: MapTrigger[];
   /** Phase 27: decorations on top of the ground. */
   decor: DecorPiece[];
+  /** Phase 28: villagers, with what they say. */
+  npcs: MapNpc[];
   /** Which sections came from the map file (for the editor). */
   fromFile: string[];
 }
@@ -206,21 +216,24 @@ function parseEnemies(raw: unknown): MapEnemies {
   return out;
 }
 
+function parseLines(raw: unknown, where: string): DialogueLine[] {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 30) throw new Error(`${where}: text needs 1-30 lines`);
+  return raw.map((l) => {
+    if (!isObj(l)) throw new Error(`${where}: bad line`);
+    const line: DialogueLine = { text: str(l.text, 300, 'line text')! };
+    const speaker = str(l.speaker, 40, 'speaker', true);
+    const emoji = str(l.emoji, 8, 'emoji', true);
+    if (speaker) line.speaker = speaker;
+    if (emoji) line.emoji = emoji;
+    return line;
+  });
+}
+
 function parseAction(a: unknown, g: Grid, regionId: string, where: string): TriggerAction {
   if (!isObj(a)) throw new Error(`${where}: bad action`);
   switch (a.type) {
     case 'text': {
-      if (!Array.isArray(a.lines) || a.lines.length < 1 || a.lines.length > 30) throw new Error(`${where}: text needs 1-30 lines`);
-      const lines = a.lines.map((l) => {
-        if (!isObj(l)) throw new Error(`${where}: bad line`);
-        const line: DialogueLine = { text: str(l.text, 300, 'line text')! };
-        const speaker = str(l.speaker, 40, 'speaker', true);
-        const emoji = str(l.emoji, 8, 'emoji', true);
-        if (speaker) line.speaker = speaker;
-        if (emoji) line.emoji = emoji;
-        return line;
-      });
-      return { type: 'text', lines };
+      return { type: 'text', lines: parseLines(a.lines, where) };
     }
     case 'hp':
       if (!isInt(a.pct, -100, 100) || a.pct === 0) throw new Error(`${where}: hp pct must be -100..100, not 0`);
@@ -259,7 +272,7 @@ function parseAction(a: unknown, g: Grid, regionId: string, where: string): Trig
   }
 }
 
-function parseTriggers(raw: unknown, g: Grid, regionId: string): MapTrigger[] {
+function parseTriggers(raw: unknown, g: Grid, regionId: string, noFights: boolean): MapTrigger[] {
   if (!Array.isArray(raw)) throw new Error('must be a list');
   const out: MapTrigger[] = [];
   for (const t of raw) {
@@ -282,9 +295,46 @@ function parseTriggers(raw: unknown, g: Grid, regionId: string): MapTrigger[] {
       once: t.once === true,
       actions: t.actions.map((a, i) => parseAction(a, g, regionId, `trigger "${id}" action ${i + 1}`)),
     };
+    if (noFights && trigger.actions.some((a) => a.type === 'fight')) throw new Error(`trigger "${id}": no fights inside a house`);
     const icon = str(t.icon, 8, 'icon', true);
     if (icon) trigger.icon = icon;
     out.push(trigger);
+  }
+  return out;
+}
+
+/** Phase 28: villagers. */
+function parseNpcs(raw: unknown, g: Grid): MapNpc[] {
+  if (!Array.isArray(raw)) throw new Error('must be a list');
+  if (raw.length > MAX_NPCS) throw new Error(`too many villagers (max ${MAX_NPCS})`);
+  const out: MapNpc[] = [];
+  for (const n of raw) {
+    if (!isObj(n)) throw new Error('each villager must be an object');
+    const id = str(n.id, 40, 'villager id')!;
+    const where = `villager "${id}"`;
+    if (out.some((o) => o.id === id)) throw new Error(`${where} is repeated`);
+    if (!isInt(n.x, 0, g.w - 1) || !isInt(n.y, 0, g.h - 1) || !walkable(g, n.x, n.y) || g.rows[n.y][n.x] === 'P') {
+      throw new Error(`${where} must be on a walkable square that is not a portal`);
+    }
+    if (out.some((o) => o.x === n.x && o.y === n.y)) throw new Error(`two villagers at ${n.x},${n.y}`);
+    const pic = str(n.pic, 40, `${where}: pic`)!;
+    if (!/^[a-z0-9_]+$/.test(pic)) throw new Error(`${where}: bad picture id "${pic}"`);
+    const npc: MapNpc = { id, name: str(n.name, 40, `${where}: name`)!, pic, x: n.x, y: n.y, lines: parseLines(n.lines, where) };
+    const emoji = str(n.emoji, 8, 'emoji', true);
+    if (emoji) npc.emoji = emoji;
+    if (n.role !== undefined) {
+      if (typeof n.role !== 'string' || !Object.hasOwn(NPC_ROLES, n.role)) throw new Error(`${where}: unknown role "${String(n.role)}"`);
+      npc.role = n.role as MapNpc['role'];
+    }
+    if (n.area !== undefined) {
+      const a = n.area;
+      if (!isObj(a) || !isInt(a.x, 0, g.w - 1) || !isInt(a.y, 0, g.h - 1) || !isInt(a.w, 1, g.w - a.x) || !isInt(a.h, 1, g.h - a.y)) {
+        throw new Error(`${where}: its area must be inside the map`);
+      }
+      if (n.x < a.x || n.y < a.y || n.x >= a.x + a.w || n.y >= a.y + a.h) throw new Error(`${where} must start inside its area`);
+      npc.area = { x: a.x, y: a.y, w: a.w, h: a.h };
+    }
+    out.push(npc);
   }
   return out;
 }
@@ -318,7 +368,9 @@ export function readMapContent(
   file: Record<string, unknown> | null,
   rows: string[],
   codeChests: ChestDef[],
-  usedSecretIds: Set<string>
+  usedSecretIds: Set<string>,
+  /** Phase 28: inside a house a trigger cannot start a fight. */
+  noFights = false
 ): MapContent {
   const g: Grid = { rows, w: rows[0]?.length ?? 0, h: rows.length };
   const content: MapContent = {
@@ -327,6 +379,7 @@ export function readMapContent(
     chests: codeChests,
     triggers: [],
     decor: [],
+    npcs: [],
     fromFile: [],
   };
   const section = <T>(key: string, parse: (raw: unknown) => T, apply: (v: T) => void): void => {
@@ -342,8 +395,9 @@ export function readMapContent(
   section('secrets', (r) => parseSecrets(r, g, regionId, usedSecretIds), (v) => (content.secrets = v));
   section('chests', (r) => parseChests(r, g), (v) => (content.chests = v));
   section('enemies', parseEnemies, (v) => (content.enemies = v));
-  section('triggers', (r) => parseTriggers(r, g, regionId), (v) => (content.triggers = v));
+  section('triggers', (r) => parseTriggers(r, g, regionId, noFights), (v) => (content.triggers = v));
   section('decor', (r) => parseDecor(r, g), (v) => (content.decor = v));
+  section('npcs', (r) => parseNpcs(r, g), (v) => (content.npcs = v));
   for (const s of content.secrets) usedSecretIds.add(s.id);
   return content;
 }
