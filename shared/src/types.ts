@@ -781,8 +781,8 @@ export interface ActiveEventState {
 export interface EventEffectsSummary {
   hpDelta?: number;
   xpDelta?: number;
-  /** EXP given as a share of each player's next level (0.2 = 20%). */
-  xpShare?: number;
+  /** Phase 20: EXP each player really got (depends on their level). */
+  xpByPlayer?: Record<string, number>;
   goldDelta?: number;
   summary: string;
 }
@@ -835,6 +835,28 @@ export interface PublicRoomState {
   gmChests?: GmChest[];
   /** Phase 19: Asalto de jefe marker on the current map. */
   gmBoss?: GmBossMarker | null;
+}
+
+/** Phase 20: sent to a player who levelled up (several levels at once come together). */
+export interface LevelUpPayload {
+  fromLevel: number;
+  toLevel: number;
+  gains: { hp: number; atk: number; def: number };
+  /** What the new levels unlocked, ready to show. */
+  unlocks: string[];
+  milestones: MilestoneReward[];
+  /** New title, if it changed. */
+  title?: string;
+}
+
+export interface MilestoneReward {
+  level: number;
+  rarity: ItemRarity;
+  gold: number;
+  itemId?: string;
+  itemName?: string;
+  /** Bag full: the item was sold for this much gold. */
+  soldFor?: number;
 }
 
 export interface GiftReceivedPayload {
@@ -908,6 +930,8 @@ export interface ServerToClientEvents {
   /** Phase 8: a friend gave you something. */
   gift_received: (payload: GiftReceivedPayload) => void;
   combat_ended: (payload: CombatEndedPayload) => void;
+  /** Phase 20: only to the player who levelled up. */
+  level_up: (payload: LevelUpPayload) => void;
   tavern_result: (payload: TavernResultPayload) => void;
   chest_opened: (payload: {
     playerId: string;

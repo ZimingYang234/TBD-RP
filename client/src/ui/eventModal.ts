@@ -57,7 +57,7 @@ export class EventModal {
     }
 
     if (this.pendingOutcome) {
-      this.renderOutcomeModal(this.pendingOutcome);
+      this.renderOutcomeModal(this.pendingOutcome, myPlayerId);
       return;
     }
 
@@ -188,17 +188,16 @@ export class EventModal {
     });
   }
 
-  private renderOutcomeModal(outcome: EventOutcomePayload): void {
+  private renderOutcomeModal(outcome: EventOutcomePayload, myPlayerId: string | null): void {
     const pills: string[] = [];
     if (outcome.effects.hpDelta) {
       const sign = outcome.effects.hpDelta > 0 ? '+' : '';
       const cls = outcome.effects.hpDelta > 0 ? 'effect-pos' : 'effect-neg';
       pills.push(`<span class="effect-pill ${cls}">${sign}${outcome.effects.hpDelta} PV</span>`);
     }
-    if (outcome.effects.xpShare) {
-      pills.push(`<span class="effect-pill effect-xp">+${Math.round(outcome.effects.xpShare * 100)}% EXP de nivel</span>`);
-    } else if (outcome.effects.xpDelta) {
-      pills.push(`<span class="effect-pill effect-xp">+${outcome.effects.xpDelta} EXP</span>`);
+    const myXp = outcome.effects.xpByPlayer?.[myPlayerId ?? ''] ?? 0;
+    if (myXp > 0) {
+      pills.push(`<span class="effect-pill effect-xp">+${myXp} EXP</span>`);
     }
     if (outcome.effects.goldDelta) {
       const sign = outcome.effects.goldDelta > 0 ? '+' : '';

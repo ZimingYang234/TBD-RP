@@ -4468,3 +4468,61 @@ body {
 .gm-banner-end { border-color: var(--muted); font-size: clamp(1rem, 2.8vw, 1.4rem); }
 .gm-banner-out { opacity: 0; transform: translateY(-10px); }
 @keyframes gm-banner-in { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+
+/* Phase 20: level-up banner and titles */
+.level-up {
+  position: fixed;
+  inset: 0;
+  z-index: 10060;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(242, 193, 78, 0.35), rgba(8, 8, 14, 0.86) 70%);
+  cursor: pointer;
+  animation: level-up-in 0.3s ease-out;
+}
+.level-up-band {
+  width: 100%;
+  max-height: 100vh;
+  overflow-y: auto;
+  padding: 26px 16px 18px;
+  text-align: center;
+  font-weight: 700;
+  color: #2a1d00;
+  background: linear-gradient(90deg, #d99a2b, #ffe08a 30%, #fff3c4 50%, #ffe08a 70%, #d99a2b);
+  border-top: 3px solid #fff3c4;
+  border-bottom: 3px solid #fff3c4;
+  box-shadow: 0 0 60px rgba(242, 193, 78, 0.7);
+  animation: level-up-pop 0.45s ease-out;
+}
+.level-up-title { font-size: clamp(2.4rem, 9vw, 4.4rem); font-weight: 900; line-height: 1.05; }
+.level-up-gains { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; margin-top: 10px; font-size: 1.25rem; }
+.level-up-unlocks { margin-top: 10px; font-size: 1rem; }
+.level-up-newtitle { margin-top: 10px; font-size: 1.1rem; }
+.level-up-chest {
+  width: fit-content;
+  max-width: 100%;
+  margin: 10px auto 0;
+  padding: 8px 14px;
+  border: 2px solid;
+  border-radius: 10px;
+  background: rgba(14, 17, 26, 0.94);
+  color: #f8fafc;
+}
+.level-up-hint { margin-top: 12px; font-size: 0.8rem; opacity: 0.75; }
+.level-up-static,
+.level-up-static .level-up-band { animation: none; }
+@keyframes level-up-in { from { opacity: 0; } }
+@keyframes level-up-pop {
+  0% { transform: scaleY(0.1); }
+  70% { transform: scaleY(1.06); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .level-up,
+  .level-up-band { animation: none; }
+}
+.player-title { font-size: 0.72em; font-weight: 600; line-height: 1.15; color: #f2c14e; }
+.map-player-label .player-title { text-align: center; }
+/* The title grows upwards, so it never covers the character */
+.map-player-label { transform: translate(-50%, calc(-100% + 11px)); }
+.party-cards.compact .player-title { display: inline; margin-left: 5px; }

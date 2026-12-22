@@ -28,9 +28,11 @@ import {
   damageReduction,
   worldLevelLabel,
   xpForNextLevel,
+  titleForLevel,
   type Direction,
   type PublicRoomState,
   type GiftReceivedPayload,
+  type LevelUpPayload,
 } from '@tbd/shared';
 import './style.css';
 import {
@@ -59,6 +61,7 @@ import { RiskPassModal } from './ui/riskPassModal';
 import { SlotModal } from './ui/slotModal';
 import { SubclassModal } from './ui/subclassModal';
 import { QuestBoardModal } from './ui/questBoardModal';
+import { LevelUpBanner } from './ui/levelUpBanner';
 import { DialogueBox } from './ui/dialogueBox';
 import { GmPanel, timeLeft } from './ui/gmPanel';
 import { ICON_BOSS_KEY, ICON_COIN, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './ui/icons';
@@ -492,6 +495,19 @@ const dialogueBox = new DialogueBox(() => {
   syncInputLock();
 });
 
+/** Phase 20: full-screen level-up. Level-ups that arrive during a fight wait for its end. */
+const levelUpBanner = new LevelUpBanner(() => {
+  syncInputLock();
+});
+let waitingLevelUps: LevelUpPayload[] = [];
+
+function showLevelUps(): void {
+  if (currentRoom?.phase === 'combat') return;
+  for (const up of waitingLevelUps) levelUpBanner.show(up);
+  waitingLevelUps = [];
+  syncInputLock();
+}
+
 const riskPassModal = new RiskPassModal({
   onConfirm: (portalX, portalY) => {
     socket.emit('buy_risk_pass', { portalX, portalY });
@@ -546,6 +562,7 @@ function syncInputLock(): void {
     tutorialModal.isOpen() ||
     inventoryModal.isOpen() ||
     chestModal.isOpen() ||
+    levelUpBanner.isOpen() ||
     skillTreeModal.isOpen() ||
     minigameModal.isOpen() ||
     arenaModal.isOpen() ||
@@ -571,6 +588,7 @@ function requestMove(dir: Direction): boolean {
     tutorialModal.isOpen() ||
     inventoryModal.isOpen() ||
     chestModal.isOpen() ||
+    levelUpBanner.isOpen() ||
     skillTreeModal.isOpen() ||
     minigameModal.isOpen() ||
     arenaModal.isOpen() ||
@@ -975,6 +993,7 @@ function updateGameHud(room: PublicRoomState): void {
                       ? `<span class="aprendiz-badge soft" title="Va por detrás del grupo: gana más EXP.">EXP x${p.catchupMult}</span>`
                       : ''
                 }
+                ${titleForLevel(p.level ?? 1) ? `<div class="player-title">${titleForLevel(p.level ?? 1)}</div>` : ''}
               </span>
               <span style="font-size:0.78rem; color:${p.connected ? '#7ee0a8' : '#ff9c8d'}">
                 ${p.connected ? 'En línea' : 'Desconectado'}
@@ -1224,6 +1243,7 @@ socket.on('event_resolved', (payload) => {
 socket.on('combat_started', ({ room }) => {
   currentRoom = room;
   combatModal.clearOutcome();
+  levelUpBanner.dismiss();
   renderApp();
   if (overworldScene && myPlayerId) {
     overworldScene.configure(room, myPlayerId, requestMove);
@@ -1256,12 +1276,19 @@ socket.on('combat_ended', (payload) => {
     hintOnce('item-drop', 'Nuevo objeto en tu mochila. Ábrela para equiparlo.', '#hud-bag-btn');
   }
   combatModal.setOutcome(payload);
+  window.setTimeout(showLevelUps, combatModal.bossBannerLeft());
   addLog(`[Combate] ${payload.summary}`);
   renderApp();
   if (overworldScene && myPlayerId) {
     overworldScene.configure(payload.room, myPlayerId, requestMove);
   }
   syncInputLock();
+});
+
+// Phase 20: my level-up, after the "boss has fallen" banner
+socket.on('level_up', (payload) => {
+  waitingLevelUps.push(payload);
+  window.setTimeout(showLevelUps, combatModal.bossBannerLeft());
 });
 
 socket.on('tavern_result', (payload) => {

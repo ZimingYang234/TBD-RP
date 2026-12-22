@@ -62,8 +62,14 @@ export const BOSS_PORTAL_MIN_LEVEL = 30;
 export const TAVERN_MAX_PLAYS = 3;
 export const TAVERN_WINDOW_MS = 15 * 60 * 1000;
 
+/** Phase 20: EXP needed to pass this level (L1 65, L10 250, L30 905, L60 2520). */
 export function xpForNextLevel(level: number): number {
-  return Math.round(120 * Math.pow(1.16, Math.max(0, level - 1)));
+  const l = Math.max(1, level);
+  return Math.round(((2.5 + 0.07 * (l - 1)) * (20 + 6 * l)) / 5) * 5;
+}
+/** Phase 20: saved EXP always stays under what the level needs (older saves had much bigger needs). */
+export function clampSavedXp(xp: number, level: number): number {
+  return Math.min(Math.max(0, Math.floor(xp)), xpForNextLevel(level) - 1);
 }
 
 /** 1 point every 2 levels through 10, then every 3 levels. */
@@ -902,19 +908,47 @@ export function potionHeal(maxHp: number): number {
   return Math.max(1, Math.round(maxHp * POTION_HEAL_PCT));
 }
 
-/** EXP as a share of what the player needs for the next level. */
-export const XP_SHARE = {
-  /** Phase 8: below XP_EARLY_LEVEL normal fights give XP_SHARE_NORMAL_EARLY instead. */
-  normal: 0.4,
-  boss: 1.2,
-  quest: 0.35,
-  event: 0.2,
+/** Phase 20: fixed EXP by source. e = enemy level, l = player level. */
+export const XP_REWARD = {
+  normal: (e: number) => 20 + 6 * e,
+  eliteMult: 1.5,
+  captain: (e: number) => 60 + 12 * e,
+  boss: (e: number) => 150 + 20 * e,
+  event: (l: number) => 30 + 3 * l,
+  /** Main story step (Phase 31). */
+  mainQuest: (l: number) => 200 + 10 * l,
+  /** Villager requests (Phase 32) and the repeating "Misión" of the HUD. */
+  request: (l: number) => 50 + 8 * l,
+  /** Hunts and collectible sets (Phase 32). */
+  hunt: (l: number) => 100 + 10 * l,
+  collectibleSet: (l: number) => 150 + 10 * l,
+  secret: (l: number) => 20 + 2 * l,
+  chestPerLevel: 2,
+  chest: { comun: 15, raro: 30, epico: 60, legendario: 100, maldita: 60, exclusivo: 60 } as Record<ItemRarity, number>,
 };
-/** Phase 8: faster start. */
-export const XP_EARLY_LEVEL = 5;
-export const XP_SHARE_NORMAL_EARLY = 0.5;
-export function normalFightXpShare(level: number): number {
-  return level < XP_EARLY_LEVEL ? XP_SHARE_NORMAL_EARLY : XP_SHARE.normal;
+export type FightKind = 'normal' | 'elite' | 'captain' | 'boss';
+export function fightXp(kind: FightKind, enemyLevel: number): number {
+  if (kind === 'boss') return XP_REWARD.boss(enemyLevel);
+  if (kind === 'captain') return XP_REWARD.captain(enemyLevel);
+  return Math.round(XP_REWARD.normal(enemyLevel) * (kind === 'elite' ? XP_REWARD.eliteMult : 1));
+}
+export function chestXp(rarity: ItemRarity, level: number): number {
+  return XP_REWARD.chest[rarity] + XP_REWARD.chestPerLevel * level;
+}
+
+/** Phase 20: every MILESTONE_STEP levels: a chest of the next rarity and a new title. */
+export const MILESTONE_STEP = 5;
+export const MILESTONE_CHESTS: ItemRarity[] = ['comun', 'raro', 'raro', 'epico', 'epico', 'legendario'];
+export const PLAYER_TITLES = ['Novato', 'Aventurero', 'Veterano', 'Campeón', 'Héroe', 'Leyenda', 'Mito', 'Eterno'];
+/** Chest rarity of a milestone level, or null when the level is not a milestone. */
+export function milestoneChest(level: number): ItemRarity | null {
+  if (level < MILESTONE_STEP || level % MILESTONE_STEP !== 0) return null;
+  return MILESTONE_CHESTS[Math.min(MILESTONE_CHESTS.length, level / MILESTONE_STEP) - 1];
+}
+/** Title shown under the name (none below level 5; the last one from level 40). */
+export function titleForLevel(level: number): string | null {
+  const n = Math.min(PLAYER_TITLES.length, Math.floor(level / MILESTONE_STEP));
+  return n > 0 ? PLAYER_TITLES[n - 1] : null;
 }
 
 /** Phase 8: Aprendiz (late friend). Levels behind the highest connected player. */
@@ -957,15 +991,6 @@ export const ENEMY_CHAIN_SPEED = 1.5;
 /** Phase 8: gifts. */
 export const GIFT_GOLD_PRESETS = [10, 50, 100];
 export const RACE_ICONS: Record<Race, string> = { Human: '🧑', Elf: '🧝', Dwarf: '🧔' };
-
-export const XP_SHARE_BY_RARITY: Record<ItemRarity, number> = {
-  comun: 0.05,
-  raro: 0.08,
-  epico: 0.12,
-  legendario: 0.18,
-  maldita: 0.12,
-  exclusivo: 0.12,
-};
 
 /** Gold per player. */
 export function normalFightGold(level: number): number {
@@ -1177,6 +1202,16 @@ export const ADVICE_DEFAULT_MAX_LEVEL = 7;
 /** Taps ignored at the start of your turn. */
 export const TURN_INPUT_LOCK_MS = 500;
 
+/** Player names of the combat buttons. */
+export const COMBAT_GROUP_NAMES: Record<CombatGroup, string> = {
+  attack: 'Atacar',
+  defend: 'Defender',
+  items: 'Objetos',
+  skills: 'Habilidades',
+  luck: 'Suerte',
+  team: 'Equipo',
+};
+
 export function combatGroupUnlocked(group: CombatGroup, level: number, groupMaxLevel: number): boolean {
   if (group === 'team' && groupMaxLevel >= TEAM_GROUP_EARLY_LEVEL) return true;
   return level >= COMBAT_GROUP_UNLOCK[group];
@@ -1246,6 +1281,9 @@ export function enemyEmoji(name: string): string {
 export const FX_FLOAT_MS = 900;
 export const FX_BOSS_BANNER_MS = 1500;
 export const FX_LEVEL_BANNER_MS = 1400;
+/** Phase 20: full-screen level-up banner (a tap closes it), longer when there is a chest to read. */
+export const FX_LEVEL_UP_MS = 4500;
+export const FX_LEVEL_UP_CHEST_MS = 9000;
 /** Phase 14: battle screen. "¡Tu turno!" banner, attacker lunge, one effect per action. */
 export const FX_TURN_BANNER_MS = 1000;
 export const FX_LUNGE_MS = 300;

@@ -10,6 +10,7 @@ import {
   TILE_SIZE,
   enemyEmoji,
   questBoardSpot,
+  titleForLevel,
   worldLevelLabel,
   type Direction,
   type GmBossMarker,
@@ -1911,6 +1912,13 @@ export class OverworldScene extends Phaser.Scene {
       bundle.container.setAlpha(player.connected ? 1 : 0.45);
       if (bundle.labelEl) {
         bundle.labelEl.textContent = player.connected ? player.name : `${player.name} (desc.)`;
+        const title = titleForLevel(player.level ?? 1);
+        if (title) {
+          const titleEl = document.createElement('div');
+          titleEl.className = 'player-title';
+          titleEl.textContent = title;
+          bundle.labelEl.appendChild(titleEl);
+        }
         bundle.labelEl.style.opacity = player.connected ? '1' : '0.6';
       }
 

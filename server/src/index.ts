@@ -197,6 +197,15 @@ setInterval(() => {
   for (const n of roomManager.drainRoomNotices()) {
     io.to(n.code).emit('system_notice', { message: n.message });
   }
+  // Phase 20: level-up banner for the player, a line for the whole group
+  for (const up of roomManager.drainLevelUps()) {
+    emitToPlayer(up.code, up.playerId, 'level_up', up.payload);
+    const { toLevel, title, milestones } = up.payload;
+    const chest = milestones.map((m) => ` Cofre de nivel ${m.level}: +${m.gold} oro${m.itemName ? ` y ${m.itemName}${m.soldFor ? ` (mochila llena: vendido por ${m.soldFor})` : ''}` : ''}.`).join('');
+    io.to(up.code).emit('system_notice', {
+      message: `¡${up.playerName} sube a nivel ${toLevel}!${title ? ` Nuevo título: ${title}.` : ''}${chest}`,
+    });
+  }
 }, 500);
 
 /** Phase 10: pay a pending slot spin (close, leave, disconnect) and sell a waiting item. */
