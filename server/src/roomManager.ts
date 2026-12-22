@@ -92,8 +92,12 @@ import {
   TAVERN_JACKPOT_MULT,
   TAVERN_WIN_MIN,
   TAVERN_WIN_MULT,
-  XP_SHARE,
-  normalFightXpShare,
+  XP_REWARD,
+  fightXp,
+  chestXp,
+  clampSavedXp,
+  milestoneChest,
+  titleForLevel,
   FORMATION_HEAL_EVERY,
   FORMATION_HEAL_PCT,
   FORMATION_ROLES,
@@ -105,7 +109,6 @@ import {
   TRIO_SPLASH_MULT,
   type FormationRole,
   type GiftReceivedPayload,
-  XP_SHARE_BY_RARITY,
   BOSS_REPEAT_DROP_CHANCE,
   CHEST_LEGENDARY_GOLD,
   dropOddsForTier,
@@ -186,6 +189,8 @@ import {
   TAVERN_MAX_PLAYS,
   TAVERN_WINDOW_MS,
   skillPointOnLevel,
+  COMBAT_GROUP_NAMES,
+  COMBAT_GROUP_UNLOCK,
   xpForNextLevel,
   portalKey,
   portalNeedsRoad,
@@ -200,6 +205,9 @@ import {
   type TileType,
   type BlueCreatureState,
   type CombatEndedPayload,
+  type CombatGroup,
+  type LevelUpPayload,
+  type MilestoneReward,
   type BossMechanic,
   type CombatEnemy,
   type EliteTrait,
@@ -502,6 +510,14 @@ function createQuestByIndex(idx: number): QuestState {
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const BOSS_AREA_TOKEN = '__area__';
 
+/** Phase 20: a level-up waiting to be sent to its player. */
+export interface LevelUpNotice {
+  code: string;
+  playerId: string;
+  playerName: string;
+  payload: LevelUpPayload;
+}
+
 interface EnemyAttackPlan {
   enemyId: string;
   targetId: string;
@@ -540,6 +556,8 @@ export class RoomManager {
   /** Phase 8: Aprendiz players last seen per room (id -> level), never saved. */
   private aprendizSeen = new Map<string, Map<string, number>>();
   private roomNotices: Array<{ code: string; message: string }> = [];
+  /** Phase 20: level-ups not sent yet (never saved). */
+  private levelUps: LevelUpNotice[] = [];
   /** Phase 10: pending slot spins and items waiting for sell/swap, by player id. */
   private slotPending = new Map<string, SlotPending>();
   private slotPendingItem = new Map<string, { roomCode: string; itemId: string }>();
@@ -712,6 +730,8 @@ export class RoomManager {
         for (const p of room.players) {
           if (!p.race) p.race = 'Human';
           if (p.subclass === undefined) p.subclass = null;
+          // Phase 20: the EXP needed per level got much smaller
+          p.xp = clampSavedXp(p.xp, p.level);
           // Phase 9: old flat subclass perks become the new effects
           this.migrateSubclass(p);
         }
@@ -977,22 +997,23 @@ export class RoomManager {
     room.secretSpotsFound = room.secretSpotsFound ?? [];
     if (room.secretSpotsFound.includes(spot.id)) return null;
     room.secretSpotsFound.push(spot.id);
+    const xpText = `+${this.grantXp(player, XP_REWARD.secret(player.level ?? 1), room).gained} EXP.`;
     if (spot.piece) {
-      return `✨ ¡Lugar secreto! ${player.name} encuentra algo entre las raíces. ${this.grantKeyPiece(room, spot.piece) ?? ''}`.trim();
+      return `✨ ¡Lugar secreto! ${player.name} encuentra algo entre las raíces. ${this.grantKeyPiece(room, spot.piece) ?? ''} ${xpText}`.replace(/\s+/g, ' ');
     }
     if (spot.gold) {
       player.gold = (player.gold ?? 0) + spot.gold;
-      return `✨ ¡Lugar secreto! ${player.name} encuentra ${spot.gold} monedas escondidas.`;
+      return `✨ ¡Lugar secreto! ${player.name} encuentra ${spot.gold} monedas escondidas. ${xpText}`;
     }
     if (spot.item) {
       const label = spot.item === 'potion' ? 'una Poción' : spot.item === 'bomb' ? 'una Bomba' : (ITEMS_BY_ID[spot.item]?.name ?? spot.item);
       if (!this.addItemToInventory(player, spot.item)) {
         player.gold = (player.gold ?? 0) + 25;
-        return `✨ ¡Lugar secreto! ${player.name} encuentra ${label}, pero la mochila está llena: la vende por 25 monedas.`;
+        return `✨ ¡Lugar secreto! ${player.name} encuentra ${label}, pero la mochila está llena: la vende por 25 monedas. ${xpText}`;
       }
-      return `✨ ¡Lugar secreto! ${player.name} encuentra ${label}.`;
+      return `✨ ¡Lugar secreto! ${player.name} encuentra ${label}. ${xpText}`;
     }
-    return null;
+    return `✨ ¡Lugar secreto! ${xpText}`;
   }
 
   /** Phase 11: every item any member holds counts as found for the whole group. */
@@ -1937,56 +1958,95 @@ export class RoomManager {
     return null;
   }
 
-  private grantXp(player: PlayerState, amount: number, roomHint?: InternalRoom): { levels: number; gained: number } {
-    if (amount <= 0) return { levels: 0, gained: 0 };
-    const gained = player.race === 'Human' ? Math.round(amount * HUMAN_XP_MULT) : amount;
-    player.xp = player.xp ?? 0;
-    player.level = player.level ?? 1;
-    // Phase 8: players behind the highest one get x2/x3/x4, applied as shares of each level,
-    // so one fight can give several levels
-    const room = roomHint ?? this.roomOfPlayer(player);
-    const mult = room ? party.catchupMult(player, room.players) : 1;
-    let gainedLevels = 0;
-    if (mult > 1) {
-      let share = (gained * mult) / xpForNextLevel(player.level);
-      let total = 0;
-      for (let guard = 0; share > 0 && guard < 100; guard++) {
-        const need = xpForNextLevel(player.level);
-        const missing = Math.max(0, need - player.xp);
-        if (share * need >= missing) {
-          total += missing;
-          share -= missing / need;
-          player.xp = need;
-          this.levelUpOnce(player);
-          gainedLevels += 1;
-        } else {
-          const add = Math.round(share * need);
-          player.xp += add;
-          total += add;
-          share = 0;
-        }
-      }
-      return { levels: gainedLevels, gained: total };
-    }
-    player.xp += gained;
-    while (player.xp >= xpForNextLevel(player.level)) {
-      this.levelUpOnce(player);
-      gainedLevels += 1;
-    }
-    return { levels: gainedLevels, gained };
+  /** Players by level, lowest first. */
+  private lowestFirst(room: InternalRoom): PlayerState[] {
+    return [...room.players].sort((a, b) => (a.level ?? 1) - (b.level ?? 1));
   }
 
-  private levelUpOnce(player: PlayerState): void {
+  private grantXp(player: PlayerState, amount: number, roomHint?: InternalRoom): { levels: number; gained: number } {
+    if (amount <= 0) return { levels: 0, gained: 0 };
+    player.level = player.level ?? 1;
+    // Phase 8: players behind the highest one get x2/x3/x4
+    const room = roomHint ?? this.roomOfPlayer(player);
+    const mult = (room ? party.catchupMult(player, room.players) : 1) * (player.race === 'Human' ? HUMAN_XP_MULT : 1);
+    const gained = Math.max(1, Math.round(amount * mult));
+    player.xp = (player.xp ?? 0) + gained;
+    let levels = 0;
+    while (player.xp >= xpForNextLevel(player.level)) {
+      this.levelUpOnce(player, room);
+      levels += 1;
+    }
+    return { levels, gained };
+  }
+
+  private levelUpOnce(player: PlayerState, room: InternalRoom | null): void {
+    const before = { hp: player.maxHp, atk: player.attackMod, def: player.ac, title: titleForLevel(player.level) };
     player.xp -= xpForNextLevel(player.level);
     player.level += 1;
+    const unlocks: string[] = [];
     if (skillPointOnLevel(player.level)) {
       player.skillPoints = (player.skillPoints ?? 0) + 1;
+      unlocks.push('+1 punto de habilidad');
     }
     player.maxHp += HP_PER_LEVEL;
     player.hp = Math.min(player.maxHp, player.hp + HP_PER_LEVEL);
     player.attackMod += ATK_PER_LEVEL;
     if (player.level % DEF_LEVEL_STEP === 0) player.ac += 1;
     this.syncSubclassHp(player);
+
+    for (const [group, level] of Object.entries(COMBAT_GROUP_UNLOCK)) {
+      if (level === player.level) unlocks.push(`Botón ${COMBAT_GROUP_NAMES[group as CombatGroup]} en combate`);
+    }
+    if (player.level === SUBCLASS_MIN_LEVEL && !player.subclass) unlocks.push('Ya puedes elegir subclase');
+    if (player.level % LEVEL_DICE_STEP === 0) unlocks.push('+1d6 al daño de tus golpes');
+
+    const rarity = milestoneChest(player.level);
+    const milestone = rarity ? this.grantMilestoneChest(player, rarity) : null;
+    if (!room) return;
+
+    // Several levels in one go are shown as one banner
+    const title = titleForLevel(player.level);
+    let entry = this.levelUps.find((u) => u.playerId === player.id && u.code === room.code);
+    if (!entry) {
+      entry = {
+        code: room.code,
+        playerId: player.id,
+        playerName: player.name,
+        payload: { fromLevel: player.level - 1, toLevel: player.level, gains: { hp: 0, atk: 0, def: 0 }, unlocks: [], milestones: [] },
+      };
+      this.levelUps.push(entry);
+    }
+    const up = entry.payload;
+    up.toLevel = player.level;
+    up.gains.hp += player.maxHp - before.hp;
+    up.gains.atk += player.attackMod - before.atk;
+    up.gains.def += player.ac - before.def;
+    up.unlocks.push(...unlocks);
+    if (milestone) up.milestones.push(milestone);
+    if (title && title !== before.title) up.title = title;
+  }
+
+  /** Phase 20: chest of a milestone level: gold and an item, no EXP. With a full bag the item is sold, never lost. */
+  private grantMilestoneChest(player: PlayerState, rarity: ItemRarity): MilestoneReward {
+    const loot = this.rollChestLoot(player, rarity);
+    const def = loot.itemId ? ITEMS_BY_ID[loot.itemId] : undefined;
+    const soldFor = def && loot.inventoryFull ? sellPrice(def.rarity) : undefined;
+    if (soldFor) player.gold += soldFor;
+    return {
+      level: player.level,
+      rarity,
+      gold: loot.gold,
+      itemId: loot.itemId,
+      itemName: loot.itemName,
+      ...(soldFor ? { soldFor } : {}),
+    };
+  }
+
+  /** Phase 20: level-ups waiting to be sent (the server sends them every half second). */
+  public drainLevelUps(): LevelUpNotice[] {
+    const out = this.levelUps;
+    this.levelUps = [];
+    return out;
   }
 
   // ---------------------------------------------------------------------------
@@ -2061,7 +2121,8 @@ export class RoomManager {
     return true;
   }
 
-  private grantChestReward(player: PlayerState, rarity: ItemRarity, mult: { gold: number; xp: number } = { gold: 1, xp: 1 }) {
+  /** Gold and one item of a chest (no EXP). */
+  private rollChestLoot(player: PlayerState, rarity: ItemRarity, goldMult = 1) {
     const goldByRarity: Record<ItemRarity, number> = {
       comun: 15,
       raro: 30,
@@ -2072,9 +2133,8 @@ export class RoomManager {
     };
     // Same item pool as drops; a "legendario" result gives an épico item + gold. Exclusivos never come from chests.
     const poolRarity: ItemRarity = rarity === 'legendario' || rarity === 'exclusivo' ? 'epico' : rarity;
-    const gold = Math.round(goldByRarity[rarity] * traits.goldMult(player) * mult.gold);
+    const gold = Math.round(goldByRarity[rarity] * traits.goldMult(player) * goldMult);
     player.gold = (player.gold ?? 0) + gold;
-    const xp = this.grantXp(player, this.xpShare(player, XP_SHARE_BY_RARITY[rarity]) * mult.xp).gained;
 
     const pool = gearPool(poolRarity);
     const pickedId = pool[Math.floor(Math.random() * pool.length)];
@@ -2082,15 +2142,17 @@ export class RoomManager {
     const added = itemDef ? this.addItemToInventory(player, itemDef.id) : false;
 
     return {
-      playerId: player.id,
-      playerName: player.name,
-      rarity,
       gold,
-      xp,
       itemId: itemDef?.id,
       itemName: itemDef?.name,
       inventoryFull: itemDef ? !added : false,
     };
+  }
+
+  private grantChestReward(player: PlayerState, rarity: ItemRarity, mult: { gold: number; xp: number } = { gold: 1, xp: 1 }) {
+    const loot = this.rollChestLoot(player, rarity, mult.gold);
+    const xp = this.grantXp(player, chestXp(rarity, player.level ?? 1) * mult.xp).gained;
+    return { playerId: player.id, playerName: player.name, rarity, xp, ...loot };
   }
 
   /** Phase 6: rolls a drop rarity (comun/raro/epico/maldita) for a world tier. */
@@ -2461,12 +2523,14 @@ export class RoomManager {
     const xpDelta = winningChoice.effects.xpDelta ?? 0;
     const goldDelta = winningChoice.effects.goldDelta ?? 0;
 
-    for (const p of room.players) {
+    const xpByPlayer: Record<string, number> = {};
+    // Lowest first, so the catch-up multiplier uses the levels from before the event
+    for (const p of this.lowestFirst(room)) {
       if (hpDelta !== 0) {
         p.hp = Math.max(1, Math.min(p.maxHp, p.hp + hpDelta));
       }
       if (xpDelta > 0) {
-        this.grantXp(p, this.xpShare(p, XP_SHARE.event));
+        xpByPlayer[p.id] = this.grantXp(p, XP_REWARD.event(p.level ?? 1), room).gained;
       }
       if (goldDelta !== 0) {
         p.gold = Math.max(0, (p.gold ?? 0) + goldDelta);
@@ -2489,8 +2553,7 @@ export class RoomManager {
       outcomeNarration: winningChoice.outcomeNarration,
       effects: {
         hpDelta: winningChoice.effects.hpDelta,
-        xpDelta: xpDelta > 0 ? undefined : winningChoice.effects.xpDelta,
-        xpShare: xpDelta > 0 ? XP_SHARE.event : undefined,
+        ...(xpDelta > 0 ? { xpByPlayer } : {}),
         goldDelta: winningChoice.effects.goldDelta,
         summary: winningChoice.effects.summary,
       },
@@ -2592,14 +2655,14 @@ export class RoomManager {
     }
 
     const completed = room.quest;
-    for (const p of room.players) {
+    for (const p of this.lowestFirst(room)) {
       p.gold = (p.gold ?? 0) + completed.rewardGold;
-      this.grantXp(p, this.xpShare(p, XP_SHARE.quest));
+      this.grantXp(p, XP_REWARD.request(p.level ?? 1), room);
     }
 
     const currentIdx = QUEST_ROTATION.findIndex((q) => q.id === completed.id);
     room.quest = createQuestByIndex((currentIdx + 1) % QUEST_ROTATION.length);
-    return `¡Misión completada: "${completed.title}"! (+${completed.rewardGold} monedas, +${Math.round(XP_SHARE.quest * 100)}% de EXP de nivel). Nueva misión: "${room.quest.title}".`;
+    return `¡Misión completada: "${completed.title}"! (+${completed.rewardGold} monedas y EXP). Nueva misión: "${room.quest.title}".`;
   }
 
   public startCombatBySocket(socketId: string): { room: InternalRoom } | { error: string } {
@@ -4246,11 +4309,6 @@ export class RoomManager {
     }
   }
 
-  /** EXP worth a share of what the player needs for the next level. */
-  private xpShare(player: PlayerState, share: number): number {
-    return Math.max(1, Math.round(xpForNextLevel(player.level ?? 1) * share));
-  }
-
   public skipCombatTurn(socketId: string): CombatStepOutcome | { error: string } {
     const binding = this.socketToBinding.get(socketId);
     if (!binding) return { error: 'No estás en ninguna sala.' };
@@ -4538,7 +4596,7 @@ export class RoomManager {
         xpByPlayer: rewards.xpByPlayer,
         goldByPlayer: rewards.goldByPlayer,
         lootByPlayer: rewards.lootByPlayer,
-        summary: `¡Victoria en Tiempo Real! Derrotasteis a ${boss.name} (EXP 120% de tu nivel y oro de jefe para cada uno).${keyNotice}`,
+        summary: `¡Victoria en Tiempo Real! Derrotasteis a ${boss.name} (EXP y oro de jefe para cada uno).${keyNotice}`,
         room: this.toPublicRoom(room),
       },
     };
@@ -5540,15 +5598,16 @@ export class RoomManager {
   }
 
   /**
-   * Per-player fight rewards. Normal: 40% of next level EXP and 20 + 4*level gold.
-   * Boss: 120% EXP, 5x gold, and everyone below 50% HP is raised to 50%. No heal after normal wins.
+   * Per-player fight rewards. EXP by fight kind and enemy level (XP_REWARD), gold 20 + 4*level.
+   * Boss: 5x gold, and everyone below 50% HP is raised to 50%. No heal after normal wins.
    */
   private grantFightRewards(
     room: InternalRoom,
     bossFight: boolean,
     bossRegionId: string | null = null,
     eliteFight = false,
-    celestial = false
+    celestial = false,
+    fight: { captain?: boolean; enemyLevel?: number } = {}
   ): {
     xpByPlayer: Record<string, number>;
     goldByPlayer: Record<string, number>;
@@ -5563,14 +5622,16 @@ export class RoomManager {
     const worldLevel = Math.max(1, Math.round(this.worldSpawn(room, fightRegion).level));
     const cut = celestial ? 1 : this.overlevelFactor(room, fightRegion);
     // Phase 8: lowest first, so the catch-up multiplier uses the levels from before this fight
-    const byLevel = [...room.players].sort((a, b) => (a.level ?? 1) - (b.level ?? 1));
+    const byLevel = this.lowestFirst(room);
+    // Phase 20: fixed EXP from the kind of fight and the enemy level
+    const kind = bossFight ? 'boss' : fight.captain ? 'captain' : eliteFight ? 'elite' : 'normal';
+    const baseXp = fightXp(kind, fight.enemyLevel ?? worldLevel);
     // Phase 19: Doble oro / Doble EXP (x2, never stacks)
     const gmMult = this.gmMults(room);
     for (const p of byLevel) {
-      // Phase 8: faster start below level 5; an Aprendiz ignores the old-world EXP cut
+      // Phase 8: an Aprendiz ignores the old-world EXP cut
       const xpCut = party.isAprendiz(p, room.players) ? 1 : cut;
-      const share = bossFight ? XP_SHARE.boss : normalFightXpShare(p.level ?? 1);
-      const xp = Math.max(1, Math.round(this.xpShare(p, share) * xpCut * gmMult.xp));
+      const xp = Math.max(1, Math.round(baseXp * xpCut * gmMult.xp));
       const gold = Math.round(
         (bossFight ? normalFightGold(p.level ?? 1) * BOSS_GOLD_MULT : normalFightGold(worldLevel)) *
           traits.goldMult(p) *
@@ -5614,7 +5675,8 @@ export class RoomManager {
         bossFight,
         combat.isBoss ? areaHub(room.regionId) : null,
         eliteFight,
-        Boolean(combat.isBlueCreature)
+        Boolean(combat.isBlueCreature),
+        { captain: Boolean(captain), enemyLevel: Math.max(1, ...combat.enemies.map((e) => e.level ?? 1)) }
       );
       if (captain?.captainOf) {
         const raros = gearPool('raro');
@@ -5720,7 +5782,7 @@ export class RoomManager {
       lootByPlayer,
       lastRoll: finalRoll,
       summary: victory
-        ? `¡Victoria! El grupo derrotó a los enemigos (EXP ${bossFight ? '120%' : '40% (50% por debajo de nivel 5)'} de tu nivel y oro para cada uno; quien va por detrás gana x2-x4).${keyPart}${healPart}${stolenPart}${captainPart}`
+        ? `¡Victoria! El grupo derrotó a los enemigos (EXP y oro para cada uno; quien va por detrás gana EXP x2-x4).${keyPart}${healPart}${stolenPart}${captainPart}`
         : 'El grupo cayó en combate y despertó a salvo en la entrada del reino con 50% de PV.',
       room: this.toPublicRoom(room),
     };
@@ -7017,7 +7079,7 @@ export class RoomManager {
         ? (parsed.my as MythicId[]).filter((id) => Boolean(MYTHICS[id]))
         : [];
       player.level = Math.max(1, Number(parsed.lv) || 1);
-      player.xp = Math.max(0, Number(parsed.xp) || 0);
+      player.xp = clampSavedXp(Number(parsed.xp) || 0, player.level);
       player.gold = Math.max(0, Number(parsed.g) || 0);
       player.skillPoints = Math.max(0, Number(parsed.sp) || 0);
       player.unlockedSkills = Array.isArray(parsed.sk) ? (parsed.sk as SkillNodeId[]) : [];

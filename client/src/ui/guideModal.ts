@@ -9,7 +9,12 @@ import {
   CHEST_RESPAWN_MS,
   COLLECTION_ITEM_IDS,
   COLLECTION_REWARDS,
+  COMBAT_GROUP_NAMES,
   COMBAT_GROUP_UNLOCK,
+  MILESTONE_STEP,
+  PLAYER_TITLES,
+  XP_REWARD,
+  milestoneChest,
   CRIT_MULTIPLIER,
   DEFEAT_HP_PCT,
   DEFEND_DAMAGE_MULT,
@@ -179,14 +184,6 @@ function stripTags(html: string): string {
 }
 
 const KIND_LABEL: Record<string, string> = { weapon: 'Arma', armor: 'Armadura', amulet: 'Amuleto', consumable: 'Consumible' };
-const GROUP_LABEL: Record<CombatGroup, string> = {
-  attack: 'Atacar',
-  defend: 'Defender',
-  items: 'Objetos',
-  skills: 'Habilidades',
-  luck: 'Suerte',
-  team: 'Equipo',
-};
 const RARITY_ORDER: ItemRarity[] = ['comun', 'raro', 'epico', 'legendario', 'maldita', 'exclusivo'];
 
 export class GuideModal {
@@ -287,14 +284,30 @@ export class GuideModal {
       ['Suerte', `+${pct(LUCK_PER_POINT)} al daño de las rachas de Suerte por punto.`],
     ]));
     add('basico', 'niveles', 'Niveles y botones', lines([
-      'Ganas EXP en combates, eventos y misiones.',
+      'Ganas EXP en combates, eventos, misiones, cofres y lugares secretos.',
       'Puntos de habilidad: 1 cada 2 niveles hasta el 10, luego cada 3.',
       `Subclase al llegar a nivel ${SUBCLASS_MIN_LEVEL}.`,
       ...(Object.keys(COMBAT_GROUP_UNLOCK) as CombatGroup[]).map(
-        (g) => `Botón <strong>${GROUP_LABEL[g]}</strong>: nivel ${COMBAT_GROUP_UNLOCK[g]}.`
+        (g) => `Botón <strong>${COMBAT_GROUP_NAMES[g]}</strong>: nivel ${COMBAT_GROUP_UNLOCK[g]}.`
       ),
       `Equipo aparece para todos si alguien del grupo tiene nivel ${TEAM_GROUP_EARLY_LEVEL}.`,
     ]));
+    const perLevel = (fn: (n: number) => number): string => `${fn(0)} + ${fn(1) - fn(0)} por nivel`;
+    add('basico', 'exp', 'Cuánta EXP da cada cosa', table(['Fuente', 'EXP'], [
+      ['Combate normal', `${perLevel(XP_REWARD.normal)} del enemigo`],
+      ['Élite', `x${XP_REWARD.eliteMult} de un combate normal`],
+      ['Capitán', `${perLevel(XP_REWARD.captain)} del enemigo`],
+      ['Jefe', `${perLevel(XP_REWARD.boss)} del enemigo`],
+      ['Evento', `${perLevel(XP_REWARD.event)} tuyo`],
+      ['Misión', `${perLevel(XP_REWARD.request)} tuyo`],
+      ['Lugar secreto', `${perLevel(XP_REWARD.secret)} tuyo`],
+      ['Cofre', `${(['comun', 'raro', 'epico', 'legendario'] as ItemRarity[]).map((r) => `${RARITY_LABELS[r]} ${XP_REWARD.chest[r]}`).join(', ')} + ${XP_REWARD.chestPerLevel} por nivel tuyo`],
+    ]));
+    add('basico', 'titulos', `Cofres y títulos (cada ${MILESTONE_STEP} niveles)`, table(['Nivel', 'Título', 'Cofre'], PLAYER_TITLES.map((title, i) => {
+      const level = (i + 1) * MILESTONE_STEP;
+      const rarity = milestoneChest(level) ?? 'comun';
+      return [String(level), title, `<span style="color:${RARITY_COLORS[rarity]}">${RARITY_LABELS[rarity]}</span>`];
+    })));
     add('basico', 'casillas', 'Casillas del mapa', table(['Casilla', 'Qué hace'], [
       ['Portal', 'Lleva a todo el grupo a otro mapa.'],
       ['Evento', 'Historia con 3 opciones; votáis juntos.'],

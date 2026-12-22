@@ -23,6 +23,7 @@ import {
   RACE_EMOJI,
   FX_BOSS_BANNER_MS,
   FX_LEVEL_BANNER_MS,
+  titleForLevel,
   FX_TURN_BANNER_MS,
   TRAP_LABELS,
   trapOfAction,
@@ -327,6 +328,7 @@ export class CombatModal {
             <span class="bt-lv">Nv.${p.level ?? 1}</span>
             ${p.aprendiz && !foe ? `<span class="aprendiz-badge" title="Va 4+ niveles por detrás: gana más EXP, pega más fuerte y recibe menos daño.">x${p.catchupMult ?? 1} EXP</span>` : ''}
           </div>
+          ${titleForLevel(p.level ?? 1) ? `<div class="player-title">${titleForLevel(p.level ?? 1)}</div>` : ''}
           <div class="hp-bar"><div class="hp-fill${foe ? ' enemy-hp' : ''}${hpCls(pct)}" style="width:${pct}%"></div></div>
           <div class="bt-hp-text">${ICON_HEART} ${p.hp}/${p.maxHp} · <span title="${this.escapeHtml(this.defenseLabel(p.ac))}">${ICON_SHIELD} ${p.ac}</span>${foe ? ` · ${ICON_SWORD} ${p.attackMod}` : ''}${isDefending ? ' · 🛡️ Defiende' : ''}</div>
           ${pStatuses ? `<div class="status-tags-row">${pStatuses}</div>` : ''}
@@ -1600,18 +1602,21 @@ export class CombatModal {
     if (outcome.victory && stolen > 0) floatNumber(card, `+${stolen * 2} oro`, 'gold-gain');
 
     if (!before) return;
+    // My own level-up has its full-screen banner (Phase 20); this one is only for allies
     const ups: string[] = [];
-    let myUp: number | null = null;
     for (const p of outcome.room.players) {
       const old = before.players.find((q) => q.id === p.id);
-      if (!old || (p.level ?? 1) <= (old.level ?? 1)) continue;
-      if (p.id === mine) myUp = p.level ?? 1;
-      else ups.push(`${p.name} sube a Nivel ${p.level ?? 1}`);
+      if (p.id !== mine && old && (p.level ?? 1) > (old.level ?? 1)) ups.push(`${p.name} sube a Nivel ${p.level ?? 1}`);
     }
-    if (myUp === null && ups.length === 0) return;
-    const text = myUp !== null ? [`¡Subes a Nivel ${myUp}!`, ...ups].join(' · ') : ups.join(' · ');
+    if (ups.length === 0) return;
+    const text = ups.join(' · ');
     const delay = Math.max(0, this.bossBannerUntil - Date.now());
     window.setTimeout(() => showBanner(text, 'level', FX_LEVEL_BANNER_MS), delay);
+  }
+
+  /** Phase 20: ms until the "boss has fallen" banner is gone. */
+  public bossBannerLeft(): number {
+    return Math.max(0, this.bossBannerUntil - Date.now());
   }
 
   private defenseLabel(def: number): string {
