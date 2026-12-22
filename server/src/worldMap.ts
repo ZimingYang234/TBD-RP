@@ -1486,6 +1486,7 @@ export function editorSnapshot() {
   return {
     regions,
     tiles: Object.keys(CHAR_TO_TILE),
+    tileTypes: CHAR_TO_TILE,
     minigamesEnabled: MINIGAMES_ENABLED,
     enemyNames: [...ENEMY_TEMPLATES.keys()].sort((a, b) => a.localeCompare(b, 'es')),
     items: Object.values(ITEMS_BY_ID)

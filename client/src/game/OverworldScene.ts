@@ -9,9 +9,12 @@ import {
   AREA_CAPTAINS,
   countdown,
   DECOR_BY_ID,
+  THEME_PALETTES,
   TILE_SIZE,
   decorBlocked,
   enemyEmoji,
+  groundUnder,
+  hash2D,
   isOpenGround,
   questBoardSpot,
   titleForLevel,
@@ -27,17 +30,17 @@ import {
   type PublicPlayerState,
   type PublicRoomState,
   type RegionMap,
+  type ThemePalette,
   type TileType,
 } from '@tbd/shared';
 import { getSavedQuality, type GraphicsQuality } from '../ui/quality';
 import { DecorLayer, SORT_ORDER, sortDepth } from './decorLayer';
-import { drawGround, drawPictureEdges, groundUnder, hash2D } from './ground';
+import { drawGround } from './ground';
 import { groundArtCount, groundPicture, loadGroundArt, paintGroundPictures } from './groundArt';
 import { addInsideLight } from './insideLight';
 import { NpcLayer, type NpcHost } from './npcLayer';
 import { PatrolLayer } from './patrolLayer';
 import { findPath, type Step } from './pathfinding';
-import { THEME_PALETTES, type ThemePalette } from './palettes';
 
 const CANVAS_FONT_FAMILY = "'Segoe UI', Roboto, system-ui, sans-serif";
 /** Phase 16: fixed-pixel drawings were made for 64 px squares; they scale with the square size. */
@@ -1026,8 +1029,7 @@ export class OverworldScene extends Phaser.Scene {
           tile === 'captain'
         ) {
           // Phase 27: every ground type varies a little from square to square
-          if (picture) drawPictureEdges(g, map, picture, x, y, palette, q);
-          else drawGround(g, map, ground, x, y, palette, q);
+          if (!picture) drawGround(g, map, ground, x, y, palette, q);
 
           // Extra terrain detail is high quality only. It is baked once, but it
           // still makes region changes heavier on Chromebooks.
@@ -1099,7 +1101,6 @@ export class OverworldScene extends Phaser.Scene {
             this.scaledMarker(wx, wy, () => this.spawnChestMarker(0, 0, chest?.rarity ?? 'comun'));
           }
         } else if (picture) {
-          drawPictureEdges(g, map, picture, x, y, palette, q);
           if (picture === 'wall') this.drawWallShadow(s, map, x, y, q);
         } else if (tile === 'path') {
           g.fillStyle(palette.pathBase, 1);

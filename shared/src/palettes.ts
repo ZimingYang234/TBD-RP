@@ -1,6 +1,6 @@
-import type { RegionTheme } from '@tbd/shared';
+import type { RegionTheme } from './types.js';
 
-/** Ground colours of each map theme (no Phaser here: the minimap uses them too). */
+/** Ground colours of each map theme (the game, its minimap and the map editor use them). */
 export interface ThemePalette {
   grassA: number;
   grassB: number;

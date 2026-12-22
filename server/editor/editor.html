@@ -81,7 +81,10 @@
   #contentBody .row label { min-width: 62px; }
   #contentBody input[type=text] { flex: 1; min-width: 0; }
   /* Phase 27: decorations */
-  #gridBox { position: relative; width: max-content; }
+  #gridBox { position: relative; width: max-content; isolation: isolate; }
+  /* Phase 30: the ground as the game draws it, under the squares */
+  #groundCv { position: absolute; left: 0; top: 0; z-index: -1; }
+  #grid.pics { background: none; }
   #decorCv { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; }
   #grid.noground .cell { background: #1d2836 !important; }
   .cell .hero { z-index: 3; }
@@ -209,6 +212,11 @@
       <h2>Resultado</h2>
       <div id="artGrid"></div>
     </div>
+    <div class="panel" id="artGroundPanel" style="display:none">
+      <h2>Cómo queda en el mapa</h2>
+      <canvas id="artGroundCv" style="display:block; max-width:100%; border-radius:6px"></canvas>
+      <p class="hint">Los suelos de esta hoja juntos, con los bordes como en el juego. Usa las imágenes nuevas marcadas y, si no hay, las de ahora.</p>
+    </div>
     <div class="panel">
       <h2>Guardar en el juego</h2>
       <div class="row"><button class="primary" id="artSave" disabled>💾 Guardar en GitHub</button><span id="artCount" class="hint"></span></div>
@@ -219,7 +227,7 @@
   <div id="colMap">
     <div id="modeBanner"></div>
     <div class="zoom"><span>Zoom</span><button id="zoomOut" title="Alejar">−</button><span id="zoomLabel"></span><button id="zoomIn" title="Acercar">+</button><label><input type="checkbox" id="layGround" checked /> Suelo</label><label><input type="checkbox" id="layDecor" checked /> Decoración</label></div>
-    <div id="gridWrap"><div id="gridBox"><div id="grid" aria-label="Mapa"></div><canvas id="decorCv"></canvas></div></div>
+    <div id="gridWrap"><div id="gridBox"><canvas id="groundCv"></canvas><div id="grid" aria-label="Mapa"></div><canvas id="decorCv"></canvas></div></div>
     <p class="hint" id="cellInfo">&nbsp;</p>
   </div>
   <div id="colSide">
@@ -335,6 +343,7 @@
   // Phase 27: decorations (list and drawings come from the game: /editor/decor.js and decorDraw.js)
   let DECOR = null;         // module: DECOR_DEFS, DECOR_BY_ID, decorSquares, decorBlocked...
   let DRAW = null;          // module: drawDecor, fitPicture
+  let GROUND = null;        // Phase 30, module: groundPainter, groundUnder (the game's ground with uneven edges)
   let dtool = 'stamp';      // stamp | select | erase
   let dpiece = 'oak';
   let dblocks = true;       // blocking of the next stamp
@@ -470,6 +479,7 @@
       const on = Boolean(sel && sel.kind === 'patrol' && sel.id === p.id);
       if (on || ctool === 'patrol') ways.set(`${px},${py}`, on || ways.get(`${px},${py}`) || false);
     }
+    const drawn = drawGroundLayer();
     let html = '';
     for (let y = 0; y < d.rows.length; y++) {
       for (let x = 0; x < d.rows[y].length; x++) {
@@ -503,7 +513,7 @@
         }
         if (rv.bossCorner && rv.bossCorner.x === x && rv.bossCorner.y === y && ch !== 'P') marks += '<span class="mark br" title="Aquí el juego pone el jefe automáticamente">👑</span>';
         const heroHtml = mode === 'walk' && hero && hero.x === x && hero.y === y ? '<span class="hero">🙂</span>' : '';
-        html += `<div class="${cls.join(' ')}" data-x="${x}" data-y="${y}" style="background:${t.color}">${t.icon}${marks}${heroHtml}</div>`;
+        html += `<div class="${cls.join(' ')}" data-x="${x}" data-y="${y}" ${drawn[y][x] ? (t.icon && ch !== 'X' ? ` style="background:${t.color}99"` : '') : ` style="background:${t.color}"`}>${t.icon}${marks}${heroHtml}</div>`;
       }
     }
     grid.innerHTML = html;
@@ -515,6 +525,7 @@
     grid.classList.toggle('small', cell < 32);
     grid.classList.toggle('tiny', cell <= 10);
     grid.classList.toggle('noground', !$('layGround').checked);
+    grid.classList.toggle('pics', $('layGround').checked && groundPics.size > 0);
     drawDecorLayer();
     $('zoomLabel').textContent = `${cell} px`;
     $('zoomOut').disabled = cell <= ZOOM_STEPS[0];
@@ -1340,6 +1351,77 @@
       const ow = wordCount(ch.outcomeNarration);
       if (!ow || ow > 120) errors.push(`${where}: «qué pasa» de la opción ${'ABC'[i]} tiene que tener 1-120 palabras.`);
     });
+  }
+
+  // ---------- Phase 30: the ground as the game draws it ----------
+  const GROUND_PX = 32;       // pixels per square of the picture of the map (the biggest zoom)
+  const groundPics = new Map(); // type -> its picture (image or canvas)
+  const groundPainters = {};  // theme -> painter
+  let groundMap = null;       // { id, cv, keys }: the whole map, where only the squares that change are drawn again
+  function groundPixels(pic, size) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = size;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(pic, 0, 0, size, size);
+    return ctx.getImageData(0, 0, size, size).data;
+  }
+  function loadGroundPics() {
+    return Promise.all(Object.keys(DECOR.GROUND_ART).map((id) => new Promise((done) => {
+      const img = new Image();
+      img.onload = () => { groundPics.set(id, img); done(); };
+      img.onerror = () => done();
+      img.src = artSaved[`ground/${id}`] || `/art/ground/${id}.png`;
+    }))).then(() => {
+      groundMap = null;
+      for (const theme of Object.keys(groundPainters)) delete groundPainters[theme];
+    });
+  }
+  /** Draws the ground of the map and says which squares have a picture (rows of booleans). The rest keep their flat colour. */
+  function drawGroundLayer() {
+    const d = draft(viewId);
+    const cols = d.rows[0].length, rows = d.rows.length;
+    const theme = region(viewId).theme;
+    const map = { tiles: d.rows.map((row, y) => row.map((_, x) => data.tileTypes[chAt(d, x, y)] || 'grass')) };
+    const painter = groundPainters[theme] ??= GROUND.groundPainter(GROUND_PX, theme, (type) => (groundPics.has(type) ? groundPixels(groundPics.get(type), GROUND_PX) : null));
+    const types = map.tiles.map((row, y) => row.map((_, x) => painter.typeAt(map, x, y)));
+    const cv = $('groundCv');
+    const on = $('layGround').checked;
+    cv.style.display = on ? '' : 'none';
+    if (!on) return types.map((row) => row.map(Boolean));
+    if (!groundMap || groundMap.id !== viewId || groundMap.cv.width !== cols * GROUND_PX || groundMap.cv.height !== rows * GROUND_PX) {
+      groundMap = { id: viewId, cv: document.createElement('canvas'), keys: [] };
+      groundMap.cv.width = cols * GROUND_PX;
+      groundMap.cv.height = rows * GROUND_PX;
+    }
+    const full = groundMap.cv.getContext('2d');
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        // A square looks different when its type or one around it changes (and a bridge, when it is crossed the other way)
+        let key = types[y][x] === 'bridge' ? String(GROUND.crossesSideways(map, x, y)) : '';
+        for (let j = y - 1; j <= y + 1; j++) for (let i = x - 1; i <= x + 1; i++) key += `|${types[j]?.[i] ?? map.tiles[j]?.[i]}`;
+        const n = y * cols + x;
+        if (groundMap.keys[n] === key) continue;
+        groundMap.keys[n] = key;
+        const px = painter.square(map, x, y);
+        if (px) full.putImageData(new ImageData(px, GROUND_PX, GROUND_PX), x * GROUND_PX, y * GROUND_PX);
+        else full.clearRect(x * GROUND_PX, y * GROUND_PX, GROUND_PX, GROUND_PX);
+      }
+    }
+    const cell = zoomOf(viewId);
+    const pitch = cell + (cell <= 10 ? 0 : 1);
+    cv.width = cols * pitch + 1;
+    cv.height = rows * pitch + 1;
+    const ctx = cv.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(groundMap.cv, 1, 1, cols * pitch, rows * pitch);
+    if (cell > 10) {
+      // Thin lines between the squares, light enough to see the ground go on
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+      for (let x = 0; x <= cols; x++) ctx.fillRect(x * pitch, 0, 1, cv.height);
+      for (let y = 0; y <= rows; y++) ctx.fillRect(0, y * pitch, cv.width, 1);
+    }
+    return types.map((row) => row.map(Boolean));
   }
 
   // ---------- Phase 27: decorations ----------
@@ -2437,7 +2519,34 @@
     });
     artButtons();
   }
+  /** Phase 30: the ground types of the sheet side by side on grass, as the map draws them. */
+  function artGroundPreview() {
+    const { sheet, cells } = art;
+    const on = sheet.type === 'ground';
+    $('artGroundPanel').style.display = on ? '' : 'none';
+    if (!on) return;
+    const px = 48;
+    const [w, h] = [4, 3]; // squares per type
+    const cut = new Map(cells.filter((c) => c.on && c.out).map((c) => [c.id, c.out]));
+    const painter = GROUND.groundPainter(px, 'verdant', (type) => {
+      const pic = cut.get(type) || groundPics.get(type);
+      return pic ? groundPixels(pic, px) : null;
+    });
+    const tiles = Array.from({ length: sheet.rows * h + 2 }, (_, y) => Array.from({ length: sheet.cols * w + 2 }, (_, x) => {
+      const col = Math.floor((x - 1) / w), row = Math.floor((y - 1) / h);
+      return (col >= 0 && col < sheet.cols && row >= 0 && sheet.ids[row * sheet.cols + col]) || 'grass';
+    }));
+    const cv = $('artGroundCv');
+    cv.width = tiles[0].length * px;
+    cv.height = tiles.length * px;
+    const ctx = cv.getContext('2d');
+    tiles.forEach((row, y) => row.forEach((_, x) => {
+      const out = painter.square({ tiles }, x, y);
+      if (out) ctx.putImageData(new ImageData(out, px, px), x * px, y * px);
+    }));
+  }
   function artButtons() {
+    artGroundPreview();
     const n = art.cells.filter((c) => c.on && c.out).length;
     $('artCount').textContent = art.bitmap ? `${n} de ${art.cells.length} marcadas` : 'Sube una hoja primero.';
     $('artSave').disabled = artSaving || n === 0;
@@ -2507,6 +2616,7 @@
       const files = chosen.map((c) => ({ c, url: c.out.toDataURL('image/png'), path: `client/public/art/${sheet.type}/${c.id}.png` }));
       const changed = await commitFiles(files.map((f) => ({ path: f.path, base64: f.url.split(',')[1] })), `Editor: update art ${sheet.id} (${files.length})`, artStatus);
       files.forEach((f) => { f.c.saved = true; artSaved[`${sheet.type}/${f.c.id}`] = f.url; });
+      if (sheet.type === 'ground') await loadGroundPics();
       artStatus(changed ? `✅ ${files.length} imágenes guardadas. Render las publicará en 3-5 minutos.` : 'Estas imágenes ya estaban guardadas.', true);
     } catch (err) {
       artStatus('⛔ ' + err.message + ' No se ha guardado ninguna imagen.', false);
@@ -2541,9 +2651,11 @@
     fetch('/editor/api/maps', { credentials: 'same-origin' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
     import('/editor/decor.js'),
     import('/editor/decorDraw.js'),
+    import('/editor/groundBlend.js'),
   ])
-    .then(([snap, decor, draw]) => {
-      data = snap; DECOR = decor; DRAW = draw;
+    .then(async ([snap, decor, draw, ground]) => {
+      data = snap; DECOR = decor; DRAW = draw; GROUND = ground;
+      await loadGroundPics();
       cur = viewId = data.regions.some((r) => r.id === 'valderroble') ? 'valderroble' : data.regions[0].id;
       buildTools(); refreshButtons(); fillRegionSelect(); refreshTokenState(); render();
       const origPush = pushHistory;

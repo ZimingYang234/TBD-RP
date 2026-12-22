@@ -77,8 +77,8 @@ const editorAuth: express.RequestHandler = (req, res, next) => {
 app.get('/editor', editorAuth, (_req, res) => {
   res.sendFile(EDITOR_FILE);
 });
-// Phase 27: the list and the drawings of the decorations are the same files the game uses
-for (const file of ['decor.js', 'decorDraw.js']) {
+// Phase 27: the list and the drawings of the decorations (and, Phase 30, the ground) are the same files the game uses
+for (const file of ['decor.js', 'decorDraw.js', 'groundBlend.js', 'palettes.js']) {
   app.get(`/editor/${file}`, editorAuth, (_req, res) => {
     res.sendFile(path.resolve(__dirname, '../../shared/dist', file));
   });

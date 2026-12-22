@@ -1,15 +1,18 @@
 // Phase 27: how each ground type is drawn (code only, a little different on every square).
 import type Phaser from 'phaser';
-import { ART_TILE_SIZE, isOpenGround, type RegionMap, type TileType } from '@tbd/shared';
+import {
+  ART_TILE_SIZE,
+  crossesSideways,
+  groundBase,
+  hash2D,
+  mixColor,
+  type RegionMap,
+  type ThemePalette,
+  type TileType,
+} from '@tbd/shared';
 import type { GraphicsQuality } from '../ui/quality';
-import type { ThemePalette } from './palettes';
 
 const B = ART_TILE_SIZE;
-
-export function hash2D(x: number, y: number): number {
-  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
-  return n - Math.floor(n);
-}
 
 /** Soft patches several squares wide (0..1). */
 function patches(x: number, y: number, size: number): number {
@@ -25,62 +28,10 @@ function patches(x: number, y: number, size: number): number {
   return top * (1 - fy) + bottom * fy;
 }
 
-export function mixColor(a: number, b: number, t: number): number {
-  const part = (shift: number): number => {
-    const from = (a >> shift) & 255;
-    return Math.round(from + (((b >> shift) & 255) - from) * t) << shift;
-  };
-  return part(16) | part(8) | part(0);
-}
-
-const FLOOR_COLORS: Partial<Record<TileType, number>> = {
-  dirt: 0x7a5b3c,
-  sand: 0xd3b97c,
-  stone_floor: 0x7d838e,
-  wood_floor: 0x8d6440,
-  bridge: 0x94693f,
-  stairs: 0x8b909b,
-};
-
-/** Main colour of a plain ground (the minimap uses it too); undefined for anything else. */
-export function groundBase(tile: TileType, palette: ThemePalette): number | undefined {
-  switch (tile) {
-    case 'grass':
-      return mixColor(palette.grassA, palette.grassB, 0.5);
-    case 'grass_light':
-      return mixColor(palette.grassB, palette.grassAccent, 0.38);
-    case 'grass_dark':
-      return mixColor(palette.grassA, 0x0c1420, 0.32);
-    case 'grass_dry':
-      return mixColor(palette.grassB, 0xc2a045, 0.55);
-    default:
-      return FLOOR_COLORS[tile];
-  }
-}
-
-/** The ground under a marker (event, shop...): the new ground type most of its neighbours have, else grass. */
-export function groundUnder(map: RegionMap, x: number, y: number): TileType {
-  const tile = map.tiles[y][x];
-  if (isOpenGround(tile)) return tile;
-  const around = [map.tiles[y][x - 1], map.tiles[y][x + 1], map.tiles[y - 1]?.[x], map.tiles[y + 1]?.[x]];
-  const best = around.find((t, i) => t !== 'grass' && t !== 'path' && isOpenGround(t) && around.indexOf(t) !== i);
-  return best ?? 'grass';
-}
-
 /** Base colour of one square: soft patches plus a little grain, so big areas do not look flat. */
 function shade(base: number, x: number, y: number, strength: number): number {
   const v = (patches(x, y, 7) - 0.5) * 1.6 + (hash2D(x, y) - 0.5) * 0.35;
   return v > 0 ? mixColor(base, 0xffffff, v * strength) : mixColor(base, 0x000000, -v * strength);
-}
-
-/** Which way people cross a bridge: along the row unless both ends of the row are water. */
-function crossesSideways(map: RegionMap, x: number, y: number): boolean {
-  const end = (dir: number): TileType | undefined => {
-    let i = x;
-    while (map.tiles[y][i] === 'bridge') i += dir;
-    return map.tiles[y][i];
-  };
-  return end(-1) !== 'water' && end(1) !== 'water';
 }
 
 /** Rails along the open sides of a bridge. */
@@ -100,38 +51,6 @@ function drawBridgeRails(g: Phaser.GameObjects.Graphics, map: RegionMap, x: numb
     if (map.tiles[y][x - 1] !== 'bridge') rail(px, py, 9, B);
     if (map.tiles[y][x + 1] !== 'bridge') rail(px + B - 9, py, 9, B);
   }
-}
-
-/** Phase 27B: over a ground picture, the border with other ground types (same colours as the code drawings). */
-export function drawPictureEdges(
-  g: Phaser.GameObjects.Graphics,
-  map: RegionMap,
-  type: TileType,
-  x: number,
-  y: number,
-  palette: ThemePalette,
-  q: GraphicsQuality
-): void {
-  const px = x * B;
-  const py = y * B;
-  const typeAt = (nx: number, ny: number): TileType | undefined => {
-    const tile = map.tiles[ny]?.[nx];
-    return tile === undefined || tile === 'wall' || tile === 'water' || tile === 'portal' ? tile : groundUnder(map, nx, ny);
-  };
-  const differs = (nx: number, ny: number): boolean => {
-    const other = typeAt(nx, ny);
-    return other !== undefined && other !== type;
-  };
-  const line = type === 'water' ? palette.waterDeep : type === 'path' ? palette.pathBase : type === 'wall' ? palette.wallFace : null;
-  if (line !== null || q === 'high') {
-    const size = line !== null ? 4 : 1;
-    g.fillStyle(line ?? 0x000000, line !== null ? 1 : 0.08);
-    if (differs(x, y - 1)) g.fillRect(px, py, B, size);
-    if (differs(x, y + 1)) g.fillRect(px, py + B - size, B, size);
-    if (differs(x - 1, y)) g.fillRect(px, py, size, B);
-    if (differs(x + 1, y)) g.fillRect(px + B - size, py, size, B);
-  }
-  if (type === 'bridge') drawBridgeRails(g, map, x, y);
 }
 
 /** Fills one square with plain ground. `g` is in art units (B per square). */
