@@ -43,7 +43,7 @@ export interface SkyLight {
   lamps: number;
 }
 
-const NIGHT: SkyLight = { r: 10, g: 16, b: 52, alpha: 0.54, lamps: 1 };
+const NIGHT: SkyLight = { r: 10, g: 16, b: 52, alpha: 0.48, lamps: 1 };
 const DAWN: SkyLight = { r: 255, g: 150, b: 100, alpha: 0.16, lamps: 0.35 };
 const DUSK: SkyLight = { r: 255, g: 104, b: 48, alpha: 0.2, lamps: 0.45 };
 /** Under the ground there is no sky: always the same soft dark, with the torches lit. */
