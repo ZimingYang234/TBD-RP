@@ -15,6 +15,7 @@ import {
   enemyEmoji,
   groundUnder,
   hash2D,
+  isCave,
   isOpenGround,
   questBoardSpot,
   titleForLevel,
@@ -1102,7 +1103,7 @@ export class OverworldScene extends Phaser.Scene {
             this.scaledMarker(wx, wy, () => this.spawnChestMarker(0, 0, chest?.rarity ?? 'comun'));
           }
         } else if (picture) {
-          if (picture === 'wall') this.drawWallShadow(s, map, x, y, q);
+          if (picture === 'wall' && !isCave(map.theme)) this.drawWallShadow(s, map, x, y, q);
         } else if (tile === 'path') {
           g.fillStyle(palette.pathBase, 1);
           g.fillRect(px, py, B, B);
@@ -1198,11 +1199,11 @@ export class OverworldScene extends Phaser.Scene {
       }
     }
 
-    // Phase 27: soft shadow at the foot of what stands on the ground
+    // Phase 27: soft shadow at the foot of what stands on the ground, except the houses
     s.fillStyle(0x000000, 0.24);
     for (const piece of map.decor ?? []) {
       const def = DECOR_BY_ID[piece.id];
-      if (def?.layer === 'stand' && !def.fill) s.fillEllipse((piece.x + def.w / 2) * B, (piece.y + 1) * B - 6, def.w * B * 1.04, 24);
+      if (def?.layer === 'stand' && !def.fill && !piece.id.startsWith('house_')) s.fillEllipse((piece.x + def.w / 2) * B, (piece.y + 1) * B - 6, def.w * B * 1.04, 24);
     }
 
     g.restore();

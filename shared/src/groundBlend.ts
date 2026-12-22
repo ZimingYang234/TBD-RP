@@ -115,6 +115,10 @@ const SOFT: ReadonlySet<TileType | undefined> = new Set<TileType | undefined>([
   'grass', 'grass_light', 'grass_dark', 'grass_dry', 'path', 'dirt', 'sand', 'stone_floor', 'water',
 ]);
 
+/** The walls of a cave are rock, not built: their edges are uneven too. */
+export const isCave = (theme: RegionTheme): boolean => theme === 'cavern';
+const SOFT_IN_CAVES: ReadonlySet<TileType | undefined> = new Set([...SOFT, 'wall']);
+
 /** How far an edge moves from the straight line, in squares: wide curves, small bites on them, and single pixels. */
 const CURVE = 0.24;
 const BITE = 0.09;
@@ -174,6 +178,7 @@ export interface GroundPainter {
 /** Draws squares of `size` pixels. `picture` gives the RGBA pixels of a type's picture at that size. */
 export function groundPainter(size: number, theme: RegionTheme, picture: (type: GroundArtId) => Pixels | null): GroundPainter {
   const palette = THEME_PALETTES[theme] ?? THEME_PALETTES.verdant;
+  const soft = isCave(theme) ? SOFT_IN_CAVES : SOFT;
   const stamps = new Map<TileType, Pixels[] | null>();
   const stampsOf = (type: TileType): Pixels[] | null => {
     let list = stamps.get(type);
@@ -215,7 +220,7 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
   const blend = (near: (TileType | undefined)[], x: number, y: number, pick: number): void => {
     const own = near[4]!;
     // Next to something built (or the end of the map) the square's own ground goes on
-    const types = near.map((t) => (SOFT.has(t) ? t! : own));
+    const types = near.map((t) => (soft.has(t) ? t! : own));
     const px = types.map((t) => {
       const list = stampsOf(t)!;
       return list[Math.floor(pick * list.length)];
@@ -226,6 +231,7 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
     const kindPx = kinds.map((t) => px[types.indexOf(t)]);
     const isGrass = kinds.map((t) => t.startsWith('grass'));
     const water = kinds.indexOf('water');
+    const rock = kinds.indexOf('wall');
     const trails = kinds.map((t) => t === 'path' || t === 'dirt');
     const weight = new Float64Array(kinds.length);
 
@@ -268,6 +274,7 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
         weight[kind[c + d]] += (1 - kx) * ky;
         weight[kind[c + d + r]] += kx * ky;
         const wet = water < 0 ? 0 : weight[water];
+        const stone = rock < 0 ? 0 : weight[rock];
         let grass = 0;
         let trail = 0;
         for (let k = 0; k < weight.length; k++) {
@@ -307,8 +314,9 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
         out[o] = red;
         out[o + 1] = green;
         out[o + 2] = blue;
-        // A darker line along shores and paths
-        if (wet > 0) tint(o, palette.waterDeep, rim(wet) * 0.65);
+        // A darker line along rock, shores and paths
+        if (stone > 0) tint(o, palette.wallFace, Math.min(1, rim(stone) * 1.6));
+        else if (wet > 0) tint(o, palette.waterDeep, rim(wet) * 0.65);
         else if (trail > 0) tint(o, palette.pathBase, rim(trail) * 0.45);
       }
     }
@@ -320,11 +328,11 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
     const pick = hash2D(x * 3 + 11, y * 5 + 7);
     const list = stampsOf(type)!;
     out.set(list[Math.floor(pick * list.length)]);
-    const soft = SOFT.has(type);
-    if (soft) {
+    const uneven = soft.has(type);
+    if (uneven) {
       const near: (TileType | undefined)[] = [];
       for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) near.push(typeAt(map, x + i, y + j));
-      if (near.some((t) => t !== type && SOFT.has(t))) {
+      if (near.some((t) => t !== type && soft.has(t))) {
         const key = `${x},${y},${near.join()}`;
         const known = mixed.get(key);
         if (known) out.set(known);
@@ -343,7 +351,7 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
       const tile = map.tiles[ny]?.[nx];
       if (tile === undefined) return false;
       const other = typeAt(map, nx, ny);
-      return other !== type && !(soft && SOFT.has(other));
+      return other !== type && !(uneven && soft.has(other));
     };
     const paint = (px: number, py: number, pw: number, ph: number): void => fill(px, py, pw, ph, line ?? 0, line === null ? 0.08 : 1);
     if (edge(x, y - 1)) paint(0, 0, size, w);
