@@ -1,5 +1,6 @@
 // Phase 25: which picture each thing of the game uses. Files live in client/public/art/<type>/<id>.png (64x64).
 import { CELESTIAL_NAME_PREFIX, DISCOVER_ENEMY_PREFIX, ITEMS_BY_ID, REGION_BOSSES, REGION_TRAITS } from './constants.js';
+import { DECOR_BY_ID } from './decor.js';
 import { isTreeAction, treeActionId } from './loadout.js';
 import type { PlayerClass, PublicPlayerState, Race, StatusKind } from './types.js';
 
@@ -82,10 +83,19 @@ export interface ArtSheet {
   rows: number;
   /** Left to right, top to bottom. */
   ids: string[];
+  /** Size in px of each saved picture (square). Missing = ART_SIZE. */
+  sizes?: Record<string, number>;
+}
+
+/** Big decorations are saved bigger so they stay sharp: 64 px per drawn square, max 256. */
+export function tileArtSize(id: string): number {
+  const d = DECOR_BY_ID[id];
+  if (!d) return ART_SIZE;
+  return Math.min(256, ART_SIZE * Math.ceil(Math.max(d.dw, d.dh)));
 }
 
 /** Never reorder a sheet: the drawings already made follow this order. New things go to a new sheet. */
-export const ART_SHEETS: ArtSheet[] = [
+const SHEET_LIST: ArtSheet[] = [
   {
     id: 'characters', type: 'characters', cols: 3, rows: 3,
     ids: [
@@ -330,3 +340,8 @@ export const ART_SHEETS: ArtSheet[] = [
     ],
   },
 ];
+
+/** Never reorder a sheet: the drawings already made follow this order. New things go to a new sheet. */
+export const ART_SHEETS: ArtSheet[] = SHEET_LIST.map((sheet) =>
+  sheet.type === 'tiles' ? { ...sheet, sizes: Object.fromEntries(sheet.ids.map((id) => [id, tileArtSize(id)])) } : sheet
+);

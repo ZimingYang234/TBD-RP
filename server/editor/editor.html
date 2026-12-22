@@ -1793,7 +1793,7 @@
   }
 
   /** Area-averaging resize of the box into a 64x64 picture, with hard alpha. */
-  function artShrink(px, w, box) {
+  function artShrink(px, w, box, ART) {
     const room = ART - ART_PAD * 2;
     const scale = Math.min(room / box.w, room / box.h);
     const tw = Math.max(1, Math.round(box.w * scale));
@@ -1888,11 +1888,12 @@
     c.out = null;
     c.err = '';
     if (!box) { c.err = 'Casilla vacía: no hay dibujo.'; c.on = false; return; }
-    const out = artShrink(px, r.w, box);
+    const size = art.sheet.sizes?.[art.sheet.ids[i]] ?? ART;
+    const out = artShrink(px, r.w, box, size);
     artQuantize(out);
     if (!out.some((v, o) => o % 4 === 3 && v)) { c.err = 'El dibujo es demasiado fino.'; c.on = false; return; }
-    c.out = artCanvas(ART, ART);
-    c.out.getContext('2d').putImageData(new ImageData(out, ART, ART), 0, 0);
+    c.out = artCanvas(size, size);
+    c.out.getContext('2d').putImageData(new ImageData(out, size, size), 0, 0);
     let kept = 0;
     for (const v of keep) kept += v;
     if (kept > keep.length * 0.95) c.err = 'Casi no hay fondo magenta aquí. Revisa la imagen.';
