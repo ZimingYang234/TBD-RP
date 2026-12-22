@@ -16,9 +16,11 @@ import {
   groundUnder,
   hash2D,
   isOpenGround,
+  isTime,
   questBoardSpot,
   titleForLevel,
   worldLevelLabel,
+  type DayHalf,
   type Direction,
   type GmBossMarker,
   type GmChest,
@@ -33,11 +35,13 @@ import {
   type ThemePalette,
   type TileType,
 } from '@tbd/shared';
+import { serverNow } from '../clock';
 import { getSavedQuality, type GraphicsQuality } from '../ui/quality';
 import { DecorLayer, SORT_ORDER, sortDepth } from './decorLayer';
 import { drawGround } from './ground';
 import { groundArtCount, groundPicture, loadGroundArt, paintGroundPictures } from './groundArt';
 import { addInsideLight } from './insideLight';
+import { LivingMap } from './livingMap';
 import { NpcLayer, type NpcHost } from './npcLayer';
 import { PatrolLayer } from './patrolLayer';
 import { findPath, type Step } from './pathfinding';
@@ -111,6 +115,10 @@ export class OverworldScene extends Phaser.Scene {
   private readonly npcs = new NpcLayer(this, this.layerHost);
   /** Phase 29: visible enemies. */
   private readonly patrols = new PatrolLayer(this, this.layerHost);
+  /** Phase 30: day and night, weather, critters, water. */
+  private readonly living = new LivingMap(this);
+  /** Phase 30: signs that are only there by day or by night. */
+  private timedSigns: Array<{ when: DayHalf; parts: Array<Phaser.GameObjects.Ellipse | Phaser.GameObjects.Text> }> = [];
   private mouseOnMap = false;
   private talkTo: string | null = null;
   private onTalk: ((npcId: string) => void) | null = null;
@@ -711,6 +719,7 @@ export class OverworldScene extends Phaser.Scene {
 
   public update(time: number, delta: number): void {
     this.decor.cull(this.cameras.main);
+    this.animateMap(time, delta);
     this.tickWalkAnims(time, delta);
     this.tickBossTimers();
     this.showPatrolNames(time);
@@ -742,6 +751,18 @@ export class OverworldScene extends Phaser.Scene {
     if (clickDir) {
       this.lastMoveSentAt = time;
       if (this.onMoveRequest(clickDir)) this.predictMyStep(clickDir, time);
+    }
+  }
+
+  /** Phase 30: the light of the sky, weather, critters, water and wind. */
+  private animateMap(time: number, delta: number): void {
+    const paused = this.inputBlocked;
+    if (!paused && this.quality !== 'low' && !this.reducedMotion()) this.decor.sway(time);
+    const players = [...this.playerSprites.values()].map((b) => ({ x: b.tileX, y: b.tileY }));
+    this.living.update(time, delta, this.cameras.main, players, paused);
+    for (const { when, parts } of this.timedSigns) {
+      const show = isTime(when, serverNow());
+      if (parts[0].visible !== show) for (const part of parts) part.setVisible(show);
     }
   }
 
@@ -858,7 +879,9 @@ export class OverworldScene extends Phaser.Scene {
       obj.destroy();
     }
     this.propObjects = [];
+    this.timedSigns = [];
     this.decor.clear();
+    this.living.clear();
     this.npcs.clear();
     this.patrols.clear();
     for (const el of this.domPortalEls) {
@@ -1210,6 +1233,7 @@ export class OverworldScene extends Phaser.Scene {
 
     this.bakeStaticMap(q);
     this.decor.build(map);
+    this.living.build(map, q, this.reducedMotion());
 
     this.spawnQuestBoards(map);
 
@@ -1288,6 +1312,7 @@ export class OverworldScene extends Phaser.Scene {
         .setResolution(textRes)
         .setDepth(6);
       this.propObjects.push(shadow, icon);
+      if (sign.when) this.timedSigns.push({ when: sign.when, parts: [shadow, icon] });
     }
 
     this.npcs.sync(this.room);

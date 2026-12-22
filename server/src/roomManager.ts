@@ -38,6 +38,9 @@ import {
   ENEMY_HIT_MAX,
   ENEMY_HIT_MIN,
   FREE_POTIONS_PER_FIGHT,
+  NIGHT_EVENT_CHANCE,
+  hasSky,
+  isTime,
   HEAVY_EVERY,
   HEAVY_MULT,
   BOSS_CHARGE_CANCEL_PCT,
@@ -292,7 +295,7 @@ import {
   type StatusKind,
   type TreeAction,
 } from '@tbd/shared';
-import { generateEventForParty, type DmEvent } from './aiDm.js';
+import { generateEventForParty, pickNightEvent, type DmEvent } from './aiDm.js';
 import { rollD20, rollDiceExpression, rollDie } from './dice.js';
 import * as traits from './traits.js';
 import * as regionTraits from './regionTraits.js';
@@ -1006,6 +1009,7 @@ export class RoomManager {
     const npcs = this.npcSpots(room);
     const patrols = this.patrolSpots(room);
     return {
+      serverNow: Date.now(),
       code: room.code,
       hostId: room.hostId,
       phase: room.phase,
@@ -2013,7 +2017,7 @@ export class RoomManager {
   /** Phase 18: runs the actions of the trigger under the player, in order. */
   private runTrigger(room: InternalRoom, player: PlayerState, regionId: string, x: number, y: number): TriggerResult | null {
     const trigger: MapTrigger | undefined = getMapContent(regionId).triggers.find((t) => t.x === x && t.y === y);
-    if (!trigger) return null;
+    if (!trigger || !isTime(trigger.when, Date.now())) return null;
     const firedKey = `${regionId}:${trigger.id}`;
     if (trigger.once) {
       room.triggersFired = room.triggersFired ?? [];
@@ -2604,7 +2608,9 @@ export class RoomManager {
         params.tileX !== undefined && params.tileY !== undefined
           ? getMapContent(region.id).tileEvents[`${params.tileX},${params.tileY}`]
           : undefined;
-      const fixed = params.fixedEvent ?? (params.triggerType === 'event' ? tileEvent : undefined);
+      // Phase 30: some events only happen at night
+      const night = hasSky(region) && isTime('night', now) && Math.random() < NIGHT_EVENT_CHANCE ? pickNightEvent(initialRoom.recentEventIds) : null;
+      const fixed = params.fixedEvent ?? (params.triggerType === 'event' ? tileEvent : undefined) ?? night;
       const result = fixed ? { event: fixed, source: 'fallback' as const } : await generateEventForParty({
         regionId: region.id,
         regionName: region.name,

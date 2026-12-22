@@ -26,6 +26,8 @@ export interface DmEvent {
   title: string;
   narration: string;
   choices: [DmChoice, DmChoice, DmChoice];
+  /** Phase 30: only happens at night. */
+  night?: boolean;
 }
 
 export interface DmPartyMemberContext {
@@ -310,6 +312,7 @@ export function validateDmEventPayload(
       title,
       narration,
       choices: validatedChoices as [DmChoice, DmChoice, DmChoice],
+      ...(parsed.night === true ? { night: true } : {}),
     },
   };
 }
@@ -359,8 +362,14 @@ export function loadFallbackEvents(): DmEvent[] {
   return cachedFallbackEvents;
 }
 
+/** Phase 30: an event of the night that the group has not seen lately. */
+export function pickNightEvent(avoidEventIds: string[] = []): DmEvent | null {
+  const pool = loadFallbackEvents().filter((e) => e.night && !avoidEventIds.includes(e.id));
+  return pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : null;
+}
+
 export function pickFallbackEvent(regionId?: string, avoidEventIds: string[] = []): DmEvent {
-  const events = loadFallbackEvents();
+  const events = loadFallbackEvents().filter((e) => !e.night);
   if (events.length === 0) {
     throw new Error('El conjunto de eventos de respaldo está vacío.');
   }

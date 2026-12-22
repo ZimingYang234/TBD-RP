@@ -4,7 +4,7 @@ import { DECOR_BY_ID } from './decor.js';
 import { isTreeAction, treeActionId } from './loadout.js';
 import type { PlayerClass, PublicPlayerState, Race, StatusKind } from './types.js';
 
-export const ART_TYPES = ['characters', 'npcs', 'enemies', 'bosses', 'items', 'skills', 'statuses', 'traits', 'tiles', 'ground'] as const;
+export const ART_TYPES = ['characters', 'npcs', 'enemies', 'bosses', 'items', 'skills', 'statuses', 'traits', 'tiles', 'ground', 'critters'] as const;
 export type ArtType = (typeof ART_TYPES)[number];
 
 export interface ArtRef {
@@ -376,6 +376,12 @@ const SHEET_LIST: ArtSheet[] = [
       'herrero', 'sanador', 'tabernero',
       'maestro', 'aldeano', 'aldeana',
       'anciano', 'anciana', 'nino',
+    ],
+  },
+  {
+    id: 'critters-1', type: 'critters', cols: 3, rows: 1,
+    ids: [
+      'bird', 'butterfly', 'rabbit',
     ],
   },
 ];

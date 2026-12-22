@@ -22,6 +22,11 @@ const FADE_MS = 140;
 /** Pieces this far outside the screen are not drawn. */
 const CULL_MARGIN = TILE_SIZE;
 
+/** Phase 30: plants that move in the wind: a few steps, each one this long and this many degrees. */
+const SWAYS: ReadonlySet<string> = new Set(['tall_grass', 'flowers_red', 'flowers_yellow', 'flowers_blue']);
+const SWAY_STEP_MS = 170;
+const SWAY_DEG = 2.5;
+
 /** Who is in front when two things stand on the same line (always less than one pixel). */
 export const SORT_ORDER = { piece: 0, portal: 0.1, creature: 0.5, friend: 0.6, me: 0.7, cover: 0.9 } as const;
 
@@ -45,6 +50,8 @@ interface PlacedPiece {
 export class DecorLayer {
   private placed: PlacedPiece[] = [];
   private lastView = '';
+  private swaying: PlacedPiece[] = [];
+  private swayStep = -1;
 
   constructor(private readonly scene: Phaser.Scene) {}
 
@@ -54,6 +61,7 @@ export class DecorLayer {
       for (const part of p.parts) part.destroy();
     }
     this.placed = [];
+    this.swaying = [];
     this.lastView = '';
   }
 
@@ -63,6 +71,7 @@ export class DecorLayer {
       const def = DECOR_BY_ID[piece.id];
       if (def) this.placed.push(this.place(piece, def));
     }
+    this.swaying = this.placed.filter((p) => SWAYS.has(p.piece.id));
   }
 
   private place(piece: DecorPiece, def: DecorDef): PlacedPiece {
@@ -80,7 +89,15 @@ export class DecorLayer {
       roof = this.scene.add.image(left, top, key, 'roof').setOrigin(0, 0).setDepth(depth);
       parts.push(roof, this.scene.add.image(left, bottom - def.h * TILE_SIZE, key, 'foot').setOrigin(0, 0).setDepth(depth));
     } else {
-      parts.push(this.scene.add.image(left + w / 2, top + h / 2, key).setAngle((piece.rot ?? 0) * 90).setDepth(depth));
+      // Plants turn around their foot
+      const foot = SWAYS.has(def.id);
+      parts.push(
+        this.scene.add
+          .image(left + w / 2, foot ? bottom : top + h / 2, key)
+          .setOrigin(0.5, foot ? 1 : 0.5)
+          .setAngle((piece.rot ?? 0) * 90)
+          .setDepth(depth)
+      );
     }
     return { piece, left, top, right: left + w, bottom, parts, roof, faded: false };
   }
@@ -134,6 +151,16 @@ export class DecorLayer {
     ctx.imageSmoothingEnabled = fit.dw < fit.sw;
     ctx.drawImage(probe, fit.sx, fit.sy, fit.sw, fit.sh, fit.dx, fit.dy, fit.dw, fit.dh);
     tex.refresh();
+  }
+
+  /** Phase 30: wind on the grass and the flowers of the screen. */
+  sway(time: number): void {
+    const step = Math.floor(time / SWAY_STEP_MS);
+    if (step === this.swayStep) return;
+    this.swayStep = step;
+    for (const { piece, parts } of this.swaying) {
+      if (parts[0].visible) parts[0].setAngle(Math.round(Math.sin(step * 0.32 + piece.x * 0.7 + piece.y * 0.4) * 2) * SWAY_DEG);
+    }
   }
 
   /** Hides the pieces outside the screen. */

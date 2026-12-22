@@ -22,12 +22,14 @@ import {
   COMBAT_GROUP_UNLOCK,
   COMBAT_TILE_COOLDOWN_MS,
   CRIT_MULTIPLIER,
+  DAY_CYCLE_MS,
   DEFEAT_HP_PCT,
   DEFEND_DAMAGE_MULT,
   DISABLED_REGIONS,
   DISCOVER_BOSS_PREFIX,
   DISCOVER_ELITE_PREFIX,
   DMG_PER_ATK,
+  NIGHT_STARTS,
   DODGE_MEDIUM_PCT,
   DODGE_PERFECT_PCT,
   DR_CAP,
@@ -899,6 +901,11 @@ function addRules(
     chip('🏃', `${PATROL_CHASE_SQUARES} casillas`, 'Te persiguen'),
     chip('⏳', minutes(PATROL_RESPAWN_MS), 'Vuelven tras el combate'),
   ]);
+  rule(W, '🌙', 'Día y noche', ['El día pasa igual para todo el grupo. Dentro de las casas y cuevas no cambia.', 'De noche se encienden las luces y salen eventos que de día no hay.'], [
+    chip('☀️', minutes(DAY_CYCLE_MS * NIGHT_STARTS), 'Con luz'),
+    chip('🌙', minutes(DAY_CYCLE_MS * (1 - NIGHT_STARTS)), 'De noche'),
+  ]);
+  rule(W, '🌦️', 'Clima', ['Lluvia, niebla, hojas, nieve o chispas según el mapa. Puede cambiar.', 'Solo es ambiente: no afecta al combate. En calidad Baja no se ve.']);
   rule(W, '🏘️', 'Aldeas y casas', ['Entra por la puerta iluminada: todo el grupo va contigo. Dentro no hay combates.', 'Acércate a un aldeano y pulsa E o espacio, o tócalo, para hablar.'], [
     chip('🔨', 'Herrero', 'Abre la Forja'),
     chip('💚', `Sanador: ${healerCost(1)}+ oro`, 'Cura toda tu Vida (sube con tu nivel)'),
