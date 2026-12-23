@@ -1,6 +1,6 @@
 // Phase 30: the ground made of pictures, with soft, uneven edges where two types meet.
 // The game and the map editor draw it with this file (the editor loads it with decor.js and palettes.js), so both look the same.
-import { GROUND_ART, isOpenGround, type GroundArtId } from './decor.js';
+import { GROUND_ART, isOpenGround, isRock, isSolid, type GroundArtId } from './decor.js';
 import { THEME_PALETTES, type ThemePalette } from './palettes.js';
 import type { RegionTheme, TileType } from './types.js';
 
@@ -28,7 +28,14 @@ const FLOOR_COLORS: Partial<Record<TileType, number>> = {
   bridge: 0x94693f,
   stairs: 0x8b909b,
   cool_rock: 0x6f8fb0,
+  basalt: 0x3a3840,
+  cracked_glow: 0x6a3426,
+  ash: 0x8b8682,
+  volcanic_wall: 0x3d2723,
+  lava: 0xff7a1a,
 };
+/** The dark line where volcanic rock or lava begins. */
+const VOLCANIC_EDGE = 0x1c0f0d;
 
 /** Main colour of a plain ground (the minimap uses it too); undefined for anything else. */
 export function groundBase(tile: TileType, palette: ThemePalette): number | undefined {
@@ -49,7 +56,7 @@ export function groundBase(tile: TileType, palette: ThemePalette): number | unde
 /** The ground under a marker (event, shop...): the new ground type most of its neighbours have, else grass. */
 export function groundUnder(map: { tiles: Tiles }, x: number, y: number): TileType {
   const tile = map.tiles[y][x];
-  if (isOpenGround(tile)) return tile;
+  if (isOpenGround(tile) || isSolid(tile) || tile === 'lava') return tile;
   const around = [map.tiles[y][x - 1], map.tiles[y][x + 1], map.tiles[y - 1]?.[x], map.tiles[y + 1]?.[x]];
   const best = around.find((t, i) => t !== 'grass' && t !== 'path' && isOpenGround(t) && around.indexOf(t) !== i);
   return best ?? 'grass';
@@ -66,7 +73,7 @@ export function crossesSideways(map: { tiles: Tiles }, x: number, y: number): bo
 }
 
 /** The same colour in every world. The other types take the colours of the world. */
-const OWN_COLOR: ReadonlySet<string> = new Set(['dirt', 'sand', 'stone_floor', 'wood_floor', 'bridge', 'stairs', 'cool_rock']);
+const OWN_COLOR: ReadonlySet<string> = new Set(['dirt', 'sand', 'stone_floor', 'wood_floor', 'bridge', 'stairs', 'cool_rock', 'basalt', 'cracked_glow', 'ash', 'volcanic_wall', 'lava']);
 
 function themeColor(type: TileType, palette: ThemePalette): number {
   if (type === 'path') return mixColor(palette.pathStoneA, palette.pathStoneB, 0.5);
@@ -114,6 +121,7 @@ function turned(src: Pixels, size: number, way: number, under: number): Pixels {
 /** Types whose edges are uneven and mix with each other. The built ones (walls, wood, bridges, stairs) keep straight edges. */
 const SOFT: ReadonlySet<TileType | undefined> = new Set<TileType | undefined>([
   'grass', 'grass_light', 'grass_dark', 'grass_dry', 'path', 'dirt', 'sand', 'stone_floor', 'water', 'cool_rock',
+  'basalt', 'cracked_glow', 'ash', 'volcanic_wall', 'lava',
 ]);
 
 /** The walls of a cave are rock, not built: their edges are uneven too. */
@@ -201,7 +209,7 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
   const typeAt: GroundPainter['typeAt'] = (map, x, y) => {
     const tile = map.tiles[y]?.[x];
     if (tile === undefined || tile === 'portal') return undefined;
-    const type = tile === 'wall' || tile === 'water' ? tile : groundUnder(map, x, y);
+    const type = groundUnder(map, x, y);
     return stampsOf(type) ? type : undefined;
   };
 
@@ -233,6 +241,7 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
     const isGrass = kinds.map((t) => t.startsWith('grass'));
     const water = kinds.indexOf('water');
     const rock = kinds.indexOf('wall');
+    const isVolcanic = kinds.map((t) => t === 'volcanic_wall' || t === 'lava');
     const trails = kinds.map((t) => t === 'path' || t === 'dirt');
     const weight = new Float64Array(kinds.length);
 
@@ -278,9 +287,11 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
         const stone = rock < 0 ? 0 : weight[rock];
         let grass = 0;
         let trail = 0;
+        let burnt = 0;
         for (let k = 0; k < weight.length; k++) {
           if (isGrass[k]) grass += weight[k];
           if (trails[k]) trail += weight[k];
+          if (isVolcanic[k]) burnt += weight[k];
         }
         // Far enough from the edge the other types would not show
         let main = 0;
@@ -317,6 +328,7 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
         out[o + 2] = blue;
         // A darker line along rock, shores and paths
         if (stone > 0) tint(o, palette.wallFace, Math.min(1, rim(stone) * 1.6));
+        else if (burnt > 0) tint(o, VOLCANIC_EDGE, rim(burnt) * 0.85);
         else if (wet > 0) tint(o, palette.waterDeep, rim(wet) * 0.65);
         else if (trail > 0) tint(o, palette.pathBase, rim(trail) * 0.45);
       }
@@ -346,7 +358,7 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
     }
 
     // Straight line against what is built
-    const line = type === 'water' ? palette.waterDeep : type === 'path' ? palette.pathBase : type === 'wall' ? palette.wallFace : null;
+    const line = type === 'water' ? palette.waterDeep : type === 'path' ? palette.pathBase : type === 'wall' ? palette.wallFace : type === 'volcanic_wall' ? VOLCANIC_EDGE : null;
     const w = line === null ? 1 : Math.max(1, Math.round(size / 16));
     const edge = (nx: number, ny: number): boolean => {
       const tile = map.tiles[ny]?.[nx];

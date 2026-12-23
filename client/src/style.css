@@ -850,6 +850,45 @@ body:has(.dialogue-box) .map-npc-hint {
   border-color: #f8fafc transparent transparent;
 }
 
+/* Phase 41: a step on lava */
+.map-burn {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 30;
+  pointer-events: none;
+  text-align: center;
+}
+.map-burn span {
+  display: block;
+  font-size: 30px;
+  line-height: 1;
+  animation: map-burn-fire 0.9s ease-out both;
+}
+.map-burn b {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  color: #ff5a4f;
+  font-size: 22px;
+  font-weight: 900;
+  text-shadow: 0 0 4px #000, 0 2px 2px #000;
+  animation: map-burn-number 0.9s ease-out both;
+}
+@keyframes map-burn-fire {
+  0% { opacity: 0; transform: scale(0.6); }
+  20% { opacity: 1; transform: scale(1.1); }
+  100% { opacity: 0; transform: scale(0.9) translateY(-6px); }
+}
+@keyframes map-burn-number {
+  0% { opacity: 0; transform: translate(-50%, 8px); }
+  20%, 60% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -30px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-burn span { animation: none; }
+  .map-burn b { animation: none; transform: translateX(-50%); }
+}
+
 .icon-eclipse-key { color: #e9d5ff; filter: drop-shadow(0 0 6px #c084fc); }
 
 .shop-relic {

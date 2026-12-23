@@ -1,5 +1,5 @@
 // Where the quests go: used by the star of the minimap and by the quest tracker (Phase 39).
-import { AREA_KEYS, BOSS_KEY_BY_REGION, areaHub, decorBlocked, storyNow, type PublicRoomState, type RegionMap, type TileType } from '@tbd/shared';
+import { AREA_KEYS, BOSS_KEY_BY_REGION, areaHub, decorBlocked, isSolid, storyNow, type PublicRoomState, type RegionMap, type TileType } from '@tbd/shared';
 
 export interface Point {
   x: number;
@@ -97,12 +97,15 @@ export class StepMap {
     const blocked = decorBlocked(map);
     const field = new Int32Array(width * height).fill(-1);
     const queue: number[] = [];
+    // Phase 41: through lava only to the squares with no other way
+    const lava: number[] = [];
     for (const { x, y } of targets) {
       if (x < 0 || y < 0 || x >= width || y >= height) continue;
       field[y * width + x] = 0;
       queue.push(y * width + x);
     }
-    for (let head = 0; head < queue.length; head++) {
+    for (let head = 0; head < queue.length || lava.length > 0; head++) {
+      if (head === queue.length) queue.push(...lava.splice(0));
       const i = queue[head];
       const x = i % width;
       const y = (i - x) / width;
@@ -110,9 +113,9 @@ export class StepMap {
         if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
         const n = ny * width + nx;
         const tile = map.tiles[ny][nx];
-        if (field[n] >= 0 || tile === 'wall' || tile === 'water' || blocked.has(`${nx},${ny}`)) continue;
+        if (field[n] >= 0 || isSolid(tile) || blocked.has(`${nx},${ny}`)) continue;
         field[n] = field[i] + 1;
-        queue.push(n);
+        (tile === 'lava' ? lava : queue).push(n);
       }
     }
     return field;

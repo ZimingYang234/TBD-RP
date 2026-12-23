@@ -1455,11 +1455,12 @@ socket.on('room_state', (room) => {
 
 socket.on('heat_changed', (players) => {
   if (!currentRoom) return;
-  for (const { id, heat, hp, warn } of players) {
+  for (const { id, heat, hp, warn, lava } of players) {
     const p = currentRoom.players.find((x) => x.id === id);
     if (!p) continue;
     p.heat = heat;
     p.hp = hp;
+    if (lava) overworldScene?.showLavaBurn(lava.x, lava.y, lava.damage);
     if (!warn) continue;
     addLog(`${p.name}: ${warn}`);
     if (id === myPlayerId) overworldScene?.showMapBubble(p.x, p.y, warn);

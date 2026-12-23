@@ -33,7 +33,10 @@ import {
   areaHub,
   decorBlocked,
   enemyEmoji,
+  LAVA_CHAR,
+  SOLID_CHARS,
   isOpenGround,
+  isSolid,
   mapLevels,
   registerInterior,
   ELITE_CHANCE_BY_TIER,
@@ -153,10 +156,10 @@ function checkTiles(data: Record<string, unknown>, w: number, h: number): Pick<R
     if (typeof row !== 'string' || row.length !== w) throw new Error(`each row must have ${w} characters`);
     for (const ch of row) if (!(ch in CHAR_TO_TILE)) throw new Error(`unknown tile "${ch}"`);
   }
-  const walk = (x: number, y: number): boolean => rows[y][x] !== '#' && rows[y][x] !== '~';
+  const walk = (x: number, y: number): boolean => !SOLID_CHARS.includes(rows[y][x]) && rows[y][x] !== LAVA_CHAR;
   const spawn = data.spawn as { x?: unknown; y?: unknown } | undefined;
   if (!spawn || !isInt(spawn.x, 0, w - 1) || !isInt(spawn.y, 0, h - 1) || !walk(spawn.x, spawn.y)) {
-    throw new Error('spawn must be a walkable tile');
+    throw new Error('spawn must be a walkable tile without lava');
   }
   if (!Array.isArray(data.portals)) throw new Error('portals must be a list');
   const portals: PortalDef[] = [];
@@ -249,7 +252,7 @@ function buildRegion(config: RegionConfig): RegionMap {
   });
   if (board) {
     const boardTile = tiles[board.y]?.[board.x];
-    if (boardTile === 'wall' || boardTile === 'water') tiles[board.y][board.x] = 'grass';
+    if (isSolid(boardTile) || boardTile === 'lava') tiles[board.y][board.x] = 'grass';
   }
   return {
     id: config.id,
@@ -1555,7 +1558,7 @@ export function isTileWalkable(map: RegionMap, x: number, y: number): boolean {
     return false;
   }
   const tile = map.tiles[y]?.[x];
-  return tile !== 'wall' && tile !== 'water' && !decorBlocked(map).has(`${x},${y}`);
+  return !isSolid(tile) && !decorBlocked(map).has(`${x},${y}`);
 }
 
 /** Phase 27: plain ground with nothing on it, not under a tree or a house. */
@@ -1567,7 +1570,9 @@ export function findPortalAt(map: RegionMap, x: number, y: number): PortalDef | 
   return map.portals.find((p) => p.x === x && p.y === y);
 }
 
+/** Phase 41: and never on lava. */
 export function findWalkableNearby(map: RegionMap, originX: number, originY: number, slotIndex: number): { x: number; y: number } {
+  const canArrive = (x: number, y: number): boolean => isTileWalkable(map, x, y) && map.tiles[y][x] !== 'lava' && !findPortalAt(map, x, y);
   const candidateOffsets = [
     { dx: 0, dy: 0 },
     { dx: -1, dy: 0 },
@@ -1585,7 +1590,7 @@ export function findWalkableNearby(map: RegionMap, originX: number, originY: num
   for (const off of ordered) {
     const cx = originX + off.dx;
     const cy = originY + off.dy;
-    if (isTileWalkable(map, cx, cy) && !findPortalAt(map, cx, cy)) {
+    if (canArrive(cx, cy)) {
       return { x: cx, y: cy };
     }
   }
@@ -1596,7 +1601,7 @@ export function findWalkableNearby(map: RegionMap, originX: number, originY: num
       const dx = r - Math.abs(dy);
       for (const cx of [originX - dx, originX + dx]) {
         const cy = originY + dy;
-        if (isTileWalkable(map, cx, cy) && !findPortalAt(map, cx, cy)) return { x: cx, y: cy };
+        if (canArrive(cx, cy)) return { x: cx, y: cy };
       }
     }
   }

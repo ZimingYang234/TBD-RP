@@ -8,6 +8,9 @@ import {
   COLLECTIBLE_SETS,
   DECOR_BY_ID,
   GROUND_CHARS,
+  LAVA_CHAR,
+  ROCK_CHARS,
+  SOLID_CHARS,
   ITEMS_BY_ID,
   MAX_COLLECTIBLES,
   MAX_NODES,
@@ -161,7 +164,9 @@ interface Grid {
   h: number;
 }
 const walkable = (g: Grid, x: number, y: number): boolean =>
-  x >= 0 && y >= 0 && x < g.w && y < g.h && g.rows[y][x] !== '#' && g.rows[y][x] !== '~';
+  x >= 0 && y >= 0 && x < g.w && y < g.h && !SOLID_CHARS.includes(g.rows[y][x]);
+/** Phase 41: where the map can put things and people: not in lava. */
+const usable = (g: Grid, x: number, y: number): boolean => walkable(g, x, y) && g.rows[y][x] !== LAVA_CHAR;
 
 function parseTileEvents(raw: unknown, g: Grid, regionId: string): Record<string, DmEvent> {
   if (!isObj(raw)) throw new Error('must be an object { "x,y": event }');
@@ -189,7 +194,7 @@ function parseSecrets(raw: unknown, g: Grid, regionId: string, usedIds: Set<stri
     if (!/^[a-z0-9:_-]+$/i.test(id)) throw new Error(`secret id "${id}" has bad characters`);
     if (ids.has(id) || usedIds.has(id)) throw new Error(`secret id "${id}" is repeated`);
     ids.add(id);
-    if (!isInt(s.x, 0, g.w - 1) || !isInt(s.y, 0, g.h - 1) || !walkable(g, s.x, s.y)) {
+    if (!isInt(s.x, 0, g.w - 1) || !isInt(s.y, 0, g.h - 1) || !usable(g, s.x, s.y)) {
       throw new Error(`secret "${id}" must be on a walkable square`);
     }
     const spot: MapSecretDef = { id, x: s.x, y: s.y };
@@ -317,7 +322,7 @@ function parseTriggers(raw: unknown, g: Grid, regionId: string, noFights: boolea
     if (!isObj(t)) throw new Error('each trigger must be an object');
     const id = str(t.id, 40, 'trigger id')!;
     if (out.some((o) => o.id === id)) throw new Error(`trigger id "${id}" is repeated`);
-    if (!isInt(t.x, 0, g.w - 1) || !isInt(t.y, 0, g.h - 1) || !walkable(g, t.x, t.y)) {
+    if (!isInt(t.x, 0, g.w - 1) || !isInt(t.y, 0, g.h - 1) || !usable(g, t.x, t.y)) {
       throw new Error(`trigger "${id}" must be on a walkable square`);
     }
     if (g.rows[t.y][t.x] === 'P') throw new Error(`trigger "${id}" cannot be on a portal`);
@@ -370,7 +375,7 @@ function parseNpcs(raw: unknown, g: Grid): MapNpc[] {
     const id = str(n.id, 40, 'villager id')!;
     const where = `villager "${id}"`;
     if (out.some((o) => o.id === id)) throw new Error(`${where} is repeated`);
-    if (!isInt(n.x, 0, g.w - 1) || !isInt(n.y, 0, g.h - 1) || !walkable(g, n.x, n.y) || g.rows[n.y][n.x] === 'P') {
+    if (!isInt(n.x, 0, g.w - 1) || !isInt(n.y, 0, g.h - 1) || !usable(g, n.x, n.y) || g.rows[n.y][n.x] === 'P') {
       throw new Error(`${where} must be on a walkable square that is not a portal`);
     }
     if (out.some((o) => o.x === n.x && o.y === n.y)) throw new Error(`two villagers at ${n.x},${n.y}`);
@@ -431,7 +436,7 @@ function parseCollectibles(raw: unknown, g: Grid, regionId: string): MapCollecti
     if (!isObj(c)) throw new Error('each one must be an object');
     const id = str(c.id, 20, 'id')!;
     if (!/^[a-z0-9_-]+$/i.test(id) || out.some((o) => o.id === id)) throw new Error(`bad or repeated id "${id}"`);
-    if (!isInt(c.x, 0, g.w - 1) || !isInt(c.y, 0, g.h - 1) || !walkable(g, c.x, c.y) || g.rows[c.y][c.x] === 'P') {
+    if (!isInt(c.x, 0, g.w - 1) || !isInt(c.y, 0, g.h - 1) || !usable(g, c.x, c.y) || g.rows[c.y][c.x] === 'P') {
       throw new Error(`"${id}" must be on a walkable square that is not a portal`);
     }
     out.push({ id, x: c.x, y: c.y });
@@ -452,8 +457,8 @@ function parseNodes(raw: unknown, g: Grid): MapNodeDef[] {
     const kind = n.kind as NodeKind;
     const { x, y } = n;
     if (!isInt(x, 0, g.w - 1) || !isInt(y, 0, g.h - 1) || out.some((o) => o.x === x && o.y === y)) throw new Error(`"${id}" needs its own square inside the map`);
-    const beside = [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => walkable(g, x + dx, y + dy));
-    if (NODE_KINDS[kind].ore ? g.rows[y][x] !== '#' || !beside : !walkable(g, x, y) || g.rows[y][x] === 'P') {
+    const beside = [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => usable(g, x + dx, y + dy));
+    if (NODE_KINDS[kind].ore ? !ROCK_CHARS.includes(g.rows[y][x]) || !beside : !usable(g, x, y) || g.rows[y][x] === 'P') {
       throw new Error(`"${id}" must be ${NODE_KINDS[kind].ore ? 'in a wall next to the floor' : 'on a walkable square that is not a portal'}`);
     }
     out.push({ id, kind, x, y });

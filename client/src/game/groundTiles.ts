@@ -2,9 +2,12 @@
 import type Phaser from 'phaser';
 import {
   ART_TILE_SIZE,
+  groundBase,
   groundUnder,
   hash2D,
   isCave,
+  isRock,
+  isSolid,
   mixColor,
   type RegionMap,
   type ThemePalette,
@@ -18,7 +21,7 @@ const B = ART_TILE_SIZE;
 
 function drawWallShadow(s: Phaser.GameObjects.Graphics, map: RegionMap, x: number, y: number, q: GraphicsQuality): void {
   const below = map.tiles[y + 1]?.[x];
-  if (!below || below === 'wall') return;
+  if (!below || isRock(below)) return;
   s.fillStyle(0x000000, q === 'high' ? 0.28 : 0.18);
   s.fillRect(x * ART_TILE_SIZE, (y + 1) * ART_TILE_SIZE, ART_TILE_SIZE, q === 'high' ? 10 : 7);
 }
@@ -42,7 +45,7 @@ export function drawSquare(
   // Phase 27B: the picture is painted when the map is baked, under this layer
   const picture = groundPicture(map, x, y);
   if (
-    (tile === ground && tile !== 'path') ||
+    (tile === ground && tile !== 'path' && !isSolid(tile)) ||
     tile === 'event' ||
     tile === 'combat' ||
     tile === 'shop' ||
@@ -127,19 +130,22 @@ export function drawSquare(
         g.fillRoundedRect(px + 36, py + 34, 21, 4, 2);
       }
     }
-  } else if (tile === 'wall') {
-    g.fillStyle(palette.wallFace, 1);
+  } else if (isRock(tile)) {
+    const rock = groundBase('volcanic_wall', palette)!;
+    const [face, top, light] =
+      tile === 'wall' ? [palette.wallFace, palette.wallTop, palette.wallHighlight] : [mixColor(rock, 0x000000, 0.5), rock, mixColor(rock, 0xff7a1a, 0.35)];
+    g.fillStyle(face, 1);
     g.fillRect(px, py, B, B);
 
     if (q !== 'high') {
-      g.fillStyle(palette.wallTop, 1);
+      g.fillStyle(top, 1);
       g.fillRect(px + 4, py + 4, B - 8, B - 14);
     } else {
-      g.fillStyle(palette.wallTop, 1);
+      g.fillStyle(top, 1);
       g.fillRoundedRect(px + 3, py + 3, B - 6, B - 14, 6);
 
       if (q === 'high') {
-        g.fillStyle(palette.wallHighlight, 0.85);
+        g.fillStyle(light, 0.85);
         g.fillRoundedRect(px + 5, py + 4, B - 10, 6, 3);
       }
 
