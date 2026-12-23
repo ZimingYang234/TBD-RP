@@ -412,6 +412,7 @@ Keep the existing Escorpión de Ceniza and Salamandra Ígnea in the pools.
 Add every new enemy, captain, NPC (Garrick, the dragon portrait), item and scroll to the art sheets (new sheets, never reorder old ones) and ART_LIST.md.
 
 ## PHASE 37: MYTHICS OFF + CRAFTING CORE (replaces the Forja)
+**Use `CRAFTING.md` (repo root) as the exact data:** materials, sources, every recipe, upgrade costs, infusion and salvage. Do not invent other recipes. Where this phase text and CRAFTING.md differ, CRAFTING.md wins.
 **Mythic skills off.** `MYTHICS_ENABLED = false`: Uriel and Raphael can't be won (slot machine, tavern, anything that unlocks them) or used (server refuses; hidden from loadout, combat menu, Grimorio, tooltips). Saves keep `unlockedMythics` untouched so they can return later. Slot jackpot "Estrella x3" now gives 3 rare materials + 1 Polvo de estrella + the Bote.
 **Materials.** New stackable materials, per player (shown in the inventory under "Materiales", can be gifted with the existing gift menu, saved). At least these 22 (data in `shared/src/crafting.ts`, each with id, name, emoji, rarity, where it comes from):
 - Valderroble: Mineral de hierro, Cristal azul, Cuero de lobo, Colmillo, Retal de tela, Pólvora trasga, Hierba curativa.
