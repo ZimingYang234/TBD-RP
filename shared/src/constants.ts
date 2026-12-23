@@ -193,14 +193,14 @@ export const SLOT_PAIR_MULT: Record<SlotSymbol, number> = {
 };
 export const SLOT_MONEDA3_MULT = 4;
 export const SLOT_POTION3_HEAL = 0.5;
-export const SLOT_PRIZE_TABLE: Array<{ combo: string; prize: string }> = [
-  { combo: 'Estrella x3', prize: 'JACKPOT: 3 materiales raros + Polvo de estrella + todo el Bote' },
-  { combo: 'Moneda x3', prize: 'x4 la apuesta' },
-  { combo: 'Gema x3', prize: 'Objeto épico' },
-  { combo: 'Espada x3', prize: 'Objeto del botín normal' },
-  { combo: 'Poción x3', prize: 'Todo el grupo cura 50% + 1 poción cada uno' },
-  { combo: '2 Moneda o Estrella', prize: 'x1 la apuesta' },
-  { combo: '2 Espada, Poción o Gema', prize: 'x0.5 la apuesta' },
+export const SLOT_PRIZE_TABLE: Array<{ combo: string; prize: string; symbols: SlotSymbol[] }> = [
+  { combo: 'Estrella x3', prize: 'JACKPOT: 3 materiales raros + Polvo de estrella + todo el Bote', symbols: ['estrella'] },
+  { combo: 'Moneda x3', prize: 'x4 la apuesta', symbols: ['moneda'] },
+  { combo: 'Gema x3', prize: 'Objeto épico', symbols: ['gema'] },
+  { combo: 'Espada x3', prize: 'Objeto del botín normal', symbols: ['espada'] },
+  { combo: 'Poción x3', prize: 'Todo el grupo cura 50% + 1 poción cada uno', symbols: ['pocion'] },
+  { combo: '2 Moneda o Estrella', prize: 'x1 la apuesta', symbols: ['moneda', 'estrella'] },
+  { combo: '2 Espada, Poción o Gema', prize: 'x0.5 la apuesta', symbols: ['espada', 'pocion', 'gema'] },
 ];
 
 /** Phase 37: Uriel and Raphael are off: nobody can win or use them. Saves keep them. */

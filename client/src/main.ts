@@ -1442,8 +1442,9 @@ socket.on('room_joined', (payload) => {
 });
 
 socket.on('room_state', (room) => {
-  // Phase 34: the decorations never change during a game. The same list keeps what was worked out from it.
-  if (currentRoom?.map.id === room.map.id && currentRoom.map.decor?.length === room.map.decor?.length) room.map.decor = currentRoom.map.decor;
+  // Phase 34: the decorations only change with the switches of the map (braziers). The same list keeps what was worked out from it.
+  const before = currentRoom?.map;
+  if (before?.id === room.map.id && before.switchKey === room.map.switchKey && before.decor?.length === room.map.decor?.length) room.map.decor = before.decor;
   currentRoom = noteInterior(room);
   renderApp();
   if (slotModal.isOpen()) slotModal.updateRoom(room);

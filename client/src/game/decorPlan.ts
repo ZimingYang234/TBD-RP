@@ -2,6 +2,7 @@
 import { DECOR_BY_ID, TILE_SIZE, decorBlocked, isOpenGround, isRock, isSolid, type DecorDef, type DecorPiece, type RegionMap } from '@tbd/shared';
 import type { GraphicsQuality } from '../ui/quality';
 import type { DecorPart } from './mapAtlas';
+import { VENT, VENT_HEIGHT } from './emberLayer';
 import { firesOf } from './fires';
 
 /** Who walks takes this much room around its square, in squares (a group of enemies is the widest). */
@@ -115,6 +116,10 @@ export function planDecor(map: RegionMap, quality: GraphicsQuality): DecorPlan {
         plan.sprites.push({ ...p, order });
         sprites.add(p);
       } else (flat ? plan.flat : plan.standing).push(p);
+    }
+    if (piece.id === VENT && quality !== 'low') {
+      const [x, y] = [piece.x * TILE_SIZE, (piece.y + 1) * TILE_SIZE];
+      sprites.add({ left: x, top: y - VENT_HEIGHT * TILE_SIZE, right: x + TILE_SIZE, bottom: y });
     }
     for (const f of flames) {
       if (f.piece !== piece) continue;

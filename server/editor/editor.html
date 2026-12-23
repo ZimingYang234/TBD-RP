@@ -211,6 +211,15 @@
       <div id="artMsg" class="hint"></div>
     </div>
     <div class="panel">
+      <h2>Escena</h2>
+      <div class="row"><label for="sceneSel">Escena</label><select id="sceneSel" style="flex:0 1 auto"></select>
+        <input type="file" id="sceneFile" accept="image/png,image/webp,image/jpeg" aria-label="Imagen de la escena" />
+        <button class="primary" id="sceneSave" disabled>💾 Guardar en GitHub</button></div>
+      <p class="hint">Imagen ancha (16:9). Sale detrás de la tarjeta de su capítulo o del menú de inicio. Se guarda a 960x540, sin quitar el magenta.</p>
+      <canvas id="sceneView" style="display:none; width:100%; max-width:640px; border-radius:6px; image-rendering:pixelated"></canvas>
+      <div id="sceneStatus" class="hint" role="status"></div>
+    </div>
+    <div class="panel">
       <h2>Resultado</h2>
       <div id="artGrid"></div>
     </div>
@@ -1395,11 +1404,21 @@
   const TRIGGER_PRESETS = [
     { name: 'Palanca', icon: '🕹️', text: 'La palanca baja con un golpe seco. Algo se mueve bajo el suelo.' },
     { name: 'Placa de presión', icon: '🔲', text: 'La losa se hunde bajo tus pies. Se oye un mecanismo.' },
-    { name: 'Brasero', icon: '🔥', text: 'El brasero se enciende y la sala se llena de luz.' },
+    { name: 'Brasero', icon: '🔥', text: 'El brasero se enciende y la sala se llena de luz.', lights: true },
   ];
   function applyPreset(t, p) {
     Object.assign(t, { visible: 'sign', icon: p.icon, once: true, actions: [{ type: 'text', lines: [{ emoji: p.icon, text: p.text }] }] });
     if (region(cur).opens === 'switches') t.opensStairs = true; else delete t.opensStairs;
+    if (!p.lights) { delete t.lights; return; }
+    t.lights = true;
+    // Phase 42: the brazier it lights: the one next to it, or a new one on a free square
+    const d = draft(cur);
+    if (DECOR.braziersBy(d.content.decor, t.x, t.y).length) return;
+    const free = patrolGround(d);
+    const spot = [[0, -1], [-1, 0], [1, 0], [0, 1]].map(([dx, dy]) => [t.x + dx, t.y + dy])
+      .find(([x, y]) => free(x, y) && !(d.spawn.x === x && d.spawn.y === y) && !d.content.npcs.some((n) => n.x === x && n.y === y));
+    if (spot && d.content.decor.length < data.limits.maxDecor) d.content.decor.push({ id: DECOR.BRAZIER_UNLIT, x: spot[0], y: spot[1] });
+    else info('No hay sitio al lado para el brasero: ponlo tú en la pestaña Decoración.');
   }
 
   function renderTriggerForm(body, c) {
@@ -1414,6 +1433,7 @@
         ${vis !== 'none' ? `<input type="text" id="tgIcon" maxlength="8" value="${esc(t.icon || '')}" placeholder="${vis === 'sign' ? '🪧' : '🧙'}" style="max-width:52px" />` : ''}</div>
       <div class="row"><label style="min-width:0"><input type="checkbox" id="tgOnce" ${t.once ? 'checked' : ''} /> Solo una vez por sala</label></div>
       <div class="row"><label style="min-width:0"><input type="checkbox" id="tgStairs" ${t.opensStairs ? 'checked' : ''} /> Abre las escaleras de bajada (hay que activar todos los que tengan esto)</label></div>
+      <div class="row"><label style="min-width:0"><input type="checkbox" id="tgLights" ${t.lights ? 'checked' : ''} /> Enciende los braseros apagados de al lado</label></div>
       <div class="row"><label>Cuándo</label><select id="tgWhen">${opt('', 'Siempre', t.when || '')}${opt('day', '☀️ Solo de día', t.when || '')}${opt('night', '🌙 Solo de noche', t.when || '')}</select></div>
       <p class="hint">Se activa al pisar la casilla. Las acciones van en orden.</p>
       ${t.actions.map((a, i) => `
@@ -1432,6 +1452,7 @@
     $('tgWhen').addEventListener('change', (e) => upd(() => { if (e.target.value) t.when = e.target.value; else delete t.when; }));
     $('tgOnce').addEventListener('change', (e) => upd(() => { t.once = e.target.checked; }));
     $('tgStairs').addEventListener('change', (e) => upd(() => { if (e.target.checked) t.opensStairs = true; else delete t.opensStairs; }));
+    $('tgLights').addEventListener('change', (e) => upd(() => { if (e.target.checked) t.lights = true; else delete t.lights; }));
     $('tgAdd').addEventListener('change', (e) => { const a = newAction(e.target.value); if (a && t.actions.length < 20) upd(() => t.actions.push(a)); });
     $('tgDel').addEventListener('click', () => upd(() => { c.triggers = c.triggers.filter((i) => i !== t); sel = null; moving = false; pickSwitch = -1; }));
     const q = (sel2, fn) => body.querySelectorAll(sel2).forEach(fn);
@@ -1529,6 +1550,7 @@
     for (const k of c.collectibles) if (!free(k.x, k.y)) errors.push(`Hay un coleccionable en ${k.x},${k.y}: muro, agua, lava o portal.`);
     for (const t of c.triggers) {
       if (!free(t.x, t.y)) errors.push(`El disparador ${t.id} (${t.x},${t.y}) está en muro, agua, lava o portal.`);
+      if (t.lights && !DECOR.braziersBy(c.decor, t.x, t.y).length) warns.push(`El disparador ${t.id} enciende braseros, pero no hay ninguno apagado al lado.`);
       if (!t.once && t.actions.some((a) => (a.type === 'gold' && a.amount > 0) || a.type === 'item' || (a.type === 'hp' && a.pct > 0))) {
         warns.push(`El disparador ${t.id} da premios y no es «una vez»: se puede repetir pisándolo.`);
       }
@@ -2394,12 +2416,15 @@
   let art = null;             // { sheet, bitmap, cells: [{ id, on, dx, dy, grow, redo, out, err, saved }] }
   let artSaving = false;
   const artSaved = {};        // "folder/id" -> data URL saved in this visit (the game shows it after the rebuild)
-  const artUnsaved = () => Boolean(art && art.bitmap && art.cells.some((c) => c.on && c.out && !c.saved));
+  const artUnsaved = () => sheetUnsaved() || sceneReady;
+  const sheetUnsaved = () => Boolean(art && art.bitmap && art.cells.some((c) => c.on && c.out && !c.saved));
 
   function artInit() {
     if (art) return;
     $('artSheet').innerHTML = data.artSheets.map((s) => `<option value="${esc(s.id)}">${esc(s.id)} (${s.cols}x${s.rows})</option>`).join('');
     artReset(data.artSheets[0]);
+    $('sceneSel').innerHTML = Object.entries(data.scenes).map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join('');
+    sceneShow();
   }
   function artReset(sheet) {
     art = { sheet, bitmap: null, cells: sheet.ids.map((id) => ({ id, on: false, dx: 0, dy: 0, grow: 0, redo: false, out: null, err: '', saved: false })) };
@@ -2412,6 +2437,65 @@
   }
   function artMsg(msg, bad) { $('artMsg').textContent = msg; $('artMsg').style.color = bad ? '#fcd34d' : '#9fb3c8'; }
   function artStatus(msg, ok) { $('artStatus').textContent = msg; $('artStatus').style.color = ok === false ? '#fca5a5' : ok ? '#86efac' : '#cbd5e1'; }
+
+  // Phase 42: scenes (client/public/art/scenes/<id>.png), one wide picture each
+  let sceneReady = false; // a new picture, not saved yet
+  function sceneStatus(msg, ok) { $('sceneStatus').textContent = msg; $('sceneStatus').style.color = ok === false ? '#fca5a5' : ok ? '#86efac' : '#cbd5e1'; }
+  function sceneDraw(pic) {
+    const cv = $('sceneView');
+    cv.width = data.sceneSize.w;
+    cv.height = data.sceneSize.h;
+    const ctx = cv.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(pic, 0, 0, cv.width, cv.height);
+    cv.style.display = '';
+  }
+  /** Shows the picture the game has now. */
+  function sceneShow() {
+    const id = $('sceneSel').value;
+    sceneReady = false;
+    $('sceneFile').value = '';
+    $('sceneSave').disabled = true;
+    $('sceneView').style.display = 'none';
+    sceneStatus('');
+    const now = new Image();
+    now.onload = () => { if ($('sceneSel').value === id && !sceneReady) sceneDraw(now); };
+    now.onerror = () => { if ($('sceneSel').value === id && !sceneReady) sceneStatus('Esta escena todavía no tiene imagen.'); };
+    now.src = artSaved[`scenes/${id}`] || `/art/scenes/${id}.png`;
+  }
+  $('sceneSel').addEventListener('change', sceneShow);
+  $('sceneFile').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const id = $('sceneSel').value;
+    sceneReady = false;
+    $('sceneSave').disabled = true;
+    let pic;
+    try { pic = await createImageBitmap(file); } catch { sceneStatus('No se pudo leer la imagen. Usa un PNG.', false); return; }
+    if ($('sceneSel').value !== id) return;
+    if (Math.abs(pic.width / pic.height - 16 / 9) > 0.04) { sceneStatus(`La imagen tiene que ser 16:9 y esta es de ${pic.width}x${pic.height}.`, false); return; }
+    sceneDraw(pic);
+    sceneReady = true;
+    $('sceneSave').disabled = false;
+    sceneStatus(`${file.name}: ${pic.width}x${pic.height} px, sin guardar.`);
+  });
+  $('sceneSave').addEventListener('click', async () => {
+    if (!sceneReady) return;
+    const id = $('sceneSel').value;
+    const parts = ['sceneSel', 'sceneFile', 'sceneSave'];
+    parts.forEach((k) => { $(k).disabled = true; });
+    try {
+      const url = $('sceneView').toDataURL('image/png');
+      const changed = await commitFiles([{ path: `client/public/art/scenes/${id}.png`, base64: url.split(',')[1] }], `Editor: update scene ${id}`, sceneStatus);
+      artSaved[`scenes/${id}`] = url;
+      sceneReady = false;
+      sceneStatus(changed ? '✅ Escena guardada. Render la publicará en 3-5 minutos.' : 'Esta escena ya estaba guardada.', true);
+    } catch (err) {
+      sceneStatus('⛔ ' + err.message + ' No se ha guardado la escena.', false);
+    }
+    parts.forEach((k) => { $(k).disabled = false; });
+    $('sceneSave').disabled = !sceneReady;
+  });
 
   /** Square of the sheet a cell reads, in sheet pixels. */
   function artRect(i) {
@@ -2783,7 +2867,7 @@
   }
 
   $('artSheet').addEventListener('change', (e) => {
-    if (artUnsaved() && !confirm('Hay imágenes sin guardar. ¿Cambiar de hoja?')) { e.target.value = art.sheet.id; return; }
+    if (sheetUnsaved() && !confirm('Hay imágenes sin guardar. ¿Cambiar de hoja?')) { e.target.value = art.sheet.id; return; }
     artReset(data.artSheets.find((s) => s.id === e.target.value));
   });
   $('artFile').addEventListener('change', async (e) => {

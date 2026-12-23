@@ -1,4 +1,5 @@
 // Phase 30: day and night, weather and critters. Everything comes from the server clock, so the whole room sees the same.
+import { DUNGEON_FLOORS } from './constants.js';
 import type { RegionMap, RegionTheme } from './types.js';
 
 // ---------- Day and night ----------
@@ -104,13 +105,17 @@ export function weatherAt(map: Pick<RegionMap, 'id' | 'weather' | 'interior'>, n
 }
 
 // ---------- Critters ----------
-export type CritterKind = 'bird' | 'butterfly' | 'rabbit' | 'firefly';
+export type CritterKind = 'bird' | 'butterfly' | 'rabbit' | 'firefly' | 'fire_bat' | 'ember_fly' | 'lava_lizard' | 'ash_crow';
 
 /** Critters with a picture (art type "critters"; it looks to the left) and the emoji until it exists. Fireflies are a light. */
 export const CRITTER_ART: Record<Exclude<CritterKind, 'firefly'>, { name: string; emoji: string }> = {
   bird: { name: 'Pájaro', emoji: '🐦' },
   butterfly: { name: 'Mariposa', emoji: '🦋' },
   rabbit: { name: 'Conejo', emoji: '🐇' },
+  fire_bat: { name: 'Murciélago de fuego', emoji: '🦇' },
+  ember_fly: { name: 'Mosca de brasa', emoji: '✨' },
+  lava_lizard: { name: 'Lagarto de lava', emoji: '🦎' },
+  ash_crow: { name: 'Cuervo de ceniza', emoji: '🐦‍⬛' },
 };
 
 /** Most critters on a map at once, and how near (in squares) a player scares them. */
@@ -128,7 +133,11 @@ const CRITTERS: Partial<Record<RegionTheme, Record<DayHalf, CritterKind[]>>> = {
   cavern: { day: ['firefly'], night: ['firefly'] },
 };
 
+/** Phase 42: the floors of Solceniza have their own, by day and by night: it is always dark down there. */
+const VOLCANO_CRITTERS: CritterKind[] = ['fire_bat', 'ember_fly', 'ember_fly', 'lava_lizard', 'ash_crow'];
+
 /** Critters that can show up on a map now (repeated = more often). */
-export function crittersAt(map: Pick<RegionMap, 'theme'>, now: number): CritterKind[] {
+export function crittersAt(map: Pick<RegionMap, 'id' | 'theme'>, now: number): CritterKind[] {
+  if (DUNGEON_FLOORS[map.id]) return VOLCANO_CRITTERS;
   return CRITTERS[map.theme]?.[isTime('night', now) ? 'night' : 'day'] ?? [];
 }

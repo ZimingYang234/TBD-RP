@@ -6,7 +6,7 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 The `ground` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
-`[x]` = the file exists. Done: 283/389.
+`[x]` = the file exists. Done: 283/442.
 
 ## Sheets
 
@@ -73,6 +73,13 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **nodes-1** (3 columns x 3 rows): vein_hierro, vein_cristal_azul, vein_obsidiana, vein_escarcha, vein_empty, plant_hierba, plant_flor_ceniza, plant_musgo, plant_empty
 - **elements-1** (3 columns x 2 rows): fuego, hielo, veneno, rayo, sombra, luz
 - **ground-4** (5 columns x 1 rows): basalt, cracked_glow, ash, volcanic_wall, lava
+- **npcs-6** (3 columns x 3 rows): rosa_panadera, guardia_marta, lenador_ivan, minero_paco, lucia_prisionera, joaquin_prisionero, granjero_tomas, pablito, superviviente_solc
+- **npcs-7** (3 columns x 2 rows): herido_solc, herrero_bruno, sanadora_elena, tabernero_gus, maestra_ofelia, anciano_bartolome
+- **tiles-7** (3 columns x 3 rows): anvil, forge_furnace, tool_rack, quench_barrel, bed, herb_shelf, cauldron, potion_table, bar_counter
+- **tiles-8** (4 columns x 2 rows): tavern_table, stool, kegs, fireplace, bookshelf, desk_books, globe, rug
+- **tiles-9** (3 columns x 3 rows): brazier_lit, brazier_unlit, obsidian_spikes, obsidian_crystals, ember_vent, lava_rock, burned_banner, broken_statue, knight_skeleton
+- **critters-2** (2 columns x 2 rows): fire_bat, ember_fly, lava_lizard, ash_crow
+- **items-19** (5 columns x 1 rows): slot_moneda, slot_espada, slot_pocion, slot_gema, slot_estrella
 
 ## Characters (class_race)
 
@@ -101,6 +108,21 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [ ] `npcs/sir_aldric.png` — Sir Aldric — fallen knight in black full plate armor with a torn dark red cape, glowing red eyes behind the helmet, cracked oak emblem on the chest
 - [ ] `npcs/tablon_caza.png` — Tablón de caza — wooden notice board on two posts with wanted posters of monsters and a red ribbon
 - [ ] `npcs/garrick.png` — Garrick — tired old veteran soldier with a grey stubble, dented helmet, worn royal armor and a wool blanket over his shoulders
+- [ ] `npcs/rosa_panadera.png` — Rosa, la panadera — middle-aged baker woman with flour on her cheeks, brown hair in a bun, worried eyes, white apron
+- [ ] `npcs/guardia_marta.png` — Marta, la guardia — tough female town guard with short black hair, steel helmet and a red tabard
+- [ ] `npcs/lenador_ivan.png` — Iván, el leñador — bearded young woodcutter with a red checked shirt and a woolen cap
+- [ ] `npcs/minero_paco.png` — Paco, el minero — stocky miner with a sooty face, grey beard and a leather helmet with a candle
+- [ ] `npcs/lucia_prisionera.png` — Lucía, prisionera — young woman prisoner with messy red hair, torn dress, scared but brave
+- [ ] `npcs/joaquin_prisionero.png` — Joaquín, prisionero — old man prisoner with a bald head, white stubble and a ragged brown tunic
+- [ ] `npcs/granjero_tomas.png` — Tomás, el granjero — sunburnt farmer with a straw hat, big moustache and a pitchfork on his shoulder
+- [ ] `npcs/pablito.png` — Pablito — small boy with messy blond hair, freckles and a patched blue shirt
+- [ ] `npcs/superviviente_solc.png` — Superviviente de Solceniza — tired female survivor with an ash-stained face, singed brown cloak and a bandage on her forehead
+- [ ] `npcs/herido_solc.png` — Herido de Solceniza — wounded old man survivor with a bloody bandage over one eye and a burned cloak
+- [ ] `npcs/herrero_bruno.png` — Bruno, el herrero — burly bald blacksmith with a thick black beard, leather apron and soot on his face
+- [ ] `npcs/sanadora_elena.png` — Elena, la sanadora — kind woman healer with brown hair in a bun and a white and green robe
+- [ ] `npcs/tabernero_gus.png` — Gus, el tabernero — chubby cheerful innkeeper with a ginger moustache, white apron and a wooden mug
+- [ ] `npcs/maestra_ofelia.png` — Ofelia, la maestra — wise old woman teacher with long grey hair, a purple robe and round glasses
+- [ ] `npcs/anciano_bartolome.png` — Bartolomé, el anciano — village elder with a long white beard, a wooden staff and a brown cloak
 - [ ] `npcs/cartel.png` — Cartel — fantasy villager
 
 ## Enemies
@@ -276,6 +298,11 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [ ] `items/camp_key_piece.png` — Fragmento de la Llave del Campamento — broken piece of an old rusty goblin key
 - [ ] `items/camp_key.png` — Llave del Campamento — old rusty goblin key put together from three pieces, with teeth marks
 - [ ] `items/floor_key.png` — Llave del piso — charred iron key with glowing red edges and a crown seal
+- [ ] `items/slot_moneda.png` — Símbolo de la tragaperras: Moneda — gold coin
+- [ ] `items/slot_espada.png` — Símbolo de la tragaperras: Espada — steel sword
+- [ ] `items/slot_pocion.png` — Símbolo de la tragaperras: Poción — red potion bottle
+- [ ] `items/slot_gema.png` — Símbolo de la tragaperras: Gema — blue diamond gem
+- [ ] `items/slot_estrella.png` — Símbolo de la tragaperras: Estrella — golden star
 
 ## Skills
 
@@ -452,6 +479,32 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `tiles/war_drum.png` — Tambor de guerra — goblin war drum of stretched hide with red paint and two bone drumsticks
 - [x] `tiles/cooking_pot.png` — Olla trasga — black iron cauldron of bubbling green stew over a small fire
 - [x] `tiles/palisade.png` — Empalizada — wall of thick vertical wooden logs with sharpened tops tied with rope, front view, reaches both side edges
+- [ ] `tiles/anvil.png` — Yunque — iron anvil on a tree stump
+- [ ] `tiles/forge_furnace.png` — Horno de forja — stone forge furnace with glowing coals and a chimney
+- [ ] `tiles/tool_rack.png` — Herramientas — wall rack with hammers and tongs
+- [ ] `tiles/quench_barrel.png` — Barril de temple — wooden barrel of water for cooling metal
+- [ ] `tiles/bed.png` — Cama — simple wooden bed with a red blanket
+- [ ] `tiles/herb_shelf.png` — Estante de hierbas — wooden shelf with jars and hanging herbs
+- [ ] `tiles/cauldron.png` — Caldero — black iron cauldron with green bubbling liquid
+- [ ] `tiles/potion_table.png` — Mesa de pociones — wooden table with colourful potion bottles
+- [ ] `tiles/bar_counter.png` — Barra de taberna — long wooden bar counter reaching both side edges of its cell
+- [ ] `tiles/tavern_table.png` — Mesa de taberna — round wooden tavern table
+- [ ] `tiles/stool.png` — Taburete — small wooden stool
+- [ ] `tiles/kegs.png` — Toneles — two stacked wooden kegs with taps
+- [ ] `tiles/fireplace.png` — Chimenea — stone fireplace with a warm fire
+- [ ] `tiles/bookshelf.png` — Librería — tall bookshelf full of old books
+- [ ] `tiles/desk_books.png` — Escritorio con libros — wooden desk with open books and a candle
+- [ ] `tiles/globe.png` — Globo terráqueo — old globe on a wooden stand
+- [ ] `tiles/rug.png` — Alfombra — rectangular red and gold rug, flat on the floor
+- [ ] `tiles/brazier_lit.png` — Brasero encendido — lit iron brazier with bright flames
+- [ ] `tiles/brazier_unlit.png` — Brasero apagado — unlit iron brazier with cold ashes
+- [ ] `tiles/obsidian_spikes.png` — Púas de obsidiana — cluster of sharp black obsidian spikes
+- [ ] `tiles/obsidian_crystals.png` — Cristales de obsidiana — glowing purple-black obsidian crystals
+- [ ] `tiles/ember_vent.png` — Grieta con chispas — small crack in the ground with rising sparks and smoke, flat
+- [ ] `tiles/lava_rock.png` — Roca de lava — dark volcanic rock with orange glowing cracks
+- [ ] `tiles/burned_banner.png` — Estandarte quemado — tall burned royal banner, torn red cloth with a gold crown symbol
+- [ ] `tiles/broken_statue.png` — Estatua rota — broken stone statue of a knight missing its head
+- [ ] `tiles/knight_skeleton.png` — Esqueleto de caballero — skeleton in rusty knight armor lying on the ground, flat
 
 ## Ground (fills the whole square, no transparent background)
 
@@ -480,6 +533,10 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [ ] `critters/bird.png` — Pájaro — small blue and white songbird standing, side view facing left
 - [ ] `critters/butterfly.png` — Mariposa — orange butterfly with open wings, side view facing left
 - [ ] `critters/rabbit.png` — Conejo — small brown wild rabbit sitting, side view facing left
+- [ ] `critters/fire_bat.png` — Murciélago de fuego — small bat made of dark rock with glowing orange wings
+- [ ] `critters/ember_fly.png` — Mosca de brasa — tiny glowing ember firefly
+- [ ] `critters/lava_lizard.png` — Lagarto de lava — small red lizard with glowing orange spots
+- [ ] `critters/ash_crow.png` — Cuervo de ceniza — grey crow with ash-dusted feathers
 
 ## Gathering nodes (veins in a rock wall and plants)
 
@@ -501,3 +558,9 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [ ] `elements/rayo.png` — Rayo — round icon with a yellow lightning bolt
 - [ ] `elements/sombra.png` — Sombra — round icon with a purple crescent moon and dark smoke
 - [ ] `elements/luz.png` — Luz — round icon with a pale gold sun
+
+## Scenes (wide 16:9 pictures, not cut from a sheet)
+
+- [ ] `scenes/title.png` — Portada (inicio del juego) — party of heroes on a hill looking at a kingdom at sunset, wide view
+- [ ] `scenes/chapter_1.png` — Capítulo 1 — green valley with an oak forest, a small village and goblin camp smoke, wide view
+- [ ] `scenes/chapter_2.png` — Capítulo 2 — dark volcanic dungeon with rivers of lava and an ash covered gate, wide view

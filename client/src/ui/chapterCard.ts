@@ -1,4 +1,5 @@
 import { CHAPTER_CARD_MS } from '@tbd/shared';
+import { artUrl, hasArt } from './art';
 import { fxReduced } from './combatFx';
 
 /** Phase 31: full-screen title card of a chapter. It closes by itself; a tap closes it sooner. */
@@ -16,6 +17,11 @@ export class ChapterCard {
     this.hide();
     const el = document.createElement('div');
     el.className = `chapter-card${fxReduced() ? ' chapter-card-static' : ''}`;
+    const scene = `chapter_${chapter.number}`;
+    if (hasArt({ type: 'scenes', id: scene })) {
+      el.classList.add('chapter-scene');
+      el.style.setProperty('--scene', `url("${artUrl('scenes', scene)}")`);
+    }
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', `Capítulo ${chapter.number}: ${chapter.title}`);
     for (const [cls, text] of [

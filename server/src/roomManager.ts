@@ -300,7 +300,9 @@ import {
   type RegionMap,
   GROUND_CHARS,
   decorBlocked,
+  BRAZIER_LIT,
   LAVA,
+  braziersBy,
   isOpenGround,
   isRock,
   isSolid,
@@ -462,6 +464,7 @@ import {
   rewardText,
   type CombatGoal,
   type HuntDef,
+  type DecorPiece,
   type HeatNews,
   type PublicSide,
   type SideReward,
@@ -598,6 +601,8 @@ export interface InternalRoom {
   openStairs?: string[];
   /** Phase 35: switches pressed to open stairs ("map:triggerId"). */
   floorSwitches?: string[];
+  /** Phase 42: triggers that lit their braziers ("map:triggerId"). */
+  litBraziers?: string[];
   /** Phase 35: floors whose shortcut stone was found (map ids). */
   shortcuts?: string[];
   /** Phase 38: veins and plants already gathered ("map:node") and when they are back. */
@@ -1020,7 +1025,7 @@ export class RoomManager {
         if (!room.visitedRegions.includes('valderroble')) room.visitedRegions.push('valderroble');
         room.unlockedPortals = Array.isArray(room.unlockedPortals) ? room.unlockedPortals : [];
         room.riskPasses = Array.isArray(room.riskPasses) ? room.riskPasses : [];
-        for (const key of ['openStairs', 'floorSwitches', 'shortcuts'] as const) room[key] = cleanIds(room[key]);
+        for (const key of ['openStairs', 'floorSwitches', 'shortcuts', 'litBraziers'] as const) room[key] = cleanIds(room[key]);
         room.boardTasks = Array.isArray(room.boardTasks) ? room.boardTasks : [];
         room.nodesBackAt = room.nodesBackAt && typeof room.nodesBackAt === 'object' ? room.nodesBackAt : {};
         if (room.blueCreature) room.blueCreature.tier = room.blueCreature.tier ?? 1;
@@ -2386,14 +2391,28 @@ export class RoomManager {
     const map = getRegion(room.regionId);
     const switched = room.switchedTiles?.[map.id];
     const keys = switched ? Object.keys(switched) : [];
-    if (!keys.length) return map;
+    const lit = this.litBraziers(room, map);
+    if (!keys.length && !lit.size) return map;
     const tiles = map.tiles.map((row) => row.slice());
     for (const key of keys) {
       const [x, y] = key.split(',').map(Number);
       const tile = SWITCH_CHAR_TILE[switched![key]];
       if (tile && tiles[y]?.[x] !== undefined) tiles[y][x] = tile;
     }
-    return { ...map, tiles, switchKey: keys.sort().map((k) => `${k}=${switched![k]}`).join(';') };
+    const changes = [...keys.sort().map((k) => `${k}=${switched![k]}`), ...[...lit].map((p) => `${p.x},${p.y}=lit`)];
+    return {
+      ...map,
+      tiles,
+      ...(lit.size ? { decor: map.decor!.map((p) => (lit.has(p) ? { ...p, id: BRAZIER_LIT } : p)) } : {}),
+      switchKey: changes.join(';'),
+    };
+  }
+
+  /** Phase 42: the unlit braziers of the map that this room has lit. */
+  private litBraziers(room: InternalRoom, map: RegionMap): Set<DecorPiece> {
+    if (!room.litBraziers?.length) return new Set();
+    const lit = getMapContent(map.id).triggers.filter((t) => t.lights && room.litBraziers!.includes(`${map.id}:${t.id}`));
+    return new Set(lit.flatMap((t) => braziersBy(map.decor, t.x, t.y)));
   }
 
   /** Phase 18: runs the actions of the trigger under the player, in order. */
@@ -2407,6 +2426,10 @@ export class RoomManager {
       room.triggersFired = room.triggersFired ?? [];
       if (room.triggersFired.includes(firedKey)) return pressed ? result : null;
       room.triggersFired.push(firedKey);
+    }
+    if (trigger.lights && !room.litBraziers?.includes(firedKey)) {
+      room.litBraziers = [...(room.litBraziers ?? []), firedKey];
+      result.changed = true;
     }
     for (const action of trigger.actions) {
       switch (action.type) {

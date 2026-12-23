@@ -1,7 +1,7 @@
 // Phase 27: decorations on top of the ground (trees, houses, tents...) and the extra ground types.
 import type { DecorPiece, RegionMap, TileType } from './types.js';
 
-export type DecorGroup = 'nature' | 'village' | 'dungeon';
+export type DecorGroup = 'nature' | 'village' | 'interior' | 'dungeon' | 'volcano';
 
 /**
  * flat: lies on the ground, under everybody. stand: sorted by its bottom line with the players.
@@ -32,7 +32,9 @@ export interface DecorDef {
 export const DECOR_GROUP_NAMES: Record<DecorGroup, string> = {
   nature: 'Naturaleza',
   village: 'Aldea',
+  interior: 'Interior',
   dungeon: 'Trasgos y mazmorra',
+  volcano: 'Volcán',
 };
 
 /** Most pieces one map can hold. */
@@ -48,6 +50,14 @@ const def = (
   blocks: boolean,
   extra: Extra = {}
 ): DecorDef => ({ id, name, group, w, h, dw, dh, blocks, layer: 'stand', ...extra });
+
+/** Phase 42: a trigger with `lights` turns the unlit braziers next to it into lit ones. */
+export const BRAZIER_UNLIT = 'brazier_unlit';
+export const BRAZIER_LIT = 'brazier_lit';
+/** The unlit braziers a trigger at (x, y) lights. */
+export function braziersBy(decor: readonly DecorPiece[] | undefined, x: number, y: number): DecorPiece[] {
+  return (decor ?? []).filter((d) => d.id === BRAZIER_UNLIT && Math.abs(d.x - x) <= 1 && Math.abs(d.y - y) <= 1);
+}
 
 const SMALL_DOOR: Extra = { open: [[1, 0]] };
 
@@ -110,6 +120,36 @@ export const DECOR_DEFS: DecorDef[] = [
   def('dungeon', 'war_drum', 'Tambor de guerra', [1, 1], [1, 1.25], true),
   def('dungeon', 'cooking_pot', 'Olla trasga', [1, 1], [1, 1.25], true),
   def('dungeon', 'palisade', 'Empalizada', [1, 1], [1, 1.5], true, { fill: true }),
+
+  // Phase 42: furniture
+  def('interior', 'anvil', 'Yunque', [1, 1], [1, 1], true),
+  def('interior', 'forge_furnace', 'Horno de forja', [2, 1], [2, 2], true),
+  def('interior', 'tool_rack', 'Herramientas', [2, 1], [2, 1.5], true),
+  def('interior', 'quench_barrel', 'Barril de temple', [1, 1], [1, 1], true),
+  def('interior', 'bed', 'Cama', [1, 2], [1, 2], true),
+  def('interior', 'herb_shelf', 'Estante de hierbas', [2, 1], [2, 1.75], true),
+  def('interior', 'cauldron', 'Caldero', [1, 1], [1, 1.25], true),
+  def('interior', 'potion_table', 'Mesa de pociones', [2, 1], [2, 1.25], true),
+  def('interior', 'bar_counter', 'Barra de taberna', [3, 1], [3, 1.25], true, { fill: true }),
+  def('interior', 'tavern_table', 'Mesa de taberna', [2, 1], [2, 1.25], true),
+  def('interior', 'stool', 'Taburete', [1, 1], [1, 1], true),
+  def('interior', 'kegs', 'Toneles', [1, 1], [1, 1.5], true),
+  def('interior', 'fireplace', 'Chimenea', [2, 1], [2, 2], true),
+  def('interior', 'bookshelf', 'Librería', [2, 1], [2, 2], true),
+  def('interior', 'desk_books', 'Escritorio con libros', [2, 1], [2, 1.25], true),
+  def('interior', 'globe', 'Globo terráqueo', [1, 1], [1, 1.5], true),
+  def('interior', 'rug', 'Alfombra', [3, 2], [3, 2], false, { layer: 'flat' }),
+
+  // Phase 42: volcano
+  def('volcano', BRAZIER_LIT, 'Brasero encendido', [1, 1], [1, 1.5], true),
+  def('volcano', BRAZIER_UNLIT, 'Brasero apagado', [1, 1], [1, 1.5], true),
+  def('volcano', 'obsidian_spikes', 'Púas de obsidiana', [1, 1], [1, 1.25], true),
+  def('volcano', 'obsidian_crystals', 'Cristales de obsidiana', [1, 1], [1, 1.5], true),
+  def('volcano', 'ember_vent', 'Grieta con chispas', [1, 1], [1, 1], false, { layer: 'flat' }),
+  def('volcano', 'lava_rock', 'Roca de lava', [1, 1], [1, 1], true),
+  def('volcano', 'burned_banner', 'Estandarte quemado', [1, 1], [1, 2.25], true),
+  def('volcano', 'broken_statue', 'Estatua rota', [1, 1], [1, 2], true),
+  def('volcano', 'knight_skeleton', 'Esqueleto de caballero', [1, 1], [1, 1], false, { layer: 'flat' }),
 ];
 
 export const DECOR_BY_ID: Record<string, DecorDef> = Object.fromEntries(DECOR_DEFS.map((d) => [d.id, d]));

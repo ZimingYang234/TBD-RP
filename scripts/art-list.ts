@@ -29,7 +29,9 @@ import {
   REGION_BOSSES,
   REGION_ENEMIES,
   REGION_TRAITS,
+  SCENE_ART,
   SHOP_ITEMS,
+  SLOT_SYMBOLS,
   SKILL_TREE,
   STATUS_DEFS,
   STORY_ITEMS,
@@ -41,6 +43,7 @@ import {
   npcArt,
   skillActionArt,
   skillArt,
+  slotArt,
   statusArt,
   traitArt,
   type ArtRef,
@@ -68,6 +71,7 @@ const TYPE_TITLES: Record<ArtType, string> = {
   critters: 'Critters (small, facing left)',
   nodes: 'Gathering nodes (veins in a rock wall and plants)',
   elements: 'Elements (small icons on items)',
+  scenes: 'Scenes (wide 16:9 pictures, not cut from a sheet)',
 };
 
 const lists = Object.fromEntries(ART_TYPES.map((t) => [t, new Map<string, string>()])) as Record<ArtType, Map<string, string>>;
@@ -105,6 +109,7 @@ for (const s of Object.values(COLLECTIBLE_SETS)) add(itemArt(s.thing.art), s.thi
 for (const q of VILLAGER_REQUESTS) if (q.goal.type === 'find') add(itemArt(q.goal.thing.art), q.goal.thing.name);
 
 for (const [id, name] of Object.entries(KEY_NAMES)) add(itemArt(id), name);
+for (const s of SLOT_SYMBOLS) add(slotArt(s.id), `Símbolo de la tragaperras: ${s.label}`);
 
 for (const c of PLAYER_CLASS_LIST) add(skillActionArt('special', { playerClass: c, race: 'Human' }), `${PLAYER_CLASSES[c].specialName} (${PLAYER_CLASSES[c].name})`);
 for (const r of RACE_LIST) add(skillActionArt('skill_race', { playerClass: 'Fighter', race: r }), `${RACE_SKILL[r].name} (${RACES[r].name})`);
@@ -123,6 +128,7 @@ add({ type: 'nodes', id: 'vein_empty' }, 'Veta vacía');
 add({ type: 'nodes', id: 'plant_empty' }, 'Planta recogida');
 for (const e of ELEMENT_LIST) add({ type: 'elements', id: e.id }, e.name);
 for (const [id, c] of Object.entries(CRITTER_ART)) add({ type: 'critters', id }, c.name);
+for (const [id, name] of Object.entries(SCENE_ART)) add({ type: 'scenes', id }, name);
 
 const missing: string[] = [];
 const sections: string[] = [];

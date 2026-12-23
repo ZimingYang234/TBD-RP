@@ -61,6 +61,8 @@ export interface MapTrigger {
   when?: DayHalf;
   /** Phase 35: pressing all of these on a map opens its stairs down. */
   opensStairs?: boolean;
+  /** Phase 42: lights the unlit braziers next to it, for the whole room. */
+  lights?: boolean;
   actions: TriggerAction[];
 }
 
@@ -346,6 +348,7 @@ function parseTriggers(raw: unknown, g: Grid, regionId: string, noFights: boolea
       trigger.when = t.when;
     }
     if (t.opensStairs === true) trigger.opensStairs = true;
+    if (t.lights === true) trigger.lights = true;
     out.push(trigger);
   }
   return out;

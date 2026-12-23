@@ -19,6 +19,9 @@ import {
   GM_ANNOUNCE_MAX,
   GM_ELITE_PCT_MAX,
   ART_SHEETS,
+  SCENE_ART,
+  SCENE_HEIGHT,
+  SCENE_WIDTH,
   GM_INVASION_MAX,
   GM_TREASURE_MAX,
   GM_MAX_TRIES,
@@ -89,6 +92,8 @@ app.get('/editor/api/maps', editorAuth, (_req, res) => {
     ...editorSnapshot(),
     // Phase 25B: sheets of the "Arte" tab
     artSheets: ART_SHEETS,
+    scenes: SCENE_ART,
+    sceneSize: { w: SCENE_WIDTH, h: SCENE_HEIGHT },
     schedule: loadSchedule(),
     scheduleLimits: { invasionMax: GM_INVASION_MAX, elitePctMax: GM_ELITE_PCT_MAX, treasureMax: GM_TREASURE_MAX },
   });

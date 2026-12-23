@@ -3,9 +3,9 @@ import { baseItemId } from './crafting.js';
 import { CELESTIAL_NAME_PREFIX, DISCOVER_ENEMY_PREFIX, ITEMS_BY_ID, REGION_BOSSES, REGION_TRAITS } from './constants.js';
 import { DECOR_BY_ID } from './decor.js';
 import { isTreeAction, treeActionId } from './loadout.js';
-import type { PlayerClass, PublicPlayerState, Race, StatusKind } from './types.js';
+import type { PlayerClass, PublicPlayerState, Race, SlotSymbol, StatusKind } from './types.js';
 
-export const ART_TYPES = ['characters', 'npcs', 'enemies', 'bosses', 'items', 'skills', 'statuses', 'traits', 'tiles', 'ground', 'critters', 'nodes', 'elements'] as const;
+export const ART_TYPES = ['characters', 'npcs', 'enemies', 'bosses', 'items', 'skills', 'statuses', 'traits', 'tiles', 'ground', 'critters', 'nodes', 'elements', 'scenes'] as const;
 export type ArtType = (typeof ART_TYPES)[number];
 
 export interface ArtRef {
@@ -14,6 +14,20 @@ export interface ArtRef {
 }
 
 export const ART_SIZE = 64;
+
+/** Phase 42: wide pictures (16:9) behind the chapter cards and the lobby. They are not cut from a sheet. */
+export const SCENE_ART: Record<string, string> = {
+  title: 'Portada (inicio del juego)',
+  chapter_1: 'Capítulo 1',
+  chapter_2: 'Capítulo 2',
+};
+export const SCENE_WIDTH = 960;
+export const SCENE_HEIGHT = 540;
+
+/** The pictures of the slot machine. */
+export function slotArt(symbol: SlotSymbol): ArtRef {
+  return { type: 'items', id: `slot_${symbol}` };
+}
 export const CELESTIAL_ART_ID = 'criatura_celeste';
 
 /** "Dragón Menor de Ceniza" -> "dragon_menor_de_ceniza". */

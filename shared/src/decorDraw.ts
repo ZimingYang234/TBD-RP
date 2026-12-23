@@ -29,6 +29,7 @@ const HAY: Tones = [0xa5822f, 0xcfa845, 0xeacb70];
 const PLASTER: Tones = [0xb79f7c, 0xd6c19b, 0xeadcbc];
 const HIDE: Tones = [0x6b4630, 0x916543, 0xb78959];
 const FIRE: Tones = [0xd9481c, 0xf59a2c, 0xffe27a];
+const OBSIDIAN: Tones = [0x17131f, 0x2d2440, 0x6b5a94];
 const ROOFS: Record<string, Tones> = {
   red: [0x7c2c2a, 0xa8423a, 0xcb6450],
   blue: [0x2b4470, 0x406399, 0x638bbf],
@@ -153,6 +154,20 @@ function wheel(p: Pix, cx: number, cy: number, r: number, t: Tones): void {
       if (d <= r + 0.3) p.dot(cx + x, cy + y, d > r - 1.1 ? t[0] : x === 0 || y === 0 ? t[2] : 0x2b2018);
     }
   }
+}
+
+function brazier(lit: boolean): Pix {
+  const p = new Pix(16, 24);
+  p.line(5, 15, 3, 22, STEEL[0], 2);
+  p.line(9, 15, 11, 22, STEEL[0], 2);
+  p.post(7, 14, 2, 8, STEEL);
+  p.box(2, 11, 12, 4, STEEL);
+  if (lit) {
+    flame(p, 5, 11, 6);
+    flame(p, 10, 11, 6);
+    flame(p, 7, 11, 10);
+  } else p.blob(7.5, 10.5, 5, 2, [0x1c1719, 0x2f282a, 0x4a4142], 117, 0.8);
+  return p.outline();
 }
 
 function flowers(tones: Tones): Pix {
@@ -743,6 +758,250 @@ const DRAW: Record<string, () => Pix> = {
     p.dot(5, 4, 0xb5e27a);
     p.dot(9, 3, 0xb5e27a);
     p.dot(10, 5, 0xb5e27a);
+    return p.outline();
+  },
+  // Phase 42: furniture
+  anvil: () => {
+    const p = new Pix(16, 16);
+    p.box(3, 12, 10, 3, WOOD);
+    p.rect(6, 9, 5, 3, STEEL[0]);
+    p.box(3, 5, 12, 4, STEEL);
+    p.line(1, 6, 4, 6, STEEL[2], 2);
+    return p.outline();
+  },
+  forge_furnace: () => {
+    const p = new Pix(32, 32);
+    p.box(10, 1, 12, 10, ROCK);
+    p.box(2, 9, 28, 22, ROCK);
+    for (let y = 14; y < 30; y += 5) p.rect(3, y, 26, 1, ROCK[0]);
+    p.blob(16, 23, 9, 8, [0x15121a, 0x15121a, 0x15121a], 101, 0);
+    p.rect(7, 23, 18, 7, 0x15121a);
+    for (const x of [11, 16, 21]) flame(p, x, 29, 9);
+    return p.outline();
+  },
+  tool_rack: () => {
+    const p = new Pix(32, 24);
+    p.box(1, 4, 30, 4, PLANK);
+    p.box(1, 17, 30, 3, PLANK);
+    for (const x of [2, 27]) p.post(x, 3, 3, 20, WOOD);
+    for (const x of [8, 15, 22]) p.rect(x, 7, 2, 12, PLANK[2]);
+    p.box(6, 6, 6, 4, STEEL);
+    p.line(13, 8, 18, 5, STEEL[2], 2);
+    p.rect(21, 5, 4, 5, STEEL[1]);
+    return p.outline();
+  },
+  quench_barrel: () => {
+    const p = new Pix(16, 16);
+    p.post(2, 4, 12, 11, PLANK);
+    for (const y of [7, 12]) p.rect(2, y, 12, 1, STEEL[1]);
+    p.blob(7.5, 4, 5.5, 2.5, [0x2c6b8f, 0x3f8fb5, 0x9bd6e8], 102, 0);
+    return p.outline();
+  },
+  bed: () => {
+    const p = new Pix(16, 32);
+    p.box(1, 1, 14, 6, WOOD);
+    p.box(1, 6, 14, 24, PLANK);
+    p.box(3, 6, 10, 6, [0xbfc4cc, 0xe4e7ec, 0xffffff]);
+    p.box(2, 13, 12, 15, [0x7c2c2a, 0xa8423a, 0xcb6450]);
+    p.rect(2, 14, 12, 2, 0xe4e7ec);
+    return p.outline();
+  },
+  herb_shelf: () => {
+    const p = new Pix(32, 28);
+    p.box(1, 1, 30, 26, WOOD);
+    for (const y of [3, 11, 19]) {
+      p.rect(3, y, 26, 6, 0x2b1c12);
+      p.rect(3, y + 6, 26, 1, PLANK[2]);
+      for (let i = 0; i < 4; i++) p.blob(6 + i * 6, y + 3, 2.2, 2.4, i % 2 ? FRESH : LEAF, 103 + y + i, 0.8);
+    }
+    return p.outline();
+  },
+  cauldron: () => {
+    const p = new Pix(16, 20);
+    p.line(2, 18, 13, 17, WOOD[1]);
+    p.blob(7.5, 11, 6.5, 6.5, [0x23222b, 0x3a3a47, 0x5d5f70], 104, 0);
+    p.rect(1, 6, 14, 2, 0x5d5f70);
+    p.rect(3, 5, 10, 2, 0x4fb84a);
+    for (const [x, y] of [[5, 4], [9, 3], [11, 5]]) p.dot(x, y, 0xa6ec8a);
+    return p.outline();
+  },
+  potion_table: () => {
+    const p = new Pix(32, 20);
+    p.box(1, 8, 30, 5, PLANK);
+    for (const x of [3, 26]) p.post(x, 13, 3, 6, WOOD);
+    [0xd9534f, 0x4fa3d9, 0x6cc24a, 0xb06ad9].forEach((c, i) => {
+      const x = 4 + i * 7;
+      p.rect(x + 1, 2, 2, 3, 0xdfe7ee);
+      p.rect(x, 5, 4, 4, c);
+      p.dot(x, 5, 0xffffff);
+    });
+    return p.outline();
+  },
+  bar_counter: () => {
+    const p = new Pix(48, 20);
+    p.box(0, 7, 48, 13, WOOD);
+    for (let x = 0; x < 48; x += 8) p.rect(x, 9, 1, 11, WOOD[0]);
+    p.box(0, 4, 48, 4, PLANK);
+    for (const x of [8, 34]) {
+      p.box(x, 0, 4, 5, GOLD);
+      p.rect(x, 0, 4, 1, 0xffffff);
+    }
+    return p;
+  },
+  tavern_table: () => {
+    const p = new Pix(32, 20);
+    p.box(1, 6, 30, 7, PLANK);
+    for (const x of [4, 25]) p.post(x, 13, 3, 6, WOOD);
+    p.box(7, 2, 4, 5, GOLD);
+    p.rect(7, 2, 4, 1, 0xffffff);
+    p.blob(20, 7, 4, 2, [0x9aa1ab, 0xc9ced6, 0xf1f4f7], 105, 0);
+    p.rect(18, 5, 4, 2, HIDE[1]);
+    return p.outline();
+  },
+  stool: () => {
+    const p = new Pix(16, 16);
+    for (const x of [4, 10]) p.post(x, 8, 2, 7, WOOD);
+    p.blob(7.5, 7, 5.5, 3, PLANK, 106, 0);
+    return p.outline();
+  },
+  kegs: () => {
+    const p = new Pix(16, 24);
+    for (const [cx, cy] of [[7, 6], [7, 17]]) {
+      wheel(p, cx, cy, 6, PLANK);
+      p.blob(cx, cy, 4.5, 4.5, PLANK, 107, 0);
+      p.rect(cx - 1, cy + 1, 2, 3, STEEL[2]);
+    }
+    return p.outline();
+  },
+  fireplace: () => {
+    const p = new Pix(32, 32);
+    p.box(2, 5, 28, 26, ROCK);
+    for (let y = 9; y < 30; y += 5) p.rect(3, y, 26, 1, ROCK[0]);
+    p.box(0, 3, 32, 4, WOOD);
+    p.rect(8, 13, 16, 17, 0x15121a);
+    p.line(10, 28, 21, 26, WOOD[1], 2);
+    flame(p, 16, 27, 12);
+    flame(p, 11, 28, 6);
+    return p.outline();
+  },
+  bookshelf: () => {
+    const p = new Pix(32, 32);
+    p.box(1, 1, 30, 30, WOOD);
+    const covers = [0xa8423a, 0x406399, 0x3f7a3c, 0xd6a637, 0x7d6aa5];
+    for (const y of [3, 12, 21]) {
+      p.rect(3, y, 26, 8, 0x2b1c12);
+      for (let i = 0; i < 8; i++) {
+        const tall = 5 + Math.floor(noise(i, y, 108) * 3);
+        p.rect(4 + i * 3, y + 8 - tall, 2, tall, covers[Math.floor(noise(i, y, 109) * covers.length)]);
+      }
+    }
+    return p.outline();
+  },
+  desk_books: () => {
+    const p = new Pix(32, 20);
+    p.box(1, 8, 30, 4, PLANK);
+    p.box(2, 12, 9, 7, WOOD);
+    p.post(26, 12, 3, 7, WOOD);
+    p.rect(4, 6, 8, 2, 0x406399);
+    p.rect(5, 4, 7, 2, 0xa8423a);
+    p.rect(15, 6, 9, 3, BONE[2]);
+    p.rect(19, 6, 1, 3, BONE[0]);
+    p.line(26, 7, 28, 2, 0xffffff);
+    return p.outline();
+  },
+  globe: () => {
+    const p = new Pix(16, 24);
+    p.rect(7, 13, 2, 7, GOLD[1]);
+    p.box(3, 19, 10, 3, WOOD);
+    p.blob(7.5, 8, 6, 6, [0x2b4470, 0x3f78ad, 0x7db6dd], 110, 0);
+    p.blob(5.5, 6.5, 2.2, 2, LEAF, 111, 0.8);
+    p.blob(10, 10, 2, 2.4, LEAF, 112, 0.8);
+    p.line(12, 2, 14, 8, GOLD[2]);
+    return p.outline();
+  },
+  rug: () => {
+    const p = new Pix(48, 32);
+    p.rect(1, 1, 46, 30, 0x7c2c2a);
+    p.rect(3, 3, 42, 26, GOLD[1]);
+    p.rect(4, 4, 40, 24, 0xa8423a);
+    for (let i = 0; i < 9; i++) p.rect(24 - i, 7 + i, i * 2 + 1, 1, GOLD[1]);
+    for (let i = 0; i < 9; i++) p.rect(24 - i, 24 - i, i * 2 + 1, 1, GOLD[1]);
+    p.rect(21, 14, 7, 4, 0x406399);
+    for (let y = 2; y < 31; y += 3) for (const x of [0, 47]) p.rect(x, y, 1, 1, BONE[1]);
+    return p;
+  },
+
+  // Phase 42: volcano
+  brazier_lit: () => brazier(true),
+  brazier_unlit: () => brazier(false),
+  obsidian_spikes: () => {
+    const p = new Pix(16, 20);
+    for (const [x, top, w] of [[1, 9, 4], [5, 1, 6], [11, 6, 4]]) {
+      for (let y = top; y < 19; y++) {
+        const half = Math.max(1, Math.round(((y - top) / (19 - top)) * w));
+        p.rect(x + Math.floor((w - half) / 2), y, half, 1, OBSIDIAN[1]);
+        p.dot(x + Math.floor((w - half) / 2), y, OBSIDIAN[2]);
+      }
+    }
+    p.rect(1, 18, 14, 1, OBSIDIAN[0]);
+    return p.outline();
+  },
+  obsidian_crystals: () => {
+    const p = new Pix(16, 24);
+    for (const [x, top, w] of [[2, 11, 4], [6, 3, 5], [11, 9, 4]]) {
+      p.post(x, top + 2, w, 21 - top, OBSIDIAN);
+      p.rect(x + 1, top, w - 2, 2, OBSIDIAN[2]);
+      p.dot(x + 1, top + 4, 0xf0e6ff);
+    }
+    return p.outline();
+  },
+  ember_vent: () => {
+    const p = new Pix(16, 16);
+    p.blob(7.5, 8, 7, 5.5, [0x241a1c, 0x3a2a2a, 0x55403c], 113, 0.6);
+    p.line(3, 9, 7, 7, FIRE[0], 2);
+    p.line(7, 7, 12, 10, FIRE[0], 2);
+    p.line(4, 9, 7, 7, FIRE[2]);
+    p.line(7, 7, 11, 9, FIRE[1]);
+    return p;
+  },
+  lava_rock: () => {
+    const p = new Pix(16, 16);
+    p.blob(7.5, 9, 7, 6, [0x2a1c1a, 0x46302c, 0x6a4a42], 114, 0.4);
+    p.line(3, 9, 7, 11, FIRE[0]);
+    p.line(7, 11, 9, 6, FIRE[1]);
+    p.line(9, 10, 12, 12, FIRE[0]);
+    return p.outline();
+  },
+  burned_banner: () => {
+    const p = new Pix(16, 36);
+    p.post(2, 2, 2, 33, DEAD);
+    p.rect(1, 4, 14, 1, DEAD[1]);
+    for (let x = 4; x < 14; x++) {
+      const long = 7 + Math.floor(noise(x, 3, 115) * 14);
+      p.rect(x, 5, 1, long, x % 3 ? 0x5a2a2c : 0x3c2022);
+      p.dot(x, 4 + long, FIRE[x % 2]);
+    }
+    return p.outline();
+  },
+  broken_statue: () => {
+    const p = new Pix(16, 32);
+    p.box(1, 26, 14, 5, ROCK);
+    p.post(4, 12, 8, 14, ROCK);
+    p.rect(2, 13, 3, 8, ROCK[1]);
+    // Its head and one arm are gone
+    for (const [x, y] of [[4, 11], [5, 10], [7, 11], [9, 10], [11, 11]]) p.dot(x, y, ROCK[2]);
+    p.line(6, 14, 9, 22, ROCK[0]);
+    p.blob(13, 25, 2, 2, ROCK, 116, 0.3);
+    return p.outline();
+  },
+  knight_skeleton: () => {
+    const p = new Pix(16, 16);
+    p.line(4, 8, 11, 11, BONE[1], 2);
+    for (const [x, y] of [[6, 6], [8, 7], [10, 8]]) p.line(x, y, x - 1, y + 5, BONE[2]);
+    p.line(11, 11, 14, 14, BONE[1]);
+    p.box(1, 3, 5, 5, STEEL);
+    p.rect(2, 5, 3, 1, OUTLINE);
+    p.line(8, 14, 14, 4, STEEL[2]);
     return p.outline();
   },
   palisade: () => {

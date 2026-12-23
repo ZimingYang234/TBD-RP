@@ -5099,6 +5099,16 @@ body:has(.bt-prep) .hint-card { display: none; }
   animation: chapter-in 3s ease both; cursor: pointer;
 }
 .chapter-card-static { animation: none; }
+/* Phase 42: pictures behind the chapter cards and the lobby */
+.chapter-scene {
+  background: linear-gradient(rgba(7, 6, 10, 0.62), rgba(7, 6, 10, 0.72)), var(--scene) center / cover no-repeat #07060a;
+  image-rendering: pixelated;
+}
+.lobby-scene {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none; image-rendering: pixelated;
+  background: linear-gradient(rgba(10, 12, 18, 0.55), rgba(10, 12, 18, 0.88)), var(--scene) center / cover no-repeat;
+}
+.lobby-scene + .lobby-wrap { position: relative; z-index: 1; }
 .chapter-number { letter-spacing: 0.3em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
 .chapter-title { font-size: clamp(2.2rem, 9vw, 4.6rem); font-weight: 900; line-height: 1.05; color: var(--accent-hover); text-shadow: 0 4px 30px rgba(242, 183, 73, 0.35); }
 .chapter-teaser { font-size: clamp(1rem, 3.4vw, 1.3rem); max-width: 34em; color: var(--text); }
