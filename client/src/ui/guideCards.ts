@@ -29,6 +29,9 @@ import {
   DEFEAT_HP_PCT,
   DEFEND_DAMAGE_MULT,
   DISABLED_REGIONS,
+  CRAFT,
+  RECIPES,
+  RECIPES_BY_ID,
   DUNGEON_ENTRY,
   DUNGEON_FLOORS,
   HEAT,
@@ -160,7 +163,6 @@ import {
   enemyDiscoverId,
   enemyEmoji,
   forgeCap,
-  forgeCost,
   milestoneChest,
   normalEnemyDmg,
   normalEnemyHp,
@@ -532,6 +534,10 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
         ? `${scroll ? 'Lo sueltan los capitanes de' : 'Solo cae en'} ${mapName(from)}.`
         : shop
           ? 'Se compra en la Tienda.'
+          : RECIPES_BY_ID[d.id]?.source.type === 'secret' && d.kind === 'consumable'
+            ? 'Se fabrica en el Taller con una receta secreta.'
+          : d.id === 'bomba_ignea'
+            ? 'Se fabrica en el Taller.'
           : scroll
             ? 'Cae de jefes y capitanes.'
             : 'Cae en combates y cofres.';
@@ -556,7 +562,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       line: sentences(text)[0],
       lines: [
         ...sentences(text).slice(0, 2),
-        set ? `Set ${set.name} (3 piezas): ${set.bonus}` : d.rarity === 'maldita' ? 'Romper la maldición cuesta oro en la Tienda.' : where,
+        set ? `Set ${set.name} (3 piezas): ${set.bonus}` : d.rarity === 'maldita' ? 'Romper la maldición cuesta oro en el Taller.' : where,
       ],
       chips: [
         kindChip,
@@ -972,7 +978,7 @@ function addRules(
   ]);
   rule(W, '🌦️', 'Clima', ['Lluvia, niebla, hojas, nieve o chispas según el mapa. Puede cambiar.', 'Solo es ambiente: no afecta al combate. En calidad Baja no se ve.']);
   rule(W, '🏘️', 'Aldeas y casas', ['Entra por la puerta iluminada: todo el grupo va contigo. Dentro no hay combates.', 'Acércate a un aldeano y pulsa E o espacio, o tócalo, para hablar.'], [
-    chip('🔨', 'Herrero', 'Abre la Forja'),
+    chip('🔨', 'Herrero', 'Abre el Taller'),
     chip('💚', `Sanador: ${healerCost(1)}+ oro`, 'Cura toda tu Vida (sube con tu nivel)'),
     chip('🍺', 'Tabernero', 'Rumores de la misión y dados'),
     chip('♻️', 'Maestro', 'Reinicia tus talentos'),
@@ -993,7 +999,7 @@ function addRules(
       chip('🧩', `${key.pieces.filter((p) => have.has(p.id)).length}/${key.pieces.length}`, 'Fragmentos'),
       chip('🪙', `+${key.reward} oro`, 'Premio para cada uno'),
     ], { line: `Junta ${key.pieces.length} fragmentos para abrir el ${mapName(key.gateArea)}.`, worlds: [hub], links: [`map:${key.gateArea}`] });
-    rule(W, '🔍', 'Lugares secretos', ['Parecen hierba y brillan si estás al lado.', 'Dan oro, un consumible o un fragmento.'], [
+    rule(W, '🔍', 'Lugares secretos', ['Parecen hierba y brillan si estás al lado.', 'Dan materiales y además oro, un consumible o un fragmento.'], [
       chip('📍', `${spots} en ${mapName(hub)}`, 'Además del que tiene un fragmento'),
     ], { worlds: [hub] });
   }
@@ -1013,12 +1019,18 @@ function addRules(
       chip('🔥', `+${pct(REGION_FIRE_BURN_BONUS)}`, 'Quemadura del enemigo en el fuego'),
     ], { worlds: [DUNGEON_ENTRY] });
   }
-  rule(W, '🔨', 'Forja', ['Mejora tu equipo. Si falla, pierdes el oro, no el objeto.', 'El límite sube al visitar mundos más difíciles.'], [
-    chip('🔝', `+${forgeCap(room?.visitedRegions)} ahora`, `Límite actual (máximo +${FORGE_MAX_LEVEL})`),
+  rule(W, '🔨', 'Taller', [
+    'Bruno, en la Herrería: fabrica con materiales, mejora tu equipo o desguázalo.',
+    'Lo mejor es un objeto caído y mejorado. Uno fabricado (⚒) tiene el 85% de sus números.',
+    'Si pruebas una mezcla que no existe, pierdes la mitad. Si falla una mejora, el objeto se queda igual.',
+  ], [
+    chip('📘', `${RECIPES.length} recetas`, 'Planos de capitanes, cofres, misiones y Bruno. Algunas son secretas'),
+    chip('🔝', `+${forgeCap(room?.visitedRegions)} ahora`, `Límite de mejora (máximo +${FORGE_MAX_LEVEL})`),
     chip('🎯', FORGE_SUCCESS_PCT.map((p) => `${p}%`).join(' '), 'Éxito de cada nivel'),
-    chip('🪙', `${forgeCost('comun', 1)}+ oro`, 'Precio más bajo'),
+    chip('🌟', `+${CRAFT.dustBonus}%`, `Éxito por Polvo de estrella (máximo ${CRAFT.dustMax})`),
+    chip('🤝', `+${CRAFT.brunoBonus}% cada una`, `Tus mejoras con éxito suben la amistad con Bruno (máximo +${CRAFT.brunoMax}%)`),
     chip('🗡️', `+${pct(FORGE_WEAPON_DMG_PER_LEVEL)}`, 'Daño por nivel (arma)'),
-    chip('🛡️', `+${FORGE_ARMOR_DEF_PER_LEVEL}`, 'Defensa por nivel (armadura)'),
+    chip('🛡️', `+${String(FORGE_ARMOR_DEF_PER_LEVEL).replace('.', ',')}`, 'Defensa por nivel (armadura)'),
     chip('📿', `+${FORGE_AMULET_LUCK_PER_LEVEL}`, 'Suerte por nivel (amuleto)'),
   ]);
   rule(W, '💰', 'Vender', ['Vende lo que no uses en la Tienda.'], RARITY_ORDER.map((r) => chip('🪙', `${RARITY_LABELS[r]} ${sellPrice(r)}`, 'Oro')));

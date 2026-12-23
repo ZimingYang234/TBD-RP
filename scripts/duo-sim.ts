@@ -93,7 +93,7 @@ function fight(level: number, sub: SubclassId, must: TreeSkill | null, mode: Mod
     rm.syncSubclassHp(p);
     const gear = GEAR[level];
     for (const slot of ['weapon', 'armor', 'amulet']) {
-      const id = pick(Object.values(ITEMS_BY_ID).filter((x) => x.kind === slot && x.rarity === gear.rarity)).id;
+      const id = pick(Object.values(ITEMS_BY_ID).filter((x) => x.kind === slot && x.rarity === gear.rarity && !x.crafted)).id;
       p.itemUpgrades = { ...p.itemUpgrades, [id]: gear.forge };
       rm.setEquipped(p, slot, id);
       rm.applyItemStats(p, id, 1);

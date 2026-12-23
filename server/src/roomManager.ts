@@ -177,8 +177,6 @@ import {
   RISK_PASS_MAX_GAP,
   RISK_PASS_MIN_LEVEL,
   type RiskPassPrompt,
-  FORGE_AMULET_LUCK_PER_LEVEL,
-  FORGE_ARMOR_DEF_PER_LEVEL,
   FORGE_MAX_LEVEL,
   forgeBonusMult,
   forgeCostFor,
@@ -218,6 +216,30 @@ import {
   EVENT_TILE_COOLDOWN_MS,
   ITEMS_BY_ID,
   MYTHICS,
+  MYTHICS_ENABLED,
+  BATTLE_ITEMS,
+  BOMB_MAXHP_PCT,
+  CRAFT,
+  FORGE_VERSION,
+  RECIPES_BY_ID,
+  baseItemId,
+  canCraftRarity,
+  cleanMaterials,
+  cleanRecipes,
+  craftedId,
+  forgeStat,
+  hasMaterials,
+  isItemAction,
+  itemActionId,
+  materialEntries,
+  materialOfItem,
+  materialsText,
+  recipeOf,
+  sumMaterials,
+  upgradeMaterials,
+  type CraftGain,
+  type ItemAction,
+  type Materials,
   slotCost,
   SLOT_SYMBOLS,
   SLOT_BOTE_START,
@@ -329,6 +351,7 @@ import * as party from './party.js';
 import * as tells from './goblinTells.js';
 import * as statuses from './statuses.js';
 import * as treeSkills from './treeSkills.js';
+import * as crafting from './crafting.js';
 import {
   spawnBlueCreatureEnemy,
   spawnBossForRegion,
@@ -473,6 +496,18 @@ const SWITCH_CHAR_TILE: Record<string, TileType> = {
   X: 'grass',
   ...GROUND_CHARS,
 };
+
+/** Phase 37: what the workshop answers. `notice` is for the whole room. */
+interface WorkshopOutcome {
+  room: InternalRoom;
+  ok: boolean;
+  text: string;
+  itemId?: string;
+  notice?: string;
+}
+
+/** Crafted amulets give tenths of Suerte: no 1.7000000000000002. */
+const roundLuck = (luck: number): number => Math.max(0, Math.round(luck * 100) / 100);
 
 /** Phase 18: what a trigger did when a player stepped on it. */
 interface TriggerResult {
@@ -901,6 +936,9 @@ export class RoomManager {
             storyDone: cleanStoryIds(p.storyDone),
             sideDone: cleanSideIds(p.sideDone),
             heat: Math.max(0, Math.min(HEAT.max, Number(p.heat) || 0)),
+            materials: cleanMaterials(p.materials),
+            recipes: cleanRecipes(p.recipes),
+            brunoUpgrades: Math.max(0, Math.floor(Number(p.brunoUpgrades) || 0)),
             tavernPlays: Array.isArray(p.tavernPlays) ? p.tavernPlays.filter((t) => typeof t === 'number') : [],
             connected: false,
           };
@@ -967,8 +1005,10 @@ export class RoomManager {
           // Phase 20: the EXP needed per level got much smaller
           p.xp = clampSavedXp(p.xp, p.level);
           // Phase 9: old flat subclass perks become the new effects
+          this.migrateForge(p);
           this.migrateSubclass(p);
           this.rebalanceOldSave(p);
+          crafting.questGain(p);
         }
         if (!room.quest || room.quest.type !== 'combat' || room.quest.target !== QUEST_FIGHTS) {
           room.quest = createQuestByIndex(Math.max(0, QUEST_ROTATION.findIndex((q) => q.id === room.quest?.id)));
@@ -1104,6 +1144,10 @@ export class RoomManager {
       balanceV: BALANCE_VERSION,
       discovered: [],
       collectionClaimed: 0,
+      materials: {},
+      recipes: [],
+      brunoUpgrades: 0,
+      forgeV: FORGE_VERSION,
       connected: true,
     };
   }
@@ -1134,7 +1178,9 @@ export class RoomManager {
     const { pressed, total } = this.floorSwitches(room, mapId);
     if (pressed < total) return `🕹️ Interruptores: ${pressed}/${total}.`;
     this.openStairs(room, mapId);
-    return `🔓 Interruptores: ${pressed}/${total}. ¡Las escaleras de bajada están abiertas!`;
+    // Phase 37: some stairs hide a blueprint for everyone
+    const plans = room.players.map((p) => crafting.gainText(crafting.stairsGain(p, mapId))).find(Boolean);
+    return `🔓 Interruptores: ${pressed}/${total}. ¡Las escaleras de bajada están abiertas!${plans ? ` ${plans}.` : ''}`;
   }
 
   /** Roca fría, or close to a spring. */
@@ -1397,7 +1443,8 @@ export class RoomManager {
     room.secretSpotsFound = room.secretSpotsFound ?? [];
     if (room.secretSpotsFound.includes(spot.id)) return null;
     room.secretSpotsFound.push(spot.id);
-    const xpText = `+${this.grantXp(player, XP_REWARD.secret(this.worldLevel(room)), room).gained} EXP.`;
+    const mats = crafting.gainText(crafting.secretGain(player, regionId));
+    const xpText = `${mats}. +${this.grantXp(player, XP_REWARD.secret(this.worldLevel(room)), room).gained} EXP.`;
     if (spot.piece) {
       return `✨ ¡Lugar secreto! ${player.name} encuentra algo entre las raíces. ${this.grantKeyPiece(room, spot.piece) ?? ''} ${xpText}`.replace(/\s+/g, ' ');
     }
@@ -1425,8 +1472,12 @@ export class RoomManager {
     const collectible = new Set(COLLECTION_ITEM_IDS);
     for (const p of room.players) {
       for (const id of p.discovered ?? []) ids.add(id);
-      for (const [id, n] of Object.entries(p.inventory ?? {})) if (n > 0 && collectible.has(id)) ids.add(id);
-      for (const id of [p.equippedWeaponId, p.equippedArmorId, p.equippedAmuletId]) if (id && collectible.has(id)) ids.add(id);
+      const held = Object.entries(p.inventory ?? {}).filter(([, n]) => n > 0).map(([id]) => id);
+      // Phase 37: a crafted item counts as the one enemies drop
+      for (const worn of [...held, p.equippedWeaponId, p.equippedArmorId, p.equippedAmuletId]) {
+        const id = worn ? baseItemId(worn) : '';
+        if (collectible.has(id)) ids.add(id);
+      }
     }
     this.discover(room, [...ids]);
   }
@@ -2524,19 +2575,13 @@ export class RoomManager {
     player.subclassHpBonus = want;
   }
 
-  /** Forge DEF / luck of an armor or amulet at `level` (Forjador x1.5). */
-  private forgeStat(kind: string, level: number, subclass: SubclassId | null | undefined): number {
-    const per = kind === 'armor' ? FORGE_ARMOR_DEF_PER_LEVEL : kind === 'amulet' ? FORGE_AMULET_LUCK_PER_LEVEL : 0;
-    return Math.round(level * per * forgeBonusMult(subclass));
-  }
-
   /** Re-applies forged armor/amulet bonuses when the subclass changes. */
   private forgeGearDelta(player: PlayerState, from: SubclassId | null | undefined, to: SubclassId | null | undefined): void {
     for (const id of [player.equippedArmorId, player.equippedAmuletId]) {
       const def = id ? ITEMS_BY_ID[id] : undefined;
       const level = id ? player.itemUpgrades?.[id] ?? 0 : 0;
       if (!def || level <= 0) continue;
-      const diff = this.forgeStat(def.kind, level, to) - this.forgeStat(def.kind, level, from);
+      const diff = forgeStat(def.kind, level, to) - forgeStat(def.kind, level, from);
       if (def.kind === 'armor') player.ac += diff;
       if (def.kind === 'amulet') player.luckBonus = Math.max(0, (player.luckBonus ?? 0) + diff);
     }
@@ -2613,7 +2658,8 @@ export class RoomManager {
   private grantChestReward(room: InternalRoom, player: PlayerState, rarity: ItemRarity, mult: { gold: number; xp: number } = { gold: 1, xp: 1 }) {
     const loot = this.rollChestLoot(room, player, rarity, mult.gold);
     const xp = this.grantXp(player, chestXp(rarity, this.worldLevel(room)) * mult.xp, room).gained;
-    return { playerId: player.id, playerName: player.name, rarity, xp, ...loot };
+    const craft = crafting.chestGain(player, room.regionId, rarity);
+    return { playerId: player.id, playerName: player.name, rarity, xp, ...loot, craft };
   }
 
   /** Phase 6: rolls a drop rarity (comun/raro/epico/maldita) for a world tier. */
@@ -3758,6 +3804,7 @@ export class RoomManager {
       | 'defend'
       | 'potion'
       | 'bomb'
+      | ItemAction
       | 'mythic_uriel'
       | 'mythic_raphael'
       | 'relay'
@@ -3802,6 +3849,7 @@ export class RoomManager {
       | 'defend'
       | 'potion'
       | 'bomb'
+      | ItemAction
       | 'mythic_uriel'
       | 'mythic_raphael'
       | 'relay'
@@ -4549,6 +4597,7 @@ export class RoomManager {
         summary: `${headline} — ${player.name} usa ${treeSkill.emoji} ${treeSkill.name}${single ? ` contra ${single.name}` : helped && helped.id !== player.id ? ` en ${helped.name}` : ''}.`,
       };
     } else if (action === 'mythic_uriel' || action === 'mythic_raphael') {
+      if (!MYTHICS_ENABLED) return { error: 'Las habilidades míticas están desactivadas.' };
       const mythicId: MythicId = action === 'mythic_uriel' ? 'uriel' : 'raphael';
       const owned = player.unlockedMythics ?? [];
       if (!owned.includes(mythicId)) {
@@ -4587,7 +4636,7 @@ export class RoomManager {
       player.inventory.bomb = owned - 1;
       if (player.inventory.bomb <= 0) delete player.inventory.bomb;
       const dmg = rollDiceExpression('2d6+4');
-      const lifePart = Math.max(1, Math.round(player.maxHp * 0.1));
+      const lifePart = Math.max(1, Math.round(player.maxHp * BOMB_MAXHP_PCT));
       const bombTotal = target.applyDamage(hitFor(dmg.total + lifePart, target));
       const headline = `¡Explosión arcana! ${bombTotal} de daño`;
       roll = {
@@ -4607,6 +4656,55 @@ export class RoomManager {
         damageTotal: bombTotal,
         summary: `¡Explosión arcana! ${player.name} lanza una bomba a ${target.name} e inflige ${bombTotal} de daño.`,
       };
+    } else if (isItemAction(action)) {
+      // Phase 37: items of the workshop
+      const itemId = itemActionId(action);
+      const item = Object.hasOwn(BATTLE_ITEMS, itemId) ? BATTLE_ITEMS[itemId] : undefined;
+      const owned = player.inventory?.[itemId] ?? 0;
+      if (!item || owned <= 0) return { error: 'No tienes ese objeto.' };
+      const aim = item.target === 'self' ? null : item.target === 'all' ? allTargets() : resolveTarget();
+      if (aim && 'error' in aim) return aim;
+      if (owned === 1) delete player.inventory[itemId];
+      else player.inventory[itemId] = owned - 1;
+      const name = ITEMS_BY_ID[itemId].name;
+      const common = { actorId: player.id, actorName: player.name, actorKind: 'player' as const, hit: true };
+      if (item.dice) {
+        const foes = Array.isArray(aim) ? aim : aim ? [aim] : [];
+        const dmg = rollDiceExpression(item.dice);
+        const lifePart = Math.max(1, Math.round(player.maxHp * BOMB_MAXHP_PCT));
+        let total = 0;
+        for (const t of foes) {
+          total += t.applyDamage(hitFor(dmg.total + lifePart, t));
+          if (!item.status) continue;
+          if (t.enemy && t.enemy.hp > 0) statuses.apply(combat, t.enemy.id, traits.makeStatus(player, item.status));
+          else if (t.rival && t.rival.hp > 0) statuses.apply(combat, t.rival.id, traits.makeStatus(player, item.status));
+        }
+        const one = foes.length === 1 ? foes[0] : null;
+        const extra = item.status ? ` + ${STATUS_DEFS[item.status].name}` : '';
+        const headline = `¡${name}! ${total} de daño${one ? '' : ' a todos'}${extra}`;
+        roll = {
+          ...common,
+          ...(one ? { targetId: one.id, targetName: one.name } : { targetName: `${foes.length} enemigos` }),
+          actionType: 'bomb',
+          headline,
+          critical: false,
+          fumble: false,
+          damageDice: item.dice,
+          damageRolls: dmg.rolls,
+          damageMod: dmg.modifier + lifePart,
+          damageTotal: total,
+          summary: `${player.name} lanza ${name}${one ? ` a ${one.name}` : ' contra todos'} e inflige ${total} de daño${extra}.`,
+        };
+      } else {
+        const healed = traits.onHeal(world, player, traits.potionAmount(player, Math.round(player.maxHp * (item.heal ?? 0))));
+        roll = {
+          ...common,
+          actionType: 'potion',
+          headline: `¡${name}! +${healed} PV`,
+          healAmount: healed,
+          summary: `${player.name} bebe ${name} y recupera ${healed} PV.`,
+        };
+      }
     } else if (action === 'duo') {
       const partner = room.players.find((p) => p.id === duoPartnerId);
       if (!partner) return { error: 'Tu compañero de Dúo ya no está.' };
@@ -5493,6 +5591,7 @@ export class RoomManager {
     }
 
     const rewards = this.grantFightRewards(room, true, areaHub(room.regionId));
+    const craftByPlayer = Object.fromEntries(room.players.map((p) => [p.id, crafting.fightGain(p, { enemies: [], region: room.regionId, boss: true })]));
     this.restBoss(room);
     if (DUNGEON_FLOORS[room.regionId]) this.openStairs(room, room.regionId);
 
@@ -5521,6 +5620,7 @@ export class RoomManager {
         goldGained: rewards.goldGained,
         xpByPlayer: rewards.xpByPlayer,
         goldByPlayer: rewards.goldByPlayer,
+        craftByPlayer,
         lootByPlayer: rewards.lootByPlayer,
         summary: `¡Victoria en Tiempo Real! Derrotasteis a ${boss.name} (EXP y oro de jefe para cada uno).${keyNotice}`,
         room: this.toPublicRoom(room),
@@ -6710,6 +6810,7 @@ export class RoomManager {
     const xpByPlayer: Record<string, number> = {};
     const goldByPlayer: Record<string, number> = {};
     const lootByPlayer: Record<string, LootDrop[]> = {};
+    const craftByPlayer: Record<string, CraftGain> = {};
     let earnedBossKeyLabel: string | null = null;
     const bossFight = Boolean(combat?.isBoss || combat?.isBlueCreature);
 
@@ -6755,6 +6856,10 @@ export class RoomManager {
         if (opens) this.openStairs(room, floor);
         const pieceNotice = piece ? this.grantKeyPiece(room, piece) : opens ? '🗝️ Suelta la Llave del piso: ¡las escaleras de bajada están abiertas!' : null;
         captainPart = ` ¡${captain.name} derrotado! Objeto raro para cada uno.${pieceNotice ? ` ${pieceNotice}` : ''}`;
+      }
+      for (const p of room.players) {
+        const gain = crafting.fightGain(p, { enemies: beatenFoes, region: room.regionId, captainOf: captain?.captainOf, boss: Boolean(combat.isBoss) });
+        if (crafting.hasGain(gain)) craftByPlayer[p.id] = gain;
       }
       // Phase 4: the Rey Trasgo returns stolen gold twice over
       for (const [pid, amount] of Object.entries(combat.stolenGold ?? {})) {
@@ -6853,6 +6958,7 @@ export class RoomManager {
       xpByPlayer,
       goldByPlayer,
       lootByPlayer,
+      craftByPlayer,
       lastRoll: finalRoll,
       statusEvents: combat?.statusEvents ?? [],
       summary: victory
@@ -7122,7 +7228,7 @@ export class RoomManager {
     if (triple === 'estrella') {
       prize = 'jackpot';
       const owned = player.unlockedMythics ?? [];
-      const pool = (['uriel', 'raphael'] as MythicId[]).filter((id) => !owned.includes(id));
+      const pool = MYTHICS_ENABLED ? (['uriel', 'raphael'] as MythicId[]).filter((id) => !owned.includes(id)) : [];
       const bote = room.slotBote ?? SLOT_BOTE_START;
       gold = bote;
       room.slotBote = SLOT_BOTE_START;
@@ -7131,10 +7237,7 @@ export class RoomManager {
         player.unlockedMythics = [...owned, mythicId];
         summary = `¡JACKPOT! ${MYTHICS[mythicId].name}, ${MYTHICS[mythicId].title}, y todo el Bote: +${bote} monedas.`;
       } else {
-        const rarity = this.capRarity(room, 'legendario');
-        const legs = gearPool(rarity);
-        itemId = legs[Math.floor(Math.random() * legs.length)];
-        summary = `¡JACKPOT! Un objeto ${RARITY_LABELS[rarity].toLowerCase()} y todo el Bote: +${bote} monedas.`;
+        summary = `¡JACKPOT! ${crafting.gainText(crafting.jackpotGain(player, this.highestVisitedHub(room)))} y todo el Bote: +${bote} monedas.`;
       }
     } else if (triple === 'moneda') {
       prize = 'moneda3';
@@ -7321,6 +7424,19 @@ export class RoomManager {
       return { room, notice: `${player.name} aprendió ${scroll.emoji} ${scroll.name} de un pergamino.` };
     }
 
+    const brew = BATTLE_ITEMS[itemId];
+    if (brew?.heal) {
+      const have = player.inventory?.[itemId] ?? 0;
+      if (have <= 0) return { error: 'No tienes ese objeto en tu mochila.' };
+      if (player.hp >= player.maxHp) return { error: 'Ya tienes toda tu Vida al máximo.' };
+      if (have === 1) delete player.inventory[itemId];
+      else player.inventory[itemId] = have - 1;
+      const before = player.hp;
+      player.hp = Math.min(player.maxHp, player.hp + traits.potionAmount(player, Math.round(player.maxHp * brew.heal)));
+      this.scheduleSave();
+      return { room, notice: `${player.name} bebió ${ITEMS_BY_ID[itemId].name} y recuperó ${player.hp - before} de Vida.` };
+    }
+
     if (itemId !== 'potion') {
       return { error: 'Ese objeto se equipa o se usa en combate.' };
     }
@@ -7372,7 +7488,7 @@ export class RoomManager {
     const def = id ? ITEMS_BY_ID[id] : undefined;
     if (!id || !def || def.rarity !== 'maldita') return null;
     if ((player.cursesLifted ?? []).includes(id)) return null;
-    return `${def.name} está maldita: no se puede quitar hasta pagar ${curseLiftCost(player.level ?? 1)} monedas en la Forja.`;
+    return `${def.name} está maldita: no se puede quitar hasta pagar ${curseLiftCost(player.level ?? 1)} monedas en el Taller de Bruno.`;
   }
 
   /** Adds (sign 1) or removes (sign -1) an item's stats, Forge levels included. */
@@ -7380,11 +7496,11 @@ export class RoomManager {
     const def = ITEMS_BY_ID[itemId];
     if (!def) return;
     const level = player.itemUpgrades?.[itemId] ?? 0;
-    const def2 = (def.defenseBonus ?? 0) + (def.kind === 'armor' ? this.forgeStat('armor', level, player.subclass) : 0);
-    const luck = (def.luckBonus ?? 0) + (def.kind === 'amulet' ? this.forgeStat('amulet', level, player.subclass) : 0);
+    const def2 = (def.defenseBonus ?? 0) + (def.kind === 'armor' ? forgeStat('armor', level, player.subclass) : 0);
+    const luck = (def.luckBonus ?? 0) + (def.kind === 'amulet' ? forgeStat('amulet', level, player.subclass) : 0);
     if (def.attackBonus) player.attackMod += sign * def.attackBonus;
     if (def2) player.ac += sign * def2;
-    if (luck) player.luckBonus = Math.max(0, (player.luckBonus ?? 0) + sign * luck);
+    if (luck) player.luckBonus = roundLuck((player.luckBonus ?? 0) + sign * luck);
     if (def.critBonus) player.critBonus = Math.max(0, (player.critBonus ?? 0) + sign * def.critBonus);
     if (def.kind === 'weapon') {
       player.damageDice = sign > 0 ? def.dice ?? DEFAULT_WEAPON_DICE : DEFAULT_WEAPON_DICE;
@@ -7497,44 +7613,151 @@ export class RoomManager {
     };
   }
 
-  /** Forge: upgrade the equipped item in a slot (+1..+5). A fail only loses the gold. */
-  public forgeItem(
-    socketId: string,
-    slot: EquipSlot
-  ): { room: InternalRoom; notice: string } | { error: string } {
-    const bound = this.bindPlaying(socketId, 'usar la Forja');
+  // ---------------------------------------------------------------- Phase 37: Bruno's workshop
+
+  /** Only next to Bruno (or any other smith), and out of fights. */
+  private bindWorkshop(socketId: string): { room: InternalRoom; player: PlayerState } | { error: string } {
+    const bound = this.bindPlaying(socketId, 'usar el Taller');
+    if ('error' in bound) return bound;
+    const smith = getMapContent(bound.room.regionId).npcs.find((n) => n.role === 'herrero');
+    if (!smith) return { error: 'El Taller está en la Herrería de la Aldea. Habla con Bruno.' };
+    const near = this.npcFor(socketId, smith.id, NPC_SERVICE_RANGE);
+    return 'error' in near ? near : bound;
+  }
+
+  /** Makes the recipe of exactly these materials. Without one, half of them are lost. */
+  public craftItem(socketId: string, rawMats: unknown): WorkshopOutcome | { error: string } {
+    const bound = this.bindWorkshop(socketId);
     if ('error' in bound) return bound;
     const { room, player } = bound;
+    const mats = cleanMaterials(rawMats, CRAFT.maxPerSlot);
+    if (materialEntries(mats).length > CRAFT.slots || sumMaterials(mats) < CRAFT.minToTry) {
+      return { error: `Pon entre ${CRAFT.minToTry} materiales y ${CRAFT.slots} tipos distintos en la mesa.` };
+    }
+    if (!hasMaterials(player.materials, mats)) return { error: 'No tienes esos materiales.' };
 
-    const itemId = this.getEquipped(player, slot);
-    const def = itemId ? ITEMS_BY_ID[itemId] : undefined;
-    if (!itemId || !def) return { error: 'No llevas nada equipado en ese espacio.' };
+    const recipe = recipeOf(mats);
+    if (!recipe) {
+      const lost = Object.fromEntries(materialEntries(mats).map(([id, n]) => [id, Math.floor(n / 2)])) as Materials;
+      crafting.take(player, lost);
+      this.scheduleSave();
+      const text = materialsText(lost);
+      return { room, ok: false, text: `La mezcla no sirve. ${text ? `Pierdes ${text}.` : 'No pierdes nada.'}` };
+    }
+    const base = ITEMS_BY_ID[recipe.id];
+    if (!canCraftRarity(base.rarity, room.visitedRegions)) {
+      return { error: `Aquí el Taller solo hace objetos hasta raro. Visita un mundo más difícil para hacer algo ${RARITY_LABELS[base.rarity].toLowerCase()}.` };
+    }
+    const itemId = isGear(base) ? craftedId(recipe.id) : recipe.id;
+    if (!this.addItemToInventory(player, itemId)) {
+      return { error: `Tu mochila (${MAX_INVENTORY_SLOTS}/${MAX_INVENTORY_SLOTS}) está llena. Usa o suelta algo antes.` };
+    }
+    crafting.take(player, mats);
+    const isNew = crafting.learn(player, crafting.emptyGain(), recipe);
+    this.scheduleSave();
+    const name = ITEMS_BY_ID[itemId].name;
+    return {
+      room,
+      ok: true,
+      itemId,
+      text: `Fabricas ${name}.${isNew ? ' ¡Receta nueva en tu libro!' : ''}`,
+      notice: `⚒️ ${player.name} fabricó ${name}${isNew && recipe.source.type === 'secret' ? ' con una receta secreta' : ''}.`,
+    };
+  }
+
+  /** +1 to an item, worn or in the bag. A fail loses the gold and the materials, never the item. */
+  public upgradeItem(socketId: string, itemId: string, rawDust = 0): WorkshopOutcome | { error: string } {
+    const bound = this.bindWorkshop(socketId);
+    if ('error' in bound) return bound;
+    const { room, player } = bound;
+    const def = ITEMS_BY_ID[itemId];
+    const slot = this.slotOf(itemId);
+    const worn = Boolean(slot && this.getEquipped(player, slot) === itemId);
+    if (!def || !slot || (!worn && (player.inventory?.[itemId] ?? 0) <= 0)) return { error: 'No tienes ese objeto.' };
 
     player.itemUpgrades = player.itemUpgrades ?? {};
     const level = player.itemUpgrades[itemId] ?? 0;
     if (level >= FORGE_MAX_LEVEL) return { error: `${def.name} ya está a +${FORGE_MAX_LEVEL}.` };
     const cap = forgeCap(room.visitedRegions);
-    if (level >= cap) return { error: `Aquí la Forja llega a +${cap}. Visita mundos más difíciles para mejorar más.` };
+    if (level >= cap) return { error: `Aquí el Taller llega a +${cap}. Visita mundos más difíciles para mejorar más.` };
     const next = level + 1;
     const cost = forgeCostFor(def.rarity, next, player.subclass);
+    const bruno = player.brunoUpgrades ?? 0;
+    // No more dust than it takes to reach 100%
+    let dust = Math.max(0, Math.min(CRAFT.dustMax, Math.floor(Number(rawDust)) || 0));
+    while (dust > 0 && forgeSuccessFor(level, player.subclass, bruno, dust - 1) >= 100) dust -= 1;
+    const mats: Materials = { ...upgradeMaterials(def.rarity, next), ...(dust ? { polvo: dust } : {}) };
     if ((player.gold ?? 0) < cost) return { error: `No tienes suficientes monedas (cuesta ${cost}).` };
+    if (!hasMaterials(player.materials, mats)) return { error: `Te faltan materiales: ${materialsText(mats)}.` };
 
     player.gold -= cost;
-    const pct = forgeSuccessFor(level, player.subclass);
-    if (Math.random() * 100 >= pct) {
-      this.scheduleSave();
-      return {
-        room,
-        notice: `La Forja falló con ${def.name} (${pct}%). ${player.name} pierde ${cost} monedas, pero el objeto sigue a +${level}.`,
-      };
-    }
-
-    player.itemUpgrades[itemId] = next;
-    const gain = this.forgeStat(def.kind, next, player.subclass) - this.forgeStat(def.kind, level, player.subclass);
-    if (def.kind === 'armor') player.ac += gain;
-    if (def.kind === 'amulet') player.luckBonus = (player.luckBonus ?? 0) + gain;
+    crafting.take(player, mats);
+    const pct = forgeSuccessFor(level, player.subclass, bruno, dust);
     this.scheduleSave();
-    return { room, notice: `¡La Forja brilla! ${player.name} mejoró ${def.name} a +${next}.` };
+    if (Math.random() * 100 >= pct) {
+      return { room, ok: false, itemId, text: `La mejora falla (${pct}%). Pierdes ${cost} monedas y los materiales. ${def.name} sigue a +${level}.` };
+    }
+    player.itemUpgrades[itemId] = next;
+    player.brunoUpgrades = bruno + 1;
+    if (worn) {
+      const gain = forgeStat(def.kind, next, player.subclass) - forgeStat(def.kind, level, player.subclass);
+      if (def.kind === 'armor') player.ac += gain;
+      if (def.kind === 'amulet') player.luckBonus = roundLuck((player.luckBonus ?? 0) + gain);
+    }
+    return { room, ok: true, itemId, text: `¡${def.name} sube a +${next}!`, notice: `⚒️ ${player.name} mejoró ${def.name} a +${next}.` };
+  }
+
+  /** Takes one item of the bag apart: materials and a bit of gold. */
+  public salvageItem(socketId: string, itemId: string): WorkshopOutcome | { error: string } {
+    const bound = this.bindWorkshop(socketId);
+    if ('error' in bound) return bound;
+    const { room, player } = bound;
+    const def = ITEMS_BY_ID[itemId];
+    const owned = player.inventory?.[itemId] ?? 0;
+    if (!def || !isGear(def) || owned <= 0) return { error: 'Solo se puede desguazar equipo de la mochila, no lo que llevas puesto.' };
+    if (owned === 1) delete player.inventory[itemId];
+    else player.inventory[itemId] = owned - 1;
+    const gold = Math.floor(sellPrice(def.rarity) * CRAFT.salvageGold);
+    player.gold = (player.gold ?? 0) + gold;
+    const gain = crafting.salvage(player, itemId, this.highestVisitedHub(room));
+    this.scheduleSave();
+    return { room, ok: true, text: `Desguazas ${def.name}: ${crafting.gainText(gain)} y ${gold} monedas.` };
+  }
+
+  /** A blueprint for sale: Bruno's at the workshop, the others from the merchant of their map. */
+  public buyRecipe(socketId: string, recipeId: string): WorkshopOutcome | { error: string } {
+    const recipe = Object.hasOwn(RECIPES_BY_ID, recipeId) ? RECIPES_BY_ID[recipeId] : undefined;
+    const source = recipe?.source;
+    if (!recipe || !source || (source.type !== 'bruno' && source.type !== 'shop')) return { error: 'Ese plano no está a la venta.' };
+    const bound = source.type === 'bruno' ? this.bindWorkshop(socketId) : this.bindPlaying(socketId, 'comprar');
+    if ('error' in bound) return bound;
+    const { room, player } = bound;
+    if (source.type === 'shop' && room.regionId !== source.map) return { error: 'Ese plano no está a la venta aquí.' };
+    if (player.recipes?.includes(recipe.id)) return { error: 'Ya conoces esa receta.' };
+    const def = ITEMS_BY_ID[recipe.id];
+    const price = CRAFT.planPrice[def.rarity];
+    if ((player.gold ?? 0) < price) return { error: `No tienes suficientes monedas (cuesta ${price}).` };
+    player.gold -= price;
+    crafting.learn(player, crafting.emptyGain(), recipe);
+    this.scheduleSave();
+    return { room, ok: true, text: `Aprendes a fabricar ${def.name}.` };
+  }
+
+  /** Hub of the hardest world the group has visited. */
+  private highestVisitedHub(room: InternalRoom): string {
+    const tier = this.highestVisitedTier(room);
+    return areaHub((room.visitedRegions ?? []).find((r) => worldInfo(r)?.tier === tier) ?? 'valderroble');
+  }
+
+  /** Phase 37: armor upgrades went from 1 to 1.5 Defensa per level: worn ones get the difference, once. */
+  private migrateForge(player: PlayerState): void {
+    if (player.forgeV === FORGE_VERSION) return;
+    player.forgeV = FORGE_VERSION;
+    const id = player.equippedArmorId;
+    const level = id ? player.itemUpgrades?.[id] ?? 0 : 0;
+    // Saves from before Phase 9 do not have the Forjador bonus yet (migrateSubclass adds it after this)
+    const sub = player.subclassV === 2 ? player.subclass : null;
+    if (level > 0) player.ac += forgeStat('armor', level, sub) - Math.round(level * forgeBonusMult(sub));
   }
 
   /** Sell one gear item from the bag for half of its Forge base cost. */
@@ -7564,7 +7787,7 @@ export class RoomManager {
     socketId: string,
     slot: EquipSlot
   ): { room: InternalRoom; notice: string } | { error: string } {
-    const bound = this.bindPlaying(socketId, 'romper una maldición');
+    const bound = this.bindWorkshop(socketId);
     if ('error' in bound) return bound;
     const { room, player } = bound;
 
@@ -8304,6 +8527,9 @@ export class RoomManager {
       }
       const more = extra?.(p);
       if (more?.text) got.push(more.text);
+      // Phase 37: some quests teach a recipe
+      const plan = crafting.gainText(crafting.questGain(p));
+      if (plan) got.push(plan);
       gold += more?.gold ?? 0;
       if (gold > 0) {
         p.gold = (p.gold ?? 0) + gold;
@@ -8534,6 +8760,24 @@ export class RoomManager {
     const receiver = room.players.find((p) => p.id === targetPlayerId && p.id !== binding.playerId);
     if (!sender || !receiver) return { error: 'Jugador destino no encontrado.' };
     if (!receiver.connected) return { error: `${receiver.name} está desconectado.` };
+
+    // Phase 37: materials take no bag slots
+    const mat = materialOfItem(itemId);
+    if (mat) {
+      const have = sender.materials?.[mat.id] ?? 0;
+      const n = Math.floor(Number(rawQty));
+      if (!Number.isFinite(n) || n < 1) return { error: 'Cantidad no válida.' };
+      if (n > have) return { error: `Solo tienes ${have}.` };
+      crafting.take(sender, { [mat.id]: n });
+      crafting.give(receiver, crafting.emptyGain(), mat.id, n);
+      this.scheduleSave();
+      return {
+        room,
+        notice: `🎁 ${sender.name} le regaló ${n}x ${mat.name} a ${receiver.name}.`,
+        receiverId: receiver.id,
+        gift: { fromName: sender.name, itemId, itemName: mat.name, qty: n },
+      };
+    }
 
     const def = ITEMS_BY_ID[itemId];
     const owned = sender.inventory?.[itemId] ?? 0;
@@ -8797,7 +9041,7 @@ export class RoomManager {
       if (level <= REBALANCE_MAX_FORGE) continue;
       forged = true;
       const kind = ITEMS_BY_ID[id]?.kind ?? '';
-      const diff = this.forgeStat(kind, level, player.subclass) - this.forgeStat(kind, REBALANCE_MAX_FORGE, player.subclass);
+      const diff = forgeStat(kind, level, player.subclass) - forgeStat(kind, REBALANCE_MAX_FORGE, player.subclass);
       if (id === player.equippedArmorId) player.ac -= diff;
       if (id === player.equippedAmuletId) player.luckBonus = Math.max(0, (player.luckBonus ?? 0) - diff);
       upgrades[id] = REBALANCE_MAX_FORGE;
@@ -8808,7 +9052,7 @@ export class RoomManager {
     if (!lowered && !forged) return;
     const what = [
       `Tu personaje ${lowered ? 'queda' : 'sigue'} en nivel ${player.level ?? 1}`,
-      ...(forged ? [`tus mejoras de forja ${lowered ? '' : 'quedan '}en +${REBALANCE_MAX_FORGE}`] : []),
+      ...(forged ? [`tus mejoras ${lowered ? '' : 'quedan '}en +${REBALANCE_MAX_FORGE}`] : []),
     ].join(' y ');
     player.rebalanceNotice = `El juego se ha equilibrado. ${what}. Conservas tus objetos.`;
   }
@@ -8880,6 +9124,10 @@ export class RoomManager {
       ccl: player.collectionClaimed ?? 0,
       sd: player.storyDone ?? [],
       qd: player.sideDone ?? [],
+      mt: player.materials ?? {},
+      rcp: player.recipes ?? [],
+      bu: player.brunoUpgrades ?? 0,
+      fv: player.forgeV ?? 0,
     };
     const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
     const sig = this.signSavePayload(encoded);
@@ -9002,6 +9250,13 @@ export class RoomManager {
       // Phase 31: story steps this character was already paid for (old codes: none)
       player.storyDone = cleanStoryIds(parsed.sd);
       player.sideDone = cleanSideIds(parsed.qd);
+      // Phase 37 (old codes: no materials, and the blueprints of the quests already done)
+      player.materials = cleanMaterials(parsed.mt);
+      player.recipes = cleanRecipes(parsed.rcp);
+      player.brunoUpgrades = Math.max(0, Math.floor(Number(parsed.bu) || 0));
+      player.forgeV = Math.max(0, Math.floor(Number(parsed.fv) || 0));
+      crafting.questGain(player);
+      this.migrateForge(player);
       this.migrateSubclass(player);
       this.syncSubclassHp(player);
       // Phase 21B: codes without bv are from before the pacing fix
@@ -9056,6 +9311,10 @@ export class RoomManager {
     player.equippedArmorId = null;
     player.equippedAmuletId = null;
     player.itemUpgrades = {};
+    player.materials = {};
+    player.recipes = [];
+    player.brunoUpgrades = 0;
+    player.forgeV = FORGE_VERSION;
     player.cursesLifted = [];
     player.hpPenalty = 0;
     player.legendaryClaimed = [];

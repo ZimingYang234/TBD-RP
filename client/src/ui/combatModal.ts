@@ -2,6 +2,11 @@ import {
   GOAL_VILLAGER_ID,
   GOAL_XP_BONUS,
   MYTHICS,
+  MYTHICS_ENABLED,
+  BATTLE_ITEMS,
+  isItemAction,
+  itemActionId,
+  type ItemAction,
   PLAYER_CLASSES,
   DUO_BAR_MAX,
   DUO_PROMPT_MS,
@@ -66,14 +71,14 @@ import {
   type DamageReductionInfo,
 } from '@tbd/shared';
 import { ICON_HEART, ICON_LUCK, ICON_POTION, ICON_RAPHAEL, ICON_SHIELD, ICON_SWORD, ICON_URIEL } from './icons';
-import { statsLine } from './itemText';
-import { artHtml, characterHtml, itemBoxHtml, itemHtml, preloadArt, statusHtml } from './art';
+import { craftGainHtml, statsLine } from './itemText';
+import { artHtml, characterHtml, itemBoxHtml, itemHtml, materialHtml, preloadArt, statusHtml } from './art';
 import { actionEffect, dazeInner, floatNumber, lostTurnEffect, fxReduced, lunge, shakePortrait, showBanner, type ActionFx, type FloatKind } from './combatFx';
 
 /** Phase 7: the 4 big + 2 small buttons (same place and color every turn). */
 const GROUP_INFO: Record<CombatGroup, { label: string; icon: string; tip: string }> = {
   attack: { label: 'Atacar', icon: ICON_SWORD, tip: 'Golpe con tu arma. 2d6: con 3 o menos fallas, con 11 o más es crítico.' },
-  skills: { label: 'Habilidades', icon: '✦', tip: 'Las que elegiste para este combate y las míticas.' },
+  skills: { label: 'Habilidades', icon: '✦', tip: 'Las que elegiste para este combate.' },
   luck: { label: 'Suerte', icon: ICON_LUCK, tip: '50%: daño multiplicado por tu racha; si fallas pierdes un poco de vida.' },
   defend: { label: 'Defender', icon: ICON_SHIELD, tip: 'Recibes un 20% menos de daño hasta tu próximo turno.' },
   items: { label: 'Objetos', icon: ICON_POTION, tip: 'Pociones y bombas.' },
@@ -105,7 +110,7 @@ type MenuId = 'fight' | 'items' | 'team';
 
 function groupOf(action: string): CombatGroup | null {
   if (action === 'attack' || action === 'luck' || action === 'defend') return action;
-  if (action === 'potion' || action === 'bomb') return 'items';
+  if (action === 'potion' || action === 'bomb' || isItemAction(action)) return 'items';
   if (action === 'duo' || action === 'trio' || action === 'relay' || action === 'rescue') return 'team';
   return 'skills';
 }
@@ -122,6 +127,7 @@ export type CombatActionType =
   | 'defend'
   | 'potion'
   | 'bomb'
+  | ItemAction
   | 'mythic_uriel'
   | 'mythic_raphael'
   | 'relay'
@@ -1022,7 +1028,7 @@ export class CombatModal {
         ...(cd > 0 ? { wait: `En ${cd} turno${cd === 1 ? '' : 's'}` } : has(act) ? {} : { wait: 'Ahora no' }),
       });
     }
-    for (const id of ['uriel', 'raphael'] as MythicId[]) {
+    for (const id of MYTHICS_ENABLED ? (['uriel', 'raphael'] as MythicId[]) : []) {
       const act = `mythic_${id}` as PendingAction['action'];
       if (has(act)) {
         out.skills.push({ action: act, key: '_', targeted: false, label: MYTHICS[id].name, icon: id === 'uriel' ? ICON_URIEL : ICON_RAPHAEL });
@@ -1033,6 +1039,11 @@ export class CombatModal {
       out.items.push({ action: 'potion', key: '_', targeted: false, label: `Poción (${left})`, icon: itemHtml('potion') });
     }
     if (has('bomb')) out.items.push({ action: 'bomb', key: '_', targeted: true, label: `Bomba (${me.inventory?.bomb ?? 0})`, icon: itemHtml('bomb') });
+    // Phase 37: items of the workshop
+    for (const id of Object.keys(BATTLE_ITEMS)) {
+      const act: ItemAction = `item:${id}`;
+      if (has(act)) out.items.push({ action: act, key: '_', targeted: targeted(act), label: `${ITEMS_BY_ID[id].name} (${me.inventory?.[id] ?? 0})`, icon: itemHtml(id) });
+    }
     const nameOf = (id: string): string => room.players.find((p) => p.id === id)?.name ?? '?';
     for (const id of Object.keys(guide.previews.rescue ?? {})) {
       out.team.push({ action: 'rescue', key: id, targeted: false, label: `Rescatar a ${nameOf(id)}`, icon: '✚' });
@@ -1064,7 +1075,7 @@ export class CombatModal {
   }
 
   private itemCount(combat: CombatState, me: PublicPlayerState): number {
-    return (combat.potionsLeftByPlayer[me.id] ?? 0) + (me.inventory?.potion ?? 0) + (me.inventory?.bomb ?? 0);
+    return (combat.potionsLeftByPlayer[me.id] ?? 0) + (me.inventory?.potion ?? 0) + (me.inventory?.bomb ?? 0) + Object.keys(BATTLE_ITEMS).reduce((n, id) => n + (me.inventory?.[id] ?? 0), 0);
   }
 
   private actionLabel(action: string, me: PublicPlayerState): string {
@@ -1073,6 +1084,7 @@ export class CombatModal {
     if (action === 'defend') return 'Defender';
     if (action === 'potion') return 'Poción';
     if (action === 'bomb') return 'Bomba';
+    if (isItemAction(action)) return ITEMS_BY_ID[itemActionId(action)]?.name ?? 'Objeto';
     if (action === 'duo') return 'Dúo';
     if (action === 'trio') return 'Trío';
     if (action === 'relay') return 'Relevo';
@@ -1787,6 +1799,7 @@ export class CombatModal {
           </div>`;
       })
       .join('');
+    const mats = craftGainHtml(outcome.craftByPlayer?.[mine], (id) => materialHtml(id, 'ws-pic-s'));
     const allyLoot = Object.entries(loot)
       .filter(([id]) => id !== mine)
       .map(([id, drops]) => {
@@ -1825,6 +1838,7 @@ export class CombatModal {
         `
             : ''
         }
+        ${outcome.victory && mats ? `<div class="effects-row">${mats}</div>` : ''}
         ${outcome.victory && lootCards ? `<div class="loot-row">${lootCards}</div>` : ''}
         ${outcome.victory && allyLoot ? `<div class="effects-row">${allyLoot}</div>` : ''}
 

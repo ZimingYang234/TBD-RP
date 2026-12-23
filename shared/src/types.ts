@@ -1,4 +1,5 @@
 import type { ArtRef } from './art.js';
+import type { CraftGain, Materials } from './crafting.js';
 import type { PublicSide } from './sidequests.js';
 import type { StoryBeat, StoryState } from './story.js';
 import type { DayHalf, WeatherId } from './living.js';
@@ -110,6 +111,8 @@ export interface ItemDef {
   hpPenaltyPct?: number;
   /** Phase 36: only drops in this world (hub id). */
   world?: string;
+  /** Phase 37: made at the workshop (⚒): 85% of the item enemies drop. */
+  crafted?: boolean;
 }
 
 export interface ChestDef {
@@ -393,6 +396,8 @@ export interface RiskPassPrompt {
 
 /** Phase 22: combat action of a skill tree or scroll skill ("tree:" + skill id, see skills.ts). */
 export type TreeAction = `tree:${string}`;
+/** Phase 37: one of BATTLE_ITEMS, e.g. "item:bomba_ignea". */
+export type ItemAction = `item:${string}`;
 
 export type SkillNodeId =
   | 'martial_1'
@@ -490,6 +495,12 @@ export interface PlayerState {
   loadout?: string[];
   /** Phase 11: collection reward steps already paid (0-4). */
   collectionClaimed?: number;
+  /** Phase 37: materials, known recipes (ids of RECIPES) and upgrades that went well with Bruno. */
+  materials?: Materials;
+  recipes?: string[];
+  brunoUpgrades?: number;
+  /** Phase 37: FORGE_VERSION of the armor stats of this save. */
+  forgeV?: number;
   connected: boolean;
 }
 
@@ -975,6 +986,8 @@ export interface CombatEndedPayload {
   goldByPlayer?: Record<string, number>;
   /** Items dropped per player after a win. */
   lootByPlayer?: Record<string, LootDrop[]>;
+  /** Phase 37: materials and blueprints per player. */
+  craftByPlayer?: Record<string, CraftGain>;
   lastRoll?: DiceRollBreakdown | null;
   /** Phase 21: last status events of the fight (a burn can win it). */
   statusEvents?: StatusEvent[];
@@ -1213,6 +1226,8 @@ export interface ServerToClientEvents {
   }) => void;
   /** Phase 8: a friend gave you something. */
   gift_received: (payload: GiftReceivedPayload) => void;
+  /** Phase 37: what happened at the workshop, only for who used it. */
+  workshop_result: (payload: { ok: boolean; text: string; itemId?: string }) => void;
   combat_ended: (payload: CombatEndedPayload) => void;
   /** Phase 20: only to the player who levelled up. */
   level_up: (payload: LevelUpPayload) => void;
@@ -1226,6 +1241,8 @@ export interface ServerToClientEvents {
     itemId?: string;
     itemName?: string;
     inventoryFull?: boolean;
+    /** Phase 37: materials and blueprints. */
+    craft?: CraftGain;
     room: PublicRoomState;
   }) => void;
   open_shop: () => void;
@@ -1286,6 +1303,7 @@ export interface ClientToServerEvents {
       | 'defend'
       | 'potion'
       | 'bomb'
+      | ItemAction
       | 'mythic_uriel'
       | 'mythic_raphael'
       | 'relay'
@@ -1305,7 +1323,11 @@ export interface ClientToServerEvents {
   use_item: (payload: { itemId: string }) => void;
   equip_item: (payload: { itemId: string; confirmCursed?: boolean }) => void;
   unequip_item: (payload: { slot: EquipSlot }) => void;
-  forge_item: (payload: { slot: EquipSlot }) => void;
+  /** Phase 37: Bruno's workshop. */
+  craft_item: (payload: { mats: Materials }) => void;
+  upgrade_item: (payload: { itemId: string; dust?: number }) => void;
+  salvage_item: (payload: { itemId: string }) => void;
+  buy_recipe: (payload: { recipeId: string }) => void;
   sell_item: (payload: { itemId: string }) => void;
   lift_curse: (payload: { slot: EquipSlot }) => void;
   drop_item: (payload: { itemId: string }) => void;

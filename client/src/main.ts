@@ -62,6 +62,7 @@ import { LobbyUI } from './ui/lobby';
 import { EventModal } from './ui/eventModal';
 import { CombatModal } from './ui/combatModal';
 import { ShopModal } from './ui/shopModal';
+import { WorkshopModal } from './ui/workshopModal';
 import { TavernModal } from './ui/tavernModal';
 import { TutorialModal, tutorialDone } from './ui/tutorialModal';
 import { GuideModal } from './ui/guideModal';
@@ -444,14 +445,33 @@ const shopModal = new ShopModal({
   onUseItem: (itemId) => {
     socket.emit('use_item', { itemId });
   },
-  onForge: (slot) => {
-    socket.emit('forge_item', { slot });
+  onBuyRecipe: (recipeId) => {
+    socket.emit('buy_recipe', { recipeId });
   },
   onSell: (itemId) => {
     socket.emit('sell_item', { itemId });
   },
   onRespec: () => {
     socket.emit('respec_talents');
+  },
+  onClosed: () => {
+    syncInputLock();
+  },
+});
+
+/** Phase 37: Bruno's workbench. */
+const workshopModal = new WorkshopModal({
+  onCraft: (mats) => {
+    socket.emit('craft_item', { mats });
+  },
+  onUpgrade: (itemId, dust) => {
+    socket.emit('upgrade_item', { itemId, dust });
+  },
+  onSalvage: (itemId) => {
+    socket.emit('salvage_item', { itemId });
+  },
+  onBuyRecipe: (recipeId) => {
+    socket.emit('buy_recipe', { recipeId });
   },
   onLiftCurse: (slot) => {
     socket.emit('lift_curse', { slot });
@@ -598,7 +618,13 @@ function npcAction(d: NpcDialoguePayload): DialogueAction | undefined {
   };
   switch (d.role) {
     case 'herrero':
-      return { label: '🔨 Abrir la Forja', onPick: openWindow((room) => shopModal.show(room, myPlayerId, 'forge')) };
+      return {
+        label: '🔨 Abrir el Taller',
+        onPick: openWindow((room) => {
+          workshopModal.show(room, myPlayerId);
+          hintOnce('workshop', 'Taller: toca materiales o un objeto para ponerlos en la mesa. En el libro están tus recetas.');
+        }),
+      };
     case 'tienda':
       return { label: '🛒 Ver la tienda', onPick: openWindow((room) => shopModal.show(room, myPlayerId)) };
     case 'tabernero':
@@ -767,6 +793,7 @@ function gameCovered(): boolean {
     eventModal.isOpen() ||
     combatModal.isOpen() ||
     shopModal.isOpen() ||
+    workshopModal.isOpen() ||
     tavernModal.isOpen() ||
     tutorialModal.isOpen() ||
     inventoryModal.isOpen() ||
@@ -1063,6 +1090,7 @@ function renderGameShell(room: PublicRoomState): void {
   eventModal.render(room, myPlayerId);
   combatModal.render(room, myPlayerId);
   shopModal.render(room, myPlayerId);
+  workshopModal.render(room, myPlayerId);
   tavernModal.render(room, myPlayerId);
   inventoryModal.render(room, myPlayerId);
   skillTreeModal.render(room, myPlayerId);
@@ -1339,6 +1367,7 @@ function renderApp(): void {
   combatModal.clearOutcome();
   combatModal.hide();
   shopModal.hide();
+  workshopModal.hide();
   tavernModal.hide();
   inventoryModal.hide();
   chestModal.hide();
@@ -1608,6 +1637,7 @@ socket.on('chest_opened', (payload) => {
       itemId: payload.itemId,
       itemName: payload.itemName,
       inventoryFull: payload.inventoryFull,
+      craft: payload.craft,
     });
     syncInputLock();
   }
@@ -1691,7 +1721,7 @@ socket.on('save_code_generated', ({ saveCode }) => {
 socket.on('open_shop', () => {
   if (currentRoom && currentRoom.phase === 'playing') {
     shopModal.show(currentRoom, myPlayerId);
-    hintOnce('shop', 'Tienda: compra pociones. Pestañas Forja y Vender para mejorar o vender equipo.');
+    hintOnce('shop', 'Tienda: compra pociones y vende equipo. Para mejorarlo, habla con Bruno en la Herrería.');
     syncInputLock();
   }
 });
@@ -1750,6 +1780,11 @@ function showGiftCard(gift: GiftReceivedPayload): void {
     el.remove();
   });
 }
+
+socket.on('workshop_result', (result) => {
+  workshopModal.setResult(result);
+  addLog(result.text);
+});
 
 socket.on('system_notice', ({ message }) => {
   addLog(message);

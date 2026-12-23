@@ -1,4 +1,5 @@
 // Phase 25: which picture each thing of the game uses. Files live in client/public/art/<type>/<id>.png (64x64).
+import { baseItemId } from './crafting.js';
 import { CELESTIAL_NAME_PREFIX, DISCOVER_ENEMY_PREFIX, ITEMS_BY_ID, REGION_BOSSES, REGION_TRAITS } from './constants.js';
 import { DECOR_BY_ID } from './decor.js';
 import { isTreeAction, treeActionId } from './loadout.js';
@@ -53,7 +54,8 @@ export function npcArt(speaker: string): ArtRef {
 }
 
 export function itemArt(itemId: string): ArtRef {
-  return { type: 'items', id: itemId };
+  // Phase 37: a crafted item uses the picture of the one enemies drop
+  return { type: 'items', id: itemId === 'mat_escama_dragon' ? 'escama_del_dragon' : baseItemId(itemId) };
 }
 
 export function statusArt(kind: StatusKind): ArtRef {

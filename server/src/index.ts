@@ -489,7 +489,7 @@ io.on('connection', (socket) => {
       });
       const itemPart = outcome.openedChest.itemName
         ? outcome.openedChest.inventoryFull
-          ? ` (Mochila 5/5 llena: no pudo guardar ${outcome.openedChest.itemName})`
+          ? ` (Mochila llena: no pudo guardar ${outcome.openedChest.itemName})`
           : ` y obtuvo ${outcome.openedChest.itemName}`
         : '';
       io.to(publicRoom.code).emit('system_notice', {
@@ -654,7 +654,7 @@ io.on('connection', (socket) => {
   socket.on('combat_action', (payload) => {
     if (
       !payload ||
-      (!/^tree:\w+$/.test(String(payload.action)) && ![
+      (!/^(tree|item):\w+$/.test(String(payload.action)) && ![
         'attack',
         'luck',
         'special',
@@ -887,9 +887,31 @@ io.on('connection', (socket) => {
     emitItemResult(roomManager.healAtNpc(socket.id, payload.npcId));
   });
 
-  socket.on('forge_item', (payload) => {
-    if (!payload || !isSlot(payload.slot)) return;
-    emitItemResult(roomManager.forgeItem(socket.id, payload.slot));
+  // Phase 37: Bruno's workshop. The details only go to who uses it
+  const emitWorkshop = (result: ReturnType<typeof roomManager.craftItem>) => {
+    if ('error' in result) {
+      socket.emit('workshop_result', { ok: false, text: result.error });
+      return;
+    }
+    const publicRoom = roomManager.toPublicRoom(result.room);
+    io.to(publicRoom.code).emit('room_state', publicRoom);
+    socket.emit('workshop_result', { ok: result.ok, text: result.text, itemId: result.itemId });
+    if (result.notice) socket.to(publicRoom.code).emit('system_notice', { message: result.notice });
+  };
+  socket.on('craft_item', (payload) => {
+    if (payload) emitWorkshop(roomManager.craftItem(socket.id, payload.mats));
+  });
+  socket.on('upgrade_item', (payload) => {
+    if (!payload || typeof payload.itemId !== 'string') return;
+    emitWorkshop(roomManager.upgradeItem(socket.id, payload.itemId, payload.dust));
+  });
+  socket.on('salvage_item', (payload) => {
+    if (!payload || typeof payload.itemId !== 'string') return;
+    emitWorkshop(roomManager.salvageItem(socket.id, payload.itemId));
+  });
+  socket.on('buy_recipe', (payload) => {
+    if (!payload || typeof payload.recipeId !== 'string') return;
+    emitWorkshop(roomManager.buyRecipe(socket.id, payload.recipeId));
   });
 
   socket.on('sell_item', (payload) => {
@@ -1225,7 +1247,7 @@ io.on('connection', (socket) => {
     });
     const itemPart = result.chest.itemName
       ? result.chest.inventoryFull
-        ? ` (Mochila 5/5 llena: no pudo guardar ${result.chest.itemName})`
+        ? ` (Mochila llena: no pudo guardar ${result.chest.itemName})`
         : ` y obtuvo ${result.chest.itemName}`
       : '';
     io.to(publicRoom.code).emit('system_notice', {

@@ -1,0 +1,478 @@
+// Phase 37: the workbench of Bruno. Materials and equipment on the left, the table in the middle, the recipe book on the right.
+import {
+  CRAFT,
+  FORGE_MAX_LEVEL,
+  ITEMS_BY_ID,
+  MATERIALS,
+  MATERIAL_LIST,
+  RARITY_COLORS,
+  RARITY_LABELS,
+  RECIPES,
+  SALVAGE_COUNT,
+  areaHub,
+  canCraftRarity,
+  craftedId,
+  curseLiftCost,
+  forgeCap,
+  forgeCostFor,
+  forgeSuccessFor,
+  hasMaterials,
+  isGear,
+  materialEntries,
+  materialsText,
+  recipeOf,
+  sellPrice,
+  sumMaterials,
+  upgradeMaterials,
+  REGION_INFO,
+  type EquipSlot,
+  type MaterialId,
+  type Materials,
+  type PublicPlayerState,
+  type PublicRoomState,
+  type Recipe,
+} from '@tbd/shared';
+import { itemBoxHtml, materialHtml } from './art';
+import { ICON_COIN } from './icons';
+import { equippedIn, escapeHtml, statsLine } from './itemText';
+
+export interface WorkshopCallbacks {
+  onCraft: (mats: Materials) => void;
+  onUpgrade: (itemId: string, dust: number) => void;
+  onSalvage: (itemId: string) => void;
+  onBuyRecipe: (recipeId: string) => void;
+  onLiftCurse: (slot: EquipSlot) => void;
+  onClosed: () => void;
+}
+
+const SLOTS: EquipSlot[] = ['weapon', 'armor', 'amulet'];
+
+/** What a recipe makes: equipment comes out as its crafted version. */
+const resultOf = (r: Recipe): string => (isGear(ITEMS_BY_ID[r.id]) ? craftedId(r.id) : r.id);
+
+export class WorkshopModal {
+  private overlayEl: HTMLElement | null = null;
+  private open = false;
+  private room: PublicRoomState | null = null;
+  private playerId: string | null = null;
+  /** On the table: materials to craft with, or one item to improve. */
+  private mats: Materials = {};
+  private itemId: string | null = null;
+  private dust = 0;
+  private confirmSalvage = false;
+  private message: { ok: boolean; text: string } | null = null;
+  private dragging = false;
+
+  constructor(private readonly cb: WorkshopCallbacks) {}
+
+  public isOpen(): boolean {
+    return this.open;
+  }
+
+  public show(room: PublicRoomState, myPlayerId: string | null): void {
+    this.open = true;
+    this.mats = {};
+    this.itemId = null;
+    this.dust = 0;
+    this.confirmSalvage = false;
+    this.message = null;
+    this.render(room, myPlayerId);
+  }
+
+  public hide(): void {
+    if (!this.open) return;
+    this.open = false;
+    this.dragging = false;
+    this.overlayEl?.remove();
+    this.overlayEl = null;
+    this.cb.onClosed();
+  }
+
+  /** Answer of the server to the last button. */
+  public setResult(result: { ok: boolean; text: string }): void {
+    if (!this.open) return;
+    this.message = result;
+    this.redraw();
+  }
+
+  public render(room: PublicRoomState | null, myPlayerId: string | null): void {
+    if (!this.open || !room || !myPlayerId) return;
+    this.room = room;
+    this.playerId = myPlayerId;
+    if (room.phase !== 'playing' || !this.me()) {
+      this.hide();
+      return;
+    }
+    this.redraw();
+  }
+
+  private me(): PublicPlayerState | undefined {
+    return this.room?.players.find((p) => p.id === this.playerId);
+  }
+
+  private worn(me: PublicPlayerState, id: string): EquipSlot | null {
+    return SLOTS.find((s) => equippedIn(me, s) === id) ?? null;
+  }
+
+  private redraw(): void {
+    const me = this.me();
+    // A new state must not take the thing out of the hand that drags it
+    if (!this.room || !me || this.dragging) return;
+    // What is on the table can be gone by now
+    if (!hasMaterials(me.materials, this.mats)) this.mats = {};
+    if (this.itemId && !this.worn(me, this.itemId) && (me.inventory?.[this.itemId] ?? 0) <= 0) {
+      this.itemId = null;
+      this.confirmSalvage = false;
+    }
+    this.dust = Math.min(this.dust, me.materials?.polvo ?? 0);
+
+    if (!this.overlayEl) {
+      this.overlayEl = document.createElement('div');
+      this.overlayEl.id = 'workshop-overlay';
+      this.overlayEl.className = 'modal-overlay';
+      document.body.appendChild(this.overlayEl);
+      this.bind(this.overlayEl);
+    }
+    const scroll = [...this.overlayEl.querySelectorAll('.ws-col, .modal-card')].map((c) => c.scrollTop);
+    this.overlayEl.innerHTML = `
+      <div class="modal-card ws-card" role="dialog" aria-modal="true" aria-labelledby="ws-title">
+        <div class="modal-header">
+          <div>
+            <div class="modal-kicker">Herrero Bruno</div>
+            <h2 id="ws-title" class="modal-title">Taller</h2>
+          </div>
+          <span class="gold-badge stat-row-inline">${ICON_COIN} ${me.gold ?? 0} monedas</span>
+        </div>
+        <div class="ws-grid">
+          <section class="ws-col ws-bag" aria-label="Materiales y equipo">${this.bagHtml(me)}</section>
+          <section class="ws-col ws-table" aria-label="Mesa de trabajo">${this.itemId ? this.itemHtml(me, this.itemId) : this.craftHtml(me)}</section>
+          <section class="ws-col ws-book" aria-label="Libro de recetas">${this.bookHtml(me)}</section>
+        </div>
+        <div class="modal-footer" style="justify-content: flex-end;">
+          <button type="button" class="btn" data-do="close">Cerrar taller</button>
+        </div>
+      </div>`;
+    this.overlayEl.querySelectorAll('.ws-col, .modal-card').forEach((c, i) => (c.scrollTop = scroll[i] ?? 0));
+  }
+
+  // ---------------------------------------------------------------- left: materials and equipment
+
+  private bagHtml(me: PublicPlayerState): string {
+    const mats = MATERIAL_LIST.filter((m) => (me.materials?.[m.id] ?? 0) > 0);
+    const cells = mats
+      .map((m) => {
+        const left = (me.materials?.[m.id] ?? 0) - (this.mats[m.id] ?? 0);
+        return `<button type="button" class="ws-cell${left <= 0 ? ' used' : ''}" draggable="${left > 0}" data-mat="${m.id}" style="--rar:${RARITY_COLORS[m.rarity]}" title="${escapeHtml(`${m.name} (${RARITY_LABELS[m.rarity]}). ${m.where}`)}">
+          ${materialHtml(m.id, 'ws-pic')}<span class="ws-count">${left}</span><span class="ws-cell-name">${escapeHtml(m.name)}</span>
+        </button>`;
+      })
+      .join('');
+    const gear = [
+      ...SLOTS.map((s) => ({ id: equippedIn(me, s), worn: true })),
+      ...Object.entries(me.inventory ?? {}).filter(([, n]) => n > 0).map(([id]) => ({ id: id as string | null, worn: false })),
+    ].filter((g): g is { id: string; worn: boolean } => Boolean(g.id && isGear(ITEMS_BY_ID[g.id])));
+    const rows = gear
+      .map(({ id, worn }) => {
+        const def = ITEMS_BY_ID[id];
+        const level = me.itemUpgrades?.[id] ?? 0;
+        return `<button type="button" class="ws-item${this.itemId === id ? ' active' : ''}" draggable="true" data-item="${id}" style="--rar:${RARITY_COLORS[def.rarity]}">
+          ${itemBoxHtml(id)}<span class="ws-item-name">${escapeHtml(def.name)}${level ? ` +${level}` : ''}</span>${worn ? '<span class="ws-worn">Puesto</span>' : ''}
+        </button>`;
+      })
+      .join('');
+    return `
+      <h3>Materiales</h3>
+      ${cells ? `<div class="ws-cells">${cells}</div>` : '<p class="ws-note">Aún no tienes. Los sueltan los enemigos, los cofres y los secretos.</p>'}
+      <h3>Equipo</h3>
+      ${rows || '<p class="ws-note">No tienes equipo.</p>'}`;
+  }
+
+  // ---------------------------------------------------------------- middle: the table
+
+  private messageHtml(): string {
+    return this.message ? `<p class="ws-message ${this.message.ok ? 'ok' : 'bad'}" role="status">${escapeHtml(this.message.text)}</p>` : '';
+  }
+
+  private craftHtml(me: PublicPlayerState): string {
+    const placed = materialEntries(this.mats);
+    const slots = Array.from({ length: CRAFT.slots }, (_, i) => {
+      const at = placed[i];
+      if (!at) return '<div class="ws-slot empty" data-drop="mat"><span>Material</span></div>';
+      const m = MATERIALS[at[0]];
+      return `<div class="ws-slot" data-drop="mat" style="--rar:${RARITY_COLORS[m.rarity]}">
+        ${materialHtml(m.id, 'ws-pic')}<span class="ws-count">${at[1]}</span><span class="ws-cell-name">${escapeHtml(m.name)}</span>
+        <div class="ws-step"><button type="button" class="btn btn-secondary btn-sm" data-less="${m.id}" aria-label="Quitar 1 ${escapeHtml(m.name)}">−</button><button type="button" class="btn btn-secondary btn-sm" data-more="${m.id}" aria-label="Poner 1 ${escapeHtml(m.name)}">+</button></div>
+      </div>`;
+    }).join('');
+    const ready = sumMaterials(this.mats) >= CRAFT.minToTry;
+    const recipe = ready ? recipeOf(this.mats) : null;
+    const known = recipe && me.recipes?.includes(recipe.id) ? recipe : null;
+    const capped = known && !canCraftRarity(ITEMS_BY_ID[known.id].rarity, this.room?.visitedRegions);
+    return `
+      <div class="ws-item-slot empty" data-drop="item"><span>Arrastra o toca un objeto para mejorarlo o desguazarlo</span></div>
+      <div class="ws-slots">${slots}</div>
+      ${
+        known
+          ? this.previewHtml(resultOf(known))
+          : ready
+            ? '<p class="ws-note">Combinación desconocida. Si no es una receta, pierdes la mitad de los materiales.</p>'
+            : '<p class="ws-note">Toca materiales para ponerlos aquí, o una receta de tu libro.</p>'
+      }
+      ${capped ? '<p class="ws-note">Para fabricar algo épico o mejor hay que visitar un mundo más difícil.</p>' : ''}
+      ${this.messageHtml()}
+      <div class="ws-actions">
+        ${ready && !capped ? '<button type="button" class="btn" data-do="craft">⚒️ Fabricar</button>' : ''}
+        ${placed.length ? '<button type="button" class="btn btn-secondary" data-do="clear">Vaciar</button>' : ''}
+      </div>`;
+  }
+
+  private previewHtml(id: string): string {
+    const def = ITEMS_BY_ID[id];
+    return `<div class="ws-preview" style="--rar:${RARITY_COLORS[def.rarity]}">
+      ${itemBoxHtml(id)}
+      <div><strong>${escapeHtml(def.name)}</strong>
+        ${isGear(def) ? `<div class="item-stats-line">${escapeHtml(statsLine(def))}</div>` : ''}
+        <div class="shop-item-desc">${escapeHtml(def.trait ?? def.description)}</div></div>
+    </div>`;
+  }
+
+  private itemHtml(me: PublicPlayerState, id: string): string {
+    const def = ITEMS_BY_ID[id];
+    const level = me.itemUpgrades?.[id] ?? 0;
+    const cap = forgeCap(this.room?.visitedRegions);
+    const slot = this.worn(me, id);
+    const cursed = slot && def.rarity === 'maldita' && !(me.cursesLifted ?? []).includes(id);
+    const gold = me.gold ?? 0;
+    let upgrade = '';
+    let button = '';
+    if (level < cap) {
+      const need = upgradeMaterials(def.rarity, level + 1);
+      const cost = forgeCostFor(def.rarity, level + 1, me.subclass);
+      const bruno = me.brunoUpgrades ?? 0;
+      const base = forgeSuccessFor(level, me.subclass, bruno);
+      const dustOwned = Math.min(CRAFT.dustMax, me.materials?.polvo ?? 0, Math.ceil((100 - base) / CRAFT.dustBonus));
+      const dust = Math.min(this.dust, dustOwned);
+      const cells = materialEntries(need)
+        .map(([m, n]) => {
+          const have = me.materials?.[m] ?? 0;
+          return `<div class="ws-slot need${have < n ? ' missing' : ''}" style="--rar:${RARITY_COLORS[MATERIALS[m].rarity]}">${materialHtml(m, 'ws-pic')}<span class="ws-count">${have}/${n}</span><span class="ws-cell-name">${escapeHtml(MATERIALS[m].name)}</span></div>`;
+        })
+        .join('');
+      const missing = !hasMaterials(me.materials, need) ? 'Te faltan materiales.' : gold < cost ? `Te faltan ${cost - gold} monedas.` : '';
+      upgrade = `
+        <div class="ws-next"><span>+${level}: ${escapeHtml(statsLine(def, level, me.subclass))}</span><strong>+${level + 1}: ${escapeHtml(statsLine(def, level + 1, me.subclass))}</strong></div>
+        <div class="ws-slots">${cells}</div>
+        ${
+          dustOwned > 0
+            ? `<div class="ws-dust">${materialHtml('polvo', 'ws-pic-s')} Polvo de estrella: +${CRAFT.dustBonus}% cada uno
+                <span class="ws-step">${Array.from({ length: dustOwned + 1 }, (_, n) => `<button type="button" class="btn btn-sm ${n === dust ? '' : 'btn-secondary'}" data-dust="${n}">${n}</button>`).join('')}</span></div>`
+            : ''
+        }
+        <p class="ws-odds">Éxito <strong>${forgeSuccessFor(level, me.subclass, bruno, dust)}%</strong>${bruno > 0 ? ` · Amistad con Bruno +${Math.min(CRAFT.brunoMax, bruno * CRAFT.brunoBonus)}%` : ''}</p>
+        ${missing ? `<p class="ws-note">${missing}</p>` : forgeSuccessFor(level, me.subclass, bruno, dust) < 100 ? '<p class="ws-note">Si falla, pierdes el oro y los materiales. El objeto se queda igual.</p>' : ''}`;
+      button = missing ? '' : `<button type="button" class="btn" data-do="upgrade">⬆️ Mejorar (${cost})</button>`;
+    } else {
+      upgrade = `<div class="ws-next"><strong>${escapeHtml(statsLine(def, level, me.subclass))}</strong></div>
+        <p class="ws-note">${level >= FORGE_MAX_LEVEL ? 'Mejora máxima alcanzada.' : `Límite actual: +${cap}. Visita un mundo más difícil para subir más.`}</p>`;
+    }
+    const [min, max] = SALVAGE_COUNT[def.rarity];
+    const coins = Math.floor(sellPrice(def.rarity) * CRAFT.salvageGold);
+    const curse = curseLiftCost(me.level ?? 1);
+    return `
+      <div class="ws-item-slot" data-drop="item" style="--rar:${RARITY_COLORS[def.rarity]}">
+        ${itemBoxHtml(id)}
+        <div><strong>${escapeHtml(def.name)}${level ? ` +${level}` : ''}</strong><div class="shop-item-desc">${RARITY_LABELS[def.rarity]}${def.trait ? ` · ${escapeHtml(def.trait)}` : ''}</div></div>
+        <button type="button" class="btn btn-secondary btn-sm" data-do="take" aria-label="Quitar de la mesa">✕</button>
+      </div>
+      ${upgrade}
+      ${
+        this.confirmSalvage
+          ? `<p class="item-curse-warn">¿Desguazar ${escapeHtml(def.name)}? El objeto desaparece. Te da ${min}-${max} materiales${def.rarity === 'legendario' ? ', 1 Polvo de estrella' : ''} y ${coins} monedas.</p>`
+          : ''
+      }
+      ${this.messageHtml()}
+      <div class="ws-actions">
+        ${this.confirmSalvage ? '' : button}
+        ${
+          slot
+            ? ''
+            : this.confirmSalvage
+              ? '<button type="button" class="btn btn-danger" data-do="salvage-yes">Sí, desguazar</button><button type="button" class="btn btn-secondary" data-do="salvage-no">Cancelar</button>'
+              : '<button type="button" class="btn btn-secondary" data-do="salvage">🔧 Desguazar</button>'
+        }
+        ${cursed ? `<button type="button" class="btn btn-secondary" data-do="curse" ${gold < curse ? 'disabled' : ''}>Romper maldición (${curse})</button>` : ''}
+      </div>
+      ${slot ? '<p class="ws-note">Para desguazarlo, quítatelo antes.</p>' : ''}`;
+  }
+
+  // ---------------------------------------------------------------- right: the recipe book
+
+  private bookHtml(me: PublicPlayerState): string {
+    const known = new Set(me.recipes ?? []);
+    const visited = new Set((this.room?.visitedRegions ?? []).map(areaHub));
+    const part = (title: string, list: Recipe[]): string => {
+      if (list.length === 0) return '';
+      const mine = list.filter((r) => known.has(r.id));
+      return `<h3>${escapeHtml(title)} <small>${mine.length}/${list.length}</small></h3>${[...mine, ...list.filter((r) => !known.has(r.id))].map((r) => this.recipeHtml(me, r, known.has(r.id))).join('')}`;
+    };
+    const worlds = [...new Set(RECIPES.map((r) => r.world))].filter(Boolean);
+    const secret = RECIPES.filter((r) => !r.world);
+    const found = secret.filter((r) => known.has(r.id));
+    return `${worlds
+      .map((w) => part(REGION_INFO[w]?.short ?? REGION_INFO[w]?.name ?? w, RECIPES.filter((r) => r.world === w && (visited.has(w) || known.has(r.id)))))
+      .join('')}
+      <h3>Secretas <small>${found.length}/${secret.length}</small></h3>
+      ${found.map((r) => this.recipeHtml(me, r, true)).join('')}
+      ${found.length < secret.length ? '<p class="ws-note">Nadie vende estos planos. Prueba combinaciones en la mesa.</p>' : ''}`;
+  }
+
+  private recipeHtml(me: PublicPlayerState, r: Recipe, known: boolean): string {
+    const id = resultOf(r);
+    const def = ITEMS_BY_ID[id];
+    const color = RARITY_COLORS[def.rarity];
+    if (!known) {
+      const price = CRAFT.planPrice[def.rarity];
+      return `<div class="ws-recipe locked" style="--rar:${color}">
+        ${itemBoxHtml(id)}
+        <div class="ws-recipe-text"><strong>${escapeHtml(def.name)}</strong><span>📘 ${escapeHtml(r.where)}</span></div>
+        ${r.source.type === 'bruno' ? `<button type="button" class="btn btn-sm" data-buy="${r.id}" ${(me.gold ?? 0) < price ? 'disabled' : ''}>${price} monedas</button>` : ''}
+      </div>`;
+    }
+    const can = hasMaterials(me.materials, r.mats);
+    return `<button type="button" class="ws-recipe${can ? ' can' : ''}" data-recipe="${r.id}" style="--rar:${color}" title="${escapeHtml(def.trait ?? def.description)}">
+      ${itemBoxHtml(id)}
+      <span class="ws-recipe-text"><strong>${escapeHtml(def.name)}</strong><span class="ws-needs">${materialEntries(r.mats)
+        .map(([m, n]) => `<span class="${(me.materials?.[m] ?? 0) < n ? 'missing' : ''}" title="${escapeHtml(MATERIALS[m].name)}">${materialHtml(m, 'ws-pic-s')}${n}</span>`)
+        .join('')}</span></span>
+    </button>`;
+  }
+
+  // ---------------------------------------------------------------- actions
+
+  private putMaterial(id: MaterialId): void {
+    const me = this.me();
+    if (!me) return;
+    this.itemId = null;
+    this.confirmSalvage = false;
+    this.message = null;
+    const now = this.mats[id] ?? 0;
+    if (!now && materialEntries(this.mats).length >= CRAFT.slots) this.message = { ok: false, text: 'La mesa está llena. Quita un material antes.' };
+    else if (now < Math.min(CRAFT.maxPerSlot, me.materials?.[id] ?? 0)) this.mats[id] = now + 1;
+    this.redraw();
+  }
+
+  private putItem(id: string): void {
+    this.itemId = id;
+    this.mats = {};
+    this.dust = 0;
+    this.confirmSalvage = false;
+    this.message = null;
+    this.redraw();
+    this.toTable();
+  }
+
+  /** On a phone the table is above the lists. */
+  private toTable(): void {
+    this.overlayEl?.querySelector('.ws-card')?.scrollTo({ top: 0 });
+  }
+
+  private putRecipe(id: string): void {
+    const me = this.me();
+    const recipe = RECIPES.find((r) => r.id === id);
+    if (!me || !recipe) return;
+    this.itemId = null;
+    this.confirmSalvage = false;
+    const missing = Object.fromEntries(materialEntries(recipe.mats).map(([m, n]) => [m, Math.max(0, n - (me.materials?.[m] ?? 0))])) as Materials;
+    if (sumMaterials(missing) > 0) {
+      this.mats = {};
+      this.message = { ok: false, text: `Para ${ITEMS_BY_ID[recipe.id].name} te falta: ${materialsText(missing)}.` };
+    } else {
+      this.mats = { ...recipe.mats };
+      this.message = null;
+    }
+    this.redraw();
+    this.toTable();
+  }
+
+  private act(what: string): void {
+    const me = this.me();
+    const id = this.itemId;
+    if (!me) return;
+    this.message = null;
+    if (what === 'close') return this.hide();
+    if (what === 'craft') {
+      // The server takes them: a known recipe stays on the table for one more
+      this.cb.onCraft({ ...this.mats });
+      return;
+    }
+    if (what === 'clear') this.mats = {};
+    if (what === 'take') this.itemId = null;
+    if (what === 'salvage') this.confirmSalvage = true;
+    if (what === 'salvage-no') this.confirmSalvage = false;
+    if (id && what === 'upgrade') return this.cb.onUpgrade(id, this.dust);
+    if (id && what === 'salvage-yes') {
+      this.confirmSalvage = false;
+      return this.cb.onSalvage(id);
+    }
+    if (id && what === 'curse') {
+      const slot = this.worn(me, id);
+      if (slot) this.cb.onLiftCurse(slot);
+      return;
+    }
+    this.redraw();
+  }
+
+  /** One listener for the whole window: its content is drawn again after every change. */
+  private bind(el: HTMLElement): void {
+    el.addEventListener('click', (e) => {
+      const btn = e.target instanceof Element ? e.target.closest<HTMLElement>('button') : null;
+      if (!btn) return;
+      const d = btn.dataset;
+      if (d.do) this.act(d.do);
+      else if (d.mat) this.putMaterial(d.mat as MaterialId);
+      else if (d.more) this.putMaterial(d.more as MaterialId);
+      else if (d.less) {
+        const id = d.less as MaterialId;
+        const left = (this.mats[id] ?? 0) - 1;
+        if (left > 0) this.mats[id] = left;
+        else delete this.mats[id];
+        this.message = null;
+        this.redraw();
+      } else if (d.item) this.putItem(d.item);
+      else if (d.recipe) this.putRecipe(d.recipe);
+      else if (d.buy) this.cb.onBuyRecipe(d.buy);
+      else if (d.dust) {
+        this.dust = Number(d.dust);
+        this.redraw();
+      }
+    });
+    // Drag and drop with the mouse; touch screens tap
+    let held: { mat?: string; item?: string } | null = null;
+    el.addEventListener('dragstart', (e) => {
+      const from = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-mat], [data-item]') : null;
+      if (!from) return;
+      held = { mat: from.dataset.mat, item: from.dataset.item };
+      this.dragging = true;
+      e.dataTransfer?.setData('text/plain', held.mat ?? held.item ?? '');
+      el.querySelector('.ws-table')?.classList.add('dropping');
+    });
+    el.addEventListener('dragover', (e) => {
+      if (held && e.target instanceof Element && e.target.closest('.ws-table')) e.preventDefault();
+    });
+    el.addEventListener('drop', (e) => {
+      const onTable = e.target instanceof Element && e.target.closest('.ws-table');
+      const what = held;
+      if (!onTable || !what) return;
+      e.preventDefault();
+      held = null;
+      this.dragging = false;
+      if (what.mat) this.putMaterial(what.mat as MaterialId);
+      else if (what.item) this.putItem(what.item);
+    });
+    el.addEventListener('dragend', () => {
+      held = null;
+      this.dragging = false;
+      this.redraw();
+    });
+  }
+}

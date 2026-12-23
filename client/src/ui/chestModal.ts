@@ -4,11 +4,12 @@ import {
   RARITY_COLORS,
   RARITY_LABELS,
   isGear,
+  type CraftGain,
   type ItemRarity,
 } from '@tbd/shared';
-import { itemBoxHtml } from './art';
+import { itemBoxHtml, materialHtml } from './art';
 import { ICON_COIN } from './icons';
-import { statsLine } from './itemText';
+import { craftGainHtml, statsLine } from './itemText';
 
 export interface ChestLootPayload {
   rarity: ItemRarity;
@@ -17,6 +18,7 @@ export interface ChestLootPayload {
   itemId?: string;
   itemName?: string;
   inventoryFull?: boolean;
+  craft?: CraftGain;
 }
 
 export interface ChestModalCallbacks {
@@ -91,6 +93,7 @@ export class ChestModal {
           <div class="effects-row" style="justify-content:center;">
             <span class="effect-pill effect-gold stat-row-inline">${ICON_COIN} +${loot.gold} monedas</span>
             <span class="effect-pill effect-xp">+${loot.xp} EXP</span>
+            ${craftGainHtml(loot.craft, (id) => materialHtml(id, 'ws-pic-s'))}
           </div>
 
           ${

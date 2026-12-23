@@ -1,7 +1,7 @@
 // Phase 22: every skill a player can take into a fight (class special, race skill, old tree, talents, scrolls).
 import { COMBAT_GROUP_UNLOCK, PLAYER_CLASSES, RACES, RACE_SKILL, SKILL_COOLDOWNS, SKILL_TREE } from './constants.js';
 import { LOADOUT_MAX, SCROLL_SKILLS, TREE_SKILLS_BY_ID, skillRank, skillText, treeOf } from './skills.js';
-import type { ItemRarity, PlayerClass, PublicPlayerState, Race, TreeAction } from './types.js';
+import type { ItemRarity, PlayerClass, PublicPlayerState, Race, TreeAction, ItemAction } from './types.js';
 
 type Owner = Omit<PublicPlayerState, 'catchupMult' | 'aprendiz'>;
 
@@ -20,6 +20,14 @@ export function isTreeAction(action: string): action is TreeAction {
 }
 export function treeActionId(action: TreeAction): string {
   return action.slice('tree:'.length);
+}
+
+/** Phase 37: a fighting item of BATTLE_ITEMS. */
+export function isItemAction(action: string): action is ItemAction {
+  return action.startsWith('item:');
+}
+export function itemActionId(action: ItemAction): string {
+  return action.slice('item:'.length);
 }
 
 /** Actions that need a loadout slot. Míticas do not. */
@@ -72,5 +80,5 @@ export function isRangedAction(action: string, p: { playerClass: PlayerClass; ra
   if (isTreeAction(action)) return Boolean(TREE_SKILLS_BY_ID[treeActionId(action)]?.ranged);
   if (action === 'special') return p.playerClass === 'Wizard';
   if (action === 'skill_race') return p.race === 'Elf';
-  return action === 'skill_pierce' || action === 'bomb' || action === 'spirit';
+  return action === 'skill_pierce' || action === 'bomb' || isItemAction(action) || action === 'spirit';
 }

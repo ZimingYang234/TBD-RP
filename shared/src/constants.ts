@@ -1,3 +1,4 @@
+import { CRAFT, RECIPES, craftedId } from './crafting.js';
 import { SCROLL_ITEMS } from './skills.js';
 import type {
   BossMechanic,
@@ -193,7 +194,7 @@ export const SLOT_PAIR_MULT: Record<SlotSymbol, number> = {
 export const SLOT_MONEDA3_MULT = 4;
 export const SLOT_POTION3_HEAL = 0.5;
 export const SLOT_PRIZE_TABLE: Array<{ combo: string; prize: string }> = [
-  { combo: 'Estrella x3', prize: 'JACKPOT: mítico que te falte (o legendario) + todo el Bote' },
+  { combo: 'Estrella x3', prize: 'JACKPOT: 3 materiales raros + Polvo de estrella + todo el Bote' },
   { combo: 'Moneda x3', prize: 'x4 la apuesta' },
   { combo: 'Gema x3', prize: 'Objeto épico' },
   { combo: 'Espada x3', prize: 'Objeto del botín normal' },
@@ -202,6 +203,8 @@ export const SLOT_PRIZE_TABLE: Array<{ combo: string; prize: string }> = [
   { combo: '2 Espada, Poción o Gema', prize: 'x0.5 la apuesta' },
 ];
 
+/** Phase 37: Uriel and Raphael are off: nobody can win or use them. Saves keep them. */
+export const MYTHICS_ENABLED = false;
 export const MYTHICS: Record<
   MythicId,
   { name: string; title: string; blurb: string }
@@ -355,6 +358,65 @@ const GEAR_LIST: ItemDef[] = [
   gear('brasa_eterna', 'Brasa Eterna', 'amulet', 'epico', 'Tus Quemaduras duran 1 turno más.', { world: 'solceniza' }),
 ];
 
+/** Phase 37: trait texts of the crafted versions that are not just "every percent at 85%". */
+const CRAFTED_TRAITS: Record<string, string> = {
+  weapon_crossbow: '+21% de daño, pero recibes +10% de daño.',
+  armor_light: 'La esquiva perfecta reduce un 47%, pero -3 Defensa. No cambia la triple esquiva del Elfo.',
+  amulet_whistle: 'Una vez por combate, el aliado que baje del 30% de vida recibe -43% del siguiente golpe.',
+  weapon_ice: '21% de que el siguiente golpe del objetivo haga -30%.',
+  capa_ignifuga: 'Tu Calor sube un 43% más despacio. +1 Defensa.',
+  brasa_eterna: 'Tus Quemaduras duran 1 turno más.',
+  weapon_titan_hammer: 'Cada 3er ataque golpea a todos los enemigos al 85%.',
+  amulet_emperor_eye: 'Recargas de habilidades -1 (mínimo 3).',
+};
+
+/** Phase 37: the version of an item made at the workshop: 85% of the good stats, and the bad ones in full. */
+function crafted(base: ItemDef): ItemDef {
+  const cut = (n: number | undefined): number | undefined => (n && n > 0 ? Math.floor(n * CRAFT.power) : n);
+  const def: ItemDef = {
+    ...base,
+    id: craftedId(base.id),
+    name: `${base.name} ⚒`,
+    crafted: true,
+    attackBonus: cut(base.attackBonus),
+    defenseBonus: cut(base.defenseBonus),
+    hpBonus: cut(base.hpBonus),
+    critBonus: cut(base.critBonus),
+    // Suerte goes up 1 by 1: a whole number would cost too much
+    luckBonus: base.luckBonus ? Math.round(base.luckBonus * CRAFT.power * 10) / 10 : base.luckBonus,
+  };
+  const text = base.trait ?? '';
+  def.trait =
+    CRAFTED_TRAITS[base.id] ??
+    text
+      .replace(/(\d+)%/g, (_, n) => `${Math.round(Number(n) * CRAFT.power)}%`)
+      .replace(/\+(\d+) Suerte/, (_, n) => `+${String(Math.round(Number(n) * CRAFT.power * 10) / 10).replace('.', ',')} Suerte`)
+      .replace(/\+(\d+) (Defensa|Vida)/g, (_, n, what) => `+${Math.floor(Number(n) * CRAFT.power)} ${what}`);
+  def.description = def.trait;
+  return def;
+}
+
+/** Phase 37: every piece of equipment with a recipe has a crafted version. They never drop. */
+const CRAFTED_LIST: ItemDef[] = RECIPES.flatMap((r) => GEAR_LIST.filter((g) => g.id === r.id).map(crafted));
+
+/** Part of your max HP that every bomb adds to its dice. */
+export const BOMB_MAXHP_PCT = 0.1;
+
+/** Phase 37: fighting items that only come from recipes. `target`: one enemy, all of them, or yourself. */
+export interface BattleItemDef {
+  target: 'enemy' | 'all' | 'self';
+  dice?: string;
+  /** Status for every enemy hit. */
+  status?: StatusKind;
+  /** Part of the max HP. */
+  heal?: number;
+}
+export const BATTLE_ITEMS: Record<string, BattleItemDef> = {
+  bomba_ignea: { target: 'enemy', dice: '2d6+4', status: 'burn' },
+  bomba_racimo: { target: 'all', dice: '2d6+2' },
+  pocion_sanadora: { target: 'self', heal: 0.6 },
+};
+
 export const ITEMS_BY_ID: Record<string, ItemDef> = {
   ...SCROLL_ITEMS,
   potion: {
@@ -386,7 +448,29 @@ export const ITEMS_BY_ID: Record<string, ItemDef> = {
     rarity: 'comun',
     description: 'Baja 40 de Calor en Solceniza.',
   },
-  ...Object.fromEntries(GEAR_LIST.map((item) => [item.id, item])),
+  // Phase 37: from the workshop
+  bomba_ignea: {
+    id: 'bomba_ignea',
+    name: 'Bomba ígnea',
+    kind: 'consumable',
+    rarity: 'raro',
+    description: 'Inflige 2d6+4 y Quemadura a un enemigo.',
+  },
+  pocion_sanadora: {
+    id: 'pocion_sanadora',
+    name: 'Poción de la Sanadora',
+    kind: 'consumable',
+    rarity: 'raro',
+    description: 'Cura un 60% de tu Vida máxima.',
+  },
+  bomba_racimo: {
+    id: 'bomba_racimo',
+    name: 'Bomba de racimo',
+    kind: 'consumable',
+    rarity: 'epico',
+    description: 'Inflige 2d6+2 a todos los enemigos.',
+  },
+  ...Object.fromEntries([...GEAR_LIST, ...CRAFTED_LIST].map((item) => [item.id, item])),
 };
 
 export function isGear(def: ItemDef | undefined): boolean {
@@ -444,7 +528,7 @@ export function dropOddsForTier(tier: number): [number, number, number, number] 
 /** Chests/minigames: a "legendario" result gives an épico item plus this gold. */
 export const CHEST_LEGENDARY_GOLD = 100;
 
-/** Forge. */
+/** Upgrades (the Forja until Phase 37). */
 export const FORGE_MAX_LEVEL = 5;
 export const FORGE_BASE_COST: Record<ItemRarity, number> = {
   comun: 20,
@@ -456,12 +540,14 @@ export const FORGE_BASE_COST: Record<ItemRarity, number> = {
 };
 /** Success chance in percent for +1..+5. */
 export const FORGE_SUCCESS_PCT = [100, 85, 70, 55, 40];
-export const FORGE_WEAPON_DMG_PER_LEVEL = 0.03;
-export const FORGE_ARMOR_DEF_PER_LEVEL = 1;
+export const FORGE_WEAPON_DMG_PER_LEVEL = 0.05;
+export const FORGE_ARMOR_DEF_PER_LEVEL = 1.5;
 export const FORGE_AMULET_LUCK_PER_LEVEL = 1;
 export function forgeCost(rarity: ItemRarity, nextLevel: number): number {
   return FORGE_BASE_COST[rarity] * nextLevel;
 }
+/** Phase 37: 2 = the armor on this save already counts 1.5 Defensa per level (before it was 1). */
+export const FORGE_VERSION = 2;
 /** Selling pays half of the Forge base cost. */
 export function sellPrice(rarity: ItemRarity): number {
   return Math.floor(FORGE_BASE_COST[rarity] / 2);
@@ -620,7 +706,7 @@ export const SUBCLASSES: Record<
   summoner: { name: 'Invocador', race: 'Elf', archetype: 'Wizard', perk: 'Un espíritu te ayuda: cada 3 turnos tuyos golpea a un enemigo al azar con el 60% de tu daño.' },
   dancer: { name: 'Bailarín', race: 'Elf', archetype: 'Rogue', perk: 'Tras una esquiva perfecta tu próximo golpe hace +40% y la barra Dúo sube +10.' },
   guardian: { name: 'Guardián', race: 'Dwarf', archetype: 'Fighter', perk: '+10% de vida máxima. Con Provocar activo, tus aliados reciben -15% de daño.' },
-  forgemaster: { name: 'Forjador', race: 'Dwarf', archetype: 'Fighter', perk: 'La Forja cuesta -25%, +15 puntos de éxito y sus mejoras valen x1.5.' },
+  forgemaster: { name: 'Forjador', race: 'Dwarf', archetype: 'Fighter', perk: 'Mejorar en el Taller cuesta -25%, +15 puntos de éxito y sus mejoras valen x1.5.' },
   berserker: { name: 'Berserker', race: 'Dwarf', archetype: 'Fighter', perk: '+1% de daño por cada 2% de vida que te falta (máx. +40%). Bajo 30% de vida, te curas el 10% del daño que haces.' },
 };
 
@@ -673,9 +759,18 @@ export function forgeCostFor(rarity: ItemRarity, nextLevel: number, subclass?: S
   const base = forgeCost(rarity, nextLevel);
   return subclass === 'forgemaster' ? Math.round(base * (1 - RACE_TUNING.forgeCostCut)) : base;
 }
-export function forgeSuccessFor(level: number, subclass?: SubclassId | null): number {
+export function forgeSuccessFor(level: number, subclass?: SubclassId | null, bruno = 0, dust = 0): number {
   const base = FORGE_SUCCESS_PCT[level] ?? 0;
-  return subclass === 'forgemaster' ? Math.min(100, base + RACE_TUNING.forgeSuccessBonus) : base;
+  const bonus =
+    (subclass === 'forgemaster' ? RACE_TUNING.forgeSuccessBonus : 0) +
+    Math.min(CRAFT.brunoMax, bruno * CRAFT.brunoBonus) +
+    Math.min(CRAFT.dustMax, dust) * CRAFT.dustBonus;
+  return Math.min(100, base + bonus);
+}
+/** Defensa of an armor or Suerte of an amulet at an upgrade level. */
+export function forgeStat(kind: string, level: number, subclass?: SubclassId | null): number {
+  const per = kind === 'armor' ? FORGE_ARMOR_DEF_PER_LEVEL : kind === 'amulet' ? FORGE_AMULET_LUCK_PER_LEVEL : 0;
+  return Math.round(level * per * forgeBonusMult(subclass));
 }
 export function forgeBonusMult(subclass?: SubclassId | null): number {
   return subclass === 'forgemaster' ? RACE_TUNING.forgeBonusMult : 1;
@@ -1752,6 +1847,10 @@ export function forgeCap(visited: readonly string[] | undefined): number {
 }
 /** Phase 21B: in worlds up to this tier drops are at most raro (except the boss legendary and the exclusive item). */
 export const RARO_CAP_MAX_TIER = 1;
+/** Phase 37: can the workshop make this rarity yet? Legendarios need épico, and the materials of a boss. */
+export function canCraftRarity(rarity: ItemRarity, visited: readonly string[] | undefined): boolean {
+  return rarity === 'comun' || rarity === 'raro' || highestTier(visited) > RARO_CAP_MAX_TIER;
+}
 
 /** Phase 21B: one-time rebalance of saves from before it. */
 export const BALANCE_VERSION = 1;
@@ -1984,7 +2083,7 @@ export const DISCOVER_BOSS_PREFIX = 'boss:';
 export const DISCOVER_ELITE_PREFIX = 'elite:';
 export const DISCOVER_ENEMY_PREFIX = 'enemy:';
 /** Items that count for the collection (all gear). */
-export const COLLECTION_ITEM_IDS: string[] = Object.keys(ITEMS_BY_ID).filter((id) => isGear(ITEMS_BY_ID[id]));
+export const COLLECTION_ITEM_IDS: string[] = Object.keys(ITEMS_BY_ID).filter((id) => isGear(ITEMS_BY_ID[id]) && !ITEMS_BY_ID[id].crafted);
 /** Rewards at 25/50/75/100% of the items found. */
 export const COLLECTION_REWARDS: Array<{ pct: number; gold: number; goldenTokens: number }> = [
   { pct: 25, gold: 100, goldenTokens: 0 },
