@@ -444,3 +444,25 @@ Move the quest text out of the sidebar into a classic RPG quest tracker over the
 **Updates:** a counter that changes flashes and ticks up; a finished objective gets a checkmark animation then fades out after 2 s; a finished quest shows a big centre toast "¡Misión completada!" with the reward, and objective completions a smaller "¡Objetivo completado!".
 **Interaction:** clicking a quest opens the quest log on that quest; L toggles the tracker (remembered); it fades to 25% while a player stands under it; hidden during fights, the big map and full-screen menus.
 **Sidebar:** remove the quest text block from the sidebar (party cards and buttons stay). Boss keys move to a small key row under the minimap with the key pictures (Phase 25 art ids `key_*`, `monster_key`); the map rule moves into the existing map name banner/tooltip.
+
+## PHASE 40: PODER INSTEAD OF DICE, STAT BARS, NICER WORKBENCH AND THE Q MENU
+Dice text ("2d6+3") is messy. Weapons get a power number and every item shows its stats as bars.
+**New damage rules.**
+- Every weapon (and `DEFAULT_WEAPON_DICE`) gets `power` instead of `dice`: 1d8→5, 1d10→6, 2d6→7, 2d8→9, 3d6→11 (`POWER_BY_RARITY` replaces `weaponDice`; crafted items keep their 85%).
+- The +1d6 every 5 levels becomes +0.7 Poder per level, smooth.
+- Hit damage = (weapon Poder + 0.7 × level + class mod + 5% max HP) × (1 + ATK × 0.02) × bonuses × a random factor of **±10%** (0.9-1.1). Bombs and other dice items: 2d6+4→Poder 11, 2d6+2→9, 2d6→7, with the same ±10%.
+- Update `combatGuide` previews, the simulations, saves (old `damageDice` ignored) and every text. Numbers stay at today's scale.
+- The 2d6 attack roll (miss on 3 or less, crit on 11 or more) stays, but never shows dice: show "Fallo", "Golpe" or "¡Crítico!", and the attack tip says "8% de fallar · 8% de crítico" (with item bonuses added).
+- Remove every "d6" and "dado" text from the UI and the Grimorio (the Dado Cargado item keeps its name).
+**Stats as bars** on item cards in the inventory, shop, workbench, loot popups and the Grimorio: one row per stat with an icon, a bar and the number (⚔️ Poder, 🛡️ Defensa, ❤️ Vida, 🍀 Suerte, 🎯 Crítico). A full bar = the best value of that stat on any item in the game (computed from the item list). Next to each stat, compared with what you have equipped in that slot: green ▲ +4 or red ▼ −2.
+**Workbench.**
+- Mejorar shows Before → After for each bar with the gain highlighted, and the item level as stars ★★★☆☆ instead of +3.
+- Upgrade animation (~1.2 s): hammer hits the item, sparks fly, then it glows in its rarity colour on success, or a crack and smoke on failure, then the result line.
+- Fabricar shows the result preview card (picture, rarity border, bars, traits) before crafting. Crafting animation (~1.2 s): the materials fly into the anvil and the item pops out with its rarity glow.
+- Low quality or `prefers-reduced-motion`: a short flash only.
+**Q menu (Personaje).** **Q** opens one big screen (if Q is already used, move that action and tell the user):
+- Your character in the middle: portrait, name, title, level and EXP bar.
+- The 3 equipped slots around it, click to swap; all your stats as bars, including "Daño por golpe 22-26", Defensa with its damage reduction %, crit and Suerte.
+- Talents (open the tree, points left) and the 4 loadout skills.
+- Collection progress and titles (choose the title shown under your name).
+- Your stats and buttons that are in the sidebar now (combat, boss, inventory and similar) move here. The sidebar keeps only the party cards.
