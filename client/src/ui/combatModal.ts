@@ -11,6 +11,7 @@ import {
   DUO_BAR_MAX,
   DUO_PROMPT_MS,
   ITEMS_BY_ID,
+  isGear,
   ADVICE_DEFAULT_MAX_LEVEL,
   COMBAT_GROUP_UNLOCK,
   TURN_INPUT_LOCK_MS,
@@ -36,7 +37,7 @@ import {
   STATUS_DEFS,
   losesTurn,
   FX_LEVEL_BANNER_MS,
-  titleForLevel,
+  titleOf,
   FX_TURN_BANNER_MS,
   TRAP_LABELS,
   trapOfAction,
@@ -71,13 +72,14 @@ import {
   type DamageReductionInfo,
 } from '@tbd/shared';
 import { ICON_HEART, ICON_LUCK, ICON_POTION, ICON_RAPHAEL, ICON_SHIELD, ICON_SWORD, ICON_URIEL } from './icons';
-import { craftGainHtml, statsLine } from './itemText';
+import { craftGainHtml } from './itemText';
+import { statBarsHtml } from './statBars';
 import { artHtml, characterHtml, itemBoxHtml, itemHtml, materialHtml, preloadArt, statusHtml } from './art';
 import { actionEffect, dazeInner, floatNumber, lostTurnEffect, fxReduced, lunge, shakePortrait, showBanner, type ActionFx, type FloatKind } from './combatFx';
 
 /** Phase 7: the 4 big + 2 small buttons (same place and color every turn). */
 const GROUP_INFO: Record<CombatGroup, { label: string; icon: string; tip: string }> = {
-  attack: { label: 'Atacar', icon: ICON_SWORD, tip: 'Golpe con tu arma. 2d6: con 3 o menos fallas, con 11 o más es crítico.' },
+  attack: { label: 'Atacar', icon: ICON_SWORD, tip: 'Golpe con tu arma.' },
   skills: { label: 'Habilidades', icon: '✦', tip: 'Las que elegiste para este combate.' },
   luck: { label: 'Suerte', icon: ICON_LUCK, tip: '50%: daño multiplicado por tu racha; si fallas pierdes un poco de vida.' },
   defend: { label: 'Defender', icon: ICON_SHIELD, tip: 'Recibes un 20% menos de daño hasta tu próximo turno.' },
@@ -376,7 +378,7 @@ export class CombatModal {
             <span class="bt-lv">Nv.${p.level ?? 1}</span>
             ${p.aprendiz && !foe ? `<span class="aprendiz-badge" title="Va 4+ niveles por detrás: gana más EXP, pega más fuerte y recibe menos daño.">x${p.catchupMult ?? 1} EXP</span>` : ''}
           </div>
-          ${titleForLevel(p.level ?? 1) ? `<div class="player-title">${titleForLevel(p.level ?? 1)}</div>` : ''}
+          ${titleOf(p) ? `<div class="player-title">${titleOf(p)}</div>` : ''}
           <div class="hp-bar"><div class="hp-fill${foe ? ' enemy-hp' : ''}${hpCls(pct)}" style="width:${pct}%"></div></div>
           ${this.statusIconsHtml(statuses)}
           <div class="bt-hp-text">${ICON_HEART} ${p.hp}/${p.maxHp} · <span title="${this.escapeHtml(this.defenseLabel(heatDefense(p.ac, p.heat)))}">${ICON_SHIELD} ${heatDefense(p.ac, p.heat)}</span>${foe ? ` · ${ICON_SWORD} ${p.attackMod}` : ''}${isDefending ? ' · 🛡️ Defiende' : ''}</div>
@@ -885,7 +887,7 @@ export class CombatModal {
           <div class="cc-options bt-options">
             <label class="cc-toggle"><input type="checkbox" id="cc-confirm-toggle" ${this.confirmActions() ? 'checked' : ''}/> Confirmar</label>
             <label class="cc-toggle"><input type="checkbox" id="cc-advice-toggle" ${this.adviceOn(myLevel) ? 'checked' : ''}/> Consejo</label>
-            <button type="button" id="cc-details-btn" class="btn btn-sm btn-secondary">${this.showDetails ? 'Ocultar dados' : 'Dados'}</button>
+            <button type="button" id="cc-details-btn" class="btn btn-sm btn-secondary">${this.showDetails ? 'Ocultar detalles' : 'Detalles'}</button>
             ${canSkip ? `<button type="button" id="combat-skip-btn" class="btn btn-sm btn-secondary">Saltar turno (Líder)</button>` : ''}
           </div>
         </div>
@@ -1386,7 +1388,7 @@ export class CombatModal {
     if (!roll) {
       return `
         <div class="dice-placeholder">
-          Elige una acción para lanzar los dados del turno.
+          Elige una acción para tu turno.
         </div>
       `;
     }
@@ -1479,18 +1481,15 @@ export class CombatModal {
       roll.actorKind === 'enemy' && roll.critical
         ? '¡GOLPE PESADO!'
         : roll.critical
-          ? '¡CRÍTICO!'
+          ? '¡Crítico!'
           : roll.fumble
-            ? '¡FALLO!'
+            ? 'Fallo'
             : roll.hit
-              ? '¡GOLPE CERTERO!'
-              : '¡FALLÓ!';
-    const dice = roll.dice ?? [0, 0];
+              ? 'Golpe'
+              : 'Fallo';
 
     return `
       <div class="dice-visual-row">
-        <div class="die-box die-d20 ${outcomeCls}" data-die="0">${dice[0] || '?'}</div>
-        <div class="die-box die-d20 ${outcomeCls}" data-die="1">${dice[1] || '?'}</div>
         ${
           roll.hit
             ? `<div class="die-box die-dmg" id="anim-die-dmg">${roll.damageTotal ?? '?'}</div>`
@@ -1515,34 +1514,23 @@ export class CombatModal {
       this.diceTimer = null;
     }
 
-    const dieEls = Array.from(this.overlayEl?.querySelectorAll<HTMLElement>('[data-die]') ?? []);
     const dmgEl = this.overlayEl?.querySelector<HTMLElement>('#anim-die-dmg');
-    if (dieEls.length === 0 && !dmgEl) return;
+    if (!dmgEl) return;
 
-    dieEls.forEach((el) => el.classList.add('rolling'));
-    dmgEl?.classList.add('rolling');
+    dmgEl.classList.add('rolling');
 
     let ticks = 0;
     this.diceTimer = window.setInterval(() => {
       ticks += 1;
-      dieEls.forEach((el) => {
-        el.textContent = String(Math.floor(Math.random() * 6) + 1);
-      });
-      if (dmgEl) dmgEl.textContent = String(Math.floor(Math.random() * 10) + 1);
+      dmgEl.textContent = String(Math.floor(Math.random() * 10) + 1);
 
       if (ticks >= 7) {
         if (this.diceTimer !== null) {
           window.clearInterval(this.diceTimer);
           this.diceTimer = null;
         }
-        dieEls.forEach((el, idx) => {
-          el.classList.remove('rolling');
-          el.textContent = String(roll.dice?.[idx] ?? '?');
-        });
-        if (dmgEl) {
-          dmgEl.classList.remove('rolling');
-          dmgEl.textContent = String(roll.damageTotal ?? roll.healAmount ?? '?');
-        }
+        dmgEl.classList.remove('rolling');
+        dmgEl.textContent = String(roll.damageTotal ?? roll.healAmount ?? '?');
       }
     }, 55);
   }
@@ -1553,7 +1541,7 @@ export class CombatModal {
     this.playBossDownFx(this.pendingOutcome);
     const roll = this.pendingOutcome.lastRoll ?? null;
     const hasDice = Boolean(
-      roll && (roll.dice !== undefined || roll.damageTotal !== undefined || roll.healAmount !== undefined)
+      roll && (roll.damageTotal !== undefined || roll.healAmount !== undefined)
     );
     if (hasDice && roll) {
       const overlay = this.ensureOverlay();
@@ -1793,7 +1781,7 @@ export class CombatModal {
             ${itemBoxHtml(drop.itemId)}
             <div class="loot-kicker" style="color:${color}">${RARITY_LABELS[drop.rarity]}</div>
             <div class="loot-name" style="color:${color}">${this.escapeHtml(drop.itemName)}</div>
-            ${def ? `<div class="item-stats-line">${this.escapeHtml(statsLine(def))}</div>` : ''}
+            ${isGear(def) ? statBarsHtml(def, outcome.room.players.find((p) => p.id === mine)) : ''}
             ${def?.trait ? `<div class="shop-item-desc">${this.escapeHtml(def.trait)}</div>` : ''}
             ${drop.lost ? '<div class="item-curse-warn">Tu mochila está llena: el objeto se perdió.</div>' : drop.learned ? '<div class="loot-note">Mochila llena: ya aprendiste su habilidad.</div>' : '<div class="loot-note">Guardado en tu mochila.</div>'}
           </div>`;

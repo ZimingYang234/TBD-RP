@@ -5,23 +5,21 @@ import {
   ADVICE_LOW_HP_PCT,
   BOSS_ARMOR_CUT,
   BOSS_AREA_MULT,
-  CLASS_DAMAGE_MOD,
   CRIT_MULTIPLIER,
-  DEFAULT_WEAPON_DICE,
+  BOMB_POWER,
   DEFEND_DAMAGE_MULT,
-  DMG_MAXHP_PCT,
-  DMG_PER_ATK,
   DUO_BAR_MAX,
   DUO_MULT,
   TRIO_MIN_PLAYERS,
   TRIO_MULT,
   ELITE_PROTECT_PCT,
   ENEMY_SPECIAL_LABELS,
-  FORGE_WEAPON_DMG_PER_LEVEL,
   HEAVY_EVERY,
   HEAVY_MULT,
   ITEMS_BY_ID,
-  LEVEL_DICE_STEP,
+  attackOdds,
+  hitBase,
+  weaponUpgradeBonus,
   LUCK_FAIL_HP_PCT,
   LUCK_PER_POINT,
   MYTHICS,
@@ -33,7 +31,6 @@ import {
   RACE_SKILL,
   RACE_TUNING,
   RELAY_DMG_BONUS,
-  forgeBonusMult,
   RESCUE_HP_PCT,
   SKILL_PIERCE_MULT,
   SKILL_SAFE_MULT,
@@ -210,26 +207,9 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
 // Action previews
 // ---------------------------------------------------------------------------
 
-function avgDice(expr: string): number {
-  const m = expr.trim().toLowerCase().match(/^(\d+)d(\d+)([+-]\d+)?$/);
-  if (!m) return 3.5;
-  const count = Math.max(1, Number(m[1]));
-  const sides = Math.max(2, Number(m[2]));
-  return Math.max(1, count * ((sides + 1) / 2) + (m[3] ? Number(m[3]) : 0));
-}
-
-/** Average of rollPlayerDamage (weapon dice + level dice + class + 5% max HP, then ATK and bonuses). */
+/** Average hit of a player: Poder, level, class, max HP and ATK (hitBase), then the bonuses and the upgrades of the weapon. */
 export function avgPlayerDamage(player: PlayerState, bonuses: number): number {
-  const weapon = player.equippedWeaponId ? ITEMS_BY_ID[player.equippedWeaponId] : undefined;
-  const levelDice = Math.floor((player.level ?? 1) / LEVEL_DICE_STEP);
-  const classMod = CLASS_DAMAGE_MOD[player.playerClass] ?? 3;
-  const lifePart = Math.round(player.maxHp * DMG_MAXHP_PCT);
-  const base = avgDice(weapon?.dice ?? DEFAULT_WEAPON_DICE) + levelDice * 3.5 + classMod + lifePart;
-  const atkMult = Math.max(0, 1 + (player.attackMod ?? 0) * DMG_PER_ATK);
-  const forge = player.equippedWeaponId
-    ? (player.itemUpgrades?.[player.equippedWeaponId] ?? 0) * FORGE_WEAPON_DMG_PER_LEVEL * forgeBonusMult(player.subclass)
-    : 0;
-  return Math.max(1, base * atkMult * Math.max(0, 1 + bonuses + forge));
+  return Math.max(1, hitBase(player) * Math.max(0, 1 + bonuses + weaponUpgradeBonus(player)));
 }
 
 interface HitTarget {
@@ -249,7 +229,7 @@ interface PreviewCtx {
 }
 
 /** Same steps as hitFor + damageEnemy, without rolling or changing anything. */
-function estimateHit(ctx: PreviewCtx, raw: number, t: HitTarget, action: string, ignoreDef = false, forceWeak = false): { dmg: number; weak: boolean } {
+function estimateHit(ctx: PreviewCtx, raw: number, t: HitTarget, action: string, ignoreDef = false, forceWeak = false, breakShield = false): { dmg: number; weak: boolean } {
   const { combat, player } = ctx;
   const dr = ignoreDef ? 0 : damageReduction(t.def);
   const rival = t.enemy ? null : ctx.players.find((p) => p.id === t.id);
@@ -279,7 +259,7 @@ function estimateHit(ctx: PreviewCtx, raw: number, t: HitTarget, action: string,
       if (!breaks) d *= 1 - BOSS_ARMOR_CUT;
     }
   }
-  return { dmg: Math.max(0, Math.max(1, Math.round(d)) - statuses.shieldLeft(victim)), weak };
+  return { dmg: Math.max(0, Math.max(1, Math.round(d)) - (breakShield ? 0 : statuses.shieldLeft(victim))), weak };
 }
 
 /** Phase 9: weakness bonus of the acting player (Elfo +35%), set by buildGuide. */
@@ -360,10 +340,9 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
   for (const t of targets) {
     const h = estimateHit(ctx, base, t, 'attack');
     const scout = me.subclass === 'explorer' && !(combat.traitState?.[me.id]?.explorerUsed);
-    const elfNote = traits.raceCritPct(me) > 0 ? ` Ojo Certero: +${traits.raceCritPct(me)}% de crítico.` : '';
     const p = scout
       ? dmgPreview(estimateHit(ctx, base * CRIT_MULTIPLIER, t, 'attack').dmg, t, h.weak, `Explorador: tu primer Atacar del combate es un crítico seguro (x${CRIT_MULTIPLIER}).${relayNote}`)
-      : dmgPreview(h.dmg, t, h.weak, `Tiras 2d6: con 3 o menos fallas, con 11 o más es crítico (x${CRIT_MULTIPLIER}).${elfNote} Daño medio contra ${t.name}: ~${h.dmg}.${relayNote}`);
+      : dmgPreview(h.dmg, t, h.weak, `${attackOdds(me)} (x${CRIT_MULTIPLIER}). Daño medio contra ${t.name}: ~${h.dmg}.${relayNote}`);
     put('attack', t.id, p);
   }
 
@@ -418,10 +397,10 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     put('potion', '_', { short: `Cura ~${Math.max(0, heal)}`, detail: `Bebes una poción: recuperas el 30% de tu vida. Te quedan ${potionsLeft}.` });
   }
   if ((me.inventory?.bomb ?? 0) > 0) {
-    const raw = avgDice('2d6+4') + Math.max(1, Math.round(me.maxHp * BOMB_MAXHP_PCT));
+    const raw = BOMB_POWER + Math.max(1, Math.round(me.maxHp * BOMB_MAXHP_PCT));
     for (const t of targets) {
       const h = estimateHit(ctx, raw, t, 'bomb');
-      put('bomb', t.id, dmgPreview(h.dmg, t, false, `Bomba arcana: 2d6+4 + 10% de tu vida, nunca falla. ~${h.dmg} a ${t.name}.`));
+      put('bomb', t.id, dmgPreview(h.dmg, t, false, `Bomba arcana: Poder ${BOMB_POWER} + 10% de tu vida, nunca falla. ~${h.dmg} a ${t.name}.`));
     }
   }
 
@@ -431,8 +410,8 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     if (have <= 0) continue;
     const act = `item:${id}`;
     const text = `${ITEMS_BY_ID[id].name}: ${ITEMS_BY_ID[id].description} Te quedan ${have}.`;
-    if (item.dice) {
-      const raw = avgDice(item.dice) + Math.max(1, Math.round(me.maxHp * BOMB_MAXHP_PCT));
+    if (item.power) {
+      const raw = item.power + Math.max(1, Math.round(me.maxHp * BOMB_MAXHP_PCT));
       if (item.target === 'all') {
         const total = targets.reduce((sum, t) => sum + estimateHit(ctx, raw, t, act).dmg, 0);
         put(act, '_', { short: `~${total} entre todos`, detail: text });
@@ -484,7 +463,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     const lvl = skill ? skillRank(me, skill.id) : 0;
     if (!skill || lvl <= 0 || (cds[act] ?? 0) > 0) continue;
     const r = skill.ranks[lvl - 1];
-    const detail = `${skill.name}: ${skillText(skill, lvl)} Recarga ${skill.cooldown} turnos.`;
+    const detail = `${skill.name}: ${skillText(skill, lvl)}${skill.extra ? ` ${skill.extra}` : ''} Recarga ${skill.cooldown} turnos.`;
     if (skill.target === 'enemy' || skill.target === 'enemies') {
       const hitOn = (t: HitTarget): { dmg: number; weak: boolean } => {
         const intent = t.enemy?.intent;
@@ -495,7 +474,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
           aimsAlly: Boolean(intent && ((intent.targetId && intent.targetId !== me.id) || (intent.area && players.length > 1))),
           ...treeSkills.userState(combat, me),
         });
-        return estimateHit(ctx, base * mult, t, act, skill.pierce, coop && skill.sureWeak);
+        return estimateHit(ctx, base * mult, t, act, skill.pierce, coop && skill.sureWeak, skill.breakShield);
       };
       if (skill.target === 'enemies' && targets.length > 1) {
         const sum = targets.reduce((a, t) => a + hitOn(t).dmg, 0);
@@ -685,8 +664,8 @@ export function plainLine(roll: DiceRollBreakdown, viewerBlocked = 0): string {
   }
   switch (roll.actionType) {
     case 'attack':
-      if (!roll.hit) return `Fallaste: sacaste ${roll.attackTotal ?? '?'}`;
-      return `${weak}${roll.critical ? '¡Crítico! ' : ''}${dmg} daño a ${tgt}`;
+      if (!roll.hit) return `Fallo contra ${tgt}`;
+      return `${weak}${roll.critical ? '¡Crítico!' : 'Golpe:'} ${dmg} daño a ${tgt}`;
     case 'luck':
       return roll.luckOutcome === 'jackpot'
         ? `${weak}¡Suerte! ${dmg} daño a ${tgt}`

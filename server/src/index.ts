@@ -1077,6 +1077,12 @@ io.on('connection', (socket) => {
     if (!payload || typeof payload.skillId !== 'string') return;
     sendTalentResult(roomManager.learnTalent(socket.id, payload.skillId));
   });
+  socket.on('set_title', (payload) => {
+    if (!payload || typeof payload.title !== 'string') return;
+    const result = roomManager.setTitle(socket.id, payload.title);
+    if ('error' in result) socket.emit('room_error', { message: result.error });
+    else io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
+  });
   socket.on('respec_talents', () => {
     sendTalentResult(roomManager.respecTalents(socket.id));
   });

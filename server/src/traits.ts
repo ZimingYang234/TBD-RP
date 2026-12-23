@@ -763,6 +763,14 @@ export function spiritReady(world: TraitWorld, p: PlayerState): boolean {
   return n > 0 && n % RACE_TUNING.summonerEvery === 0;
 }
 
+/** True the first time in this fight (Phase 40: a Legendario that is ready again at once). */
+export function useOnce(world: TraitWorld, p: PlayerState, key: string): boolean {
+  const s = st(world, p.id);
+  if (s[key]) return false;
+  s[key] = 1;
+  return true;
+}
+
 /** Explorador: the first Atacar of each fight is a guaranteed crit. */
 export function explorerCrit(world: TraitWorld, p: PlayerState): boolean {
   if (p.subclass !== 'explorer') return false;

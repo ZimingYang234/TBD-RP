@@ -99,8 +99,8 @@ export interface ItemDef {
   defenseBonus?: number;
   hpBonus?: number;
   luckBonus?: number;
-  /** Weapon damage dice (e.g. "1d10"). Without a weapon players roll 1d8. */
-  dice?: string;
+  /** Phase 40: Poder of a weapon. Without a weapon it is DEFAULT_WEAPON_POWER. */
+  power?: number;
   /** Extra crit chance in percent, rolled only when the 2d6 was not a crit. */
   critBonus?: number;
   /** Épico set (bonus needs all 3 pieces). */
@@ -440,8 +440,6 @@ export interface PlayerState {
   ac: number;
   /** ATK stat (+2% damage per point). */
   attackMod: number;
-  /** Current weapon dice (informational, set by the server). */
-  damageDice: string;
   /** Extra crit chance in percent (separate roll when the 2d6 was not a crit). */
   critBonus?: number;
   gold: number;
@@ -497,6 +495,8 @@ export interface PlayerState {
   scrolls?: string[];
   /** Phase 22: last loadout (combat actions, max 4). */
   loadout?: string[];
+  /** Phase 40: title chosen (none = the newest one). */
+  title?: string;
   /** Phase 11: collection reward steps already paid (0-4). */
   collectionClaimed?: number;
   /** Phase 37: materials, known recipes (ids of RECIPES) and upgrades that went well with Bruno. */
@@ -794,17 +794,10 @@ export interface DiceRollBreakdown {
   luckOutcome?: 'jackpot' | 'backfire';
   headline?: string;
   d20?: number;
-  /** 2d6 attack dice. */
-  dice?: [number, number];
-  attackMod?: number;
-  attackTotal?: number;
   targetAc?: number;
   hit?: boolean;
   critical?: boolean;
   fumble?: boolean;
-  damageDice?: string;
-  damageRolls?: number[];
-  damageMod?: number;
   damageTotal?: number;
   healAmount?: number;
   summary: string;
@@ -1351,6 +1344,8 @@ export interface ClientToServerEvents {
   unlock_skill: (payload: { skillId: SkillNodeId }) => void;
   /** Phase 22: one more rank of a talent, respec, and the skills for this fight. */
   learn_talent: (payload: { skillId: string }) => void;
+  /** Phase 40: the title shown under the name. */
+  set_title: (payload: { title: string }) => void;
   respec_talents: () => void;
   set_loadout: (payload: { skills: string[] }) => void;
   choose_subclass: (payload: { subclassId: SubclassId }) => void;

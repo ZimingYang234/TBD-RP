@@ -107,7 +107,7 @@ export class TavernModal {
       : `
         <div class="dice-stage">
           <div class="dice-placeholder">
-            Tira 2 dados: <strong>8–11</strong> paga <strong>2x</strong> • <strong>12</strong> paga <strong>4x</strong> • <strong>2–7</strong> gana la taberna.
+            Salen 2 números del 1 al 6: <strong>8–11</strong> paga <strong>2x</strong> • <strong>12</strong> paga <strong>4x</strong> • <strong>2–7</strong> gana la taberna.
           </div>
         </div>
       `;
@@ -117,7 +117,7 @@ export class TavernModal {
         <div class="modal-header">
           <div>
             <div class="modal-kicker">Minijuego de Taberna</div>
-            <h2 id="tavern-title" class="modal-title">Dados de la Fortuna</h2>
+            <h2 id="tavern-title" class="modal-title">Números de la Fortuna</h2>
           </div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <span class="badge">Tiradas: ${playsLeft}/${TAVERN_MAX_PLAYS}</span>

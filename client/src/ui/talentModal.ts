@@ -199,6 +199,7 @@ export class TalentModal {
           <span class="tal-note">${s.subclass ? `Rango ${rank}/${max} · ` : ''}Recarga ${s.cooldown}</span>
         </div>
         <div>${escapeHtml(skillText(s, Math.max(1, rank)))}</div>
+        ${s.extra ? `<div class="tal-extra">✨ ${escapeHtml(s.extra)}</div>` : ''}
         ${next}
         ${pair ? `<div class="tal-note">⚔️ Exclusivo con ${escapeHtml(pair.name)}.</div>` : ''}
         <div class="tal-detail-foot">${action}</div>

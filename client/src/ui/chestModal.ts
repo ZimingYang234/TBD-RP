@@ -6,10 +6,12 @@ import {
   isGear,
   type CraftGain,
   type ItemRarity,
+  type PublicPlayerState,
 } from '@tbd/shared';
 import { itemBoxHtml, materialHtml } from './art';
 import { ICON_COIN } from './icons';
-import { craftGainHtml, statsLine } from './itemText';
+import { craftGainHtml } from './itemText';
+import { statBarsHtml } from './statBars';
 
 export interface ChestLootPayload {
   rarity: ItemRarity;
@@ -38,9 +40,9 @@ export class ChestModal {
     return this.open;
   }
 
-  public show(loot: ChestLootPayload): void {
+  public show(loot: ChestLootPayload, me?: PublicPlayerState | null): void {
     this.open = true;
-    this.render(loot);
+    this.render(loot, me);
   }
 
   public hide(): void {
@@ -56,7 +58,7 @@ export class ChestModal {
     this.callbacks.onClosed();
   }
 
-  private render(loot: ChestLootPayload): void {
+  private render(loot: ChestLootPayload, me?: PublicPlayerState | null): void {
     if (!this.overlayEl) {
       const el = document.createElement('div');
       el.id = 'chest-modal-overlay';
@@ -105,7 +107,7 @@ export class ChestModal {
                     <strong style="color:${itemColor}">${this.escapeHtml(itemDef.name)}</strong>
                     <span class="shop-cat-pill" style="color:${itemColor}; border-color:${itemColor}66">${RARITY_LABELS[itemDef.rarity]}</span>
                   </div>
-                  ${isGear(itemDef) ? `<div class="item-stats-line">${this.escapeHtml(statsLine(itemDef))}</div>` : ''}
+                  ${isGear(itemDef) ? statBarsHtml(itemDef, me) : ''}
                   <div class="shop-item-desc">${this.escapeHtml(itemDef.trait ?? itemDef.description)}</div>
                   ${
                     loot.inventoryFull
