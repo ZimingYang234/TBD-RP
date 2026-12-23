@@ -5051,3 +5051,25 @@ body:has(.bt-prep) .hint-card { display: none; }
 /* Phase 32: side quests */
 .quest-part { margin: 16px 0 8px; font-size: 0.95rem; color: var(--accent-hover); }
 .quest-part:first-of-type { margin-top: 0; }
+
+/* Phase 34: numbers of the game (F3 or ?debug=1) */
+.perf-overlay {
+  position: absolute; left: 8px; bottom: 8px; z-index: 40; margin: 0; padding: 6px 9px;
+  border-radius: 6px; background: rgba(8, 10, 16, 0.82); color: #b7f7c5;
+  font: 12px/1.35 ui-monospace, Consolas, monospace; white-space: pre; pointer-events: none;
+}
+.perf-overlay[hidden] { display: none; }
+
+/* Phase 34: labels in map coordinates (the camera moves the layer), veil while a map is drawn, quality notice */
+.map-label-layer { position: absolute; inset: 0; will-change: transform; }
+.map-veil {
+  position: absolute; inset: 0; z-index: 40; display: grid; place-items: center;
+  background: #0c0e14; color: #f2b749; font-size: 1.2rem; font-weight: 700; transition: opacity 0.15s;
+}
+.map-veil.fade-out { opacity: 0; }
+.quality-toast {
+  position: fixed; left: 50%; top: 84px; transform: translateX(-50%); z-index: 60;
+  display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); padding: 10px 14px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); font-weight: 600;
+}
+.quality-toast .btn { white-space: nowrap; }

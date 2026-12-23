@@ -1,6 +1,7 @@
 // Phase 27B: pictures of the ground (art/ground/<type>.png). A type without a picture is drawn in code (ground.ts).
 import { GROUND_ART, TILE_SIZE, groundPainter, type GroundArtId, type GroundPainter, type RegionMap, type TileType } from '@tbd/shared';
 import { artUrl, hasArt } from '../ui/art';
+import { paintRect, type GroundRequest, type SquareRect } from './groundRect';
 
 const GROUND_IDS = Object.keys(GROUND_ART) as GroundArtId[];
 
@@ -44,10 +45,6 @@ export function loadGroundArt(): Promise<void> {
   return loading;
 }
 
-export function groundArtCount(): number {
-  return pictures.size;
-}
-
 function painterFor(map: RegionMap): GroundPainter {
   let painter = painters.get(map.theme);
   if (!painter) {
@@ -62,17 +59,54 @@ export function groundPicture(map: RegionMap, x: number, y: number): TileType | 
   return painterFor(map).typeAt(map, x, y) ?? null;
 }
 
-/** Draws the pictures of the whole map, before everything drawn in code. */
-export function paintGroundPictures(ctx: CanvasRenderingContext2D, map: RegionMap): void {
-  if (pictures.size === 0) return;
-  const painter = painterFor(map);
-  const img = ctx.createImageData(TILE_SIZE, TILE_SIZE);
-  for (let y = 0; y < map.height; y++) {
-    for (let x = 0; x < map.width; x++) {
-      const px = painter.square(map, x, y);
-      if (!px) continue;
-      img.data.set(px);
-      ctx.putImageData(img, x * TILE_SIZE, y * TILE_SIZE);
-    }
+let worker: Worker | null | undefined;
+let sentPictures = -1;
+let sentMap: RegionMap | null = null;
+let requests = 0;
+const answers = new Map<number, (pixels: Uint8ClampedArray<ArrayBuffer> | null) => void>();
+
+/** Null when this browser cannot start it. */
+function startWorker(): Worker | null {
+  if (worker !== undefined) return worker;
+  try {
+    worker = new Worker(new URL('./groundWorker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }: MessageEvent<{ id: number; pixels: ArrayBuffer }>) => {
+      answers.get(data.id)?.(new Uint8ClampedArray(data.pixels));
+      answers.delete(data.id);
+    };
+    worker.onerror = () => {
+      worker?.terminate();
+      worker = null;
+      for (const answer of answers.values()) answer(null);
+      answers.clear();
+    };
+  } catch {
+    worker = null;
   }
+  return worker;
+}
+
+/** The pictures of some squares, made here and now. */
+export function groundPixelsNow(map: RegionMap, rect: SquareRect): Uint8ClampedArray<ArrayBuffer> {
+  return paintRect(painterFor(map), map, rect, TILE_SIZE);
+}
+
+/** The same, made by the worker while the game goes on. Null: it cannot, make them here. */
+export function groundPixels(map: RegionMap, rect: SquareRect): Promise<Uint8ClampedArray<ArrayBuffer> | null> {
+  const w = startWorker();
+  if (!w) return Promise.resolve(null);
+  const send = (message: GroundRequest): void => w.postMessage(message);
+  if (sentPictures !== pictures.size) {
+    send({ type: 'pictures', pictures });
+    sentPictures = pictures.size;
+  }
+  if (sentMap !== map) {
+    send({ type: 'map', map: { tiles: map.tiles, theme: map.theme } });
+    sentMap = map;
+  }
+  const id = ++requests;
+  return new Promise((resolve) => {
+    answers.set(id, resolve);
+    send({ type: 'rect', id, rect, size: TILE_SIZE });
+  });
 }

@@ -9,6 +9,10 @@ export const SKY_DEPTH = 28;
 /** The dark is drawn this many times smaller than the screen: it is soft anyway, and cheap. */
 const SHRINK = 8;
 const DARK_KEY = 'sky-dark';
+/** Phase 34: the dark stays on the map and is drawn again when the camera is this far (px), not on every frame. */
+const DARK_STEP = TILE_SIZE;
+const DARK_W = GAME_VIEW_WIDTH + DARK_STEP;
+const DARK_H = GAME_VIEW_HEIGHT + DARK_STEP;
 /** Radius in squares of the hole a lamp makes in the dark, and of the one around a player. */
 const LAMP_REACH = 3.6;
 const PLAYER_REACH = 2.6;
@@ -34,9 +38,11 @@ export class SkyLayer {
   private spot: HTMLCanvasElement | null = null;
   private fires: FireSprite[] = [];
   private light: SkyLight | null = null;
+  private color = '';
   private lightAt = 0;
   private flickerAt = 0;
-  private drawn = '';
+  /** What the dark was drawn with: it is only drawn again when one of them changes. */
+  private drawn = { color: '', x: 0, y: 0, players: 0 };
 
   constructor(private readonly scene: Phaser.Scene) {}
 
@@ -51,7 +57,7 @@ export class SkyLayer {
     this.map = null;
     this.light = null;
     this.lightAt = 0;
-    this.drawn = '';
+    this.drawn.color = '';
   }
 
   build(map: RegionMap, now: number, flicker: boolean): void {
@@ -83,7 +89,7 @@ export class SkyLayer {
   private makeDark(): Phaser.GameObjects.Image | null {
     const { textures } = this.scene;
     if (!textures.exists(DARK_KEY)) {
-      const tex = textures.createCanvas(DARK_KEY, GAME_VIEW_WIDTH / SHRINK, GAME_VIEW_HEIGHT / SHRINK);
+      const tex = textures.createCanvas(DARK_KEY, DARK_W / SHRINK, DARK_H / SHRINK);
       // Smooth when it is made big again (the rest of the game is pixelated)
       tex?.setFilter(Phaser.Textures.FilterMode.LINEAR);
     }
@@ -101,7 +107,7 @@ export class SkyLayer {
         ctx.fillRect(0, 0, 64, 64);
       }
     }
-    return this.scene.add.image(0, 0, DARK_KEY).setOrigin(0, 0).setScale(SHRINK).setScrollFactor(0).setDepth(SKY_DEPTH).setVisible(false);
+    return this.scene.add.image(0, 0, DARK_KEY).setOrigin(0, 0).setScale(SHRINK).setDepth(SKY_DEPTH).setVisible(false);
   }
 
   /** `players` in squares. */
@@ -110,6 +116,8 @@ export class SkyLayer {
     if (!this.lightAt || time - this.lightAt >= LIGHT_MS) {
       this.lightAt = time || 1;
       this.light = skyLight(this.map, now);
+      const l = this.light;
+      this.color = l ? `rgba(${Math.round(l.r)}, ${Math.round(l.g)}, ${Math.round(l.b)}, ${l.alpha.toFixed(3)})` : '';
     }
     const lamps = this.light?.lamps ?? 0;
     const flickers = time - this.flickerAt >= FLICKER_MS;
@@ -140,10 +148,17 @@ export class SkyLayer {
     if (!dark || !light || !spot) return;
     dark.setVisible(light.alpha > 0.01);
     if (light.alpha <= 0.01) return;
-    const color = `rgba(${Math.round(light.r)}, ${Math.round(light.g)}, ${Math.round(light.b)}, ${light.alpha.toFixed(3)})`;
-    const key = `${color}|${Math.round(cam.scrollX)},${Math.round(cam.scrollY)}|${players.map((p) => `${p.x},${p.y}`).join(';')}`;
-    if (key === this.drawn) return;
-    this.drawn = key;
+    const { color, drawn } = this;
+    const x = Math.floor(cam.scrollX / DARK_STEP) * DARK_STEP;
+    const y = Math.floor(cam.scrollY / DARK_STEP) * DARK_STEP;
+    let where = 0;
+    for (const p of players) where = (where * 31 + p.x * 1009 + p.y) % 1e9;
+    if (drawn.color === color && drawn.x === x && drawn.y === y && drawn.players === where) return;
+    drawn.color = color;
+    drawn.x = x;
+    drawn.y = y;
+    drawn.players = where;
+    dark.setPosition(x, y);
     const tex = this.scene.textures.get(DARK_KEY) as Phaser.Textures.CanvasTexture;
     const ctx = tex.context;
     const w = tex.width;
@@ -154,13 +169,13 @@ export class SkyLayer {
     ctx.fillStyle = color;
     ctx.fillRect(0, 0, w, h);
     ctx.globalCompositeOperation = 'destination-out';
-    const hole = (x: number, y: number, reach: number, strength: number): void => {
+    const hole = (px: number, py: number, reach: number, strength: number): void => {
       const r = (reach * TILE_SIZE) / SHRINK;
       ctx.globalAlpha = strength;
-      ctx.drawImage(spot, (x - cam.scrollX) / SHRINK - r, (y - cam.scrollY) / SHRINK - r, r * 2, r * 2);
+      ctx.drawImage(spot, (px - x) / SHRINK - r, (py - y) / SHRINK - r, r * 2, r * 2);
     };
     if (light.lamps > 0.02) {
-      for (const { fire } of this.fires) if (this.onScreen(fire, cam, LAMP_REACH)) hole(fire.x, fire.y, LAMP_REACH, light.lamps * 0.95);
+      for (const { fire } of this.fires) if (this.onScreen(fire, cam, LAMP_REACH + DARK_STEP / TILE_SIZE)) hole(fire.x, fire.y, LAMP_REACH, light.lamps * 0.95);
       for (const p of players) hole((p.x + 0.5) * TILE_SIZE, (p.y + 0.5) * TILE_SIZE, PLAYER_REACH, light.lamps * PLAYER_SHINE);
     }
     ctx.globalCompositeOperation = 'source-over';

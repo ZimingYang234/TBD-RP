@@ -171,6 +171,8 @@ export interface PortalDef {
   targetMaxLv?: number;
   /** Phase 28: the door of a house, from outside or inside (filled by worldMap.ts). */
   door?: boolean;
+  /** Phase 34: kinds of decoration of the next map, to load its pictures before the trip (filled by worldMap.ts). */
+  targetDecor?: string[];
 }
 
 /** Phase 28: what a villager does besides talking. */

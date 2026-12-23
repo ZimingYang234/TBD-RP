@@ -14,10 +14,10 @@ import {
   type CritterKind,
   type RegionMap,
 } from '@tbd/shared';
-import { artUrl, hasArt } from '../ui/art';
 import type { GraphicsQuality } from '../ui/quality';
 import { SORT_ORDER, sortDepth } from './decorLayer';
 import { radialTexture } from './fires';
+import type { MapAtlas } from './mapAtlas';
 import { SKY_DEPTH } from './skyLayer';
 
 /** Over trees and roofs. */
@@ -81,6 +81,7 @@ const apart = (a: Square, b: Square): number => Math.max(Math.abs(a.x - b.x), Ma
 
 export class CritterLayer {
   private map: RegionMap | null = null;
+  private atlas: MapAtlas | null = null;
   private blocked: ReadonlySet<string> = new Set();
   private count = 0;
   private list: Critter[] = [];
@@ -95,8 +96,9 @@ export class CritterLayer {
     this.map = null;
   }
 
-  build(map: RegionMap, quality: GraphicsQuality): void {
+  build(map: RegionMap, quality: GraphicsQuality, atlas: MapAtlas): void {
     this.clear();
+    this.atlas = atlas;
     this.count = COUNT[quality];
     if (this.count === 0 || map.interior) return;
     this.map = map;
@@ -121,11 +123,12 @@ export class CritterLayer {
       c.alpha = Math.max(0, Math.min(1, c.alpha + (c.leaving ? -dt : dt) / FADE_MS));
       this.show(c, time);
     }
-    this.list = this.list.filter((c) => {
-      if (!c.leaving || c.alpha > 0) return true;
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const c = this.list[i];
+      if (!c.leaving || c.alpha > 0) continue;
       c.box.destroy();
-      return false;
-    });
+      this.list.splice(i, 1);
+    }
     if (kinds.length > 0 && this.list.length < this.count && time >= this.bornAt) {
       const first = this.bornAt === 0;
       do this.birth(kinds, time, cam, players);
@@ -157,7 +160,6 @@ export class CritterLayer {
       if (!this.free(at.x, at.y) || players.some((p) => apart(p, at) <= BIRTH_DISTANCE)) continue;
       const pos = feet(at);
       const body = this.scene.add.container(0, 0, [this.picture(kind)]);
-      if (kind !== 'firefly') this.loadPicture(kind, body);
       this.list.push({
         kind,
         box: this.scene.add.container(pos.x, pos.y, [body]),
@@ -179,6 +181,8 @@ export class CritterLayer {
   private picture(kind: CritterKind): Phaser.GameObjects.Image | Phaser.GameObjects.Text {
     const size = KINDS[kind].size * TILE_SIZE;
     if (kind !== 'firefly') {
+      const picture = this.atlas?.critter(kind);
+      if (picture) return picture.setOrigin(0.5, 1).setScale(size / ART_SIZE);
       return this.scene.add.text(0, 0, CRITTER_ART[kind].emoji, { fontSize: `${Math.round(size * 0.85)}px`, resolution: 2 }).setOrigin(0.5, 1);
     }
     const key = radialTexture(this.scene, 'critter-firefly', [
@@ -187,29 +191,6 @@ export class CritterLayer {
       [1, 'rgba(160, 255, 60, 0)'],
     ], 24);
     return this.scene.add.image(0, 0, key).setDisplaySize(size, size).setBlendMode(Phaser.BlendModes.ADD);
-  }
-
-  /** The PNG instead of the emoji, when there is one. */
-  private loadPicture(kind: Exclude<CritterKind, 'firefly'>, body: Phaser.GameObjects.Container): void {
-    if (!hasArt({ type: 'critters', id: kind })) return;
-    const key = `critter-${kind}`;
-    const show = (): void => {
-      if (!body.active) return;
-      body.removeAll(true);
-      body.add(this.scene.add.image(0, 0, key).setOrigin(0.5, 1).setScale((KINDS[kind].size * TILE_SIZE) / ART_SIZE));
-    };
-    if (this.scene.textures.exists(key)) {
-      show();
-      return;
-    }
-    const img = new Image();
-    img.onload = () => {
-      // The game may have been closed while the picture was loading
-      if (!this.scene.textures || !img.naturalWidth) return;
-      if (!this.scene.textures.exists(key)) this.scene.textures.addImage(key, img);
-      show();
-    };
-    img.src = artUrl('critters', kind);
   }
 
   private scare(c: Critter, from: Square, time: number): void {

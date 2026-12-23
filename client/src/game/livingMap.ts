@@ -4,6 +4,7 @@ import type { RegionMap } from '@tbd/shared';
 import { serverNow } from '../clock';
 import type { GraphicsQuality } from '../ui/quality';
 import { CritterLayer } from './critterLayer';
+import type { MapAtlas } from './mapAtlas';
 import { SkyLayer } from './skyLayer';
 import { WaterLayer } from './waterLayer';
 import { WeatherLayer } from './weatherLayer';
@@ -26,12 +27,12 @@ export class LivingMap {
   }
 
   /** `calm`: the system asks for less motion. Low quality is calm too: only day and night stay. */
-  build(map: RegionMap, quality: GraphicsQuality, calm: boolean): void {
+  build(map: RegionMap, quality: GraphicsQuality, calm: boolean, atlas: MapAtlas): void {
     const q = calm ? 'low' : quality;
     this.sky.build(map, serverNow(), q !== 'low');
     this.water.build(map, q);
     this.weather.build(map, q, serverNow());
-    this.critters.build(map, q);
+    this.critters.build(map, q, atlas);
   }
 
   /** `paused`: a window covers the map, so only the light of the sky goes on. */

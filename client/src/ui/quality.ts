@@ -56,6 +56,43 @@ export function saveQuality(quality: GraphicsQuality): void {
   }
 }
 
+const AUTO_LOW_KEY = 'tbd_auto_quality_done';
+const TOAST_MS = 12000;
+
+/** Phase 34: the game lowers the quality by itself only once; after that the player decides. */
+export function canLowerQuality(): boolean {
+  try {
+    return window.localStorage.getItem(AUTO_LOW_KEY) !== '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Says that the quality is low now, with a button to go back. */
+export function showLowQualityToast(before: GraphicsQuality, onBack: () => void): void {
+  try {
+    window.localStorage.setItem(AUTO_LOW_KEY, '1');
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+  const toast = document.createElement('div');
+  toast.className = 'quality-toast';
+  toast.setAttribute('role', 'status');
+  const text = document.createElement('span');
+  text.textContent = 'Calidad baja para ir más fluido';
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'btn btn-secondary';
+  back.textContent = `Volver a ${QUALITY_LABELS[before].toLowerCase()}`;
+  back.addEventListener('click', () => {
+    toast.remove();
+    onBack();
+  });
+  toast.append(text, back);
+  document.body.appendChild(toast);
+  window.setTimeout(() => toast.remove(), TOAST_MS);
+}
+
 export function getNextQuality(quality: GraphicsQuality): GraphicsQuality {
   if (quality === 'low') return 'medium';
   if (quality === 'medium') return 'high';
