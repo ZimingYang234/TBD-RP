@@ -10,6 +10,8 @@ import {
   GROUND_CHARS,
   ITEMS_BY_ID,
   MAX_COLLECTIBLES,
+  MAX_NODES,
+  NODE_KINDS,
   MAX_DECOR,
   MAX_NPCS,
   MAX_PATROLS,
@@ -28,6 +30,8 @@ import {
   type ItemRarity,
   type MapArea,
   type MapCollectibleDef,
+  type MapNodeDef,
+  type NodeKind,
   type MapNpcDef,
   type MapSecretDef,
   type WeatherId,
@@ -94,6 +98,8 @@ export interface MapContent {
   patrols: MapPatrol[];
   /** Phase 32: squares of the set of this map (COLLECTIBLE_SETS). */
   collectibles: MapCollectibleDef[];
+  /** Phase 38: veins and plants to gather. */
+  nodes: MapNodeDef[];
   /** Phase 30: the weather changes between these. */
   weather: WeatherId[];
   /** Phase 35: rectangles where patrols cannot go. */
@@ -433,6 +439,28 @@ function parseCollectibles(raw: unknown, g: Grid, regionId: string): MapCollecti
   return out;
 }
 
+/** Phase 38: a vein goes in a wall next to the floor, a plant on a square where one can walk. */
+function parseNodes(raw: unknown, g: Grid): MapNodeDef[] {
+  if (!Array.isArray(raw)) throw new Error('must be a list');
+  if (raw.length > MAX_NODES) throw new Error(`too many (max ${MAX_NODES})`);
+  const out: MapNodeDef[] = [];
+  for (const n of raw) {
+    if (!isObj(n)) throw new Error('each one must be an object');
+    const id = str(n.id, 20, 'id')!;
+    if (!/^[a-z0-9_-]+$/i.test(id) || out.some((o) => o.id === id)) throw new Error(`bad or repeated id "${id}"`);
+    if (typeof n.kind !== 'string' || !Object.hasOwn(NODE_KINDS, n.kind)) throw new Error(`"${id}": unknown kind`);
+    const kind = n.kind as NodeKind;
+    const { x, y } = n;
+    if (!isInt(x, 0, g.w - 1) || !isInt(y, 0, g.h - 1) || out.some((o) => o.x === x && o.y === y)) throw new Error(`"${id}" needs its own square inside the map`);
+    const beside = [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => walkable(g, x + dx, y + dy));
+    if (NODE_KINDS[kind].ore ? g.rows[y][x] !== '#' || !beside : !walkable(g, x, y) || g.rows[y][x] === 'P') {
+      throw new Error(`"${id}" must be ${NODE_KINDS[kind].ore ? 'in a wall next to the floor' : 'on a walkable square that is not a portal'}`);
+    }
+    out.push({ id, kind, x, y });
+  }
+  return out;
+}
+
 /** Phase 30: one kind of weather, or two it changes between. */
 function parseWeather(raw: unknown): WeatherId[] {
   if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_WEATHERS) throw new Error(`needs 1-${MAX_WEATHERS} kinds`);
@@ -487,6 +515,7 @@ export function readMapContent(
     npcs: [...(code.npcs ?? [])],
     patrols: [],
     collectibles: COLLECTIBLE_SETS[regionId]?.spots ?? [],
+    nodes: [],
     weather: [],
     safeZones: code.safeZones ?? [],
     fromFile: [],
@@ -509,6 +538,7 @@ export function readMapContent(
   section('npcs', (r) => parseNpcs(r, g), (v) => (content.npcs = v));
   if (!noFights) section('patrols', (r) => parsePatrols(r, g), (v) => (content.patrols = v));
   if (!noFights) section('collectibles', (r) => parseCollectibles(r, g, regionId), (v) => (content.collectibles = v));
+  section('nodes', (r) => parseNodes(r, g), (v) => (content.nodes = v));
   if (!noFights) section('weather', parseWeather, (v) => (content.weather = v));
   if (!noFights) section('safeZones', (r) => parseSafeZones(r, g), (v) => (content.safeZones = v));
   for (const s of content.secrets) usedSecretIds.add(s.id);

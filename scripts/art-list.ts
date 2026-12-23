@@ -12,11 +12,13 @@ import {
   ART_TYPES,
   CELESTIAL_ART_ID,
   DECOR_DEFS,
+  ELEMENT_LIST,
   GROUND_ART,
   ITEMS_BY_ID,
   MATERIAL_LIST,
   materialItemId,
   KEY_NAMES,
+  NODE_KINDS,
   NPC_PICS,
   PLAYER_CLASSES,
   PLAYER_CLASS_LIST,
@@ -64,23 +66,8 @@ const TYPE_TITLES: Record<ArtType, string> = {
   tiles: 'Tiles (map decorations)',
   ground: 'Ground (fills the whole square, no transparent background)',
   critters: 'Critters (small, facing left)',
-};
-
-/** Drawn before their phase: Phase 37 (materials and new recipes) and Phase 38 (gems) take them from here. */
-const RESERVED: Record<string, string> = {
-  gem_rubi: 'Rubí',
-  gem_zafiro: 'Zafiro',
-  gem_esmeralda: 'Esmeralda',
-  gem_topacio: 'Topacio',
-  gem_onix: 'Ónix',
-  gem_perla: 'Perla',
-  antidoto_bruma: 'Antídoto de Bruma',
-  bomba_lodo: 'Bomba de lodo',
-  coraza_sapo: 'Coraza de Sapo',
-  daga_lodo: 'Daga de Lodo',
-  te_montana: 'Té de montaña',
-  bomba_escarcha: 'Bomba de escarcha',
-  abrigo_yeti: 'Abrigo de Yeti',
+  nodes: 'Gathering nodes (veins in a rock wall and plants)',
+  elements: 'Elements (small icons on items)',
 };
 
 const lists = Object.fromEntries(ART_TYPES.map((t) => [t, new Map<string, string>()])) as Record<ArtType, Map<string, string>>;
@@ -118,7 +105,6 @@ for (const s of Object.values(COLLECTIBLE_SETS)) add(itemArt(s.thing.art), s.thi
 for (const q of VILLAGER_REQUESTS) if (q.goal.type === 'find') add(itemArt(q.goal.thing.art), q.goal.thing.name);
 
 for (const [id, name] of Object.entries(KEY_NAMES)) add(itemArt(id), name);
-for (const [id, name] of Object.entries(RESERVED)) add(itemArt(id), name);
 
 for (const c of PLAYER_CLASS_LIST) add(skillActionArt('special', { playerClass: c, race: 'Human' }), `${PLAYER_CLASSES[c].specialName} (${PLAYER_CLASSES[c].name})`);
 for (const r of RACE_LIST) add(skillActionArt('skill_race', { playerClass: 'Fighter', race: r }), `${RACE_SKILL[r].name} (${RACES[r].name})`);
@@ -132,6 +118,10 @@ add({ type: 'traits', id: 'sol_abrasador' }, 'Sol Abrasador (sin uso)');
 
 for (const d of DECOR_DEFS) add({ type: 'tiles', id: d.id }, d.name);
 for (const [id, g] of Object.entries(GROUND_ART)) add({ type: 'ground', id }, g.name);
+for (const n of Object.values(NODE_KINDS)) add({ type: 'nodes', id: n.art }, n.name);
+add({ type: 'nodes', id: 'vein_empty' }, 'Veta vacía');
+add({ type: 'nodes', id: 'plant_empty' }, 'Planta recogida');
+for (const e of ELEMENT_LIST) add({ type: 'elements', id: e.id }, e.name);
 for (const [id, c] of Object.entries(CRITTER_ART)) add({ type: 'critters', id }, c.name);
 
 const missing: string[] = [];

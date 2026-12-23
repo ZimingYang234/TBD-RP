@@ -5,7 +5,7 @@ import { DECOR_BY_ID } from './decor.js';
 import { isTreeAction, treeActionId } from './loadout.js';
 import type { PlayerClass, PublicPlayerState, Race, StatusKind } from './types.js';
 
-export const ART_TYPES = ['characters', 'npcs', 'enemies', 'bosses', 'items', 'skills', 'statuses', 'traits', 'tiles', 'ground', 'critters'] as const;
+export const ART_TYPES = ['characters', 'npcs', 'enemies', 'bosses', 'items', 'skills', 'statuses', 'traits', 'tiles', 'ground', 'critters', 'nodes', 'elements'] as const;
 export type ArtType = (typeof ART_TYPES)[number];
 
 export interface ArtRef {
@@ -54,7 +54,8 @@ export function npcArt(speaker: string): ArtRef {
 }
 
 export function itemArt(itemId: string): ArtRef {
-  // Phase 37: a crafted item uses the picture of the one enemies drop
+  // Phase 37: a crafted item uses the picture of the one enemies drop. Phase 38: gems have no "mat_"
+  if (itemId.startsWith('mat_gem_')) return { type: 'items', id: itemId.slice('mat_'.length) };
   return { type: 'items', id: itemId === 'mat_escama_dragon' ? 'escama_del_dragon' : baseItemId(itemId) };
 }
 
@@ -514,6 +515,21 @@ const SHEET_LIST: ArtSheet[] = [
     id: 'npcs-5', type: 'npcs', cols: 1, rows: 1,
     ids: [
       'garrick',
+    ],
+  },
+  {
+    id: 'nodes-1', type: 'nodes', cols: 3, rows: 3,
+    ids: [
+      'vein_hierro', 'vein_cristal_azul', 'vein_obsidiana',
+      'vein_escarcha', 'vein_empty', 'plant_hierba',
+      'plant_flor_ceniza', 'plant_musgo', 'plant_empty',
+    ],
+  },
+  {
+    id: 'elements-1', type: 'elements', cols: 3, rows: 2,
+    ids: [
+      'fuego', 'hielo', 'veneno',
+      'rayo', 'sombra', 'luz',
     ],
   },
 ];

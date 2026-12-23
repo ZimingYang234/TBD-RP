@@ -17,7 +17,8 @@ import {
   type PublicRoomState,
   SCROLL_ITEMS,
 } from '@tbd/shared';
-import { characterHtml, itemBoxHtml, itemHtml, materialHtml } from './art';
+import { characterHtml, itemHtml, materialHtml } from './art';
+import { elementHtml, gearBoxHtml, modsHtml } from './itemMods';
 import { SLOT_LABELS, equippedIn, escapeHtml, setProgress, slotIcon, statsLine } from './itemText';
 
 export interface InventoryModalCallbacks {
@@ -105,13 +106,13 @@ export class InventoryModal {
         <div class="equip-box${def?.rarity === 'exclusivo' ? ' rarity-exclusivo' : ''}" style="${def ? `border-color:${color}88` : ''}">
           <div class="field-label stat-row-inline">${slotIcon(slot)} ${SLOT_LABELS[slot]}</div>
           <div class="equip-value" style="color:${color}">
-            ${def ? `${itemHtml(def.id, 'art-equip')} ${escapeHtml(def.name)}${lvl > 0 ? ` +${lvl}` : ''}` : 'Ninguno'}
+            ${def ? `${itemHtml(def.id, 'art-equip')} ${escapeHtml(def.name)}${lvl > 0 ? ` +${lvl}` : ''}${me.itemMods?.[def.id]?.element ? ` ${elementHtml(me.itemMods[def.id].element!)}` : ''}` : 'Ninguno'}
           </div>
           ${
             def
               ? `<div class="item-rarity-line" style="color:${color}">${RARITY_LABELS[def.rarity]}</div>
                  <div class="item-stats-line">${escapeHtml(statsLine(def, lvl, me.subclass))}</div>
-                 ${def.trait ? `<div class="shop-item-desc">${escapeHtml(def.trait)}</div>` : ''}`
+                 ${def.trait ? `<div class="shop-item-desc">${escapeHtml(def.trait)}</div>` : ''}${modsHtml(def, me.itemMods?.[def.id])}`
               : ''
           }
           ${
@@ -162,7 +163,7 @@ export class InventoryModal {
 
       slotsHtml.push(`
         <div class="inv-slot-card${rarity === 'exclusivo' ? ' rarity-exclusivo' : ''}" style="border-left: 3px solid ${rarityColor}">
-          ${itemBoxHtml(itemId)}
+          ${gearBoxHtml(itemId, me.itemMods?.[itemId])}
           <div class="inv-slot-info">
             <div class="shop-item-head">
               <strong style="color:${rarityColor}">${escapeHtml(name)}${lvl > 0 ? ` +${lvl}` : ''}</strong>
@@ -171,6 +172,7 @@ export class InventoryModal {
             </div>
             ${gear && def ? `<div class="item-stats-line">${escapeHtml(statsLine(def, lvl, me.subclass))}</div>` : ''}
             <div class="shop-item-desc">${escapeHtml(def?.trait ?? def?.description ?? '')}</div>
+            ${gear && def ? modsHtml(def, me.itemMods?.[itemId]) : ''}
             ${
               confirming
                 ? `<div class="item-curse-warn">¡Cuidado! ${escapeHtml(name)} está maldita: no podrás quitarla hasta pagar ${curseLiftCost(me.level ?? 1)} monedas.</div>`

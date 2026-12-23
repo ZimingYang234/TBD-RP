@@ -393,4 +393,23 @@ export const ART_DESCRIPTIONS: Record<ArtType, Record<string, string>> = {
     butterfly: 'orange butterfly with open wings, side view facing left',
     rabbit: 'small brown wild rabbit sitting, side view facing left',
   },
+  nodes: {
+    vein_hierro: 'rust-brown iron ore chunks stuck in a grey rock wall, front view',
+    vein_cristal_azul: 'glowing blue crystals growing out of a grey rock wall, front view',
+    vein_obsidiana: 'shiny black obsidian shards stuck in a dark reddish rock wall, front view',
+    vein_escarcha: 'pale icy blue ore chunks covered in frost in a grey rock wall, front view',
+    vein_empty: 'broken grey rock wall with a few small holes and rubble, no ore, front view',
+    plant_hierba: 'green healing herb bush with small white flowers',
+    plant_flor_ceniza: 'ash grey plant with one bright orange-red flower',
+    plant_musgo: 'clump of teal glowing moss on a small stone',
+    plant_empty: 'small cut green stems with no leaves or flowers',
+  },
+  elements: {
+    fuego: 'round icon with an orange flame',
+    hielo: 'round icon with a light blue snowflake',
+    veneno: 'round icon with a green poison drop',
+    rayo: 'round icon with a yellow lightning bolt',
+    sombra: 'round icon with a purple crescent moon and dark smoke',
+    luz: 'round icon with a pale gold sun',
+  },
 };

@@ -226,7 +226,22 @@ import {
   canCraftRarity,
   cleanMaterials,
   cleanRecipes,
-  craftedId,
+  craftResult,
+  ELEMENTS,
+  ENCHANT,
+  GEAR_TRAITS_BY_ID,
+  MATERIALS,
+  NODE_RESPAWN_MS,
+  armorElements,
+  canInfuse,
+  cleanItemMods,
+  infuseCost,
+  isGemId,
+  modStats,
+  type ElementId,
+  type ItemDef,
+  type ItemMods,
+  type MaterialId,
   forgeStat,
   hasMaterials,
   isItemAction,
@@ -507,6 +522,9 @@ interface WorkshopOutcome {
 }
 
 /** Crafted amulets give tenths of Suerte: no 1.7000000000000002. */
+/** Kind and rarity of a piece of equipment, for the marks a save can have. */
+const gearById = (id: string): ItemDef | undefined => (Object.hasOwn(ITEMS_BY_ID, id) && isGear(ITEMS_BY_ID[id]) ? ITEMS_BY_ID[id] : undefined);
+
 const roundLuck = (luck: number): number => Math.max(0, Math.round(luck * 100) / 100);
 
 /** Phase 18: what a trigger did when a player stepped on it. */
@@ -578,6 +596,8 @@ export interface InternalRoom {
   floorSwitches?: string[];
   /** Phase 35: floors whose shortcut stone was found (map ids). */
   shortcuts?: string[];
+  /** Phase 38: veins and plants already gathered ("map:node") and when they are back. */
+  nodesBackAt?: Record<string, number>;
   /** Phase 31: main story progress (missing = not started). */
   story?: StoryState;
   /** Phase 32: villager requests, hunts and collectibles (missing = none yet). */
@@ -939,6 +959,7 @@ export class RoomManager {
             materials: cleanMaterials(p.materials),
             recipes: cleanRecipes(p.recipes),
             brunoUpgrades: Math.max(0, Math.floor(Number(p.brunoUpgrades) || 0)),
+            itemMods: cleanItemMods(p.itemMods, gearById),
             tavernPlays: Array.isArray(p.tavernPlays) ? p.tavernPlays.filter((t) => typeof t === 'number') : [],
             connected: false,
           };
@@ -995,6 +1016,7 @@ export class RoomManager {
         room.riskPasses = Array.isArray(room.riskPasses) ? room.riskPasses : [];
         for (const key of ['openStairs', 'floorSwitches', 'shortcuts'] as const) room[key] = cleanIds(room[key]);
         room.boardTasks = Array.isArray(room.boardTasks) ? room.boardTasks : [];
+        room.nodesBackAt = room.nodesBackAt && typeof room.nodesBackAt === 'object' ? room.nodesBackAt : {};
         if (room.blueCreature) room.blueCreature.tier = room.blueCreature.tier ?? 1;
         this.migrateAreas(room);
         this.migrateBigMaps(room);
@@ -1008,6 +1030,7 @@ export class RoomManager {
           this.migrateForge(p);
           this.migrateSubclass(p);
           this.rebalanceOldSave(p);
+          this.giveMissingTraits(p);
           crafting.questGain(p);
         }
         if (!room.quest || room.quest.type !== 'combat' || room.quest.target !== QUEST_FIGHTS) {
@@ -1333,6 +1356,7 @@ export class RoomManager {
       explored: this.exploreAround(room),
       ...(npcs.length ? { npcs } : {}),
       ...(patrols.length ? { patrols } : {}),
+      nodesBackAt: this.nodesBackAt(room),
       ...(room.story ? { story: { ...room.story, xp: XP_REWARD.mainQuest(this.worldLevel(room)) } } : {}),
       side: this.publicSide(room),
       secretCounts: SECRET_COUNTS,
@@ -2476,7 +2500,7 @@ export class RoomManager {
     player.level = player.level ?? 1;
     // Phase 8: players behind the highest one get x2/x3/x4
     const room = roomHint ?? this.roomOfPlayer(player);
-    const mult = (catchup ?? (room ? party.catchupMult(player, room.players) : 1)) * (player.race === 'Human' ? HUMAN_XP_MULT : 1);
+    const mult = (catchup ?? (room ? party.catchupMult(player, room.players) : 1)) * (player.race === 'Human' ? HUMAN_XP_MULT : 1) * (1 + traits.gearStat(player, 'xp'));
     // Phase 21B: the overlevel cut is on all EXP (an Aprendiz ignores it)
     const over = !room || party.isAprendiz(player, room.players) ? 1 : cut ?? this.overlevelFactor(room);
     const gained = Math.max(1, Math.round(amount * over * mult));
@@ -3513,6 +3537,7 @@ export class RoomManager {
       if (e.mechanic === 'shifting') this.switchEmperor(room.combat, e);
     }
     regionTraits.lightFire(room.combat);
+    room.combat.resists = traits.resistsOf(room.players);
     this.startHot(room, room.combat);
     // Phase 26: enemies met appear in the Grimorio
     this.discover(room, enemies.map((e) => enemyDiscoverId(e.name)));
@@ -3607,6 +3632,7 @@ export class RoomManager {
         ...(pvpIntro ? [pvpIntro] : []),
       ],
     };
+    room.combat.resists = traits.resistsOf(room.players);
     this.startHot(room, room.combat);
     room.phase = 'combat';
     this.startPrep(room);
@@ -3992,6 +4018,7 @@ export class RoomManager {
       hp: e.hp,
       maxHp: e.maxHp,
       isBoss: Boolean(e.isBoss),
+      elite: Boolean(e.elite || e.miniBoss || e.captainOf),
       burning: (e.statuses ?? []).some((x) => x.kind === 'burn'),
       shielded: statuses.shieldLeft(e.statuses) > 0,
       intentAlly: Boolean(
@@ -4676,8 +4703,8 @@ export class RoomManager {
         for (const t of foes) {
           total += t.applyDamage(hitFor(dmg.total + lifePart, t));
           if (!item.status) continue;
-          if (t.enemy && t.enemy.hp > 0) statuses.apply(combat, t.enemy.id, traits.makeStatus(player, item.status));
-          else if (t.rival && t.rival.hp > 0) statuses.apply(combat, t.rival.id, traits.makeStatus(player, item.status));
+          if (t.enemy && t.enemy.hp > 0) statuses.apply(combat, t.enemy.id, traits.hitStatus(player, item.status, item.turns));
+          else if (t.rival && t.rival.hp > 0) statuses.apply(combat, t.rival.id, traits.hitStatus(player, item.status, item.turns));
         }
         const one = foes.length === 1 ? foes[0] : null;
         const extra = item.status ? ` + ${STATUS_DEFS[item.status].name}` : '';
@@ -4695,14 +4722,36 @@ export class RoomManager {
           damageTotal: total,
           summary: `${player.name} lanza ${name}${one ? ` a ${one.name}` : ' contra todos'} e inflige ${total} de daño${extra}.`,
         };
+      } else if (item.status && aim) {
+        // Phase 38: no damage, only the status
+        const foes = Array.isArray(aim) ? aim : [aim];
+        for (const t of foes) statuses.apply(combat, t.id, traits.hitStatus(player, item.status, item.turns));
+        const what = STATUS_DEFS[item.status].name;
+        roll = {
+          ...common,
+          targetName: `${foes.length} enemigos`,
+          actionType: 'bomb',
+          headline: `¡${name}! ${what} a todos`,
+          summary: `${player.name} lanza ${name}: ${what} a todos.`,
+        };
       } else {
-        const healed = traits.onHeal(world, player, traits.potionAmount(player, Math.round(player.maxHp * (item.heal ?? 0))));
+        const healed = item.heal ? traits.onHeal(world, player, traits.potionAmount(player, Math.round(player.maxHp * item.heal))) : 0;
+        const cured = new Set<StatusKind>();
+        for (const p of item.curesGroup && coop ? room.players : [player]) {
+          for (const kind of item.cures ?? []) {
+            if (!statuses.has(statuses.listOf(combat, p.id), kind)) continue;
+            statuses.remove(combat, p.id, kind);
+            cured.add(kind);
+          }
+        }
+        const free = [...cured].map((k) => STATUS_DEFS[k].name).join(' y ');
+        const what = [item.heal ? `+${healed} PV` : '', item.cures && (free || !item.heal) ? (free ? `Sin ${free}` : 'No había nada que curar') : ''].filter(Boolean).join('. ');
         roll = {
           ...common,
           actionType: 'potion',
-          headline: `¡${name}! +${healed} PV`,
+          headline: `¡${name}! ${what}`,
           healAmount: healed,
-          summary: `${player.name} bebe ${name} y recupera ${healed} PV.`,
+          summary: `${player.name} bebe ${name}. ${what}.`,
         };
       }
     } else if (action === 'duo') {
@@ -7432,7 +7481,7 @@ export class RoomManager {
       if (have === 1) delete player.inventory[itemId];
       else player.inventory[itemId] = have - 1;
       const before = player.hp;
-      player.hp = Math.min(player.maxHp, player.hp + traits.potionAmount(player, Math.round(player.maxHp * brew.heal)));
+      player.hp = Math.min(player.maxHp, player.hp + Math.round(traits.potionAmount(player, Math.round(player.maxHp * brew.heal)) * traits.healMult(player)));
       this.scheduleSave();
       return { room, notice: `${player.name} bebió ${ITEMS_BY_ID[itemId].name} y recuperó ${player.hp - before} de Vida.` };
     }
@@ -7451,7 +7500,7 @@ export class RoomManager {
 
     player.inventory.potion = owned - 1;
     if (player.inventory.potion <= 0) delete player.inventory.potion;
-    const healTotal = traits.potionAmount(player, potionHeal(player.maxHp));
+    const healTotal = Math.round(traits.potionAmount(player, potionHeal(player.maxHp)) * traits.healMult(player));
     const before = player.hp;
     player.hp = Math.min(player.maxHp, player.hp + healTotal);
     const healed = player.hp - before;
@@ -7513,6 +7562,7 @@ export class RoomManager {
       player.maxHp = Math.max(1, player.maxHp + sign * def.hpBonus);
       player.hp = Math.min(player.maxHp, Math.max(1, player.hp + (sign > 0 ? def.hpBonus : 0)));
     }
+    this.applyMods(player, def.kind, player.itemMods?.[itemId], sign);
     if (def.hpPenaltyPct && sign > 0) {
       const penalty = Math.round((player.maxHp * def.hpPenaltyPct) / 100);
       player.hpPenalty = penalty;
@@ -7520,6 +7570,33 @@ export class RoomManager {
     }
     player.hp = Math.max(1, Math.min(player.maxHp, player.hp));
     this.syncSubclassHp(player);
+  }
+
+  /** Phase 38: the part of the traits and gems of an item that goes into the stats of the player. */
+  private applyMods(player: PlayerState, kind: string, mods: ItemMods | undefined, sign: 1 | -1): void {
+    const s = modStats(kind, mods);
+    if (s.crit) player.critBonus = Math.max(0, (player.critBonus ?? 0) + sign * s.crit);
+    if (s.def) player.ac += sign * s.def;
+    if (s.luck) player.luckBonus = roundLuck((player.luckBonus ?? 0) + sign * s.luck);
+    if (s.hp) player.maxHp = Math.max(1, player.maxHp + sign * s.hp);
+  }
+
+  /** Changes the traits, element or gems of an item, and the stats of who wears it. */
+  private changeMods(player: PlayerState, itemId: string, change: () => void): void {
+    const kind = ITEMS_BY_ID[itemId]?.kind ?? '';
+    const slot = this.slotOf(itemId);
+    const worn = Boolean(slot && this.getEquipped(player, slot) === itemId);
+    if (worn) this.applyMods(player, kind, player.itemMods?.[itemId], -1);
+    change();
+    if (!worn) return;
+    this.applyMods(player, kind, player.itemMods?.[itemId], 1);
+    this.syncSubclassHp(player);
+    player.hp = Math.max(1, Math.min(player.maxHp, player.hp));
+  }
+
+  /** Phase 38: items that were already at +3 or more get their traits. */
+  private giveMissingTraits(player: PlayerState): void {
+    for (const id of Object.keys(player.itemUpgrades ?? {})) this.changeMods(player, id, () => void crafting.rollTraits(player, id));
   }
 
   private bindPlaying(
@@ -7635,6 +7712,7 @@ export class RoomManager {
       return { error: `Pon entre ${CRAFT.minToTry} materiales y ${CRAFT.slots} tipos distintos en la mesa.` };
     }
     if (!hasMaterials(player.materials, mats)) return { error: 'No tienes esos materiales.' };
+    if (Object.keys(mats).some(isGemId)) return { error: 'Las gemas no se mezclan: se engastan en un objeto.' };
 
     const recipe = recipeOf(mats);
     if (!recipe) {
@@ -7648,7 +7726,7 @@ export class RoomManager {
     if (!canCraftRarity(base.rarity, room.visitedRegions)) {
       return { error: `Aquí el Taller solo hace objetos hasta raro. Visita un mundo más difícil para hacer algo ${RARITY_LABELS[base.rarity].toLowerCase()}.` };
     }
-    const itemId = isGear(base) ? craftedId(recipe.id) : recipe.id;
+    const itemId = craftResult(recipe.id);
     if (!this.addItemToInventory(player, itemId)) {
       return { error: `Tu mochila (${MAX_INVENTORY_SLOTS}/${MAX_INVENTORY_SLOTS}) está llena. Usa o suelta algo antes.` };
     }
@@ -7704,7 +7782,98 @@ export class RoomManager {
       if (def.kind === 'armor') player.ac += gain;
       if (def.kind === 'amulet') player.luckBonus = roundLuck((player.luckBonus ?? 0) + gain);
     }
-    return { room, ok: true, itemId, text: `¡${def.name} sube a +${next}!`, notice: `⚒️ ${player.name} mejoró ${def.name} a +${next}.` };
+    let added: string[] = [];
+    this.changeMods(player, itemId, () => (added = crafting.rollTraits(player, itemId)));
+    const gift = added.map((t) => ` ✦ ${GEAR_TRAITS_BY_ID[t].text.replace(/\.$/, '')}.`).join('');
+    return { room, ok: true, itemId, text: `¡${def.name} sube a +${next}!${gift}`, notice: `⚒️ ${player.name} mejoró ${def.name} a +${next}.` };
+  }
+
+  /** Phase 38: an item of the player at the workshop, worn or in the bag. */
+  private workshopItem(socketId: string, itemId: string): { room: InternalRoom; player: PlayerState; def: ItemDef } | { error: string } {
+    const bound = this.bindWorkshop(socketId);
+    if ('error' in bound) return bound;
+    const def = Object.hasOwn(ITEMS_BY_ID, itemId) ? ITEMS_BY_ID[itemId] : undefined;
+    const slot = this.slotOf(itemId);
+    if (!def || !slot || (this.getEquipped(bound.player, slot) !== itemId && (bound.player.inventory?.[itemId] ?? 0) <= 0)) return { error: 'No tienes ese objeto.' };
+    return { ...bound, def };
+  }
+
+  /** Phase 38: puts an element in a weapon or an armor (it takes the place of the one before). */
+  public infuseItem(socketId: string, itemId: string, elementId: string): WorkshopOutcome | { error: string } {
+    const found = this.workshopItem(socketId, itemId);
+    if ('error' in found) return found;
+    const { room, player, def } = found;
+    const element = Object.hasOwn(ELEMENTS, elementId) ? ELEMENTS[elementId as ElementId] : undefined;
+    if (!element || !canInfuse(def.kind)) return { error: 'Solo se puede infundir un arma o una armadura.' };
+    if (player.itemMods?.[itemId]?.element === element.id) return { error: `${def.name} ya tiene ${element.name}.` };
+    const cost = infuseCost(room.visitedRegions);
+    if ((player.gold ?? 0) < cost) return { error: `No tienes suficientes monedas (cuesta ${cost}).` };
+    if (!hasMaterials(player.materials, element.mats)) return { error: `Te faltan materiales: ${materialsText(element.mats)}.` };
+    player.gold -= cost;
+    crafting.take(player, element.mats);
+    player.itemMods = { ...player.itemMods, [itemId]: { ...player.itemMods?.[itemId], element: element.id } };
+    this.scheduleSave();
+    return { room, ok: true, itemId, text: `${element.emoji} ${def.name} tiene ahora ${element.name}.`, notice: `${element.emoji} ${player.name} infundió ${element.name} en ${def.name}.` };
+  }
+
+  /** Phase 38: puts a gem in a free socket. */
+  public socketGem(socketId: string, itemId: string, gem: string): WorkshopOutcome | { error: string } {
+    const found = this.workshopItem(socketId, itemId);
+    if ('error' in found) return found;
+    const { room, player, def } = found;
+    if (!Object.hasOwn(MATERIALS, gem) || !isGemId(gem)) return { error: 'Eso no es una gema.' };
+    if (!hasMaterials(player.materials, { [gem]: 1 })) return { error: 'No tienes esa gema.' };
+    const gems = player.itemMods?.[itemId]?.gems ?? [];
+    const sockets = ENCHANT.sockets[def.rarity];
+    if (gems.length >= sockets) return { error: sockets ? `${def.name} no tiene más huecos.` : 'Los objetos comunes no tienen huecos para gemas.' };
+    if (def.kind === 'armor' && armorElements(player.itemMods?.[itemId]).includes(MATERIALS[gem].gem!)) return { error: `${def.name} ya resiste ese elemento.` };
+    crafting.take(player, { [gem]: 1 });
+    this.changeMods(player, itemId, () => {
+      player.itemMods = { ...player.itemMods, [itemId]: { ...player.itemMods?.[itemId], gems: [...gems, gem] } };
+    });
+    this.scheduleSave();
+    return { room, ok: true, itemId, text: `Engastas ${MATERIALS[gem].name} en ${def.name}.` };
+  }
+
+  /** Phase 38: a gem that comes out breaks. */
+  public removeGem(socketId: string, itemId: string, index: number): WorkshopOutcome | { error: string } {
+    const found = this.workshopItem(socketId, itemId);
+    if ('error' in found) return found;
+    const { room, player, def } = found;
+    const gems = player.itemMods?.[itemId]?.gems ?? [];
+    const gem = Number.isInteger(index) ? gems[index] : undefined;
+    if (!gem) return { error: 'Ese hueco está vacío.' };
+    this.changeMods(player, itemId, () => {
+      player.itemMods = { ...player.itemMods, [itemId]: { ...player.itemMods?.[itemId], gems: gems.filter((_, i) => i !== index) } };
+    });
+    this.scheduleSave();
+    return { room, ok: true, itemId, text: `${MATERIALS[gem].name} se rompe al sacarla de ${def.name}. Queda un hueco libre.` };
+  }
+
+  /** Phase 38: gathered nodes of this map that are not back yet. */
+  private nodesBackAt(room: InternalRoom): Record<string, number> {
+    const now = Date.now();
+    const prefix = `${room.regionId}:`;
+    return Object.fromEntries(
+      Object.entries(room.nodesBackAt ?? {}).flatMap(([key, at]) => (at > now && key.startsWith(prefix) ? [[key.slice(prefix.length), at] as const] : []))
+    );
+  }
+
+  /** Phase 38: a vein or a plant next to the player. The materials are only for who gathers. */
+  public gatherNode(socketId: string, nodeId: string): { room: InternalRoom; playerId: string; material: MaterialId; amount: number } | { error: string } {
+    const bound = this.bindPlaying(socketId, 'recolectar');
+    if ('error' in bound) return bound;
+    const { room, player } = bound;
+    const node = getMapContent(room.regionId).nodes.find((n) => n.id === nodeId);
+    if (!node) return { error: 'Aquí no hay nada que recoger.' };
+    if (Math.max(Math.abs(node.x - player.x), Math.abs(node.y - player.y)) > 1) return { error: 'Acércate un poco más.' };
+    const key = `${room.regionId}:${node.id}`;
+    const now = Date.now();
+    if ((room.nodesBackAt?.[key] ?? 0) > now) return { error: 'Está vacío. Vuelve en unos minutos.' };
+    room.nodesBackAt = { ...Object.fromEntries(Object.entries(room.nodesBackAt ?? {}).filter(([, at]) => at > now)), [key]: now + NODE_RESPAWN_MS };
+    const amount = crafting.gather(player, node.kind);
+    this.scheduleSave();
+    return { room, playerId: player.id, material: node.kind, amount };
   }
 
   /** Takes one item of the bag apart: materials and a bit of gold. */
@@ -9127,6 +9296,7 @@ export class RoomManager {
       mt: player.materials ?? {},
       rcp: player.recipes ?? [],
       bu: player.brunoUpgrades ?? 0,
+      im: player.itemMods ?? {},
       fv: player.forgeV ?? 0,
     };
     const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
@@ -9224,6 +9394,8 @@ export class RoomManager {
         }
       }
       player.itemUpgrades = upgrades;
+      // Phase 38 (old codes: none)
+      player.itemMods = cleanItemMods(parsed.im, gearById);
       player.cursesLifted = Array.isArray(parsed.cl) ? (parsed.cl as unknown[]).filter((x): x is string => typeof x === 'string') : [];
       player.hpPenalty = Math.max(0, Number(parsed.hpp) || 0);
       player.legendaryClaimed = Array.isArray(parsed.lc)
@@ -9263,6 +9435,7 @@ export class RoomManager {
       player.balanceV = Math.max(0, Math.floor(Number(parsed.bv) || 0));
       delete player.rebalanceNotice;
       this.rebalanceOldSave(player);
+      this.giveMissingTraits(player);
 
       this.scheduleSave();
       return {
@@ -9311,6 +9484,7 @@ export class RoomManager {
     player.equippedArmorId = null;
     player.equippedAmuletId = null;
     player.itemUpgrades = {};
+    player.itemMods = {};
     player.materials = {};
     player.recipes = [];
     player.brunoUpgrades = 0;

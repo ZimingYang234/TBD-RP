@@ -1,6 +1,9 @@
 // Phase 37: the workbench of Bruno. Materials and equipment on the left, the table in the middle, the recipe book on the right.
 import {
   CRAFT,
+  ELEMENTS,
+  ELEMENT_LIST,
+  ENCHANT,
   FORGE_MAX_LEVEL,
   ITEMS_BY_ID,
   MATERIALS,
@@ -11,21 +14,28 @@ import {
   SALVAGE_COUNT,
   areaHub,
   canCraftRarity,
-  craftedId,
+  canInfuse,
+  craftResult,
   curseLiftCost,
   forgeCap,
   forgeCostFor,
   forgeSuccessFor,
   hasMaterials,
+  infuseCost,
+  isGemId,
   isGear,
   materialEntries,
   materialsText,
   recipeOf,
   sellPrice,
   sumMaterials,
+  traitCount,
   upgradeMaterials,
   REGION_INFO,
+  type ElementId,
   type EquipSlot,
+  type GemId,
+  type ItemDef,
   type MaterialId,
   type Materials,
   type PublicPlayerState,
@@ -34,6 +44,7 @@ import {
 } from '@tbd/shared';
 import { itemBoxHtml, materialHtml } from './art';
 import { ICON_COIN } from './icons';
+import { elementHtml, elementText, gearBoxHtml, gemText, modsHtml } from './itemMods';
 import { equippedIn, escapeHtml, statsLine } from './itemText';
 
 export interface WorkshopCallbacks {
@@ -41,14 +52,19 @@ export interface WorkshopCallbacks {
   onUpgrade: (itemId: string, dust: number) => void;
   onSalvage: (itemId: string) => void;
   onBuyRecipe: (recipeId: string) => void;
+  onInfuse: (itemId: string, element: ElementId) => void;
+  onSocketGem: (itemId: string, gem: GemId) => void;
+  onRemoveGem: (itemId: string, index: number) => void;
   onLiftCurse: (slot: EquipSlot) => void;
   onClosed: () => void;
 }
 
 const SLOTS: EquipSlot[] = ['weapon', 'armor', 'amulet'];
 
-/** What a recipe makes: equipment comes out as its crafted version. */
-const resultOf = (r: Recipe): string => (isGear(ITEMS_BY_ID[r.id]) ? craftedId(r.id) : r.id);
+/** Phase 38: what to do with the item on the table. */
+type Tab = 'upgrade' | 'element' | 'gems';
+
+const resultOf = (r: Recipe): string => craftResult(r.id);
 
 export class WorkshopModal {
   private overlayEl: HTMLElement | null = null;
@@ -60,6 +76,12 @@ export class WorkshopModal {
   private itemId: string | null = null;
   private dust = 0;
   private confirmSalvage = false;
+  private tab: Tab = 'upgrade';
+  /** Chosen in the other tabs, not done yet. */
+  private element: ElementId | null = null;
+  private gem: GemId | null = null;
+  /** Socket whose gem is about to break. */
+  private breaking: number | null = null;
   private message: { ok: boolean; text: string } | null = null;
   private dragging = false;
 
@@ -92,6 +114,11 @@ export class WorkshopModal {
   public setResult(result: { ok: boolean; text: string }): void {
     if (!this.open) return;
     this.message = result;
+    this.breaking = null;
+    if (result.ok) {
+      this.element = null;
+      this.gem = null;
+    }
     this.redraw();
   }
 
@@ -176,7 +203,7 @@ export class WorkshopModal {
         const def = ITEMS_BY_ID[id];
         const level = me.itemUpgrades?.[id] ?? 0;
         return `<button type="button" class="ws-item${this.itemId === id ? ' active' : ''}" draggable="true" data-item="${id}" style="--rar:${RARITY_COLORS[def.rarity]}">
-          ${itemBoxHtml(id)}<span class="ws-item-name">${escapeHtml(def.name)}${level ? ` +${level}` : ''}</span>${worn ? '<span class="ws-worn">Puesto</span>' : ''}
+          ${gearBoxHtml(id, me.itemMods?.[id])}<span class="ws-item-name">${escapeHtml(def.name)}${level ? ` +${level}` : ''}</span>${worn ? '<span class="ws-worn">Puesto</span>' : ''}
         </button>`;
       })
       .join('');
@@ -239,6 +266,78 @@ export class WorkshopModal {
   private itemHtml(me: PublicPlayerState, id: string): string {
     const def = ITEMS_BY_ID[id];
     const level = me.itemUpgrades?.[id] ?? 0;
+    const mods = me.itemMods?.[id];
+    const tabs: Array<[Tab, string]> = [['upgrade', '⬆️ Mejorar'], ...(canInfuse(def.kind) ? [['element', '🔥 Infundir'] as [Tab, string]] : []), ['gems', '💠 Engastar']];
+    const tab = tabs.some(([t]) => t === this.tab) ? this.tab : 'upgrade';
+    const head = `
+      <div class="ws-item-slot" data-drop="item" style="--rar:${RARITY_COLORS[def.rarity]}">
+        ${gearBoxHtml(id, mods)}
+        <div><strong>${escapeHtml(def.name)}${level ? ` +${level}` : ''}</strong><div class="shop-item-desc">${RARITY_LABELS[def.rarity]}${def.trait ? ` · ${escapeHtml(def.trait)}` : ''}</div>${modsHtml(def, mods)}</div>
+        <button type="button" class="btn btn-secondary btn-sm" data-do="take" aria-label="Quitar de la mesa">✕</button>
+      </div>
+      <div class="ws-tabs">${tabs.map(([t, label]) => `<button type="button" class="btn btn-sm ${t === tab ? '' : 'btn-secondary'}" data-tab="${t}" aria-pressed="${t === tab}">${label}</button>`).join('')}</div>`;
+    if (tab === 'element') return head + this.elementTab(me, id, def);
+    if (tab === 'gems') return head + this.gemTab(me, id, def);
+    return head + this.upgradeTab(me, id, def, level);
+  }
+
+  /** Six elements: tap one to see the button. */
+  private elementTab(me: PublicPlayerState, id: string, def: ItemDef): string {
+    const mods = me.itemMods?.[id];
+    const cost = infuseCost(this.room?.visitedRegions);
+    const rows = ELEMENT_LIST.map((e) => {
+      const has = mods?.element === e.id;
+      return `<button type="button" class="ws-element${this.element === e.id ? ' active' : ''}${has ? ' has' : ''}" data-element="${e.id}" style="--el:${e.color}" ${has ? 'disabled' : ''}>
+        <span class="ws-element-pic">${elementHtml(e.id)}</span>
+        <span class="ws-recipe-text"><strong>${escapeHtml(e.name)}${has ? ' · puesto' : ''}</strong><span>${escapeHtml(elementText(def, e.id, mods))}</span></span>
+        <span class="ws-needs">${this.needsHtml(me, e.mats)}</span>
+      </button>`;
+    }).join('');
+    const picked = this.element ? ELEMENTS[this.element] : null;
+    const missing = !picked ? '' : !hasMaterials(me.materials, picked.mats) ? `Te falta: ${materialsText(picked.mats)}.` : (me.gold ?? 0) < cost ? `Te faltan ${cost - (me.gold ?? 0)} monedas.` : '';
+    return `
+      <div class="ws-elements">${rows}</div>
+      ${picked && mods?.element ? `<p class="ws-note">${picked.name} sustituye a ${ELEMENTS[mods.element].name}.</p>` : ''}
+      ${missing ? `<p class="ws-note">${escapeHtml(missing)}</p>` : ''}
+      ${picked ? '' : '<p class="ws-note">Elige un elemento. Cada objeto tiene uno.</p>'}
+      ${this.messageHtml()}
+      <div class="ws-actions">${picked && !missing ? `<button type="button" class="btn" data-do="infuse">${picked.emoji} Infundir ${picked.name} (${cost})</button>` : ''}</div>`;
+  }
+
+  /** Its sockets and my gems. A gem that comes out breaks. */
+  private gemTab(me: PublicPlayerState, id: string, def: ItemDef): string {
+    const mods = me.itemMods?.[id];
+    const count = ENCHANT.sockets[def.rarity];
+    if (!count) return `<p class="ws-note">Los objetos comunes no tienen huecos para gemas.</p>${this.messageHtml()}`;
+    const gems = mods?.gems ?? [];
+    const sockets = Array.from({ length: count }, (_, i) => {
+      const g = gems[i];
+      if (!g) return '<div class="ws-slot empty"><span>Hueco libre</span></div>';
+      return `<button type="button" class="ws-slot ws-gem${this.breaking === i ? ' active' : ''}" data-socket="${i}" style="--rar:${ELEMENTS[MATERIALS[g].gem!].color}">${materialHtml(g, 'ws-pic')}<span class="ws-cell-name">${escapeHtml(MATERIALS[g].name)}</span></button>`;
+    }).join('');
+    const mine = MATERIAL_LIST.filter((m) => m.gem && (me.materials?.[m.id] ?? 0) > 0);
+    const gem = this.gem && (me.materials?.[this.gem] ?? 0) > 0 ? this.gem : null;
+    const free = gems.length < count;
+    const broken = this.breaking !== null ? gems[this.breaking] : undefined;
+    return `
+      <div class="ws-slots">${sockets}</div>
+      ${
+        broken
+          ? `<p class="item-curse-warn">¿Sacar ${escapeHtml(MATERIALS[broken].name)}? La gema se rompe.</p>`
+          : !free
+            ? '<p class="ws-note">Sin huecos. Toca una gema para sacarla.</p>'
+            : mine.length
+              ? `<div class="ws-cells">${mine.map((m) => `<button type="button" class="ws-cell${gem === m.id ? ' active' : ''}" data-gem="${m.id}" style="--rar:${ELEMENTS[m.gem!].color}">${materialHtml(m.id, 'ws-pic')}<span class="ws-count">${me.materials?.[m.id]}</span><span class="ws-cell-name">${escapeHtml(m.name)}</span></button>`).join('')}</div>`
+              : '<p class="ws-note">No tienes gemas. Las sueltan jefes y capitanes, y a veces salen al desguazar objetos épicos.</p>'
+      }
+      ${gem && free && !broken ? `<p class="ws-odds">${escapeHtml(gemText(def, gem, mods))}</p>` : ''}
+      ${this.messageHtml()}
+      <div class="ws-actions">
+        ${broken ? '<button type="button" class="btn btn-danger" data-do="gem-out">Sí, sacarla</button><button type="button" class="btn btn-secondary" data-do="gem-keep">Cancelar</button>' : gem && free ? `<button type="button" class="btn" data-do="gem-in">💠 Engastar ${escapeHtml(MATERIALS[gem].name)}</button>` : ''}
+      </div>`;
+  }
+
+  private upgradeTab(me: PublicPlayerState, id: string, def: ItemDef, level: number): string {
     const cap = forgeCap(this.room?.visitedRegions);
     const slot = this.worn(me, id);
     const cursed = slot && def.rarity === 'maldita' && !(me.cursesLifted ?? []).includes(id);
@@ -261,6 +360,7 @@ export class WorkshopModal {
       const missing = !hasMaterials(me.materials, need) ? 'Te faltan materiales.' : gold < cost ? `Te faltan ${cost - gold} monedas.` : '';
       upgrade = `
         <div class="ws-next"><span>+${level}: ${escapeHtml(statsLine(def, level, me.subclass))}</span><strong>+${level + 1}: ${escapeHtml(statsLine(def, level + 1, me.subclass))}</strong></div>
+        ${traitCount(level + 1) > traitCount(level) ? '<p class="ws-note">✦ Este nivel da un rasgo al azar.</p>' : ''}
         <div class="ws-slots">${cells}</div>
         ${
           dustOwned > 0
@@ -279,11 +379,6 @@ export class WorkshopModal {
     const coins = Math.floor(sellPrice(def.rarity) * CRAFT.salvageGold);
     const curse = curseLiftCost(me.level ?? 1);
     return `
-      <div class="ws-item-slot" data-drop="item" style="--rar:${RARITY_COLORS[def.rarity]}">
-        ${itemBoxHtml(id)}
-        <div><strong>${escapeHtml(def.name)}${level ? ` +${level}` : ''}</strong><div class="shop-item-desc">${RARITY_LABELS[def.rarity]}${def.trait ? ` · ${escapeHtml(def.trait)}` : ''}</div></div>
-        <button type="button" class="btn btn-secondary btn-sm" data-do="take" aria-label="Quitar de la mesa">✕</button>
-      </div>
       ${upgrade}
       ${
         this.confirmSalvage
@@ -341,10 +436,14 @@ export class WorkshopModal {
     const can = hasMaterials(me.materials, r.mats);
     return `<button type="button" class="ws-recipe${can ? ' can' : ''}" data-recipe="${r.id}" style="--rar:${color}" title="${escapeHtml(def.trait ?? def.description)}">
       ${itemBoxHtml(id)}
-      <span class="ws-recipe-text"><strong>${escapeHtml(def.name)}</strong><span class="ws-needs">${materialEntries(r.mats)
-        .map(([m, n]) => `<span class="${(me.materials?.[m] ?? 0) < n ? 'missing' : ''}" title="${escapeHtml(MATERIALS[m].name)}">${materialHtml(m, 'ws-pic-s')}${n}</span>`)
-        .join('')}</span></span>
+      <span class="ws-recipe-text"><strong>${escapeHtml(def.name)}</strong><span class="ws-needs">${this.needsHtml(me, r.mats)}</span></span>
     </button>`;
+  }
+
+  private needsHtml(me: PublicPlayerState, mats: Materials): string {
+    return materialEntries(mats)
+      .map(([m, n]) => `<span class="${(me.materials?.[m] ?? 0) < n ? 'missing' : ''}" title="${escapeHtml(MATERIALS[m].name)}">${materialHtml(m, 'ws-pic-s')}${n}</span>`)
+      .join('');
   }
 
   // ---------------------------------------------------------------- actions
@@ -352,6 +451,13 @@ export class WorkshopModal {
   private putMaterial(id: MaterialId): void {
     const me = this.me();
     if (!me) return;
+    // Phase 38: a gem goes in the item of the table
+    if (isGemId(id)) {
+      this.message = this.itemId ? null : { ok: false, text: 'Las gemas se engastan: pon antes un objeto en la mesa.' };
+      if (this.itemId) this.pickGem(id);
+      else this.redraw();
+      return;
+    }
     this.itemId = null;
     this.confirmSalvage = false;
     this.message = null;
@@ -361,8 +467,20 @@ export class WorkshopModal {
     this.redraw();
   }
 
+  private pickGem(id: GemId): void {
+    this.tab = 'gems';
+    this.gem = id;
+    this.breaking = null;
+    this.message = null;
+    this.redraw();
+    this.toTable();
+  }
+
   private putItem(id: string): void {
     this.itemId = id;
+    this.element = null;
+    this.gem = null;
+    this.breaking = null;
     this.mats = {};
     this.dust = 0;
     this.confirmSalvage = false;
@@ -414,6 +532,10 @@ export class WorkshopModal {
       this.confirmSalvage = false;
       return this.cb.onSalvage(id);
     }
+    if (id && what === 'infuse' && this.element) return this.cb.onInfuse(id, this.element);
+    if (id && what === 'gem-in' && this.gem) return this.cb.onSocketGem(id, this.gem);
+    if (id && what === 'gem-out' && this.breaking !== null) return this.cb.onRemoveGem(id, this.breaking);
+    if (what === 'gem-keep') this.breaking = null;
     if (id && what === 'curse') {
       const slot = this.worn(me, id);
       if (slot) this.cb.onLiftCurse(slot);
@@ -440,6 +562,15 @@ export class WorkshopModal {
         this.redraw();
       } else if (d.item) this.putItem(d.item);
       else if (d.recipe) this.putRecipe(d.recipe);
+      else if (d.gem) this.pickGem(d.gem as GemId);
+      else if (d.tab || d.element || d.socket) {
+        if (d.tab) this.tab = d.tab as Tab;
+        this.element = (d.element as ElementId | undefined) ?? null;
+        this.breaking = d.socket ? Number(d.socket) : null;
+        this.confirmSalvage = false;
+        this.message = null;
+        this.redraw();
+      }
       else if (d.buy) this.cb.onBuyRecipe(d.buy);
       else if (d.dust) {
         this.dust = Number(d.dust);

@@ -30,6 +30,11 @@ import {
   DEFEND_DAMAGE_MULT,
   DISABLED_REGIONS,
   CRAFT,
+  ELEMENT_LIST,
+  ENCHANT,
+  MATERIALS,
+  NODE_AMOUNT,
+  NODE_RESPAWN_MS,
   RECIPES,
   RECIPES_BY_ID,
   DUNGEON_ENTRY,
@@ -1032,6 +1037,18 @@ function addRules(
     chip('🗡️', `+${pct(FORGE_WEAPON_DMG_PER_LEVEL)}`, 'Daño por nivel (arma)'),
     chip('🛡️', `+${String(FORGE_ARMOR_DEF_PER_LEVEL).replace('.', ',')}`, 'Defensa por nivel (armadura)'),
     chip('📿', `+${FORGE_AMULET_LUCK_PER_LEVEL}`, 'Suerte por nivel (amuleto)'),
+  ]);
+  rule(W, '💠', 'Elementos y gemas', [
+    'En el Taller, infunde un elemento en un arma o una armadura. Cada objeto tiene uno; otro nuevo lo sustituye.',
+    'Las gemas van en los huecos del objeto. Al sacar una, se rompe.',
+    'Al llegar a +3 y a +5, el objeto gana un rasgo ✦ al azar.',
+  ], [
+    ...ELEMENT_LIST.map((e) => chip(e.emoji, e.name, `Arma: ${[...e.procs.map((p) => `${pct(p.chance)} de ${STATUS_DEFS[p.kind].name}`), ...(e.heal ? [`te cura el ${pct(e.heal)} del daño`] : [])].join(', ')}. Armadura: lo resiste. Gema: ${MATERIALS[e.gem].name}`)),
+    chip('🕳️', RARITY_ORDER.filter((r) => ENCHANT.sockets[r]).map((r) => `${RARITY_LABELS[r]} ${ENCHANT.sockets[r]}`).join(' · '), 'Huecos para gemas'),
+  ]);
+  rule(W, '⛏️', 'Recolectar', ['Hay vetas en la Mina y hierbas en el Bosque y la Aldea.', 'Ponte al lado y pulsa E, o tócalas. Lo que sale es para ti.'], [
+    chip('🎒', `${NODE_AMOUNT[0]}-${NODE_AMOUNT[1]}`, 'Materiales cada vez'),
+    chip('⏱️', `${NODE_RESPAWN_MS / 60_000} min`, 'Lo que tarda en volver a salir'),
   ]);
   rule(W, '💰', 'Vender', ['Vende lo que no uses en la Tienda.'], RARITY_ORDER.map((r) => chip('🪙', `${RARITY_LABELS[r]} ${sellPrice(r)}`, 'Oro')));
   rule(W, '🧩', 'Sets', ['Lleva las 3 piezas del mismo set para ganar su bonus.'], Object.values(ITEM_SETS).map((s) => chip('🧩', s.name, s.bonus)));

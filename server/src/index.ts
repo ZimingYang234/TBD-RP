@@ -909,6 +909,30 @@ io.on('connection', (socket) => {
     if (!payload || typeof payload.itemId !== 'string') return;
     emitWorkshop(roomManager.salvageItem(socket.id, payload.itemId));
   });
+  // Phase 38
+  socket.on('infuse_item', (payload) => {
+    if (!payload || typeof payload.itemId !== 'string' || typeof payload.element !== 'string') return;
+    emitWorkshop(roomManager.infuseItem(socket.id, payload.itemId, payload.element));
+  });
+  socket.on('socket_gem', (payload) => {
+    if (!payload || typeof payload.itemId !== 'string' || typeof payload.gem !== 'string') return;
+    emitWorkshop(roomManager.socketGem(socket.id, payload.itemId, payload.gem));
+  });
+  socket.on('remove_gem', (payload) => {
+    if (!payload || typeof payload.itemId !== 'string') return;
+    emitWorkshop(roomManager.removeGem(socket.id, payload.itemId, payload.index));
+  });
+  socket.on('gather_node', (payload) => {
+    if (!payload || typeof payload.nodeId !== 'string') return;
+    const result = roomManager.gatherNode(socket.id, payload.nodeId);
+    if ('error' in result) {
+      socket.emit('room_error', { message: result.error });
+      return;
+    }
+    const publicRoom = roomManager.toPublicRoom(result.room);
+    io.to(publicRoom.code).emit('node_gathered', { regionId: publicRoom.regionId, nodeId: payload.nodeId, playerId: result.playerId, material: result.material, amount: result.amount });
+    io.to(publicRoom.code).emit('room_state', publicRoom);
+  });
   socket.on('buy_recipe', (payload) => {
     if (!payload || typeof payload.recipeId !== 'string') return;
     emitWorkshop(roomManager.buyRecipe(socket.id, payload.recipeId));

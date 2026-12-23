@@ -1,4 +1,4 @@
-import { CRAFT, RECIPES, craftedId } from './crafting.js';
+import { CRAFT, ENCHANT, RECIPES, craftedId } from './crafting.js';
 import { SCROLL_ITEMS } from './skills.js';
 import type {
   BossMechanic,
@@ -399,6 +399,24 @@ function crafted(base: ItemDef): ItemDef {
 /** Phase 37: every piece of equipment with a recipe has a crafted version. They never drop. */
 const CRAFTED_LIST: ItemDef[] = RECIPES.flatMap((r) => GEAR_LIST.filter((g) => g.id === r.id).map(crafted));
 
+/** Phase 38: equipment that only exists as crafted: the base of a crafted raro plus these numbers in full. */
+function onlyCrafted(id: string, name: string, kind: 'weapon' | 'armor' | 'amulet', trait: string, extra: { defenseBonus?: number; hpBonus?: number } = {}): ItemDef {
+  const base = crafted(gear(id, name, kind, 'raro', trait));
+  return {
+    ...base,
+    id,
+    trait,
+    description: trait,
+    ...(extra.defenseBonus ? { defenseBonus: (base.defenseBonus ?? 0) + extra.defenseBonus } : {}),
+    ...(extra.hpBonus ? { hpBonus: (base.hpBonus ?? 0) + extra.hpBonus } : {}),
+  };
+}
+const ONLY_CRAFTED: ItemDef[] = [
+  onlyCrafted('coraza_sapo', 'Coraza de sapo', 'armor', '+4 Defensa. El Veneno te dura 1 turno menos.', { defenseBonus: 4 }),
+  onlyCrafted('daga_lodo', 'Daga de lodo', 'weapon', '+5% de daño. 15% de dejar Débil al golpear.'),
+  onlyCrafted('abrigo_yeti', 'Abrigo de yeti', 'armor', '+5 Defensa y +10 Vida máx.', { defenseBonus: 5, hpBonus: 10 }),
+];
+
 /** Part of your max HP that every bomb adds to its dice. */
 export const BOMB_MAXHP_PCT = 0.1;
 
@@ -408,6 +426,11 @@ export interface BattleItemDef {
   dice?: string;
   /** Status for every enemy hit. */
   status?: StatusKind;
+  /** Phase 38: statuses it takes off you, or off the whole group. */
+  cures?: StatusKind[];
+  curesGroup?: boolean;
+  /** Turns of that status, when they are not the usual ones. */
+  turns?: number;
   /** Part of the max HP. */
   heal?: number;
 }
@@ -415,6 +438,10 @@ export const BATTLE_ITEMS: Record<string, BattleItemDef> = {
   bomba_ignea: { target: 'enemy', dice: '2d6+4', status: 'burn' },
   bomba_racimo: { target: 'all', dice: '2d6+2' },
   pocion_sanadora: { target: 'self', heal: 0.6 },
+  antidoto_bruma: { target: 'self', cures: ['poison', 'weak'] },
+  bomba_lodo: { target: 'all', status: 'slow', turns: 2 },
+  te_montana: { target: 'self', heal: 0.2, cures: ['frozen'], curesGroup: true },
+  bomba_escarcha: { target: 'enemy', dice: '2d6', status: 'frozen' },
 };
 
 export const ITEMS_BY_ID: Record<string, ItemDef> = {
@@ -470,8 +497,40 @@ export const ITEMS_BY_ID: Record<string, ItemDef> = {
     rarity: 'epico',
     description: 'Inflige 2d6+2 a todos los enemigos.',
   },
-  ...Object.fromEntries([...GEAR_LIST, ...CRAFTED_LIST].map((item) => [item.id, item])),
+  // Phase 38
+  antidoto_bruma: {
+    id: 'antidoto_bruma',
+    name: 'Antídoto de bruma',
+    kind: 'consumable',
+    rarity: 'comun',
+    description: 'En combate: te quita Veneno y Débil.',
+  },
+  bomba_lodo: {
+    id: 'bomba_lodo',
+    name: 'Bomba de lodo',
+    kind: 'consumable',
+    rarity: 'raro',
+    description: 'Lento a todos los enemigos durante 2 turnos.',
+  },
+  te_montana: {
+    id: 'te_montana',
+    name: 'Té de montaña',
+    kind: 'consumable',
+    rarity: 'comun',
+    description: 'Cura un 20% de tu Vida máxima. En combate, quita Congelado a todo el grupo.',
+  },
+  bomba_escarcha: {
+    id: 'bomba_escarcha',
+    name: 'Bomba de escarcha',
+    kind: 'consumable',
+    rarity: 'raro',
+    description: 'Inflige 2d6 y Congelado a un enemigo.',
+  },
+  ...Object.fromEntries([...GEAR_LIST, ...CRAFTED_LIST, ...ONLY_CRAFTED].map((item) => [item.id, item])),
 };
+
+/** Phase 37: what a recipe makes: equipment with a normal version comes out as its crafted one. */
+export const craftResult = (recipeId: string): string => (ITEMS_BY_ID[craftedId(recipeId)] ? craftedId(recipeId) : recipeId);
 
 export function isGear(def: ItemDef | undefined): boolean {
   return Boolean(def && (def.kind === 'weapon' || def.kind === 'armor' || def.kind === 'amulet'));
@@ -560,6 +619,8 @@ export function curseLiftCost(level: number): number {
 /** Trait numbers. */
 export const TRAIT = {
   rustyDmg: 0.05,
+  mudDmg: 0.05,
+  mudWeak: 0.15,
   clubFullHpDmg: 0.15,
   chippedPoison: 0.1,
   woodShieldFirstHit: 0.25,
@@ -1847,6 +1908,9 @@ export function forgeCap(visited: readonly string[] | undefined): number {
 }
 /** Phase 21B: in worlds up to this tier drops are at most raro (except the boss legendary and the exclusive item). */
 export const RARO_CAP_MAX_TIER = 1;
+/** Phase 38: gold of putting an element in an item. */
+export const infuseCost = (visited: string[] | undefined): number => ENCHANT.infuseGold * highestTier(visited);
+
 /** Phase 37: can the workshop make this rarity yet? Legendarios need épico, and the materials of a boss. */
 export function canCraftRarity(rarity: ItemRarity, visited: readonly string[] | undefined): boolean {
   return rarity === 'comun' || rarity === 'raro' || highestTier(visited) > RARO_CAP_MAX_TIER;
