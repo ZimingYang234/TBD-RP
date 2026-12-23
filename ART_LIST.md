@@ -168,6 +168,9 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `items/bomb.png` — Bomba arcana — round purple arcane bomb with a lit fuse and a rune
 - [x] `items/elixir.png` — Elixir Dorado — elegant golden elixir bottle with sparkles
 - [ ] `items/agua_fresca.png` — Agua fresca — round blue glass bottle of cold water with drops and a cork
+- [ ] `items/bomba_ignea.png` — Bomba ígnea — round black bomb with a live ember inside glowing through its cracks
+- [ ] `items/pocion_sanadora.png` — Poción de la Sanadora — large flask of bright pink healing potion with a leaf
+- [ ] `items/bomba_racimo.png` — Bomba de racimo — cluster of four small bombs tied together with one fuse
 - [x] `items/weapon_rusty.png` — Espada Oxidada — old rusty iron sword
 - [x] `items/weapon_club.png` — Garrote — heavy wooden club with nails
 - [x] `items/weapon_chipped.png` — Daga Mellada — small chipped dagger with a cloth grip
@@ -220,23 +223,6 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [ ] `items/amuleto_obsidiana.png` — Amuleto de Obsidiana — black obsidian teardrop pendant with a sharp glassy shine on an iron chain
 - [ ] `items/brasa_eterna.png` — Brasa Eterna — small ember that never goes out inside a round bronze cage pendant
 - [x] `items/sanctum_key.png` — Llave del Eclipse — black key with an engraved eclipse ring
-- [ ] `items/black_knight_seal.png` — Sello del Caballero Negro — round black iron seal engraved with an oak tree split in two, faint red glow
-- [ ] `items/escama_del_dragon.png` — Escama del Dragón — large ash-grey dragon scale with a glowing orange oak tree mark in its centre
-- [ ] `items/collect_clover.png` — Trébol de la suerte — four-leaf clover with a soft golden glow
-- [ ] `items/collect_acorn.png` — Bellota dorada — shiny golden acorn with its cap
-- [ ] `items/collect_crystal.png` — Cristal azul — cluster of bright blue crystals
-- [ ] `items/collect_banner.png` — Estandarte robado — torn green village banner with an oak tree, on a broken pole
-- [ ] `items/lost_top.png` — Peonza de Pablito — red wooden spinning top with a white stripe and a string
-- [ ] `items/lost_axe.png` — Hacha de Iván — old woodcutter axe with a carved oak handle
-- [ ] `items/key_valderroble.png` — Llave de Valderroble — big bronze key with an oak leaf handle and a green gem
-- [ ] `items/key_solceniza.png` — Llave de Solceniza — big black iron key with a flame shaped handle and an orange gem
-- [ ] `items/key_ventisca.png` — Llave de Ventisca — big silver key with a snowflake handle and an ice blue gem
-- [ ] `items/key_astral.png` — Llave Astral — big violet key with a star handle and tiny glowing stars around it
-- [ ] `items/monster_key.png` — Llave de monstruo — small crude bone key with a skull handle
-- [ ] `items/camp_key_piece.png` — Fragmento de la Llave del Campamento — broken piece of an old rusty goblin key
-- [ ] `items/camp_key.png` — Llave del Campamento — old rusty goblin key put together from three pieces, with teeth marks
-- [ ] `items/floor_key.png` — Llave del piso — charred iron key with glowing red edges and a crown seal
-- [ ] `items/bomba_ignea.png` — Bomba ígnea — round black bomb with a live ember inside glowing through its cracks
 - [ ] `items/mat_hierro.png` — Mineral de hierro — chunk of grey iron ore with rusty orange spots
 - [ ] `items/mat_cristal_azul.png` — Cristal azul — cluster of bright blue crystals
 - [ ] `items/mat_cuero.png` — Cuero de lobo — rolled piece of brown wolf leather
@@ -258,6 +244,22 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [ ] `items/mat_cristal_hielo.png` — Cristal de hielo — large clear ice crystal with a cold glow
 - [ ] `items/mat_esencia.png` — Esencia de capitán — small bottle with a swirling golden captain essence
 - [ ] `items/mat_polvo.png` — Polvo de estrella — little open pouch of glittering star dust
+- [ ] `items/escama_del_dragon.png` — Escama de dragón — large ash-grey dragon scale with a glowing orange oak tree mark in its centre
+- [ ] `items/black_knight_seal.png` — Sello del Caballero Negro — round black iron seal engraved with an oak tree split in two, faint red glow
+- [ ] `items/collect_clover.png` — Trébol de la suerte — four-leaf clover with a soft golden glow
+- [ ] `items/collect_acorn.png` — Bellota dorada — shiny golden acorn with its cap
+- [ ] `items/collect_crystal.png` — Cristal azul — cluster of bright blue crystals
+- [ ] `items/collect_banner.png` — Estandarte robado — torn green village banner with an oak tree, on a broken pole
+- [ ] `items/lost_top.png` — Peonza de Pablito — red wooden spinning top with a white stripe and a string
+- [ ] `items/lost_axe.png` — Hacha de Iván — old woodcutter axe with a carved oak handle
+- [ ] `items/key_valderroble.png` — Llave de Valderroble — big bronze key with an oak leaf handle and a green gem
+- [ ] `items/key_solceniza.png` — Llave de Solceniza — big black iron key with a flame shaped handle and an orange gem
+- [ ] `items/key_ventisca.png` — Llave de Ventisca — big silver key with a snowflake handle and an ice blue gem
+- [ ] `items/key_astral.png` — Llave Astral — big violet key with a star handle and tiny glowing stars around it
+- [ ] `items/monster_key.png` — Llave de monstruo — small crude bone key with a skull handle
+- [ ] `items/camp_key_piece.png` — Fragmento de la Llave del Campamento — broken piece of an old rusty goblin key
+- [ ] `items/camp_key.png` — Llave del Campamento — old rusty goblin key put together from three pieces, with teeth marks
+- [ ] `items/floor_key.png` — Llave del piso — charred iron key with glowing red edges and a crown seal
 - [ ] `items/gem_rubi.png` — Rubí — cut red ruby gem
 - [ ] `items/gem_zafiro.png` — Zafiro — cut deep blue sapphire gem
 - [ ] `items/gem_esmeralda.png` — Esmeralda — cut green emerald gem
@@ -271,8 +273,6 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [ ] `items/te_montana.png` — Té de montaña — steaming wooden mug of herbal mountain tea
 - [ ] `items/bomba_escarcha.png` — Bomba de escarcha — round frosted bomb with ice crystals growing on it
 - [ ] `items/abrigo_yeti.png` — Abrigo de Yeti — thick white yeti fur coat with a leather belt
-- [ ] `items/pocion_sanadora.png` — Poción sanadora — large flask of bright pink healing potion with a leaf
-- [ ] `items/bomba_racimo.png` — Bomba de racimo — cluster of four small bombs tied together with one fuse
 
 ## Skills
 

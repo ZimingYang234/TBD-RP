@@ -3,11 +3,13 @@
  * Per-fight state is kept in combat.traitState[playerId].
  */
 import {
+  CRAFT,
   DEFEND_DAMAGE_MULT,
   DODGE_PERFECT_PCT,
   ELF_DODGE_PCT,
   RACE_TUNING,
   WEAKNESS_DMG_BONUS,
+  craftedId,
   damageReduction,
   heatDefense,
   forgeBonusMult,
@@ -45,8 +47,17 @@ export function equippedIds(p: PlayerState): string[] {
   );
 }
 
-function has(p: PlayerState, itemId: string): boolean {
+function wears(p: PlayerState, itemId: string): boolean {
   return p.equippedWeaponId === itemId || p.equippedArmorId === itemId || p.equippedAmuletId === itemId;
+}
+
+/** How strong the trait of an item is on this player: 1, 0.85 for the crafted one (Phase 37), 0 without it. */
+function power(p: PlayerState, itemId: string): number {
+  return wears(p, itemId) ? 1 : wears(p, craftedId(itemId)) ? CRAFT.power : 0;
+}
+
+function has(p: PlayerState, itemId: string): boolean {
+  return power(p, itemId) > 0;
 }
 
 /** Pieces of a set the player wears (0-3). */
@@ -80,7 +91,7 @@ export function groundProof(p: PlayerState): boolean {
 
 /** Capa Ignífuga: how fast the Calor goes up. */
 export function heatRate(p: PlayerState): number {
-  return has(p, 'capa_ignifuga') ? TRAIT.fireproofHeat : 1;
+  return 1 - (1 - TRAIT.fireproofHeat) * power(p, 'capa_ignifuga');
 }
 
 /** A burn/poison applied by this player (Corazón de Ceniza doubles their burns). */
@@ -106,23 +117,24 @@ function applyToPlayer(world: TraitWorld, target: PlayerState, status: CombatSta
 
 /** Gold multiplier (Bolsa Rota). */
 export function goldMult(p: PlayerState): number {
-  return has(p, 'amulet_purse') ? 1 + TRAIT.pursesGold : 1;
+  return 1 + TRAIT.pursesGold * power(p, 'amulet_purse');
 }
 
 /** Potion heal (Frasco Eterno). */
 export function potionAmount(p: PlayerState, base: number): number {
-  return has(p, 'amulet_flask') ? Math.round(base * (1 + TRAIT.flaskPotion)) : base;
+  return Math.round(base * (1 + TRAIT.flaskPotion * power(p, 'amulet_flask')));
 }
 
 /** Skill cooldown (Ojo del Emperador). */
 export function cooldownFor(p: PlayerState, base: number): number {
   if (!has(p, 'amulet_emperor_eye')) return base;
-  return Math.max(TRAIT.emperorCdMin, base - TRAIT.emperorCdCut);
+  const min = TRAIT.emperorCdMin + (power(p, 'amulet_emperor_eye') < 1 ? 1 : 0);
+  return Math.min(base, Math.max(min, base - TRAIT.emperorCdCut));
 }
 
 /** Perfect dodge reduction in percent (Túnica Ligera). */
 export function perfectDodgePct(p: PlayerState): number {
-  return has(p, 'armor_light') ? TRAIT.lightPerfectDodgePct : DODGE_PERFECT_PCT;
+  return Math.round(DODGE_PERFECT_PCT + (TRAIT.lightPerfectDodgePct - DODGE_PERFECT_PCT) * power(p, 'armor_light'));
 }
 
 /** Duo bar fill rate (Hermandad set). Used by the Duo bar. */
@@ -161,7 +173,7 @@ export function onHeal(world: TraitWorld, p: PlayerState, amount: number, share 
   p.hp = Math.min(p.maxHp, p.hp + Math.max(cursed ? 1 : 0, Math.round(amount * (cursed ? ELITE_CURSE_HEAL_MULT : 1))));
   const gained = p.hp - before;
   if (share && has(p, 'amulet_bond') && gained > 0) {
-    const part = Math.max(1, Math.round(gained * TRAIT.bondShare));
+    const part = Math.max(1, Math.round(gained * TRAIT.bondShare * power(p, 'amulet_bond')));
     for (const ally of world.players) {
       if (ally.id === p.id || ally.hp <= 0) continue;
       const g = onHeal(world, ally, part, false);
@@ -220,29 +232,29 @@ export function onAttack(
   bonus += rb.bonus;
   notes.push(...rb.notes);
 
-  if (has(p, 'weapon_rusty')) bonus += TRAIT.rustyDmg;
+  bonus += TRAIT.rustyDmg * power(p, 'weapon_rusty');
   if (has(p, 'weapon_club') && target && target.hp >= target.maxHp) {
-    bonus += TRAIT.clubFullHpDmg;
+    bonus += TRAIT.clubFullHpDmg * power(p, 'weapon_club');
     notes.push('Garrote');
   }
-  if (has(p, 'weapon_crossbow')) bonus += TRAIT.crossbowDmg;
+  bonus += TRAIT.crossbowDmg * power(p, 'weapon_crossbow');
   if (has(p, 'amulet_ember') && target?.burning) {
-    bonus += TRAIT.emberBurningDmg;
+    bonus += TRAIT.emberBurningDmg * power(p, 'amulet_ember');
     notes.push('Ascua Viva');
   }
   if (has(p, 'guanteletes_de_forja') && target?.shielded) {
-    bonus += TRAIT.gauntletShieldDmg;
+    bonus += TRAIT.gauntletShieldDmg * power(p, 'guanteletes_de_forja');
     notes.push('Guanteletes de Forja');
   }
   if (s.afterDefend) {
     s.afterDefend = 0;
     if (has(p, 'amulet_blackflake')) {
-      bonus += TRAIT.blackflakeDmg;
+      bonus += TRAIT.blackflakeDmg * power(p, 'amulet_blackflake');
       notes.push('Copo Negro');
     }
   }
   if (has(p, 'weapon_astral') && target?.isBoss) {
-    bonus += TRAIT.dragonBossDmg;
+    bonus += TRAIT.dragonBossDmg * power(p, 'weapon_astral');
     notes.push('Matadragones');
   }
   if (has(p, 'weapon_reaper')) {
@@ -251,7 +263,7 @@ export function onAttack(
     p.hp = Math.max(1, p.hp - cost);
     notes.push(`Segadora -${cost} PV`);
   }
-  if (action === 'luck' && has(p, 'amulet_dice')) bonus += TRAIT.diceLuckDmg;
+  if (action === 'luck') bonus += TRAIT.diceLuckDmg * power(p, 'amulet_dice');
   // Phase 6: exclusivo
   if (has(p, 'weapon_warg_fang')) {
     const others = world.players.filter((a) => a.id !== p.id);
@@ -294,8 +306,8 @@ export function onAttack(
     if (ally.id === p.id) continue;
     const as = st(world, ally.id);
     if (as.sisterReady) {
+      bonus += TRAIT.sisterAllyDmg * as.sisterReady;
       as.sisterReady = 0;
-      bonus += TRAIT.sisterAllyDmg;
       notes.push('Lanza Hermana');
       break;
     }
@@ -326,23 +338,23 @@ export function onAttackLanded(
     else if (rival && rival.hp > 0 && (kind === 'burn' || kind === 'poison')) applyToPlayer(world, rival, status);
   };
 
-  if (has(p, 'weapon_chipped') && chance(TRAIT.chippedPoison)) {
+  if (chance(TRAIT.chippedPoison * power(p, 'weapon_chipped'))) {
     inflict('poison');
     notes.push('+Veneno');
   }
-  if (has(p, 'weapon_fiery') && chance(TRAIT.fieryBurn)) {
+  if (chance(TRAIT.fieryBurn * power(p, 'weapon_fiery'))) {
     inflict('burn');
     notes.push('+Quemadura');
   }
-  if (has(p, 'weapon_ice') && enemy && chance(TRAIT.iceChill)) {
+  if (enemy && chance(TRAIT.iceChill * power(p, 'weapon_ice'))) {
     inflict('chilled');
     notes.push('+Helado');
   }
   if (has(p, 'weapon_bloody') && damage > 0) {
-    const g = onHeal(world, p, Math.max(1, Math.round(damage * TRAIT.bloodySteal)));
+    const g = onHeal(world, p, Math.max(1, Math.round(damage * TRAIT.bloodySteal * power(p, 'weapon_bloody'))));
     if (g > 0) notes.push(`Robo de vida +${g}`);
   }
-  if (has(p, 'weapon_sister')) s.sisterReady = 1;
+  if (has(p, 'weapon_sister')) s.sisterReady = power(p, 'weapon_sister');
   // Phase 9: Berserker heals 10% of the damage dealt while under 30% HP
   if (p.subclass === 'berserker' && damage > 0 && p.hp > 0 && p.hp < p.maxHp * RACE_TUNING.berserkHealBelow) {
     const g = onHeal(world, p, Math.max(1, Math.round(damage * RACE_TUNING.berserkHeal)), false);
@@ -373,8 +385,9 @@ export function onAttackLanded(
     s.titanCount = (s.titanCount ?? 0) + 1;
     if (s.titanCount % TRAIT.titanEvery === 0 && pve) {
       const others = living.filter((e) => e.id !== enemy?.id);
-      for (const e of others) e.hp = Math.max(0, e.hp - damage);
-      if (others.length > 0) notes.push(`Martillo del Titán: ${damage} a todos`);
+      const splash = Math.round(damage * power(p, 'weapon_titan_hammer'));
+      for (const e of others) e.hp = Math.max(0, e.hp - splash);
+      if (others.length > 0) notes.push(`Martillo del Titán: ${splash} a todos`);
     }
   }
   if (action === 'special' && pve && setComplete(p, 'igneo')) {
@@ -443,17 +456,20 @@ export function onHitTaken(
   const firstHit = !s.hitsTaken;
   s.hitsTaken = (s.hitsTaken ?? 0) + 1;
   if (firstHit && has(victim, 'armor_glacial')) {
-    dmg *= 1 - TRAIT.glacialFirstHit;
-    notes.push('Coraza Glacial -50%');
+    const cut = TRAIT.glacialFirstHit * power(victim, 'armor_glacial');
+    dmg *= 1 - cut;
+    notes.push(`Coraza Glacial -${Math.round(cut * 100)}%`);
   } else if (firstHit && has(victim, 'armor_woodshield')) {
-    dmg *= 1 - TRAIT.woodShieldFirstHit;
-    notes.push('Escudo de Madera -25%');
+    const cut = TRAIT.woodShieldFirstHit * power(victim, 'armor_woodshield');
+    dmg *= 1 - cut;
+    notes.push(`Escudo de Madera -${Math.round(cut * 100)}%`);
   }
   if (has(victim, 'armor_damned')) dmg *= 1 - TRAIT.damnedCut;
   if (s.whistleGuard) {
+    const cut = TRAIT.whistleCut * s.whistleGuard;
     s.whistleGuard = 0;
-    dmg *= 1 - TRAIT.whistleCut;
-    notes.push('Silbato -50%');
+    dmg *= 1 - cut;
+    notes.push(`Silbato -${Math.round(cut * 100)}%`);
   }
   dmg = Math.max(dmg > 0 ? 1 : 0, Math.round(dmg));
 
@@ -476,7 +492,7 @@ export function onHitTaken(
   if (dmg > 0) {
     const twin = world.players.find((a) => a.id !== victim.id && a.hp > 1 && has(a, 'armor_twin'));
     if (twin) {
-      const part = Math.round(dmg * TRAIT.twinShare);
+      const part = Math.round(dmg * TRAIT.twinShare * power(twin, 'armor_twin'));
       if (part > 0) {
         twin.hp = Math.max(1, twin.hp - part);
         dmg -= part;
@@ -508,7 +524,7 @@ export function onHitTaken(
       }
     }
     if (has(victim, 'armor_thorns')) {
-      const back = Math.max(1, Math.round(dmg * TRAIT.thornsReflect));
+      const back = Math.max(1, Math.round(dmg * TRAIT.thornsReflect * power(victim, 'armor_thorns')));
       if (attacker.enemy) attacker.enemy.hp = Math.max(0, attacker.enemy.hp - back);
       else if (attacker.player) attacker.player.hp = Math.max(1, attacker.player.hp - back);
       notes.push(`Espinas ${back}`);
@@ -524,7 +540,7 @@ export function onHitTaken(
       notes.push(`${source} devuelve ${back}`);
       feed(world, `${source}: ${victim.name} devuelve ${back}`);
     }
-    if (has(victim, 'armor_embers') && chance(TRAIT.embersBurn)) {
+    if (chance(TRAIT.embersBurn * power(victim, 'armor_embers'))) {
       if (attacker.enemy) applyToEnemy(world, attacker.enemy, makeStatus(victim, 'burn'));
       else if (attacker.player) applyToPlayer(world, attacker.player, makeStatus(victim, 'burn'));
       notes.push('Brasas');
@@ -552,7 +568,7 @@ export function onHitTaken(
       const owner = world.players.find((a) => has(a, 'amulet_whistle') && !st(world, a.id).whistleUsed);
       if (owner) {
         st(world, owner.id).whistleUsed = 1;
-        s.whistleGuard = 1;
+        s.whistleGuard = power(owner, 'amulet_whistle');
         notes.push('Silbato');
       }
     }

@@ -25,6 +25,10 @@ import {
   LUCK_FAIL_HP_PCT,
   LUCK_PER_POINT,
   MYTHICS,
+  MYTHICS_ENABLED,
+  BATTLE_ITEMS,
+  BOMB_MAXHP_PCT,
+  isItemAction,
   PLAYER_CLASSES,
   RACE_SKILL,
   RACE_TUNING,
@@ -315,7 +319,7 @@ export function groupOfAction(action: string): CombatGroup | null {
   if (action === 'attack') return 'attack';
   if (action === 'luck') return 'luck';
   if (action === 'defend') return 'defend';
-  if (action === 'potion' || action === 'bomb') return 'items';
+  if (action === 'potion' || action === 'bomb' || isItemAction(action)) return 'items';
   if (action === 'relay' || action === 'rescue' || action === 'duo') return 'team';
   if (action === 'special' || isTreeAction(action) || action.startsWith('skill_') || action.startsWith('mythic_')) return 'skills';
   return null;
@@ -413,10 +417,27 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     put('potion', '_', { short: `Cura ~${Math.max(0, heal)}`, detail: `Bebes una poción: recuperas el 30% de tu vida. Te quedan ${potionsLeft}.` });
   }
   if ((me.inventory?.bomb ?? 0) > 0) {
-    const raw = avgDice('2d6+4') + Math.max(1, Math.round(me.maxHp * 0.1));
+    const raw = avgDice('2d6+4') + Math.max(1, Math.round(me.maxHp * BOMB_MAXHP_PCT));
     for (const t of targets) {
       const h = estimateHit(ctx, raw, t, 'bomb');
       put('bomb', t.id, dmgPreview(h.dmg, t, false, `Bomba arcana: 2d6+4 + 10% de tu vida, nunca falla. ~${h.dmg} a ${t.name}.`));
+    }
+  }
+
+  // Phase 37: items of the workshop
+  for (const [id, item] of Object.entries(BATTLE_ITEMS)) {
+    const have = me.inventory?.[id] ?? 0;
+    if (have <= 0) continue;
+    const act = `item:${id}`;
+    const text = `${ITEMS_BY_ID[id].name}: ${ITEMS_BY_ID[id].description} Te quedan ${have}.`;
+    if (item.dice) {
+      const raw = avgDice(item.dice) + Math.max(1, Math.round(me.maxHp * BOMB_MAXHP_PCT));
+      if (item.target === 'all') {
+        const total = targets.reduce((sum, t) => sum + estimateHit(ctx, raw, t, act).dmg, 0);
+        put(act, '_', { short: `~${total} entre todos`, detail: text });
+      } else for (const t of targets) put(act, t.id, dmgPreview(estimateHit(ctx, raw, t, act).dmg, t, false, text));
+    } else if (item.heal) {
+      put(act, '_', { short: `Cura ~${Math.max(0, Math.min(me.maxHp - me.hp, traits.potionAmount(me, Math.round(me.maxHp * item.heal))))}`, detail: text });
     }
   }
 
@@ -491,7 +512,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     put(act, '_', { short, detail });
   }
   const usedMythics = combat.mythicsUsedByPlayer?.[me.id] ?? [];
-  for (const id of me.unlockedMythics ?? []) {
+  for (const id of MYTHICS_ENABLED ? (me.unlockedMythics ?? []) : []) {
     if (usedMythics.includes(id)) continue;
     const info = MYTHICS[id as MythicId];
     put(`mythic_${id}`, '_', {
@@ -685,7 +706,7 @@ export function plainLine(roll: DiceRollBreakdown, viewerBlocked = 0): string {
     case 'trio':
       return `${weak}¡Trío! ${dmg} daño en total`;
     case 'bomb':
-      return `¡Bomba! ${dmg} daño a ${tgt}`;
+      return `¡Bomba! ${dmg} daño${tgt ? ` a ${tgt}` : ''}`;
     default:
       if (roll.damageTotal === undefined) return roll.headline ?? roll.summary;
       return `${weak}${dmg} daño${tgt ? ` a ${tgt}` : ''}`;
