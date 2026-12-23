@@ -1,6 +1,7 @@
 import {
   AREA_KEYS,
   BOSS_KEY_BY_REGION,
+  DUNGEON_FLOORS,
   MINIMAP_REDRAW_MS,
   MINIMAP_ZOOMS,
   PLAYER_CLASSES,
@@ -316,6 +317,7 @@ export class Minimap {
     el.innerHTML = `
       <button type="button" class="minimap-open" data-mm="expand" title="Mostrar minimapa" aria-label="Mostrar minimapa">🗺️</button>
       <div class="minimap-box">
+        <div class="minimap-floor" hidden></div>
         <canvas class="minimap-canvas" data-mm="big" title="Abrir mapa (M)"></canvas>
         <div class="minimap-bar">
           <button type="button" data-mm="out" title="Alejar" aria-label="Alejar">−</button>
@@ -464,6 +466,11 @@ export class Minimap {
     this.sync();
     const room = this.syncedRoom;
     if (!room) return;
+
+    const floor = DUNGEON_FLOORS[room.regionId]?.label ?? '';
+    const floorEl = this.el.querySelector<HTMLElement>('.minimap-floor')!;
+    floorEl.hidden = !floor;
+    if (floorEl.textContent !== floor) floorEl.textContent = floor;
 
     if (this.bigEl && this.bigCanvas) {
       this.bigEl.querySelector('.bigmap-title')!.textContent = room.map.name;

@@ -74,6 +74,8 @@ export interface TreeSkill {
   pierce?: boolean;
   /** Always counts as hitting the enemy's weakness. */
   sureWeak?: boolean;
+  /** Phase 35: a spell or a shot from far away: it does not touch the fire of Suelo Ardiente. */
+  ranged?: boolean;
   /** Winning the gamble also raises the Suerte streak. */
   streak?: boolean;
 }
@@ -190,12 +192,12 @@ export const TREE_SKILLS: TreeSkill[] = [
   },
   {
     id: 'rogue_cloud', subclass: 'rogue', path: 1, tier: 2, name: 'Nube Tóxica', emoji: '☁️', rarity: 'epico', exclusive: true,
-    text: '{dmg} de daño y Veneno ({turns}) a todos.', cooldown: 5, target: 'enemies', inflict: ['poison'],
+    text: '{dmg} de daño y Veneno ({turns}) a todos.', cooldown: 5, target: 'enemies', ranged: true, inflict: ['poison'],
     ranks: three({ dmg: 0.45, turns: 2 }, { dmg: 0.6, turns: 2 }, { dmg: 0.7, turns: 2 }),
   },
   {
     id: 'rogue_plague', subclass: 'rogue', path: 1, tier: 3, name: 'Plaga Final', emoji: '☠️', rarity: 'legendario',
-    text: '{dmg} de daño, Veneno y Débil ({turns}) a todos.', cooldown: 8, target: 'enemies', inflict: ['poison', 'weak'],
+    text: '{dmg} de daño, Veneno y Débil ({turns}) a todos.', cooldown: 8, target: 'enemies', ranged: true, inflict: ['poison', 'weak'],
     ranks: three({ dmg: 0.8, turns: 2 }, { dmg: 0.9, turns: 2 }, { dmg: 0.95, turns: 3 }),
   },
   {
@@ -216,32 +218,32 @@ export const TREE_SKILLS: TreeSkill[] = [
   // ------------------------------------------------------------------ Mago
   {
     id: 'mage_spark', subclass: 'mage', path: 0, tier: 1, name: 'Chispa', emoji: '🔥', rarity: 'comun',
-    text: '{dmg} de daño y Quemadura.', cooldown: 3, target: 'enemy', inflict: ['burn'],
+    text: '{dmg} de daño y Quemadura.', cooldown: 3, target: 'enemy', ranged: true, inflict: ['burn'],
     ranks: three({ dmg: 1 }, { dmg: 1.1 }, { dmg: 1.2 }),
   },
   {
     id: 'mage_detonate', subclass: 'mage', path: 0, tier: 2, name: 'Detonar', emoji: '💥', rarity: 'raro', exclusive: true,
-    text: '{dmg} de daño. +{bonus} si el enemigo está ardiendo.', cooldown: 4, target: 'enemy', bonusIf: 'burning',
+    text: '{dmg} de daño. +{bonus} si el enemigo está ardiendo.', cooldown: 4, target: 'enemy', ranged: true, bonusIf: 'burning',
     ranks: three({ dmg: 1.4, bonus: 0.25 }, { dmg: 1.5, bonus: 0.3 }, { dmg: 1.6, bonus: 0.3 }),
   },
   {
     id: 'mage_meteor', subclass: 'mage', path: 0, tier: 3, name: 'Meteorito', emoji: '☄️', rarity: 'legendario',
-    text: '{dmg} de daño y Quemadura a todos los enemigos.', cooldown: 8, target: 'enemies', inflict: ['burn'],
+    text: '{dmg} de daño y Quemadura a todos los enemigos.', cooldown: 8, target: 'enemies', ranged: true, inflict: ['burn'],
     ranks: three({ dmg: 0.8 }, { dmg: 0.88 }, { dmg: 0.95 }),
   },
   {
     id: 'mage_shard', subclass: 'mage', path: 1, tier: 1, name: 'Esquirla', emoji: '🔹', rarity: 'comun',
-    text: '{dmg} de daño y Lento ({turns}).', cooldown: 3, target: 'enemy', inflict: ['slow'],
+    text: '{dmg} de daño y Lento ({turns}).', cooldown: 3, target: 'enemy', ranged: true, inflict: ['slow'],
     ranks: three({ dmg: 1.2, turns: 1 }, { dmg: 1.3, turns: 2 }, { dmg: 1.4, turns: 2 }),
   },
   {
     id: 'mage_prison', subclass: 'mage', path: 1, tier: 2, name: 'Prisión de Hielo', emoji: '🧊', rarity: 'epico', exclusive: true,
-    text: '{dmg} de daño y {chance} de dejarlo Congelado.', cooldown: 6, target: 'enemy', inflict: ['frozen'],
+    text: '{dmg} de daño y {chance} de dejarlo Congelado.', cooldown: 6, target: 'enemy', ranged: true, inflict: ['frozen'],
     ranks: three({ dmg: 0.8, chance: 0.5 }, { dmg: 0.9, chance: 0.6 }, { dmg: 1, chance: 0.7 }),
   },
   {
     id: 'mage_iceage', subclass: 'mage', path: 1, tier: 3, name: 'Era Glacial', emoji: '🌨️', rarity: 'legendario',
-    text: '{dmg} de daño a todos y {chance} de Congelar a cada uno.', cooldown: 9, target: 'enemies', inflict: ['frozen'],
+    text: '{dmg} de daño a todos y {chance} de Congelar a cada uno.', cooldown: 9, target: 'enemies', ranged: true, inflict: ['frozen'],
     ranks: three({ dmg: 0.6, chance: 0.3 }, { dmg: 0.7, chance: 0.4 }, { dmg: 0.8, chance: 0.5 }),
   },
   {
@@ -262,37 +264,37 @@ export const TREE_SKILLS: TreeSkill[] = [
   // ------------------------------------------------------------------ Explorador
   {
     id: 'explorer_shot', subclass: 'explorer', path: 0, tier: 1, name: 'Flecha Precisa', emoji: '🏹', rarity: 'comun',
-    text: '{dmg} de daño. Ignora la Defensa.', cooldown: 3, target: 'enemy', pierce: true,
+    text: '{dmg} de daño. Ignora la Defensa.', cooldown: 3, target: 'enemy', ranged: true, pierce: true,
     ranks: three({ dmg: 1.2 }, { dmg: 1.3 }, { dmg: 1.4 }),
   },
   {
     id: 'explorer_hawk', subclass: 'explorer', path: 0, tier: 2, name: 'Ojo de Halcón', emoji: '🦅', rarity: 'raro', exclusive: true,
-    text: '{dmg} de daño. Siempre da en el punto débil.', cooldown: 5, target: 'enemy', sureWeak: true,
+    text: '{dmg} de daño. Siempre da en el punto débil.', cooldown: 5, target: 'enemy', ranged: true, sureWeak: true,
     ranks: three({ dmg: 1.2 }, { dmg: 1.3 }, { dmg: 1.4 }),
   },
   {
     id: 'explorer_star', subclass: 'explorer', path: 0, tier: 3, name: 'Flecha Celestial', emoji: '🌠', rarity: 'legendario',
-    text: '{dmg} de daño. Ignora la Defensa y da en el punto débil.', cooldown: 8, target: 'enemy', pierce: true, sureWeak: true,
+    text: '{dmg} de daño. Ignora la Defensa y da en el punto débil.', cooldown: 8, target: 'enemy', ranged: true, pierce: true, sureWeak: true,
     ranks: three({ dmg: 1.4 }, { dmg: 1.5 }, { dmg: 1.65 }),
   },
   {
     id: 'explorer_snare', subclass: 'explorer', path: 1, tier: 1, name: 'Lazo de Caza', emoji: '🪢', rarity: 'comun',
-    text: '{dmg} de daño y Lento ({turns}).', cooldown: 4, target: 'enemy', inflict: ['slow'],
+    text: '{dmg} de daño y Lento ({turns}).', cooldown: 4, target: 'enemy', ranged: true, inflict: ['slow'],
     ranks: three({ dmg: 1.2, turns: 1 }, { dmg: 1.3, turns: 2 }, { dmg: 1.4, turns: 2 }),
   },
   {
     id: 'explorer_rain', subclass: 'explorer', path: 1, tier: 2, name: 'Lluvia de Flechas', emoji: '🌧️', rarity: 'epico', exclusive: true,
-    text: '{dmg} de daño a todos los enemigos.', cooldown: 5, target: 'enemies',
+    text: '{dmg} de daño a todos los enemigos.', cooldown: 5, target: 'enemies', ranged: true,
     ranks: three({ dmg: 0.6 }, { dmg: 0.66 }, { dmg: 0.72 }),
   },
   {
     id: 'explorer_prey', subclass: 'explorer', path: 1, tier: 3, name: 'Presa Marcada', emoji: '🎯', rarity: 'legendario',
-    text: '{dmg} de daño. +{bonus} si el enemigo tiene algún estado.', cooldown: 7, target: 'enemy', bonusIf: 'has-status',
+    text: '{dmg} de daño. +{bonus} si el enemigo tiene algún estado.', cooldown: 7, target: 'enemy', ranged: true, bonusIf: 'has-status',
     ranks: three({ dmg: 2, bonus: 0.25 }, { dmg: 2.15, bonus: 0.3 }, { dmg: 2.3, bonus: 0.3 }),
   },
   {
     id: 'explorer_step', subclass: 'explorer', path: 2, tier: 1, name: 'Paso de Viento', emoji: '🍃', rarity: 'comun',
-    text: '{dmg} de daño. Próxima triple esquiva: {dodge}.', cooldown: 4, target: 'enemy',
+    text: '{dmg} de daño. Próxima triple esquiva: {dodge}.', cooldown: 4, target: 'enemy', ranged: true,
     ranks: three({ dmg: 0.9, dodge: 1 }, { dmg: 1.05, dodge: 1 }, { dmg: 1.2, dodge: 1 }),
   },
   {
@@ -302,28 +304,28 @@ export const TREE_SKILLS: TreeSkill[] = [
   },
   {
     id: 'explorer_gale', subclass: 'explorer', path: 2, tier: 3, name: 'Ojo del Huracán', emoji: '🌀', rarity: 'legendario',
-    text: '{dmg} de daño a todos. Próxima triple esquiva: {dodge}.', cooldown: 8, target: 'enemies',
+    text: '{dmg} de daño a todos. Próxima triple esquiva: {dodge}.', cooldown: 8, target: 'enemies', ranged: true,
     ranks: three({ dmg: 0.75, dodge: 1 }, { dmg: 0.8, dodge: 2 }, { dmg: 0.9, dodge: 2 }),
   },
   // ------------------------------------------------------------------ Invocador
   {
     id: 'summoner_call', subclass: 'summoner', path: 0, tier: 1, name: 'Llamar al Espíritu', emoji: '👻', rarity: 'comun',
-    text: '{dmg} de daño y tu espíritu golpea {spirits}.', cooldown: 3, target: 'enemy',
+    text: '{dmg} de daño y tu espíritu golpea {spirits}.', cooldown: 3, target: 'enemy', ranged: true,
     ranks: three({ dmg: 0.8, spirits: 1 }, { dmg: 0.9, spirits: 1 }, { dmg: 1, spirits: 1 }),
   },
   {
     id: 'summoner_pack', subclass: 'summoner', path: 0, tier: 2, name: 'Manada Espectral', emoji: '🐺', rarity: 'epico', exclusive: true,
-    text: '{dmg} de daño y tu espíritu golpea {spirits}.', cooldown: 5, target: 'enemy',
+    text: '{dmg} de daño y tu espíritu golpea {spirits}.', cooldown: 5, target: 'enemy', ranged: true,
     ranks: three({ dmg: 0.6, spirits: 2 }, { dmg: 0.8, spirits: 2 }, { dmg: 0.95, spirits: 2 }),
   },
   {
     id: 'summoner_avatar', subclass: 'summoner', path: 0, tier: 3, name: 'Gran Espíritu', emoji: '🦌', rarity: 'legendario',
-    text: '{dmg} de daño y tu espíritu golpea {spirits}.', cooldown: 8, target: 'enemy',
+    text: '{dmg} de daño y tu espíritu golpea {spirits}.', cooldown: 8, target: 'enemy', ranged: true,
     ranks: three({ dmg: 0.6, spirits: 3 }, { dmg: 0.9, spirits: 3 }, { dmg: 1.2, spirits: 3 }),
   },
   {
     id: 'summoner_roots', subclass: 'summoner', path: 1, tier: 1, name: 'Raíces', emoji: '🌿', rarity: 'comun',
-    text: '{dmg} de daño y Débil ({turns}).', cooldown: 4, target: 'enemy', inflict: ['weak'],
+    text: '{dmg} de daño y Débil ({turns}).', cooldown: 4, target: 'enemy', ranged: true, inflict: ['weak'],
     ranks: three({ dmg: 1, turns: 1 }, { dmg: 1.1, turns: 2 }, { dmg: 1.2, turns: 2 }),
   },
   {
@@ -338,7 +340,7 @@ export const TREE_SKILLS: TreeSkill[] = [
   },
   {
     id: 'summoner_moon', subclass: 'summoner', path: 2, tier: 1, name: 'Rayo de Luna', emoji: '🌙', rarity: 'comun',
-    text: '{dmg} de daño. Siempre da en el punto débil.', cooldown: 4, target: 'enemy', sureWeak: true,
+    text: '{dmg} de daño. Siempre da en el punto débil.', cooldown: 4, target: 'enemy', ranged: true, sureWeak: true,
     ranks: three({ dmg: 0.95 }, { dmg: 1.05 }, { dmg: 1.15 }),
   },
   {
@@ -348,7 +350,7 @@ export const TREE_SKILLS: TreeSkill[] = [
   },
   {
     id: 'summoner_fullmoon', subclass: 'summoner', path: 2, tier: 3, name: 'Luna Llena', emoji: '🌕', rarity: 'legendario',
-    text: '{dmg} de daño a todos y {chance} de Aturdir a cada uno.', cooldown: 9, target: 'enemies', inflict: ['stun'],
+    text: '{dmg} de daño a todos y {chance} de Aturdir a cada uno.', cooldown: 9, target: 'enemies', ranged: true, inflict: ['stun'],
     ranks: three({ dmg: 0.6, chance: 0.3 }, { dmg: 0.7, chance: 0.4 }, { dmg: 0.8, chance: 0.5 }),
   },
   // ------------------------------------------------------------------ Bailarín
@@ -481,7 +483,7 @@ export const TREE_SKILLS: TreeSkill[] = [
   },
   {
     id: 'forge_blast', subclass: 'forgemaster', path: 2, tier: 2, name: 'Runa Explosiva', emoji: '🧨', rarity: 'raro',
-    text: '{dmg} de daño y Quemadura a todos.', cooldown: 5, target: 'enemies', inflict: ['burn'],
+    text: '{dmg} de daño y Quemadura a todos.', cooldown: 5, target: 'enemies', ranged: true, inflict: ['burn'],
     ranks: three({ dmg: 0.45 }, { dmg: 0.52 }, { dmg: 0.6 }),
   },
   {
@@ -541,7 +543,7 @@ export const TREE_SKILLS: TreeSkill[] = [
 export const SCROLL_SKILLS: TreeSkill[] = [
   {
     id: 'scroll_gust', subclass: null, path: 0, tier: 1, name: 'Vendaval', emoji: '🌪️', rarity: 'raro',
-    text: '{dmg} de daño a todos los enemigos.', cooldown: 4, target: 'enemies', ranks: [{ dmg: 0.65 }],
+    text: '{dmg} de daño a todos los enemigos.', cooldown: 4, target: 'enemies', ranged: true, ranks: [{ dmg: 0.65 }],
   },
   {
     id: 'scroll_oak', subclass: null, path: 0, tier: 1, name: 'Piel de Roble', emoji: '🌳', rarity: 'raro',
@@ -550,7 +552,7 @@ export const SCROLL_SKILLS: TreeSkill[] = [
   },
   {
     id: 'scroll_bolt', subclass: null, path: 0, tier: 1, name: 'Rayo Certero', emoji: '⚡', rarity: 'epico',
-    text: '{dmg} de daño y {chance} de dejarlo Aturdido.', cooldown: 5, target: 'enemy', inflict: ['stun'],
+    text: '{dmg} de daño y {chance} de dejarlo Aturdido.', cooldown: 5, target: 'enemy', ranged: true, inflict: ['stun'],
     ranks: [{ dmg: 1.7, chance: 0.25 }],
   },
   {
@@ -563,7 +565,7 @@ export const SCROLL_SKILLS: TreeSkill[] = [
   },
   {
     id: 'scroll_eclipse', subclass: null, path: 0, tier: 1, name: 'Eclipse', emoji: '🌘', rarity: 'legendario',
-    text: '{dmg} de daño y Débil ({turns}) a todos.', cooldown: 8, target: 'enemies', inflict: ['weak'],
+    text: '{dmg} de daño y Débil ({turns}) a todos.', cooldown: 8, target: 'enemies', ranged: true, inflict: ['weak'],
     ranks: [{ dmg: 0.9, turns: 2 }],
   },
 ];

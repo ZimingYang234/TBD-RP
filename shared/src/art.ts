@@ -422,6 +422,30 @@ const SHEET_LIST: ArtSheet[] = [
       'trasgo_lanzabombas', 'murcielago_vampiro', 'caballero_hueco',
     ],
   },
+  {
+    id: 'enemies-6', type: 'enemies', cols: 3, rows: 1,
+    ids: [
+      'rey_escorpion', 'capitan_brand_el_calcinado', 'matriarca_salamandra',
+    ],
+  },
+  {
+    id: 'items-11', type: 'items', cols: 1, rows: 1,
+    ids: [
+      'agua_fresca',
+    ],
+  },
+  {
+    id: 'traits-2', type: 'traits', cols: 1, rows: 1,
+    ids: [
+      'suelo_ardiente',
+    ],
+  },
+  {
+    id: 'ground-3', type: 'ground', cols: 1, rows: 1,
+    ids: [
+      'cool_rock',
+    ],
+  },
 ];
 
 /** Never reorder a sheet: the drawings already made follow this order. New things go to a new sheet. */

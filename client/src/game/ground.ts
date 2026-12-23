@@ -142,6 +142,16 @@ export function drawGround(
       drawBridgeRails(g, map, x, y);
       break;
     }
+    case 'cool_rock':
+      // Slabs of cold rock with frost in the cracks
+      g.fillStyle(mixColor(base, 0x0b1a2a, 0.4), 0.9);
+      g.fillRect(px, py + 20 + r(1) * 20, B, 2);
+      g.fillRect(px + 14 + r(2) * 34, py, 2, B);
+      if (detail) {
+        g.fillStyle(mixColor(base, 0xffffff, 0.55), 0.7);
+        for (let i = 0; i < 4; i++) g.fillRect(px + 4 + r(i + 10) * 50, py + 4 + r(i + 20) * 54, 3 + r(i + 30) * 8, 2);
+      }
+      break;
     case 'stairs':
       for (let i = 0; i < 4; i++) {
         g.fillStyle(mixColor(base, 0xffffff, 0.34), 1);

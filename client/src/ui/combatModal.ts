@@ -17,7 +17,10 @@ import {
   ELITE_TRAITS,
   FORMATION_ROLES,
   SUPPORT_MIN_PLAYERS,
+  FIRE_SPOT_LABELS,
   damageReduction,
+  fireSpotOf,
+  heatDefense,
   enemyEmoji,
   RACE_EMOJI,
   FX_BOSS_BANNER_MS,
@@ -368,7 +371,7 @@ export class CombatModal {
           ${titleForLevel(p.level ?? 1) ? `<div class="player-title">${titleForLevel(p.level ?? 1)}</div>` : ''}
           <div class="hp-bar"><div class="hp-fill${foe ? ' enemy-hp' : ''}${hpCls(pct)}" style="width:${pct}%"></div></div>
           ${this.statusIconsHtml(statuses)}
-          <div class="bt-hp-text">${ICON_HEART} ${p.hp}/${p.maxHp} · <span title="${this.escapeHtml(this.defenseLabel(p.ac))}">${ICON_SHIELD} ${p.ac}</span>${foe ? ` · ${ICON_SWORD} ${p.attackMod}` : ''}${isDefending ? ' · 🛡️ Defiende' : ''}</div>
+          <div class="bt-hp-text">${ICON_HEART} ${p.hp}/${p.maxHp} · <span title="${this.escapeHtml(this.defenseLabel(heatDefense(p.ac, p.heat)))}">${ICON_SHIELD} ${heatDefense(p.ac, p.heat)}</span>${foe ? ` · ${ICON_SWORD} ${p.attackMod}` : ''}${isDefending ? ' · 🛡️ Defiende' : ''}</div>
           ${isDead ? '<div class="target-tag dead-tag">Derrotado</div>' : ''}
         </div>`;
       const stage = `
@@ -394,7 +397,7 @@ export class CombatModal {
       partyHtml = (me ? [me] : room.players).map((p) => playerUnit(p, false)).join('');
     } else {
       foesHtml = combat.enemies
-        .map((enemy) => {
+        .map((enemy, index) => {
           const pct = hpPct(enemy.hp, enemy.maxHp);
           const isSelected = enemy.id === this.selectedTargetId && enemy.hp > 0;
           const isDead = enemy.hp <= 0;
@@ -422,6 +425,12 @@ export class CombatModal {
           // Phase 13: telegraphed move, one round ahead, with what to do
           const tellLine =
             enemy.tellText && !isDead ? `<div class="enemy-tell">${this.escapeHtml(enemy.tellText)}</div>` : '';
+          // Phase 35: the fire of this round and of the next one
+          const spot = fireSpotOf(index, combat.enemies.length);
+          const fireLine = isDead
+            ? ''
+            : (combat.region?.fire === spot ? '<div class="enemy-fire now" title="Atacarlo de cerca te da Quemadura. Recibe +20% de daño de Quemadura.">🔥 En el fuego: de cerca quema</div>' : '') +
+              (combat.region?.fireNext === spot ? '<div class="enemy-fire">🔥 Arde la próxima ronda</div>' : '');
           const rank = enemy.huntOf ? 'Caza' : enemy.captainOf ? 'Capitán' : enemy.miniBoss ? 'Mini-jefe' : '';
           const captainBadge = rank ? `<span class="status-tag tag-elite">${rank}</span>` : '';
           const addBadge = enemy.summoned ? '<span class="status-tag tag-formation">Refuerzo</span>' : '';
@@ -445,6 +454,7 @@ export class CombatModal {
               <div class="bt-plate">
                 ${intentLine}
                 ${tellLine}
+                ${fireLine}
                 <div class="bt-name-row">
                   <strong class="bt-name ${elite ? 'elite-name' : ''}">${this.escapeHtml(enemy.name)}</strong>
                   ${phaseBadge}
@@ -2167,7 +2177,8 @@ export class CombatModal {
     const r = combat.region;
     if (!r) return '';
     const live: string[] = [];
-    if (r.id === 'solceniza') live.push(`Ahora +${Math.round(Math.min(0.3, 0.05 * combat.round) * 100)}% de daño`);
+    if (r.fire) live.push(`🔥 Arde: ${FIRE_SPOT_LABELS[r.fire]}`);
+    if (r.fireNext) live.push(`Próxima ronda: ${FIRE_SPOT_LABELS[r.fireNext]}`);
     if (r.id === 'archipielago-coral') {
       live.push(combat.round % 2 === 1 ? 'Ronda impar: +15% de daño' : 'Ronda par: -15% de daño recibido');
     }

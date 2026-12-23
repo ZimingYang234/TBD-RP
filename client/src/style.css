@@ -384,6 +384,15 @@ body {
   border: 1px solid rgba(167, 139, 250, 0.55);
 }
 
+.map-portal-label.locked {
+  width: max-content;
+  max-width: 230px;
+  white-space: normal;
+  text-align: center;
+  color: #d8d3e2;
+  border-color: rgba(148, 163, 184, 0.55);
+}
+
 .map-npc-label {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -920,6 +929,28 @@ body:has(.dialogue-box) .map-npc-hint {
 .hp-fill {
   height: 100%;
   background: linear-gradient(90deg, #37a165 0%, #57d18c 100%);
+}
+
+/* Phase 35: Calor in Solceniza */
+.heat-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  font-size: 0.74rem;
+  line-height: 1.1;
+}
+.heat-row .hp-bar {
+  flex: 1;
+  margin-top: 0;
+}
+.heat-row strong {
+  min-width: 6.4em;
+  text-align: right;
+}
+.heat-fill {
+  height: 100%;
+  transition: width 0.3s;
 }
 
 .log-box {
@@ -3986,6 +4017,20 @@ body:has(.dialogue-box) .map-npc-hint {
   padding: 2px 6px;
   margin: 2px 0 4px;
 }
+.enemy-fire {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #fdba74;
+  border: 1px dashed rgba(251, 146, 60, 0.7);
+  border-radius: 6px;
+  padding: 2px 6px;
+  margin: 2px 0 4px;
+}
+.enemy-fire.now {
+  color: #fff1e0;
+  background: rgba(194, 65, 12, 0.6);
+  border-style: solid;
+}
 .cc-trapped {
   box-shadow: inset 0 0 0 2px rgba(234, 88, 12, 0.85);
 }
@@ -4894,6 +4939,18 @@ body:has(.bt-prep) .hint-card { display: none; }
   background: var(--panel);
   box-shadow: 0 0 0 2px #46516f, 0 8px 22px rgba(0, 0, 0, 0.55);
 }
+.minimap-floor {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 3px 6px;
+  background: rgba(13, 16, 24, 0.82);
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+.minimap-floor[hidden] { display: none; }
 .minimap-canvas { width: 180px; height: 135px; display: block; cursor: pointer; }
 .canvas-host .minimap-canvas { border: 0; border-radius: 0; }
 .minimap-bar { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--border); }

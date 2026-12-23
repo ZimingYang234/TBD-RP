@@ -6,6 +6,7 @@ import {
   RARITY_COLORS,
   RARITY_LABELS,
   SHOP_ITEMS,
+  areaHub,
   curseLiftCost,
   damageReduction,
   forgeCostFor,
@@ -99,7 +100,7 @@ export class ShopModal {
     const myInv = me.inventory ?? {};
     const potionsOwned = myInv.potion ?? 0;
 
-    const itemsHtml = SHOP_ITEMS.map((item) => {
+    const itemsHtml = SHOP_ITEMS.filter((item) => !item.world || item.world === areaHub(room.regionId)).map((item) => {
       const owned =
         item.id === 'sanctum_key'
           ? room.sanctumKey

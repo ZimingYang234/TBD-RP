@@ -9,6 +9,7 @@ import {
   RACE_TUNING,
   WEAKNESS_DMG_BONUS,
   damageReduction,
+  heatDefense,
   forgeBonusMult,
   ELITE_CURSE_HEAL_MULT,
   FORGE_WEAPON_DMG_PER_LEVEL,
@@ -440,7 +441,7 @@ export function onHitTaken(
     if (wall) {
       const part = Math.round(dmg * RACE_TUNING.dwarfCoverShare);
       if (part > 0) {
-        const taken = Math.min(wall.hp - 1, Math.max(1, Math.round(part * (1 - damageReduction(wall.ac)))));
+        const taken = Math.min(wall.hp - 1, Math.max(1, Math.round(part * (1 - damageReduction(heatDefense(wall.ac, wall.heat))))));
         wall.hp = Math.max(1, wall.hp - taken);
         dmg -= part;
         notes.push(`Muralla: ${wall.name} cubre ${part}`);

@@ -6,7 +6,7 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 The `ground` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
-`[x]` = the file exists. Done: 283/304.
+`[x]` = the file exists. Done: 283/310.
 
 ## Sheets
 
@@ -57,6 +57,10 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **npcs-4** (1 columns x 1 rows): tablon_caza
 - **enemies-4** (2 columns x 1 rows): garrarroja, muelapiedra
 - **enemies-5** (3 columns x 2 rows): chaman_trasgo, jabali_acorazado, arana_de_la_mina, trasgo_lanzabombas, murcielago_vampiro, caballero_hueco
+- **enemies-6** (3 columns x 1 rows): rey_escorpion, capitan_brand_el_calcinado, matriarca_salamandra
+- **items-11** (1 columns x 1 rows): agua_fresca
+- **traits-2** (1 columns x 1 rows): suelo_ardiente
+- **ground-3** (1 columns x 1 rows): cool_rock
 
 ## Characters (class_race)
 
@@ -115,6 +119,9 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `enemies/murcielago_sombrio.png` — Murciélago Sombrío — dark purple shadow bat with glowing pink eyes, wings open
 - [x] `enemies/colmillo_alfa.png` — Colmillo Alfa — huge black alpha wolf with a scar over one eye and long white fangs
 - [x] `enemies/capataz_trasgo.png` — Capataz Trasgo — fat goblin foreman with a pickaxe, iron helmet and whip
+- [ ] `enemies/rey_escorpion.png` — Rey Escorpión — giant black scorpion with a golden crown, glowing orange cracks and a raised stinger
+- [ ] `enemies/capitan_brand_el_calcinado.png` — Capitán Brand el Calcinado — burnt armoured captain with charred skin, glowing embers and a flaming greatsword
+- [ ] `enemies/matriarca_salamandra.png` — Matriarca Salamandra — huge red fire salamander with a crest of flames, guarding glowing eggs
 - [ ] `enemies/garrarroja.png` — Garrarroja — big one-eyed warg with dark red claws and scars
 - [ ] `enemies/muelapiedra.png` — Muelapiedra — bulky goblin with huge stone teeth, grey rocky skin and a boulder in one hand
 
@@ -142,6 +149,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `items/potion.png` — Poción de vida — round glass flask with red healing liquid and a cork
 - [x] `items/bomb.png` — Bomba arcana — round purple arcane bomb with a lit fuse and a rune
 - [x] `items/elixir.png` — Elixir Dorado — elegant golden elixir bottle with sparkles
+- [ ] `items/agua_fresca.png` — Agua fresca — round blue glass bottle of cold water with drops and a cork
 - [x] `items/weapon_rusty.png` — Espada Oxidada — old rusty iron sword
 - [x] `items/weapon_club.png` — Garrote — heavy wooden club with nails
 - [x] `items/weapon_chipped.png` — Daga Mellada — small chipped dagger with a cloth grip
@@ -308,13 +316,14 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 ## Map traits
 
 - [x] `traits/trampas_trasgas.png` — Trampas Trasgas — goblin bear trap half hidden in leaves
-- [x] `traits/sol_abrasador.png` — Sol Abrasador — scorching orange sun with heat waves
+- [ ] `traits/suelo_ardiente.png` — Suelo Ardiente — cracked dark ground with flames rising from the cracks
 - [x] `traits/viento_helado.png` — Viento Helado — icy wind gust with snowflakes
 - [x] `traits/inversion_astral.png` — Inversión Astral — two purple star arrows swapping places
 - [x] `traits/bruma_toxica.png` — Bruma Tóxica — toxic green swamp mist
 - [x] `traits/ecos_de_las_ruinas.png` — Ecos de las Ruinas — broken stone pillar with a ghost rising
 - [x] `traits/mareas.png` — Mareas — blue sea wave with up and down arrows
 - [x] `traits/cristales_del_abismo.png` — Cristales del Abismo — cluster of glowing cyan crystals about to burst
+- [x] `traits/sol_abrasador.png` — Sol Abrasador (sin uso) — scorching orange sun with heat waves
 
 ## Tiles (map decorations)
 
@@ -388,6 +397,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `ground/wall.png` — Muro — seamless texture of a dark grey stone brick wall
 - [x] `ground/bridge.png` — Puente — seamless texture of horizontal wooden bridge planks seen from above
 - [x] `ground/stairs.png` — Escaleras — seamless texture of horizontal grey stone steps going up, seen from above
+- [ ] `ground/cool_rock.png` — Roca fría — seamless texture of cold bluish grey rock with thin frost lines seen from above
 
 ## Critters (small, facing left)
 

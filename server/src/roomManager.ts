@@ -2,6 +2,14 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  DUNGEON_ENTRY,
+  DUNGEON_FLOORS,
+  HEAT,
+  dungeonLock,
+  heatDefense,
+  heatLevel,
+  isRangedAction,
+  monsterKeyRegion,
   ATK_PER_LEVEL,
   DISABLED_REGIONS,
   MINIGAMES_ENABLED,
@@ -396,6 +404,7 @@ import {
   rewardText,
   type CombatGoal,
   type HuntDef,
+  type HeatNews,
   type PublicSide,
   type SideReward,
   type SideSpot,
@@ -512,6 +521,12 @@ export interface InternalRoom {
   bossReadyAt?: Record<string, number>;
   /** Phase 21B: boss regions the room has beaten (the first win guarantees the legendary). */
   bossesBeaten?: string[];
+  /** Phase 35: floors whose stairs down are open (map ids). */
+  openStairs?: string[];
+  /** Phase 35: switches pressed to open stairs ("map:triggerId"). */
+  floorSwitches?: string[];
+  /** Phase 35: floors whose shortcut stone was found (map ids). */
+  shortcuts?: string[];
   /** Phase 31: main story progress (missing = not started). */
   story?: StoryState;
   /** Phase 32: villager requests, hunts and collectibles (missing = none yet). */
@@ -532,6 +547,16 @@ interface SlotPending {
 /** Phase 6: elites in tiers 4-5 have two traits. */
 function hasElite(enemy: CombatEnemy, trait: EliteTrait): boolean {
   return enemy.elite === trait || enemy.elite2 === trait;
+}
+
+/** Phase 35: a place where patrols cannot go. */
+function inSafeZone(map: RegionMap, x: number, y: number): boolean {
+  return Boolean(map.safeZones?.some((z) => x >= z.x && y >= z.y && x < z.x + z.w && y < z.y + z.h));
+}
+
+/** Text ids of a saved list. */
+function cleanIds(list: unknown): string[] {
+  return Array.isArray(list) ? [...new Set(list.filter((x): x is string => typeof x === 'string'))] : [];
 }
 
 /** The squares exactly r steps away (up, down, left and right). */
@@ -859,6 +884,7 @@ export class RoomManager {
             redeemedCodes: Array.isArray(p.redeemedCodes) ? [...p.redeemedCodes] : [],
             storyDone: cleanStoryIds(p.storyDone),
             sideDone: cleanSideIds(p.sideDone),
+            heat: Math.max(0, Math.min(HEAT.max, Number(p.heat) || 0)),
             tavernPlays: Array.isArray(p.tavernPlays) ? p.tavernPlays.filter((t) => typeof t === 'number') : [],
             connected: false,
           };
@@ -913,6 +939,7 @@ export class RoomManager {
         if (!room.visitedRegions.includes('valderroble')) room.visitedRegions.push('valderroble');
         room.unlockedPortals = Array.isArray(room.unlockedPortals) ? room.unlockedPortals : [];
         room.riskPasses = Array.isArray(room.riskPasses) ? room.riskPasses : [];
+        for (const key of ['openStairs', 'floorSwitches', 'shortcuts'] as const) room[key] = cleanIds(room[key]);
         room.boardTasks = Array.isArray(room.boardTasks) ? room.boardTasks : [];
         if (room.blueCreature) room.blueCreature.tier = room.blueCreature.tier ?? 1;
         this.migrateAreas(room);
@@ -1069,6 +1096,106 @@ export class RoomManager {
     return race === 'Elf' ? 'Rogue' : 'Fighter';
   }
 
+  // ---------------------------------------------------------------------------
+  // Phase 35: dungeon floors (stairs, shortcut stones, heat)
+  // ---------------------------------------------------------------------------
+
+  /** The switches of a map that open its stairs. */
+  private floorSwitches(room: InternalRoom, mapId: string): { pressed: number; total: number } {
+    const ids = getMapContent(mapId).triggers.filter((t) => t.opensStairs).map((t) => `${mapId}:${t.id}`);
+    return { pressed: ids.filter((id) => room.floorSwitches?.includes(id)).length, total: ids.length };
+  }
+
+  private openStairs(room: InternalRoom, mapId: string): void {
+    room.openStairs = [...new Set([...(room.openStairs ?? []), mapId])];
+  }
+
+  /** A switch of the floor was pressed: the notice, and the stairs when it was the last one. */
+  private pressSwitch(room: InternalRoom, mapId: string, triggerId: string): string | null {
+    const id = `${mapId}:${triggerId}`;
+    if (room.floorSwitches?.includes(id)) return null;
+    room.floorSwitches = [...(room.floorSwitches ?? []), id];
+    const { pressed, total } = this.floorSwitches(room, mapId);
+    if (pressed < total) return `🕹️ Interruptores: ${pressed}/${total}.`;
+    this.openStairs(room, mapId);
+    return `🔓 Interruptores: ${pressed}/${total}. ¡Las escaleras de bajada están abiertas!`;
+  }
+
+  /** Roca fría, or close to a spring. */
+  private isCool(room: InternalRoom, map: RegionMap, x: number, y: number): boolean {
+    if (this.roomTileAt(room, map, x, y) === 'cool_rock') return true;
+    const r = HEAT.springReach;
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (this.roomTileAt(room, map, x + dx, y + dy) === 'spring') return true;
+    return false;
+  }
+
+  /** Players whose Calor changed since the last message to their room. */
+  private readonly heatNews = new Map<string, Map<string, string | undefined>>();
+
+  private setHeat(room: InternalRoom, player: PlayerState, heat: number): void {
+    const before = heatLevel(player.heat ?? 0);
+    player.heat = Math.max(0, Math.min(HEAT.max, heat));
+    const now = heatLevel(player.heat);
+    const news = this.heatNews.get(room.code) ?? new Map<string, string | undefined>();
+    news.set(player.id, now.at > before.at ? `${now.icon} ${now.warn}` : news.get(player.id));
+    this.heatNews.set(room.code, news);
+  }
+
+  /** One step in the dungeon: it gets hotter every few steps, and at the top it hurts. */
+  private heatStep(room: InternalRoom, player: PlayerState, map: RegionMap): void {
+    const floor = DUNGEON_FLOORS[map.id];
+    if (!floor || this.isCool(room, map, player.x, player.y)) return;
+    if ((player.heat ?? 0) >= HEAT.max) {
+      player.hp = Math.max(1, player.hp - Math.max(1, Math.round(player.maxHp * HEAT.stepHpPct)));
+      this.setHeat(room, player, HEAT.max);
+      return;
+    }
+    player.heatSteps = (player.heatSteps ?? 0) + 1;
+    if (player.heatSteps < floor.heatSteps) return;
+    player.heatSteps = 0;
+    this.setHeat(room, player, (player.heat ?? 0) + 1);
+  }
+
+  /** Every second: whoever stands somewhere cool loses Calor. */
+  public tickHeat(): void {
+    for (const room of this.rooms.values()) {
+      if (room.phase !== 'playing' || !DUNGEON_FLOORS[room.regionId]) continue;
+      const map = getRegion(room.regionId);
+      for (const p of room.players) {
+        if (p.connected && (p.heat ?? 0) > 0 && this.isCool(room, map, p.x, p.y)) this.setHeat(room, p, (p.heat ?? 0) - HEAT.coolPerSecond);
+      }
+    }
+  }
+
+  public drainHeat(): Array<{ code: string; players: HeatNews[] }> {
+    const out = [...this.heatNews].map(([code, news]) => ({
+      code,
+      players: (this.rooms.get(code)?.players ?? [])
+        .filter((p) => news.has(p.id))
+        .map((p) => ({ id: p.id, heat: p.heat ?? 0, hp: p.hp, ...(news.get(p.id) ? { warn: news.get(p.id) } : {}) })),
+    }));
+    this.heatNews.clear();
+    return out;
+  }
+
+  /** Outside the dungeon there is no Calor. */
+  private coolOutside(room: InternalRoom): void {
+    if (DUNGEON_FLOORS[room.regionId]) return;
+    for (const p of room.players) {
+      p.heat = 0;
+      p.heatSteps = 0;
+    }
+  }
+
+  /** Sofocado: the fight starts with Quemadura. */
+  private startHot(room: InternalRoom, combat: CombatState): void {
+    for (const p of room.players) {
+      if ((p.heat ?? 0) < HEAT.chokeAt) continue;
+      statuses.apply(combat, p.id, { kind: 'burn', turns: HEAT.chokeBurnTurns });
+      this.pushLog(combat, `🔥 ${p.name} llega Sofocado: empieza con Quemadura (${HEAT.chokeBurnTurns}).`);
+    }
+  }
+
   private toPublicActiveEvent(active: InternalActiveEvent | null): ActiveEventState | null {
     if (!active) return null;
     return {
@@ -1090,6 +1217,7 @@ export class RoomManager {
   public toPublicRoom(room: InternalRoom): PublicRoomState {
     // Phase 11: Grimorio collection (items the group has, shared with everyone)
     this.syncCollection(room);
+    this.coolOutside(room);
     // Phase 8: Aprendiz and the catch-up EXP multiplier are computed, never saved
     const publicPlayers: PublicPlayerState[] = room.players.map(({ token: _token, ...rest }) => {
       const p = room.players.find((x) => x.id === rest.id) as PlayerState;
@@ -1129,6 +1257,9 @@ export class RoomManager {
       bossReadyAt: room.bossReadyAt?.[enemyRegionFor(room.regionId)] ?? 0,
       keyPieces: [...(room.keyPieces ?? [])],
       secretSpotsFound: [...(room.secretSpotsFound ?? [])],
+      openStairs: [...(room.openStairs ?? [])],
+      shortcuts: [...(room.shortcuts ?? [])],
+      floorSwitches: this.floorSwitches(room, room.regionId),
       explored: this.exploreAround(room),
       ...(npcs.length ? { npcs } : {}),
       ...(patrols.length ? { patrols } : {}),
@@ -1608,6 +1739,12 @@ export class RoomManager {
     portal: PortalDef,
     now: number
   ): MoveOutcome | null {
+    // Phase 35: stairs down, shortcut stones and the way to Solceniza
+    const closed = dungeonLock({ ...room, floorSwitches: this.floorSwitches(room, currentMap.id) }, currentMap.id, portal);
+    if (closed) {
+      return { type: 'portal_blocked', room, player, message: `${closed}.`, bubble: `🔒 ${closed}`, tileX: portal.x, tileY: portal.y };
+    }
+
     if (portal.requiredKey && !(room.bossKeys ?? []).includes(portal.requiredKey)) {
       const keyLabel = portal.requiredKeyLabel ?? portal.requiredKey;
       return {
@@ -1762,6 +1899,7 @@ export class RoomManager {
     if (now - prevPortal >= PORTAL_COOLDOWN_MS) {
       this.lastPortalAt.set(room.code, now);
       const targetMap = getRegion(portal.targetRegionId);
+      if (portal.shortcut && targetMap.id === DUNGEON_ENTRY) room.shortcuts = [...new Set([...(room.shortcuts ?? []), currentMap.id])];
       room.regionId = targetMap.id;
 
       room.players.forEach((p, idx) => {
@@ -1928,6 +2066,7 @@ export class RoomManager {
     player.x = nextX;
     player.y = nextY;
     this.exploreAround(room);
+    this.heatStep(room, player, currentMap);
 
     const portal = findPortalAt(currentMap, nextX, nextY);
     if (portal) {
@@ -2040,7 +2179,8 @@ export class RoomManager {
     let openBossTile = false;
     if (landedTile === 'boss') {
       room.monsterKeys = room.monsterKeys ?? {};
-      const have = room.monsterKeys[room.regionId] ?? 0;
+      const keysOf = monsterKeyRegion(room.regionId);
+      const have = room.monsterKeys[keysOf] ?? 0;
       const tileKey = `${room.code}:${room.regionId}:${nextX},${nextY}`;
       const cooling = now < (this.combatTileCooldowns.get(tileKey) ?? 0);
       const bossLeft = this.bossCooldownText(room);
@@ -2051,7 +2191,7 @@ export class RoomManager {
       } else if (cooling) {
         mapNotice = 'El jefe todavía se está recuperando.';
       } else {
-        room.monsterKeys[room.regionId] = have - 2;
+        room.monsterKeys[keysOf] = have - 2;
         openBossTile = true;
       }
     }
@@ -2139,12 +2279,13 @@ export class RoomManager {
     const trigger: MapTrigger | undefined = getMapContent(regionId).triggers.find((t) => t.x === x && t.y === y);
     if (!trigger || !isTime(trigger.when, Date.now())) return null;
     const firedKey = `${regionId}:${trigger.id}`;
+    const pressed = trigger.opensStairs ? this.pressSwitch(room, regionId, trigger.id) : null;
+    const result: TriggerResult = { notices: pressed ? [pressed] : [], changed: trigger.once || pressed !== null };
     if (trigger.once) {
       room.triggersFired = room.triggersFired ?? [];
-      if (room.triggersFired.includes(firedKey)) return null;
+      if (room.triggersFired.includes(firedKey)) return pressed ? result : null;
       room.triggersFired.push(firedKey);
     }
-    const result: TriggerResult = { notices: [], changed: trigger.once };
     for (const action of trigger.actions) {
       switch (action.type) {
         case 'text':
@@ -3214,7 +3355,10 @@ export class RoomManager {
       e.intentTargetId = guide.pickIntentTarget(room.players);
     }
     const captain = enemies.find((e) => e.captainOf);
-    if (captain) phase4Log.push(`¡Capitán! ${captain.name} guarda un fragmento de la llave. Si lo vencéis: fragmento y un objeto raro para cada uno.`);
+    if (captain?.captainOf) {
+      const prize = AREA_CAPTAINS[captain.captainOf]?.piece ? ['un fragmento de la llave', 'fragmento'] : ['la Llave del piso', 'las escaleras abiertas'];
+      phase4Log.push(`¡Capitán! ${captain.name} guarda ${prize[0]}. Si lo vencéis: ${prize[1]} y un objeto raro para cada uno.`);
+    }
     const hunted = enemies.find((e) => e.huntOf);
     if (hunted) phase4Log.push(`¡Caza! ${hunted.name} es más fuerte de lo normal. Si lo vencéis: un pergamino de habilidad para cada uno.`);
     // Phase 8: Formación, one of 3 enemies gets a role (not with an elite)
@@ -3292,6 +3436,8 @@ export class RoomManager {
     for (const e of enemies) {
       if (e.mechanic === 'shifting') this.switchEmperor(room.combat, e);
     }
+    regionTraits.lightFire(room.combat);
+    this.startHot(room, room.combat);
     // Phase 26: enemies met appear in the Grimorio
     this.discover(room, enemies.map((e) => enemyDiscoverId(e.name)));
     // Phase 13: telegraphs (first ones are announced now, for round 1)
@@ -3385,6 +3531,7 @@ export class RoomManager {
         ...(pvpIntro ? [pvpIntro] : []),
       ],
     };
+    this.startHot(room, room.combat);
     room.phase = 'combat';
     this.startPrep(room);
     this.scheduleSave();
@@ -3422,7 +3569,8 @@ export class RoomManager {
     let hurt = false;
     let fatal: string | null = null;
     for (const st of statuses.listOf(combat, entry.id)) {
-      const amount = statuses.tickAmount(st, unit.maxHp, Boolean(enemy?.isBoss));
+      const fire = st.kind === 'burn' ? regionTraits.burnMult(combat, enemy) : 1;
+      const amount = Math.round(statuses.tickAmount(st, unit.maxHp, Boolean(enemy?.isBoss)) * fire);
       if (amount <= 0) continue;
       const def = STATUS_DEFS[st.kind];
       const before = unit.hp;
@@ -3735,6 +3883,8 @@ export class RoomManager {
       notes: traitNotes,
       regionMult: regionTraits.globalDamageMult(combat) * (1 - frostPenalty),
       regionNoted: false,
+      /** Enemies hit by this action. */
+      touched: new Set<string>(),
       regionNotes: [
         ...(frostPenalty > 0 ? [`Viento Helado -${Math.round(frostPenalty * 100)}%`] : []),
         ...(regionNote ? [regionNote] : []),
@@ -4661,7 +4811,7 @@ export class RoomManager {
         const pool = combat.enemies.filter((e) => e.hp > 0);
         const victim = pool[Math.floor(Math.random() * pool.length)];
         if (victim) {
-          const spiritCtx = { ...hitCtx, forceWeak: false, weakBonus: 0, notes: [] as string[], regionNoted: true };
+          const spiritCtx = { ...hitCtx, forceWeak: false, weakBonus: 0, notes: [] as string[], regionNoted: true, touched: undefined };
           const dealt = this.damageEnemy(room, player, victim, hitFor(spiritDmg, { def: victim.ac, defending: false }), 'spirit', spiritCtx);
           traits.feed(world, `Espíritu: ${dealt} a ${victim.name}`);
           traitNotes.push(`Espíritu ${dealt}`);
@@ -4673,6 +4823,13 @@ export class RoomManager {
           traits.feed(world, `Espíritu: ${this.hitRival(room, player, rival, raw, [])} a ${rival.name}`);
         }
       }
+    }
+
+    // Phase 35 Suelo Ardiente: touching the enemy in the fire burns (a miss gets close too)
+    if (coop && !isRangedAction(action, player) && combat.enemies.some((e) => (hitCtx.touched.has(e.id) || e.id === roll.targetId) && regionTraits.inFire(combat, e))) {
+      statuses.apply(combat, player.id, { kind: 'burn', turns: STATUS_TURNS });
+      this.pushLog(combat, `🔥 ${player.name} ataca dentro del fuego: Quemadura (${STATUS_TURNS}).`);
+      traitNotes.push('🔥 Te quemas');
     }
 
     if (!inRelay && action !== 'relay') traits.forgetDodge(world, player);
@@ -4929,7 +5086,7 @@ export class RoomManager {
 
   /** DEF of a player, including map modifiers. */
   private playerDef(room: InternalRoom, player: PlayerState): number {
-    return player.ac;
+    return heatDefense(player.ac, player.heat);
   }
 
   private weaponDice(player: PlayerState): string {
@@ -5889,9 +6046,10 @@ export class RoomManager {
     enemy: CombatEnemy,
     dmg: number,
     actionType: string,
-    ctx: { weakBonus?: number; forceWeak?: boolean; notes: string[]; regionMult: number; regionNoted: boolean; regionNotes: string[] }
+    ctx: { weakBonus?: number; forceWeak?: boolean; notes: string[]; regionMult: number; regionNoted: boolean; regionNotes: string[]; touched?: Set<string> }
   ): number {
     const combat = room.combat as CombatState;
+    ctx.touched?.add(enemy.id);
     let d = dmg * this.regionHitMult(ctx);
     // Phase 8: Aprendiz damage, Animar, Guardián
     const p8 = party.outgoingMult(combat, room.players, player, enemy);
@@ -6447,7 +6605,10 @@ export class RoomManager {
           if (d) rewards.lootByPlayer[p.id] = [...(rewards.lootByPlayer[p.id] ?? []), d];
         }
         const piece = AREA_CAPTAINS[captain.captainOf]?.piece;
-        const pieceNotice = piece ? this.grantKeyPiece(room, piece) : null;
+        const floor = captain.captainOf;
+        const opens = DUNGEON_FLOORS[floor]?.opens === 'captain' && !room.openStairs?.includes(floor);
+        if (opens) this.openStairs(room, floor);
+        const pieceNotice = piece ? this.grantKeyPiece(room, piece) : opens ? '🗝️ Suelta la Llave del piso: ¡las escaleras de bajada están abiertas!' : null;
         captainPart = ` ¡${captain.name} derrotado! Objeto raro para cada uno.${pieceNotice ? ` ${pieceNotice}` : ''}`;
       }
       // Phase 4: the Rey Trasgo returns stolen gold twice over
@@ -6478,7 +6639,8 @@ export class RoomManager {
         const slain = beatenFoes.filter((enemy) => !enemy.isBoss && !enemy.summoned).length;
         if (slain > 0) {
           room.monsterKeys = room.monsterKeys ?? {};
-          room.monsterKeys[room.regionId] = (room.monsterKeys[room.regionId] ?? 0) + slain;
+          const keysOf = monsterKeyRegion(room.regionId);
+          room.monsterKeys[keysOf] = (room.monsterKeys[keysOf] ?? 0) + slain;
           earnedBossKeyLabel = `+${slain} de monstruo`;
         }
       }
@@ -6597,7 +6759,7 @@ export class RoomManager {
     if (!player) return { error: 'Personaje no encontrado.' };
 
     const item = SHOP_ITEMS.find((i) => i.id === itemId);
-    if (!item) return { error: 'Objeto no encontrado en la tienda.' };
+    if (!item || (item.world && item.world !== areaHub(room.regionId))) return { error: 'Objeto no encontrado en la tienda.' };
 
     if (item.id === 'sanctum_key') {
       if (room.sanctumKey) return { error: 'El grupo ya tiene la Llave del Eclipse.' };
@@ -6987,6 +7149,17 @@ export class RoomManager {
         room,
         notice: `${player.name} bebió un Elixir Dorado: ¡Vida al máximo y +${gained} EXP!`,
       };
+    }
+
+    if (itemId === 'agua_fresca') {
+      const owned = player.inventory?.agua_fresca ?? 0;
+      if (owned <= 0) return { error: 'No tienes Agua fresca en tu mochila.' };
+      if ((player.heat ?? 0) <= 0) return { error: 'Ahora no tienes Calor.' };
+      player.inventory.agua_fresca = owned - 1;
+      if (player.inventory.agua_fresca <= 0) delete player.inventory.agua_fresca;
+      this.setHeat(room, player, (player.heat ?? 0) - HEAT.water);
+      this.scheduleSave();
+      return { room, notice: `💧 ${player.name} bebe Agua fresca: Calor ${player.heat}.` };
     }
 
     const scroll = SCROLL_SKILLS.find((s) => s.id === itemId);
@@ -7646,7 +7819,7 @@ export class RoomManager {
       if (h.map !== room.regionId || room.side?.active[h.id] === undefined) continue;
       const map = getRegion(h.map);
       const start = this.closestStand(room, map, h.x, h.y);
-      if (start) add(`${HUNT_PATROL}${h.id}`, randomRoute(start, PATROL_AUTO_ROUTE, (x, y) => this.npcCanStand(room, map, x, y)), [h.name, ...h.friends], true, false);
+      if (start) add(`${HUNT_PATROL}${h.id}`, randomRoute(start, PATROL_AUTO_ROUTE, (x, y) => this.patrolCanStand(room, map, x, y)), [h.name, ...h.friends], true, false);
     }
     for (let i = 0; i < roamingCount(room.regionId); i++) {
       const route = this.autoRoute(room);
@@ -7671,7 +7844,7 @@ export class RoomManager {
   /** The closest square to (x, y) where a creature can stand. */
   private closestStand(room: InternalRoom, map: RegionMap, x: number, y: number): Square | null {
     for (let r = 0; r <= 12; r++) {
-      const at = ringAround(x, y, r).find((s) => this.npcCanStand(room, map, s.x, s.y));
+      const at = ringAround(x, y, r).find((s) => this.patrolCanStand(room, map, s.x, s.y));
       if (at) return at;
     }
     return null;
@@ -7685,11 +7858,11 @@ export class RoomManager {
     const starts: Square[] = [];
     for (let y = 1; y < map.height - 1; y++) {
       for (let x = 1; x < map.width - 1; x++) {
-        if (near.every((o) => Math.abs(o.x - x) + Math.abs(o.y - y) >= clear) && this.npcCanStand(room, map, x, y)) starts.push({ x, y });
+        if (near.every((o) => Math.abs(o.x - x) + Math.abs(o.y - y) >= clear) && this.patrolCanStand(room, map, x, y)) starts.push({ x, y });
       }
     }
     const start = starts[Math.floor(Math.random() * starts.length)];
-    return start ? randomRoute(start, PATROL_AUTO_ROUTE, (x, y) => this.npcCanStand(room, map, x, y)) : null;
+    return start ? randomRoute(start, PATROL_AUTO_ROUTE, (x, y) => this.patrolCanStand(room, map, x, y)) : null;
   }
 
   /** Its rest is over, its place is free and no player is within `gap` squares of it. */
@@ -7699,7 +7872,7 @@ export class RoomManager {
     if (hunt && room.side?.active[hunt.id] === undefined) return false;
     if (now < (this.patrolRest.get(room.code)?.get(`${room.regionId}:${p.id}`) ?? 0)) return false;
     return (
-      this.npcCanStand(room, getRegion(room.regionId), start.x, start.y) &&
+      this.patrolCanStand(room, getRegion(room.regionId), start.x, start.y) &&
       !room.players.some((o) => Math.max(Math.abs(o.x - start.x), Math.abs(o.y - start.y)) <= gap)
     );
   }
@@ -7733,7 +7906,7 @@ export class RoomManager {
       for (const p of room.players) {
         if (!p.connected) continue;
         if (calm || now - (this.lastMoveAt.get(p.id) ?? 0) > PATROL_IDLE_MS) taken.add(`${p.x},${p.y}`);
-        else prey.push({ id: p.id, x: p.x, y: p.y, hidden: this.inTallGrass(map, p.x, p.y) });
+        else if (!inSafeZone(map, p.x, p.y)) prey.push({ id: p.id, x: p.x, y: p.y, hidden: this.inTallGrass(map, p.x, p.y) });
       }
       const blocksSight = (x: number, y: number): boolean => this.roomTileAt(room, map, x, y) === 'wall' || decorBlocked(map).has(`${x},${y}`);
       const moved: PatrolSpot[] = [];
@@ -7751,7 +7924,7 @@ export class RoomManager {
           continue;
         }
         const free = (x: number, y: number): boolean =>
-          this.npcCanStand(room, map, x, y) && !taken.has(`${x},${y}`) && !state.list.some((o) => o !== p && o.out && o.x === x && o.y === y);
+          this.patrolCanStand(room, map, x, y) && !taken.has(`${x},${y}`) && !state.list.some((o) => o !== p && o.out && o.x === x && o.y === y);
         const step = tickPatrol(p, { now, free, blocksSight, prey });
         if (step.changed) moved.push(this.patrolSpot(room, p));
         if (step.touched) {
@@ -7821,6 +7994,11 @@ export class RoomManager {
       !findPortalAt(map, x, y) &&
       !getMapContent(map.id).triggers.some((t) => t.x === x && t.y === y)
     );
+  }
+
+  /** Phase 35: patrols stay out of the safe zones of the map. */
+  private patrolCanStand(room: InternalRoom, map: RegionMap, x: number, y: number): boolean {
+    return !inSafeZone(map, x, y) && this.npcCanStand(room, map, x, y);
   }
 
   /** Slow walk inside their area, around players and each other; they wait a moment for whoever stops next to them. */

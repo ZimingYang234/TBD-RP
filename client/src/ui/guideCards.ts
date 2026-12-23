@@ -29,6 +29,9 @@ import {
   DEFEAT_HP_PCT,
   DEFEND_DAMAGE_MULT,
   DISABLED_REGIONS,
+  DUNGEON_ENTRY,
+  HEAT,
+  REGION_FIRE_BURN_BONUS,
   STORY,
   DISCOVER_BOSS_PREFIX,
   DISCOVER_ELITE_PREFIX,
@@ -424,7 +427,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       lines: [
         `${tell.icon} ${tell.warn}. Qué hacer: ${tell.counter}.`,
         `💢 ${ENEMY_SPECIAL_LABELS[cap.special]}.`,
-        '🎁 Un fragmento de la llave y un objeto raro para cada uno.',
+        `🎁 ${cap.piece ? 'Un fragmento de la llave' : 'La Llave del piso, que abre la bajada,'} y un objeto raro para cada uno.`,
       ],
       chips: [...fightChips(areaId, { role: cap.role, hpMult: cap.hpMult }), chip('🎭', ROLE_LABEL[cap.role], 'Tipo')],
       links: [`map:${areaId}`],
@@ -992,6 +995,19 @@ function addRules(
   rule(W, '🪤', 'Trampas Trasgas', ['Cada ronda una acción lleva 🪤. Usarla funciona, pero cuesta vida.', 'Nunca está en Defender ni en las pociones, y nunca te mata.'], [
     chip('💔', `-${pct(TRAP_HP_PCT)}`, 'Vida máxima'),
   ], { worlds: ['valderroble'] });
+  if (!DISABLED_REGIONS.has(DUNGEON_ENTRY)) {
+    rule(W, '🌡️', 'Calor', [
+      `Sube al caminar por Solceniza. Desde ${HEAT.hotAt} pierdes Defensa, desde ${HEAT.chokeAt} empiezas quemado y a ${HEAT.max} cada paso duele.`,
+      'Baja con Agua fresca, al lado de una fuente o en Roca fría.',
+    ], [
+      chip('🛡️', `-${pct(HEAT.hotDefLoss)}`, `Defensa con ${HEAT.hotAt} o más`),
+      chip('💧', `-${HEAT.water}`, 'Calor que quita Agua fresca'),
+      chip('💔', `-${pct(HEAT.stepHpPct)}`, `Vida por paso con ${HEAT.max}`),
+    ], { worlds: [DUNGEON_ENTRY] });
+    rule(W, '🔥', 'Suelo Ardiente', ['Cada ronda arde el sitio de un enemigo. Se avisa una ronda antes.', 'Atacarlo de cerca te quema. A distancia, no.'], [
+      chip('🔥', `+${pct(REGION_FIRE_BURN_BONUS)}`, 'Quemadura del enemigo en el fuego'),
+    ], { worlds: [DUNGEON_ENTRY] });
+  }
   rule(W, '🔨', 'Forja', ['Mejora tu equipo. Si falla, pierdes el oro, no el objeto.', 'El límite sube al visitar mundos más difíciles.'], [
     chip('🔝', `+${forgeCap(room?.visitedRegions)} ahora`, `Límite actual (máximo +${FORGE_MAX_LEVEL})`),
     chip('🎯', FORGE_SUCCESS_PCT.map((p) => `${p}%`).join(' '), 'Éxito de cada nivel'),
