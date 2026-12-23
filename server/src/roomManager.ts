@@ -3246,6 +3246,7 @@ export class RoomManager {
       if (task.progress >= task.target) {
         room.unlockedPortals = room.unlockedPortals ?? [];
         if (!room.unlockedPortals.includes(task.portalKey)) room.unlockedPortals.push(task.portalKey);
+        this.pushBeat(room, { kind: 'done', text: `Tablón hacia ${task.destination}`, gains: Object.fromEntries(room.players.map((p) => [p.id, 'Portal abierto'])), side: true });
         opened = true;
       }
     }
@@ -3266,10 +3267,12 @@ export class RoomManager {
     const cut = this.overlevelFactor(room);
     const gold = Math.round(completed.rewardGold * cut);
     const xp = XP_REWARD.request(this.worldLevel(room));
+    const gains: Record<string, string> = {};
     for (const p of this.lowestFirst(room)) {
       p.gold = (p.gold ?? 0) + gold;
-      this.grantXp(p, xp, room, cut);
+      gains[p.id] = `+${this.grantXp(p, xp, room, cut).gained} EXP · +${gold} oro`;
     }
+    this.pushBeat(room, { kind: 'done', text: completed.title, gains, side: true });
 
     const currentIdx = QUEST_ROTATION.findIndex((q) => q.id === completed.id);
     room.quest = createQuestByIndex((currentIdx + 1) % QUEST_ROTATION.length);

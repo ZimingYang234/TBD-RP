@@ -56,6 +56,9 @@ import { PatrolLayer } from './patrolLayer';
 import { findPath, type Step } from './pathfinding';
 import { noteMapLoad } from './perfOverlay';
 
+/** Name of the map on arrival; longer when it has a rule to read. */
+const BANNER_MS = 2200;
+const BANNER_RULE_MS = 5000;
 const CANVAS_FONT_FAMILY = "'Segoe UI', Roboto, system-ui, sans-serif";
 /** Phase 16: fixed-pixel drawings were made for 64 px squares; they scale with the square size. */
 const ART_SCALE = TILE_SIZE / ART_TILE_SIZE;
@@ -252,6 +255,17 @@ export class OverworldScene extends Phaser.Scene {
     if (this.isSceneReady && this.renderedRegionId === regionId) this.nodes.gathered(nodeId, material, amount);
   }
 
+  /** Phase 39: where the players are on the page, to see who is under the quest tracker. */
+  public playerSpots(): Array<{ x: number; y: number }> {
+    const cam = this.cameras?.main;
+    const rect = this.isSceneReady && cam ? this.game.canvas.getBoundingClientRect() : null;
+    if (!rect) return [];
+    return [...this.playerSprites.values()].map(({ container }) => ({
+      x: rect.left + ((container.x - cam.scrollX) / GAME_VIEW_WIDTH) * rect.width,
+      y: rect.top + ((container.y - cam.scrollY) / GAME_VIEW_HEIGHT) * rect.height,
+    }));
+  }
+
   private isCalm(): boolean {
     return this.quality === 'low' || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   }
@@ -391,7 +405,7 @@ export class OverworldScene extends Phaser.Scene {
     window.setTimeout(() => bubble.remove(), 2800);
   }
 
-  public showRegionBanner(title: string, subtitle: string): void {
+  public showRegionBanner(title: string, subtitle: string, rule = ''): void {
     if (!this.isSceneReady) return;
     const overlay = this.ensureDomOverlay();
     if (!overlay) return;
@@ -404,7 +418,8 @@ export class OverworldScene extends Phaser.Scene {
 
     const banner = document.createElement('div');
     banner.className = 'map-banner-dom';
-    banner.innerHTML = `<div class="map-banner-title"></div><div class="map-banner-sub"></div>`;
+    banner.innerHTML = `<div class="map-banner-title"></div><div class="map-banner-sub"></div><div class="map-banner-rule"></div>`;
+    banner.querySelector('.map-banner-rule')!.textContent = rule;
     banner.querySelector('.map-banner-title')!.textContent = title;
     banner.querySelector('.map-banner-sub')!.textContent = subtitle;
     overlay.appendChild(banner);
@@ -422,7 +437,7 @@ export class OverworldScene extends Phaser.Scene {
           this.domBannerEl = null;
         }
       }, 280);
-    }, 2200);
+    }, rule ? BANNER_RULE_MS : BANNER_MS);
   }
 
   private ensureDomOverlay(): HTMLDivElement | null {
@@ -813,7 +828,7 @@ export class OverworldScene extends Phaser.Scene {
       this.nodes.sync(this.room);
       this.syncBlueCreature(this.room.blueCreature ?? null);
       this.syncGmObjects(this.room.gmChests ?? [], this.room.gmBoss ?? null);
-      this.showRegionBanner(this.room.map.name, this.room.map.subtitle);
+      this.showRegionBanner(this.room.map.name, this.room.map.subtitle, this.room.map.modifierLabel);
     }
   }
 
