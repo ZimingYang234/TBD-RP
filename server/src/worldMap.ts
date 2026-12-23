@@ -1540,6 +1540,7 @@ export function editorSnapshot() {
 // Phase 6: portals show the destination's level range and skulls
 for (const region of Object.values(REGIONS)) {
   for (const portal of region.portals) {
+    portal.targetDecor = [...new Set((REGIONS[portal.targetRegionId]?.decor ?? []).map((d) => d.id))];
     const target = WORLD_LEVELS[portal.targetRegionId];
     if (!target || portal.door) continue;
     portal.targetTier = target.tier;

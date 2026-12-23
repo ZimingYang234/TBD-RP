@@ -84,7 +84,7 @@ import { DialogueBox, type DialogueAction } from './ui/dialogueBox';
 import { characterHtml, itemHtml } from './ui/art';
 import { GmPanel, timeLeft } from './ui/gmPanel';
 import { ICON_BOSS_KEY, ICON_COIN, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './ui/icons';
-import { getSavedQuality, renderQualityControl } from './ui/quality';
+import { canLowerQuality, getSavedQuality, renderQualityControl, saveQuality, showLowQualityToast, type GraphicsQuality } from './ui/quality';
 import type { OverworldScene } from './game/OverworldScene';
 
 document.title = GAME_TITLE;
@@ -797,6 +797,25 @@ function requestMove(dir: Direction, seq: number): boolean {
   return true;
 }
 
+function showQualityControl(quality: GraphicsQuality): void {
+  const slot = document.querySelector<HTMLElement>('#hud-quality-slot');
+  if (slot) renderQualityControl(slot, quality, (q) => overworldScene?.setQuality(q));
+}
+
+function changeQuality(quality: GraphicsQuality): void {
+  saveQuality(quality);
+  showQualityControl(quality);
+  overworldScene?.setQuality(quality);
+}
+
+/** Phase 34: the map goes slow on this computer. */
+function lowerQuality(): void {
+  const before = getSavedQuality();
+  if (before === 'low' || !canLowerQuality()) return;
+  changeQuality('low');
+  showLowQualityToast(before, () => changeQuality(before));
+}
+
 function destroyPhaser(): void {
   minimap.unmount();
   if (phaserGame) {
@@ -1018,6 +1037,7 @@ function renderGameShell(room: PublicRoomState): void {
         const created = createPhaserGame(host, currentRoom, initialQuality);
         phaserGame = created.game;
         overworldScene = created.scene;
+        overworldScene.setSlowHandler(lowerQuality);
         overworldScene.setTalkHandler((npcId) => socket.emit('talk_npc', { npcId }));
         if (myPlayerId) {
           overworldScene.configure(currentRoom, myPlayerId, requestMove);
@@ -1026,12 +1046,7 @@ function renderGameShell(room: PublicRoomState): void {
       });
     }
 
-    const hudQualitySlot = document.querySelector<HTMLElement>('#hud-quality-slot');
-    if (hudQualitySlot) {
-      renderQualityControl(hudQualitySlot, initialQuality, (q) => {
-        overworldScene?.setQuality(q);
-      });
-    }
+    showQualityControl(initialQuality);
   }
 
   updateGameHud(room);
@@ -1378,6 +1393,8 @@ socket.on('room_joined', (payload) => {
 });
 
 socket.on('room_state', (room) => {
+  // Phase 34: the decorations never change during a game. The same list keeps what was worked out from it.
+  if (currentRoom?.map.id === room.map.id && currentRoom.map.decor?.length === room.map.decor?.length) room.map.decor = currentRoom.map.decor;
   currentRoom = noteInterior(room);
   renderApp();
   if (slotModal.isOpen()) slotModal.updateRoom(room);

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_VIEW_HEIGHT, GAME_VIEW_WIDTH, type PublicRoomState } from '@tbd/shared';
 import { getSavedQuality, isLowPowerDevice, type GraphicsQuality } from '../ui/quality';
 import { OverworldScene } from './OverworldScene';
+import { setupPerfOverlay } from './perfOverlay';
 
 export function createPhaserGame(
   parent: HTMLElement,
@@ -55,6 +56,8 @@ export function createPhaserGame(
   game.events.once('destroy', () => {
     document.removeEventListener('visibilitychange', onVisibility);
   });
+
+  setupPerfOverlay(game, parent);
 
   return { game, scene };
 }

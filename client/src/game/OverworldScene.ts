@@ -40,14 +40,18 @@ import {
 import { serverNow } from '../clock';
 import { getSavedQuality, type GraphicsQuality } from '../ui/quality';
 import { DecorLayer, SORT_ORDER, sortDepth } from './decorLayer';
-import { drawGround } from './ground';
-import { groundArtCount, groundPicture, loadGroundArt, paintGroundPictures } from './groundArt';
+import { ChunkGrid } from './chunkGrid';
+import { FpsCheck } from './fpsCheck';
+import { loadGroundArt } from './groundArt';
 import { addInsideLight } from './insideLight';
 import { LivingMap } from './livingMap';
+import { MapAtlases, type MapAtlas } from './mapAtlas';
+import { MapBaker } from './mapBaker';
 import { NpcLayer, type NpcHost } from './npcLayer';
 import { QuestLayer } from './questLayer';
 import { PatrolLayer } from './patrolLayer';
 import { findPath, type Step } from './pathfinding';
+import { noteMapLoad } from './perfOverlay';
 
 const CANVAS_FONT_FAMILY = "'Segoe UI', Roboto, system-ui, sans-serif";
 /** Phase 16: fixed-pixel drawings were made for 64 px squares; they scale with the square size. */
@@ -70,8 +74,11 @@ const CAMERA_LERP = 0.12;
 const DUST_FADE_MS = 300;
 /** Click-to-walk gives up after working out the way again this many times (the server keeps saying no). */
 const MAX_CLICK_RETRIES = 5;
-/** Phase 17: largest baked map texture side (safe under the WebGL limit on Chromebooks). */
-const BAKE_CHUNK_PX = 1024;
+/** Phase 34: labels are hidden or shown again, and timers and names looked at, this often. */
+const SLOW_TICK_MS = 100;
+/** Phase 34: this near to a portal (squares) the pictures of the next map are loaded. */
+const PORTAL_PRELOAD = 8;
+const VEIL_FADE_MS = 160;
 
 interface PlayerSpriteBundle {
   container: Phaser.GameObjects.Container;
@@ -104,15 +111,25 @@ export class OverworldScene extends Phaser.Scene {
   private myPlayerId: string | null = null;
   private onMoveRequest: ((dir: Direction, seq: number) => boolean) | null = null;
 
-  private mapLayer: Phaser.GameObjects.Graphics | null = null;
-  private shadowLayer: Phaser.GameObjects.Graphics | null = null;
-  /** Phase 17: the baked map is split in chunks of at most BAKE_CHUNK_PX (WebGL texture limit). */
-  private bakedChunks: Array<{ key: string; image: Phaser.GameObjects.Image }> = [];
+  /** Phase 34: the ground, drawn once in chunks. */
+  private baker: MapBaker | null = null;
+  private readonly atlases = new MapAtlases(this);
+  private atlas: MapAtlas | null = null;
+  /** Maps next to this one whose pictures are ready. */
+  private readonly preloaded = new Set<string>();
+  /** Phase 34: markers and decorations sleep while they are far from the camera. */
+  private readonly grid = new ChunkGrid();
+  /** Phase 34: covers the map until it is drawn. Nobody walks under it. */
+  private veil: { el: HTMLDivElement | null; since: number } | null = null;
+  private readonly fpsCheck = new FpsCheck();
+  private onSlow: (() => void) | null = null;
+  private slowTickAt = 0;
+  private readonly playerSquares: Step[] = [];
   private propObjects: Phaser.GameObjects.GameObject[] = [];
   /** Phase 27: trees, houses, tents... */
   private readonly decor = new DecorLayer(this);
   private readonly layerHost: NpcHost = {
-    overlay: () => this.ensureDomOverlay(),
+    overlay: () => this.ensureLabelLayer(),
     placeLabel: (el, x, y) => this.positionDomLabel(el, x, y),
     glide: (outer, body, x, y, ms, onUpdate) => this.glideTo(outer, body, x, y, ms, onUpdate),
   };
@@ -145,6 +162,9 @@ export class OverworldScene extends Phaser.Scene {
   private clickRetries = 0;
   private clickMarker: Phaser.GameObjects.Arc | null = null;
   private domOverlayEl: HTMLDivElement | null = null;
+  /** Phase 34: the labels live here in map coordinates; the camera moves the layer, not each label. */
+  private domLabelLayer: HTMLDivElement | null = null;
+  private overlaySyncedAt = 0;
   private domTooltipEl: HTMLDivElement | null = null;
   private domBannerEl: HTMLDivElement | null = null;
   private domSoonEl: HTMLDivElement | null = null;
@@ -154,7 +174,8 @@ export class OverworldScene extends Phaser.Scene {
   private domBannerTimer: number | null = null;
   /** Phase 16: world position of every DOM label, re-placed when the camera scrolls. */
   private domAnchors = new Map<HTMLElement, { x: number; y: number }>();
-  private lastCamScroll = '';
+  private lastScrollX = NaN;
+  private lastScrollY = NaN;
   private followedContainer: Phaser.GameObjects.Container | null = null;
   /** Phase 17: sprites gliding between squares (key = the moving container). */
   private walkAnims = new Map<Phaser.GameObjects.Container, WalkAnim>();
@@ -326,7 +347,7 @@ export class OverworldScene extends Phaser.Scene {
   }
 
   public showMapBubble(tileX: number, tileY: number, message: string): void {
-    const overlay = this.ensureDomOverlay();
+    const overlay = this.ensureLabelLayer();
     if (!overlay) return;
     const bubble = document.createElement('div');
     bubble.className = 'map-speech';
@@ -380,16 +401,32 @@ export class OverworldScene extends Phaser.Scene {
       overlay.className = 'map-dom-overlay';
       parent.appendChild(overlay);
       this.domOverlayEl = overlay;
+      this.overlaySyncedAt = 0;
+
+      const labels = document.createElement('div');
+      labels.className = 'map-label-layer';
+      overlay.appendChild(labels);
+      this.domLabelLayer = labels;
 
       const tooltip = document.createElement('div');
       tooltip.className = 'map-tooltip-label';
       tooltip.style.display = 'none';
-      overlay.appendChild(tooltip);
+      labels.appendChild(tooltip);
       this.domTooltipEl = tooltip;
     }
 
-    this.syncDomOverlayBounds();
+    // Reading the layout is slow: a new size comes with its own event
+    const now = performance.now();
+    if (now - this.overlaySyncedAt > 1000) {
+      this.overlaySyncedAt = now;
+      this.syncDomOverlayBounds();
+    }
     return this.domOverlayEl;
+  }
+
+  private ensureLabelLayer(): HTMLDivElement | null {
+    this.ensureDomOverlay();
+    return this.domLabelLayer;
   }
 
   private syncDomOverlayBounds(): void {
@@ -401,36 +438,38 @@ export class OverworldScene extends Phaser.Scene {
     this.domOverlayEl.style.height = `${canvas.clientHeight}px`;
   }
 
-  /** Phase 16: world → screen through the camera; hidden while off-screen. */
+  /** Puts a label on a point of the map. */
   private positionDomLabel(el: HTMLElement, worldX: number, worldY: number): void {
     this.domAnchors.set(el, { x: worldX, y: worldY });
-    this.placeDomLabel(el, worldX, worldY);
+    el.style.left = `${(worldX / GAME_VIEW_WIDTH) * 100}%`;
+    el.style.top = `${(worldY / GAME_VIEW_HEIGHT) * 100}%`;
+    this.hideFarLabel(el, worldX, worldY);
   }
 
-  private placeDomLabel(el: HTMLElement, worldX: number, worldY: number): void {
+  private hideFarLabel(el: HTMLElement, worldX: number, worldY: number): void {
     const cam = this.cameras?.main;
     if (!cam) return;
-    const sx = (worldX - cam.scrollX) * cam.zoom + cam.x;
-    const sy = (worldY - cam.scrollY) * cam.zoom + cam.y;
-    el.style.left = `${(sx / GAME_VIEW_WIDTH) * 100}%`;
-    el.style.top = `${(sy / GAME_VIEW_HEIGHT) * 100}%`;
-    const off = sx < -8 || sy < -8 || sx > GAME_VIEW_WIDTH + 8 || sy > GAME_VIEW_HEIGHT + 8;
-    el.style.visibility = off ? 'hidden' : '';
+    const sx = worldX - cam.scrollX;
+    const sy = worldY - cam.scrollY;
+    const visibility = sx < -8 || sy < -8 || sx > GAME_VIEW_WIDTH + 8 || sy > GAME_VIEW_HEIGHT + 8 ? 'hidden' : '';
+    if (el.style.visibility !== visibility) el.style.visibility = visibility;
   }
 
-  /** Re-places every DOM label after the camera moved (labels removed from the page are forgotten). */
-  private refreshDomLabels(force = false): void {
+  /** Phase 34: every frame the camera moved: one transform for all the labels, without working out the layout again. */
+  private moveLabelLayer(): void {
     const cam = this.cameras?.main;
-    if (!cam) return;
-    const key = `${cam.scrollX},${cam.scrollY}`;
-    if (!force && key === this.lastCamScroll) return;
-    this.lastCamScroll = key;
+    if (!cam || !this.domLabelLayer || (cam.scrollX === this.lastScrollX && cam.scrollY === this.lastScrollY)) return;
+    this.lastScrollX = cam.scrollX;
+    this.lastScrollY = cam.scrollY;
+    this.domLabelLayer.style.transform = `translate(${(-cam.scrollX / GAME_VIEW_WIDTH) * 100}%, ${(-cam.scrollY / GAME_VIEW_HEIGHT) * 100}%)`;
+  }
+
+  /** Hides the labels that left the screen (the ones removed from the page are forgotten). */
+  private refreshDomLabels(): void {
+    this.moveLabelLayer();
     for (const [el, pos] of this.domAnchors) {
-      if (!el.isConnected) {
-        this.domAnchors.delete(el);
-        continue;
-      }
-      this.placeDomLabel(el, pos.x, pos.y);
+      if (el.isConnected) this.hideFarLabel(el, pos.x, pos.y);
+      else this.domAnchors.delete(el);
     }
   }
 
@@ -557,7 +596,7 @@ export class OverworldScene extends Phaser.Scene {
       cam.setLerp(lerp, lerp);
     }
     if (snap) cam.centerOn(bundle.container.x, bundle.container.y);
-    this.refreshDomLabels(true);
+    this.refreshDomLabels();
   }
 
   /** Phase 16: builds a fixed-pixel marker at (0,0) and puts it in a container scaled to the square size. */
@@ -585,16 +624,18 @@ export class OverworldScene extends Phaser.Scene {
       }
       this.domOverlayEl?.remove();
       this.domOverlayEl = null;
+      this.domLabelLayer = null;
       this.domTooltipEl = null;
       this.domBannerEl = null;
       this.domPortalEls = [];
     });
 
     this.scale.on('resize', () => {
+      this.overlaySyncedAt = performance.now();
       this.syncDomOverlayBounds();
     });
     // Phase 16: DOM labels follow the camera
-    this.events.on(Phaser.Scenes.Events.RENDER, () => this.refreshDomLabels());
+    this.events.on(Phaser.Scenes.Events.RENDER, () => this.moveLabelLayer());
 
     if (this.input.keyboard) {
       this.cursors = this.input.keyboard.createCursorKeys();
@@ -606,8 +647,12 @@ export class OverworldScene extends Phaser.Scene {
       };
     }
 
-    this.mapLayer = this.add.graphics().setDepth(1);
-    this.shadowLayer = this.add.graphics().setDepth(2);
+    // Only used to bake the ground
+    const ground = this.add.graphics().setVisible(false);
+    const shadows = this.add.graphics().setVisible(false);
+    this.baker = new MapBaker(this, ground, shadows, (mapId) => {
+      if (this.isSceneReady && this.renderedRegionId === mapId) this.redrawMap();
+    });
 
     this.clickMarker = this.add
       .circle(0, 0, TILE_SIZE * 0.28, 0xf0b44c, 0.2)
@@ -618,7 +663,7 @@ export class OverworldScene extends Phaser.Scene {
     this.ensureDomOverlay();
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (this.inputBlocked || !this.room || this.room.phase !== 'playing') return;
+      if (this.inputBlocked || this.veil || !this.room || this.room.phase !== 'playing') return;
       const tx = Math.floor(pointer.worldX / TILE_SIZE);
       const ty = Math.floor(pointer.worldY / TILE_SIZE);
       if (tx < 0 || ty < 0 || tx >= this.room.map.width || ty >= this.room.map.height) return;
@@ -722,21 +767,24 @@ export class OverworldScene extends Phaser.Scene {
       this.syncGmObjects(this.room.gmChests ?? [], this.room.gmBoss ?? null);
       this.showRegionBanner(this.room.map.name, this.room.map.subtitle);
     }
-
-    // Phase 27B: the pictures usually arrive before the first map; if not, draw it again once
-    const drawnWith = groundArtCount();
-    void loadGroundArt().then(() => {
-      if (this.isSceneReady && this.renderedRegionId !== null && groundArtCount() !== drawnWith) this.redrawMap();
-    });
   }
 
   public update(time: number, delta: number): void {
+    this.grid.update(this.cameras.main);
     this.decor.cull(this.cameras.main);
+    this.baker?.update(this.cameras.main, this.veil !== null);
+    this.liftVeil();
+    if (this.fpsCheck.frame(!this.inputBlocked && !this.veil && this.quality !== 'low')) this.onSlow?.();
     this.animateMap(time, delta);
     this.tickWalkAnims(time, delta);
-    this.tickBossTimers();
-    this.showPatrolNames(time);
-    if (this.inputBlocked || !this.room || this.room.phase !== 'playing' || !this.onMoveRequest) {
+    if (time - this.slowTickAt >= SLOW_TICK_MS) {
+      this.slowTickAt = time;
+      this.refreshDomLabels();
+      this.tickBossTimers();
+      this.showPatrolNames(time);
+      this.showTimedSigns();
+    }
+    if (this.veil || this.inputBlocked || !this.room || this.room.phase !== 'playing' || !this.onMoveRequest) {
       return;
     }
     const activeTag = document.activeElement?.tagName;
@@ -766,8 +814,19 @@ export class OverworldScene extends Phaser.Scene {
   private animateMap(time: number, delta: number): void {
     const paused = this.inputBlocked;
     if (!paused && this.quality !== 'low' && !this.reducedMotion()) this.decor.sway(time);
-    const players = [...this.playerSprites.values()].map((b) => ({ x: b.tileX, y: b.tileY }));
-    this.living.update(time, delta, this.cameras.main, players, paused);
+    const squares = this.playerSquares;
+    let count = 0;
+    for (const { tileX, tileY } of this.playerSprites.values()) {
+      const at = (squares[count] ??= { x: 0, y: 0 });
+      at.x = tileX;
+      at.y = tileY;
+      count += 1;
+    }
+    squares.length = count;
+    this.living.update(time, delta, this.cameras.main, squares, paused);
+  }
+
+  private showTimedSigns(): void {
     for (const { when, parts } of this.timedSigns) {
       const show = isTime(when, serverNow());
       if (parts[0].visible !== show) for (const part of parts) part.setVisible(show);
@@ -889,6 +948,7 @@ export class OverworldScene extends Phaser.Scene {
     this.propObjects = [];
     this.timedSigns = [];
     this.decor.clear();
+    this.grid.clear();
     this.living.clear();
     this.npcs.clear();
     this.patrols.clear();
@@ -932,317 +992,101 @@ export class OverworldScene extends Phaser.Scene {
     }
   }
 
-  private releaseBakes(): void {
-    for (const { key, image } of this.bakedChunks) {
-      image.destroy();
-      if (this.textures.exists(key)) this.textures.remove(key);
-    }
-    this.bakedChunks = [];
+  /** Phase 34: a new map: covered until what the player sees is drawn. */
+  private dropVeil(): void {
+    this.veil?.el?.remove();
+    this.veil = { el: null, since: performance.now() };
+    this.fpsCheck.stop();
   }
 
-  /**
-   * Phase 17: draws a layer once into a plain canvas, then cuts it into textures of at most
-   * BAKE_CHUNK_PX per side, so an 80x60 map (3840x2880) never needs one texture over the WebGL limit.
-   */
-  private bakeLayerInChunks(
-    layer: Phaser.GameObjects.Graphics,
-    keyBase: string,
-    width: number,
-    height: number,
-    depth: number,
-    /** Draws on the canvas before the layer. */
-    under?: (ctx: CanvasRenderingContext2D) => void
-  ): void {
-    const full = document.createElement('canvas');
-    full.width = width;
-    full.height = height;
-    if (under) {
-      // Same options as generateTexture: the first getContext decides them
-      const ctx = full.getContext('2d', { willReadFrequently: true });
-      if (ctx) under(ctx);
-    }
-    layer.setVisible(true).setActive(true);
-    layer.generateTexture(full, width, height);
-    for (let cy = 0; cy < height; cy += BAKE_CHUNK_PX) {
-      for (let cx = 0; cx < width; cx += BAKE_CHUNK_PX) {
-        const w = Math.min(BAKE_CHUNK_PX, width - cx);
-        const h = Math.min(BAKE_CHUNK_PX, height - cy);
-        const key = `${keyBase}-${cx}-${cy}`;
-        if (this.textures.exists(key)) this.textures.remove(key);
-        const tex = this.textures.createCanvas(key, w, h);
-        if (!tex) continue;
-        tex.context.drawImage(full, cx, cy, w, h, 0, 0, w, h);
-        tex.refresh();
-        const image = this.add.image(cx, cy, key).setOrigin(0, 0).setDepth(depth);
-        this.bakedChunks.push({ key, image });
+  private liftVeil(): void {
+    const { veil, baker } = this;
+    if (!veil || !baker) return;
+    if (!baker.isReady(this.cameras.main)) {
+      if (!veil.el) {
+        const el = document.createElement('div');
+        el.className = 'map-veil';
+        el.textContent = 'Cargando…';
+        this.ensureDomOverlay()?.appendChild(el);
+        veil.el = el;
       }
+      return;
     }
-    // Free the big canvas right away (Chromebooks are short on memory).
-    full.width = 0;
-    full.height = 0;
+    this.veil = null;
+    veil.el?.classList.add('fade-out');
+    window.setTimeout(() => veil.el?.remove(), VEIL_FADE_MS);
+    this.fpsCheck.start();
+    const map = this.renderedRegionId ?? '';
+    this.game.events.once(Phaser.Core.Events.POST_RENDER, () => noteMapLoad(map, performance.now() - veil.since));
   }
 
-  /** Flatten tile drawing into images so Chromebooks are not replaying hundreds of fills every frame. */
-  private bakeStaticMap(quality: GraphicsQuality): void {
-    if (!this.mapLayer || !this.room) return;
-    const { map } = this.room;
-    const width = map.width * TILE_SIZE;
-    const height = map.height * TILE_SIZE;
-
-    this.releaseBakes();
-    this.bakeLayerInChunks(this.mapLayer, `bake-map-${map.id}-${quality}`, width, height, 1, (ctx) =>
-      paintGroundPictures(ctx, map)
-    );
-    this.mapLayer.clear();
-    this.mapLayer.setVisible(false).setActive(false);
-
-    if (this.shadowLayer) {
-      if (quality === 'high') {
-        this.bakeLayerInChunks(this.shadowLayer, `bake-shadow-${map.id}-${quality}`, width, height, 2);
-      }
-      this.shadowLayer.clear();
-      this.shadowLayer.setVisible(false).setActive(false);
-    }
+  /** Phase 34: who lowers the quality when the map goes slow. */
+  public setSlowHandler(onSlow: () => void): void {
+    this.onSlow = onSlow;
   }
 
-  private drawWallShadow(s: Phaser.GameObjects.Graphics, map: RegionMap, x: number, y: number, q: GraphicsQuality): void {
-    const below = map.tiles[y + 1]?.[x];
-    if (!below || below === 'wall') return;
-    s.fillStyle(0x000000, q === 'high' ? 0.28 : 0.18);
-    s.fillRect(x * ART_TILE_SIZE, (y + 1) * ART_TILE_SIZE, ART_TILE_SIZE, q === 'high' ? 10 : 7);
+  /** Phase 34: near a portal the pictures of the next map are made ready. */
+  private preloadNextMap(x: number, y: number): void {
+    for (const p of this.room?.map.portals ?? []) {
+      if (!p.targetDecor || this.preloaded.has(p.targetRegionId) || Math.abs(p.x - x) > PORTAL_PRELOAD || Math.abs(p.y - y) > PORTAL_PRELOAD) continue;
+      this.preloaded.add(p.targetRegionId);
+      this.atlases.get(p.targetRegionId, p.targetDecor, this.atlas ?? undefined);
+    }
   }
 
   private redrawMap(): void {
-    if (!this.mapLayer || !this.shadowLayer || !this.room) return;
+    if (!this.baker || !this.room) return;
     const { map } = this.room;
     const palette = THEME_PALETTES[map.theme] ?? THEME_PALETTES.verdant;
     const q = this.quality;
     const textRes = this.getTextResolution();
 
+    // Another look of the same map (a door that opens, the quality) changes without a veil
+    if (this.renderedRegionId !== map.id) this.dropVeil();
     this.renderedRegionId = map.id;
     this.renderedSwitchKey = map.switchKey ?? '';
     this.clearClickTarget();
-    this.mapLayer.clear();
-    this.shadowLayer.clear();
     this.clearPropObjects();
     this.syncSoonTeaser(map.id);
-
-    const g = this.mapLayer;
-    const s = this.shadowLayer;
-    // Phase 16: tiles are drawn in 64 px art units and scaled to B when baked
-    const B = ART_TILE_SIZE;
-    g.save();
-    g.scaleCanvas(ART_SCALE, ART_SCALE);
-    s.save();
-    s.scaleCanvas(ART_SCALE, ART_SCALE);
 
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
         const tile: TileType = map.tiles[y][x];
-        const px = x * B;
-        const py = y * B;
         const wx = x * TILE_SIZE + TILE_SIZE / 2;
         const wy = y * TILE_SIZE + TILE_SIZE / 2;
-        const rnd = hash2D(x, y);
-
-        const ground = groundUnder(map, x, y);
-        // Phase 27B: the picture is painted when the map is baked, under this layer
-        const picture = groundPicture(map, x, y);
-        if (
-          (tile === ground && tile !== 'path') ||
-          tile === 'event' ||
-          tile === 'combat' ||
-          tile === 'shop' ||
-          tile === 'chest' ||
-          tile === 'minigame' ||
-          tile === 'spring' ||
-          tile === 'secret_question' ||
-          tile === 'slot' ||
-          tile === 'boss' ||
-          tile === 'captain'
-        ) {
-          // Phase 27: every ground type varies a little from square to square
-          if (!picture) drawGround(g, map, ground, x, y, palette, q);
-
-          // Extra terrain detail is high quality only. It is baked once, but it
-          // still makes region changes heavier on Chromebooks.
-          if (!picture && ground === 'grass' && q === 'high' && rnd < 0.42) {
-            const dx = px + 14 + Math.floor(rnd * 30);
-            const dy = py + 14 + Math.floor(hash2D(y, x) * 30);
-
-            if (map.theme === 'verdant') {
-              g.fillStyle(palette.grassDetail, 0.7);
-              g.fillRect(dx, dy, 3, 7);
-              g.fillRect(dx + 5, dy + 2, 3, 5);
-              if (q === 'high' && rnd < 0.14) {
-                g.fillStyle(0xf2e894, 0.9);
-                g.fillCircle(dx + 9, dy + 1, 2.5);
-              }
-            } else if (map.theme === 'desert') {
-              g.fillStyle(palette.grassDetail, 0.5);
-              g.fillRoundedRect(dx - 8, dy, 18, 3, 1.5);
-              if (q === 'high') {
-                g.fillStyle(palette.grassAccent, 0.45);
-                g.fillRoundedRect(dx - 6, dy - 2, 12, 2, 1);
-              }
-            } else if (map.theme === 'frost') {
-              g.fillStyle(palette.grassAccent, 0.75);
-              g.fillCircle(dx, dy, 2.5);
-              if (q === 'high') {
-                g.fillStyle(palette.grassDetail, 0.45);
-                g.fillEllipse(dx + 6, dy + 8, 12, 5);
-              }
-            } else if (map.theme === 'spaceship') {
-              g.fillStyle(palette.pathStoneA, 0.55);
-              g.fillRect(dx - 4, dy, 14, 3);
-              if (q === 'high' && rnd < 0.22) {
-                g.fillStyle(palette.grassAccent, 0.85);
-                g.fillCircle(dx + 10, dy - 4, 2);
-              }
-            } else {
-              g.fillStyle(palette.grassAccent, 0.65);
-              g.fillCircle(dx, dy, 2);
-              if (q === 'high' && rnd < 0.16) {
-                g.fillStyle(0xffffff, 0.75);
-                g.fillCircle(dx + 12, dy - 6, 1.5);
-              }
-            }
-          }
-
-          if (tile === 'event') {
-            this.scaledMarker(wx, wy, () => this.spawnEventMarker(0, 0, palette));
-          } else if (tile === 'combat') {
-            this.scaledMarker(wx, wy, () => this.spawnCombatMarker(0, 0));
-          } else if (tile === 'shop') {
-            this.scaledMarker(wx, wy, () => this.spawnShopMarker(0, 0));
-          } else if (tile === 'minigame') {
-            this.scaledMarker(wx, wy, () => this.spawnMinigameMarker(0, 0));
-          } else if (tile === 'spring') {
-            this.scaledMarker(wx, wy, () => this.spawnSpringMarker(0, 0));
-          } else if (tile === 'secret_question') {
-            this.scaledMarker(wx, wy, () => this.spawnSecretQuestionMarker(0, 0));
-          } else if (tile === 'slot') {
-            this.scaledMarker(wx, wy, () => this.spawnSlotMarker(0, 0));
-            this.spawnSlotLabel(wx, wy);
-          } else if (tile === 'boss') {
-            this.scaledMarker(wx, wy, () => this.spawnBossMarker(0, 0));
-            this.spawnBossTimer(wx, wy);
-          } else if (tile === 'captain') {
-            this.scaledMarker(wx, wy, () => this.spawnCaptainMarker(0, 0, map.id));
-          } else if (tile === 'chest') {
-            const chest = map.chests?.find((c) => c.x === x && c.y === y);
-            this.scaledMarker(wx, wy, () => this.spawnChestMarker(0, 0, chest?.rarity ?? 'comun'));
-          }
-        } else if (picture) {
-          if (picture === 'wall' && !isCave(map.theme)) this.drawWallShadow(s, map, x, y, q);
-        } else if (tile === 'path') {
-          g.fillStyle(palette.pathBase, 1);
-          g.fillRect(px, py, B, B);
-
-          if (q === 'low') {
-            g.fillStyle(palette.pathStoneA, 0.55);
-            g.fillRect(px + 6, py + 6, B - 12, B - 12);
-          } else {
-            // Cobblestone pavers
-            g.fillStyle(palette.pathStoneA, 1);
-            g.fillRoundedRect(px + 4, py + 4, 26, 25, 6);
-            g.fillRoundedRect(px + 33, py + 32, 27, 28, 6);
-
-            g.fillStyle(palette.pathStoneB, 1);
-            g.fillRoundedRect(px + 33, py + 4, 27, 25, 6);
-            g.fillRoundedRect(px + 4, py + 32, 26, 28, 6);
-
-            if (q === 'high') {
-              // Subtle bevel highlight
-              g.fillStyle(0xffffff, 0.11);
-              g.fillRoundedRect(px + 7, py + 6, 20, 4, 2);
-              g.fillRoundedRect(px + 36, py + 34, 21, 4, 2);
-            }
-          }
-        } else if (tile === 'wall') {
-          g.fillStyle(palette.wallFace, 1);
-          g.fillRect(px, py, B, B);
-
-          if (q !== 'high') {
-            g.fillStyle(palette.wallTop, 1);
-            g.fillRect(px + 4, py + 4, B - 8, B - 14);
-          } else {
-            g.fillStyle(palette.wallTop, 1);
-            g.fillRoundedRect(px + 3, py + 3, B - 6, B - 14, 6);
-
-            if (q === 'high') {
-              g.fillStyle(palette.wallHighlight, 0.85);
-              g.fillRoundedRect(px + 5, py + 4, B - 10, 6, 3);
-            }
-
-            // Stone brick seam
-            g.lineStyle(1, 0x000000, 0.28);
-            g.lineBetween(px + 6, py + B - 14, px + B - 6, py + B - 14);
-            g.lineBetween(px + B / 2, py + 8, px + B / 2, py + B - 14);
-
-            // Soft shadow onto walkable tile below
-            this.drawWallShadow(s, map, x, y, q);
-          }
-        } else if (tile === 'water') {
-          g.fillStyle(palette.waterDeep, 1);
-          g.fillRect(px, py, B, B);
-
-          if (q === 'low') {
-            g.fillStyle(palette.waterBase, 1);
-            g.fillRect(px + 4, py + 4, B - 8, B - 8);
-          } else {
-            g.fillStyle(palette.waterBase, 1);
-            g.fillRoundedRect(px + 3, py + 3, B - 6, B - 6, 8);
-
-            g.fillStyle(palette.waterHighlight, 0.42);
-            g.fillRoundedRect(px + 11, py + 18, 22, 4, 2);
-            g.fillRoundedRect(px + 25, py + 39, 26, 4, 2);
-
-            if (q === 'high' && rnd < 0.5) {
-              g.fillStyle(0xffffff, 0.38);
-              g.fillCircle(px + 18, py + 42, 2);
-            }
-          }
-        } else if (tile === 'portal' && map.portals.some((p) => p.door && p.x === x && p.y === y)) {
-          // Phase 28: the door of a house: a mat on the floor
-          g.fillStyle(0x3f2a1a, 1);
-          g.fillRect(px, py, B, B);
-          g.fillStyle(0x8a5a2b, 1);
-          g.fillRoundedRect(px + 8, py + 14, B - 16, B - 28, 6);
-          g.fillStyle(0xc68a48, 1);
-          g.fillRect(px + 14, py + 22, B - 28, 5);
-          g.fillRect(px + 14, py + B - 27, B - 28, 5);
-        } else if (tile === 'portal') {
-          g.fillStyle(palette.pathBase, 1);
-          g.fillRect(px, py, B, B);
-          g.fillStyle(palette.portalBase, 0.92);
-          if (q === 'low') {
-            g.fillRect(px + 5, py + 5, B - 10, B - 10);
-          } else {
-            g.fillRoundedRect(px + 4, py + 4, B - 8, B - 8, 12);
-          }
-        }
-
-        if (q === 'high' && !picture) {
-          g.lineStyle(1, 0x000000, 0.08);
-          g.strokeRect(px, py, B, B);
+        if (tile === 'event') {
+          this.scaledMarker(wx, wy, () => this.spawnEventMarker(0, 0, palette));
+        } else if (tile === 'combat') {
+          this.scaledMarker(wx, wy, () => this.spawnCombatMarker(0, 0));
+        } else if (tile === 'shop') {
+          this.scaledMarker(wx, wy, () => this.spawnShopMarker(0, 0));
+        } else if (tile === 'minigame') {
+          this.scaledMarker(wx, wy, () => this.spawnMinigameMarker(0, 0));
+        } else if (tile === 'spring') {
+          this.scaledMarker(wx, wy, () => this.spawnSpringMarker(0, 0));
+        } else if (tile === 'secret_question') {
+          this.scaledMarker(wx, wy, () => this.spawnSecretQuestionMarker(0, 0));
+        } else if (tile === 'slot') {
+          this.scaledMarker(wx, wy, () => this.spawnSlotMarker(0, 0));
+          this.spawnSlotLabel(wx, wy);
+        } else if (tile === 'boss') {
+          this.scaledMarker(wx, wy, () => this.spawnBossMarker(0, 0));
+          this.spawnBossTimer(wx, wy);
+        } else if (tile === 'captain') {
+          this.scaledMarker(wx, wy, () => this.spawnCaptainMarker(0, 0, map.id));
+        } else if (tile === 'chest') {
+          const chest = map.chests?.find((c) => c.x === x && c.y === y);
+          this.scaledMarker(wx, wy, () => this.spawnChestMarker(0, 0, chest?.rarity ?? 'comun'));
         }
       }
     }
 
-    // Phase 27: soft shadow at the foot of what stands on the ground, except the houses
-    s.fillStyle(0x000000, 0.24);
-    for (const piece of map.decor ?? []) {
-      const def = DECOR_BY_ID[piece.id];
-      if (def?.layer === 'stand' && !def.fill && !piece.id.startsWith('house_')) s.fillEllipse((piece.x + def.w / 2) * B, (piece.y + 1) * B - 6, def.w * B * 1.04, 24);
-    }
-
-    g.restore();
-    s.restore();
-
-    this.bakeStaticMap(q);
-    this.decor.build(map);
-    this.living.build(map, q, this.reducedMotion());
+    const atlas = this.atlases.get(map.id, (map.decor ?? []).map((p) => p.id), this.atlas ?? undefined);
+    this.atlas = atlas;
+    this.preloaded.clear();
+    const plan = this.decor.build(map, q, atlas, this.grid);
+    this.baker.start(map, q, plan, atlas);
+    this.living.build(map, q, this.reducedMotion(), atlas);
 
     this.spawnQuestBoards(map);
 
@@ -1308,7 +1152,6 @@ export class OverworldScene extends Phaser.Scene {
 
       this.addPortalLabel(portal, labelX, labelY);
     }
-    if (map.interior) this.propObjects.push(...addInsideLight(this, map));
 
     // Phase 18: signs and NPCs (triggers placed in the editor)
     for (const sign of map.signs ?? []) {
@@ -1323,16 +1166,22 @@ export class OverworldScene extends Phaser.Scene {
       this.propObjects.push(shadow, icon);
       if (sign.when) this.timedSigns.push({ when: sign.when, parts: [shadow, icon] });
     }
+    for (const obj of this.propObjects) {
+      const { x, y } = obj as Phaser.GameObjects.Container;
+      this.grid.add(x, y, obj, this.tweens.getTweensOf(obj instanceof Phaser.GameObjects.Container ? obj.list : obj));
+    }
+    // It covers the whole house, so it never sleeps
+    if (map.interior) this.propObjects.push(...addInsideLight(this, map));
 
     this.npcs.sync(this.room);
     this.patrols.sync(this.room.patrols ?? []);
     this.questThings.sync(this.room);
     this.updateCameraBounds();
-    this.refreshDomLabels(true);
+    this.refreshDomLabels();
   }
 
   private addPortalLabel(portal: PortalDef, x: number, y: number): void {
-    const overlay = this.ensureDomOverlay();
+    const overlay = this.ensureLabelLayer();
     if (!overlay) return;
     const el = document.createElement('div');
     el.className = 'map-portal-label';
@@ -1388,7 +1237,7 @@ export class OverworldScene extends Phaser.Scene {
     for (const label of this.boardLabels) label.remove();
     this.boardLabels = [];
 
-    const overlay = this.ensureDomOverlay();
+    const overlay = this.ensureLabelLayer();
     const spot = questBoardSpot(map);
     if (spot) {
       const cx = spot.x * TILE_SIZE + TILE_SIZE / 2;
@@ -1422,7 +1271,7 @@ export class OverworldScene extends Phaser.Scene {
 
   /** Phase 16: the slot label is placed in world coordinates (the marker itself is scaled). */
   private spawnSlotLabel(cx: number, cy: number): void {
-    const overlay = this.ensureDomOverlay();
+    const overlay = this.ensureLabelLayer();
     if (overlay) {
       const label = document.createElement('div');
       label.className = 'map-portal-label';
@@ -1435,7 +1284,7 @@ export class OverworldScene extends Phaser.Scene {
 
   /** Phase 21B: time left over a beaten boss's square (hidden while the boss is there). */
   private spawnBossTimer(cx: number, cy: number): void {
-    const overlay = this.ensureDomOverlay();
+    const overlay = this.ensureLabelLayer();
     if (!overlay) return;
     const label = document.createElement('div');
     label.className = 'map-portal-label map-boss-timer';
@@ -1898,7 +1747,7 @@ export class OverworldScene extends Phaser.Scene {
       }
     }
 
-    const overlay = this.ensureDomOverlay();
+    const overlay = this.ensureLabelLayer();
 
     for (const player of players) {
       let bundle = this.playerSprites.get(player.id);
@@ -1983,6 +1832,7 @@ export class OverworldScene extends Phaser.Scene {
     if (playerId === this.myPlayerId) {
       this.npcs.setMe(bundle.tileX, bundle.tileY);
       this.questThings.setMe(bundle.tileX, bundle.tileY);
+      this.preloadNextMap(bundle.tileX, bundle.tileY);
     }
     bundle.container.setDepth(sortDepth(bundle.tileY, playerId === this.myPlayerId ? SORT_ORDER.me : SORT_ORDER.friend));
   }
