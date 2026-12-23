@@ -1,10 +1,6 @@
 import { hintOnce } from './hints';
 import {
-  BATTLE_ITEMS,
   ITEMS_BY_ID,
-  MATERIAL_LIST,
-  materialItemId,
-  materialOfItem,
   MAX_INVENTORY_SLOTS,
   RARITY_COLORS,
   RARITY_LABELS,
@@ -17,10 +13,8 @@ import {
   type PublicRoomState,
   SCROLL_ITEMS,
 } from '@tbd/shared';
-import { characterHtml, itemHtml, materialHtml } from './art';
-import { elementHtml, gearBoxHtml, modsHtml } from './itemMods';
-import { SLOT_LABELS, equippedIn, escapeHtml, setProgress, slotIcon } from './itemText';
-import { starsHtml, statBarsHtml } from './statBars';
+import { characterHtml, itemBoxHtml, itemHtml } from './art';
+import { SLOT_LABELS, equippedIn, escapeHtml, setProgress, slotIcon, statsLine } from './itemText';
 
 export interface InventoryModalCallbacks {
   onEquip: (itemId: string, confirmCursed: boolean) => void;
@@ -107,18 +101,18 @@ export class InventoryModal {
         <div class="equip-box${def?.rarity === 'exclusivo' ? ' rarity-exclusivo' : ''}" style="${def ? `border-color:${color}88` : ''}">
           <div class="field-label stat-row-inline">${slotIcon(slot)} ${SLOT_LABELS[slot]}</div>
           <div class="equip-value" style="color:${color}">
-            ${def ? `${itemHtml(def.id, 'art-equip')} ${escapeHtml(def.name)}${lvl > 0 ? ` ${starsHtml(lvl)}` : ''}${me.itemMods?.[def.id]?.element ? ` ${elementHtml(me.itemMods[def.id].element!)}` : ''}` : 'Ninguno'}
+            ${def ? `${itemHtml(def.id, 'art-equip')} ${escapeHtml(def.name)}${lvl > 0 ? ` +${lvl}` : ''}` : 'Ninguno'}
           </div>
           ${
             def
               ? `<div class="item-rarity-line" style="color:${color}">${RARITY_LABELS[def.rarity]}</div>
-                 ${statBarsHtml(def, me)}
-                 ${def.trait ? `<div class="shop-item-desc">${escapeHtml(def.trait)}</div>` : ''}${modsHtml(def, me.itemMods?.[def.id])}`
+                 <div class="item-stats-line">${escapeHtml(statsLine(def, lvl))}</div>
+                 ${def.trait ? `<div class="shop-item-desc">${escapeHtml(def.trait)}</div>` : ''}`
               : ''
           }
           ${
             cursedLocked
-              ? `<div class="item-curse-warn">Maldita: paga ${curseLiftCost(me.level ?? 1)} monedas en el Taller de Bruno para quitarla.</div>`
+              ? `<div class="item-curse-warn">Maldita: paga ${curseLiftCost(me.level ?? 1)} monedas en la Forja para quitarla.</div>`
               : def
                 ? `<button type="button" class="btn btn-secondary btn-sm inv-unequip-btn" data-slot="${slot}" style="margin-top:6px;">Desequipar</button>`
                 : ''
@@ -158,22 +152,21 @@ export class InventoryModal {
       const rarityColor = RARITY_COLORS[rarity];
       const gear = isGear(def);
       const lvl = upgrades[itemId] ?? 0;
-      const isUsable = itemId === 'potion' || itemId === 'elixir' || (itemId === 'agua_fresca' && (me.heat ?? 0) > 0) || Boolean(BATTLE_ITEMS[itemId]?.heal) || Boolean(SCROLL_ITEMS[itemId]);
+      const isUsable = itemId === 'potion' || itemId === 'elixir' || Boolean(SCROLL_ITEMS[itemId]);
       const confirming = this.confirmingCursed === itemId;
       const setName = def?.set ? ` · Set ${def.set === 'igneo' ? 'Ígneo' : def.set === 'glacial' ? 'Glacial' : 'Hermandad'}` : '';
 
       slotsHtml.push(`
         <div class="inv-slot-card${rarity === 'exclusivo' ? ' rarity-exclusivo' : ''}" style="border-left: 3px solid ${rarityColor}">
-          ${gearBoxHtml(itemId, me.itemMods?.[itemId])}
+          ${itemBoxHtml(itemId)}
           <div class="inv-slot-info">
             <div class="shop-item-head">
-              <strong style="color:${rarityColor}">${escapeHtml(name)}${lvl > 0 ? ` ${starsHtml(lvl)}` : ''}</strong>
+              <strong style="color:${rarityColor}">${escapeHtml(name)}${lvl > 0 ? ` +${lvl}` : ''}</strong>
               <span class="shop-cat-pill" style="color:${rarityColor}; border-color:${rarityColor}55">${RARITY_LABELS[rarity]}${setName}</span>
               <span class="shop-owned-pill">×${qty}</span>
             </div>
-            ${gear && def ? statBarsHtml(def, me) : ''}
+            ${gear && def ? `<div class="item-stats-line">${escapeHtml(statsLine(def, lvl))}</div>` : ''}
             <div class="shop-item-desc">${escapeHtml(def?.trait ?? def?.description ?? '')}</div>
-            ${gear && def ? modsHtml(def, me.itemMods?.[itemId]) : ''}
             ${
               confirming
                 ? `<div class="item-curse-warn">¡Cuidado! ${escapeHtml(name)} está maldita: no podrás quitarla hasta pagar ${curseLiftCost(me.level ?? 1)} monedas.</div>`
@@ -222,7 +215,6 @@ export class InventoryModal {
             : ''
         }
         <div class="shop-items-list">${slotsHtml.join('')}</div>
-        ${this.materialsHtml(me, allies.length > 0)}
 
         <div class="modal-footer" style="justify-content: flex-end;">
           <button type="button" id="inv-close-btn" class="btn">Cerrar mochila</button>
@@ -284,28 +276,10 @@ export class InventoryModal {
     });
   }
 
-  /** Phase 37: materials do not use bag slots. */
-  private materialsHtml(me: PublicPlayerState, canGive: boolean): string {
-    const mine = MATERIAL_LIST.filter((m) => (me.materials?.[m.id] ?? 0) > 0);
-    const rows = mine
-      .map(
-        (m) => `
-          <div class="mat-row" style="--rar:${RARITY_COLORS[m.rarity]}" title="${escapeHtml(m.where)}">
-            ${materialHtml(m.id, 'ws-pic')}
-            <span class="mat-name">${escapeHtml(m.name)}</span>
-            <strong>×${me.materials?.[m.id] ?? 0}</strong>
-            ${canGive ? `<button type="button" class="btn btn-secondary btn-sm inv-give-btn" data-item-id="${materialItemId(m.id)}" aria-label="Regalar ${escapeHtml(m.name)}">🎁</button>` : ''}
-          </div>`
-      )
-      .join('');
-    return `<h3 class="mat-title">Materiales</h3>${rows ? `<div class="mat-list">${rows}</div>` : '<div class="shop-item-desc">Aún no tienes. Los sueltan los enemigos, los cofres y los secretos. Bruno los usa en su Taller.</div>'}`;
-  }
-
   /** Phase 8: gift menu, every other player with level, race, free bag slots and what they wear. */
   private renderGiftMenu(me: PublicPlayerState, allies: PublicPlayerState[]): string {
     const itemId = this.giftItemId || null;
-    const mat = itemId ? materialOfItem(itemId) : null;
-    const owned = mat ? me.materials?.[mat.id] ?? 0 : itemId ? me.inventory?.[itemId] ?? 0 : 0;
+    const owned = itemId ? me.inventory?.[itemId] ?? 0 : 0;
     if (itemId && owned <= 0) {
       this.giftItemId = '';
       return this.renderGiftMenu(me, allies);
@@ -326,7 +300,7 @@ export class InventoryModal {
         const worn = wornId ? ITEMS_BY_ID[wornId] : null;
         let itemReason = '';
         if (!a.connected) itemReason = 'Desconectado';
-        else if (!mat && free <= 0 && !stacks) itemReason = 'Mochila llena';
+        else if (free <= 0 && !stacks) itemReason = 'Mochila llena';
         const goldReason = !a.connected ? 'Desconectado' : !goldOk ? (gold <= 0 ? 'No tienes oro' : 'Cantidad no válida') : '';
         return `
           <div class="gift-row${a.connected ? '' : ' off'}">
@@ -363,10 +337,10 @@ export class InventoryModal {
     return `
       <div class="gift-menu">
         <div class="gift-head">
-          <strong>${def || mat ? `🎁 Regalar ${itemHtml(itemId!)} ${escapeHtml((def ?? mat)!.name)}` : '🎁 Regalar oro'}</strong>
+          <strong>${def ? `🎁 Regalar ${itemHtml(def.id)} ${escapeHtml(def.name)}` : '🎁 Regalar oro'}</strong>
           <button type="button" class="btn btn-sm btn-secondary gift-close-btn">Cerrar</button>
         </div>
-        ${isGear(def ?? undefined) ? `<div class="gift-note">Las mejoras no viajan con el objeto.</div>` : ''}
+        ${def ? `<div class="gift-note">Las mejoras de la Forja no viajan con el objeto.</div>` : ''}
         ${qtyHtml}
         <div class="gift-gold-row">Regalar oro (tienes ${gold}): ${presets}
           <input type="number" min="1" step="1" class="gift-gold-input" placeholder="Otra" value="${GIFT_GOLD_PRESETS.includes(this.giftGold) ? '' : this.giftGold}" />

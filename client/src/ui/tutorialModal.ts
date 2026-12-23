@@ -157,7 +157,7 @@ export class TutorialModal {
       case 'attack': {
         const dmg = this.baseDamage();
         this.hitDummy(dmg);
-        this.feedback = `Atacar: ${dmg} de daño. 8% de fallar · 8% de crítico.`;
+        this.feedback = `Atacar: ${dmg} de daño. 2d6: con 3 o menos fallas, con 11+ es crítico.`;
         break;
       }
       case 'intent':

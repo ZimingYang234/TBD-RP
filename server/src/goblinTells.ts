@@ -4,17 +4,11 @@ import {
   GRUK_HORN_EVERY,
   TELL_BOMB_ROUNDS,
   TELL_CHARGE_SHIELD,
-  TELL_BLESSING_REGEN_TURNS,
-  TELL_COOLDOWN_BY_KIND,
   TELL_COOLDOWN_ROUNDS,
   TELL_COVER_CUT,
   TELL_INFO,
   TELL_LOB_DROP,
-  TELL_MAGMA_SHIELD,
-  TELL_VENOM_SHIELD,
   grukAddCap,
-  isHidden,
-  losesTurn,
   type CombatEnemy,
   type CombatState,
   type EnemyTell,
@@ -23,45 +17,7 @@ import {
 import * as statuses from './statuses.js';
 
 /** Moves against one player, chosen when they are announced. */
-const AIMED: ReadonlySet<EnemyTell['kind']> = new Set(['aim', 'howl', 'steal', 'charge', 'bite', 'shadow', 'burrow', 'smoke', 'strike', 'oath', 'kindle']);
-/** They last some rounds instead of happening on the enemy's turn. */
-const PASSIVE: ReadonlySet<EnemyTell['kind']> = new Set(['cover', 'magma']);
-/** Moves with an Escudo that strong actions break twice as fast. */
-const SHIELDED: ReadonlySet<EnemyTell['kind']> = new Set(['charge', 'magma', 'venom']);
-
-/** Phase 36: what the old soldiers say when they get ready to strike, in order. */
-const WAR_CRIES: Record<string, string[]> = {
-  'Caballero Calcinado': [
-    '«El rey dio la orden... y nosotros la cumplimos.»',
-    '«¡Por el rey! ¿O era... contra él?»',
-    '«El rey dijo que en Solceniza no quedaba nadie.»',
-  ],
-  'Capitán Brand el Calcinado': [
-    '«Luché veinte años al lado de Aldric. No hubo otro igual.»',
-    '«Nos dijeron que ardiera todo y que callásemos. Yo callé.»',
-    '«¿Quién creéis que encendió las antorchas? Él no.»',
-  ],
-};
-function warCry(enemy: CombatEnemy, round: number): string | null {
-  const cries = WAR_CRIES[enemy.name.replace(/ (I|II|III|IV)$/, '')];
-  return cries ? `🗨️ ${enemy.name}: ${cries[Math.floor(round / 3) % cries.length]}` : null;
-}
-
-/** Phase 36: digging this round: it comes out in its next turn. */
-export function digging(combat: CombatState, enemy: CombatEnemy): boolean {
-  return enemy.tell?.kind === 'burrow' && combat.round < enemy.tell.dueRound;
-}
-
-/** Living enemies that can be hit now. */
-export function reachable(combat: CombatState): CombatEnemy[] {
-  return combat.enemies.filter((e) => e.hp > 0 && !isHidden(combat.enemies, e));
-}
-
-/** The ally a Sacerdotisa blesses: the one with the least life (herself when she is alone). */
-function blessed(combat: CombatState, enemy: CombatEnemy): CombatEnemy {
-  const allies = combat.enemies.filter((e) => e.hp > 0 && e.id !== enemy.id);
-  return allies.sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0] ?? enemy;
-}
+const AIMED: ReadonlySet<EnemyTell['kind']> = new Set(['aim', 'howl', 'steal', 'charge', 'bite', 'shadow']);
 
 function living(players: PlayerState[]): PlayerState[] {
   return players.filter((p) => p.hp > 0);
@@ -96,7 +52,6 @@ export function onRoundStart(combat: CombatState, players: PlayerState[], pickTa
   for (const e of combat.enemies) {
     if (e.hp <= 0 || !e.tellMove) continue;
     if (e.tell && e.tell.kind === 'cover' && round > e.tell.dueRound) finishTell(combat, e);
-    if (e.tell?.kind === 'magma' && statuses.shieldLeft(e.statuses) <= 0) finishTell(combat, e);
     if (e.tell) continue;
     if (e.tellMove === 'horn') {
       if (round % GRUK_HORN_EVERY === GRUK_HORN_EVERY - 1 && addsAlive(combat) < grukAddCap(players.length)) {
@@ -106,7 +61,6 @@ export function onRoundStart(combat: CombatState, players: PlayerState[], pickTa
       continue;
     }
     if ((e.nextTellRound ?? 1) > round) continue;
-    if (e.tellMove === 'burrow' && losesTurn(e.statuses)) continue;
     const tell: EnemyTell = {
       kind: e.tellMove,
       announcedRound: round,
@@ -117,10 +71,7 @@ export function onRoundStart(combat: CombatState, players: PlayerState[], pickTa
       tell.targetId = target;
       e.intentTargetId = target;
     }
-    if (tell.kind === 'blessing') tell.targetId = blessed(combat, e).id;
     e.tell = tell;
-    const cry = warCry(e, round);
-    if (cry) lines.push(cry);
     const info = TELL_INFO[tell.kind];
     const who = alive.find((p) => p.id === tell.targetId)?.name ?? '';
     if (tell.kind === 'steal') lines.push(`${info.icon} Aviso: ${e.name} va a robar una poción. ¡Golpéalo antes de su turno!`);
@@ -136,31 +87,8 @@ export function onRoundStart(combat: CombatState, players: PlayerState[], pickTa
     else if (tell.kind === 'bite') lines.push(`${info.icon} Aviso: ${e.name} va a morder a ${who} para curarse. ¡Esquiva perfecta!`);
     else if (tell.kind === 'shadow') lines.push(`${info.icon} Aviso: ${e.name} prepara un Tajo Sombrío contra ${who}. ¡Quien use Defender no quedará Débil!`);
     else if (tell.kind === 'bomb') lines.push(`${info.icon} Aviso: ${e.name} enciende un explosivo: estalla en ${TELL_BOMB_ROUNDS} rondas contra todos. ¡Matadlo primero!`);
-    else if (tell.kind === 'swell') lines.push(`${info.icon} Aviso: ${e.name} se infla. Explotará en su próximo turno contra todos. ¡Matadlo primero!`);
-    else if (tell.kind === 'magma') {
-      statuses.apply(combat, e.id, statuses.shieldStatus(e.maxHp, TELL_MAGMA_SHIELD, 3));
-      lines.push(`${info.icon} Aviso: ${e.name} se cubre de magma (Escudo). Cada golpe os sube el Calor. ¡Rompedlo con golpes fuertes!`);
-    } else if (tell.kind === 'blessing') {
-      const ally = combat.enemies.find((x) => x.id === tell.targetId);
-      lines.push(`${info.icon} Aviso: ${e.name} va a dar Regeneración (${TELL_BLESSING_REGEN_TURNS}) a ${ally === e ? 'sí misma' : ally?.name ?? 'un aliado'}. ¡Acabad antes con uno de los dos!`);
-    } else if (tell.kind === 'burrow') lines.push(`${info.icon} Aviso: ${e.name} se entierra y saldrá bajo ${who}. No se le puede golpear. ¡${who}, usa Defender!`);
-    else if (tell.kind === 'smoke') lines.push(`${info.icon} Aviso: ${e.name} rodea a ${who}: Débil en su próximo turno. ¡Defender lo evita!`);
-    else if (tell.kind === 'strike') lines.push(`${info.icon} Aviso: ${e.name} carga contra ${who}. ¡Defender para no quedar Aturdido!`);
-    else if (tell.kind === 'venom') {
-      statuses.apply(combat, e.id, statuses.shieldStatus(e.maxHp, TELL_VENOM_SHIELD, 3));
-      lines.push(`${info.icon} Aviso: ${e.name} se acoraza con Escudo y prepara su aguijón contra todos. ¡Rompedlo con golpes fuertes!`);
-    } else if (tell.kind === 'oath') lines.push(`${info.icon} Aviso: ${e.name} levanta su espada en llamas contra ${who}. ¡Defender lo deja Aturdido!`);
-    else if (tell.kind === 'kindle') lines.push(`${info.icon} Aviso: ${e.name} llama al fuego bajo ${who}. ¡Defender para no arder!`);
-    else if (tell.kind === 'gust') lines.push(`${info.icon} Aviso: ${e.name} abre las alas: ráfaga contra todos en su próximo turno. ¡Defender para no quedar Lentos!`);
   }
   return lines;
-}
-
-/** Phase 36: the Matriarca marks somebody every round, so the next mark comes as soon as the last one burns. Returns the log line. */
-export function markNextFire(combat: CombatState, enemy: CombatEnemy, targetId: string | null, players: PlayerState[]): string {
-  enemy.tell = { kind: 'kindle', announcedRound: combat.round, dueRound: combat.round + 1, targetId };
-  const who = players.find((p) => p.id === targetId)?.name ?? '';
-  return `${TELL_INFO.kindle.icon} Aviso: ${enemy.name} vuelve a llamar al fuego, ahora bajo ${who}. ¡Defender para no arder!`;
 }
 
 /** A player hit this enemy (a Saqueador that is hit after its warning drops the potion). */
@@ -178,11 +106,6 @@ export function onEnemyHurt(enemy: CombatEnemy, dealt: number): void {
   if (enemy.tell?.kind === 'lob') enemy.tell.damage = (enemy.tell.damage ?? 0) + dealt;
 }
 
-/** Strong actions (Suerte, Especial, skills) take this Escudo off twice as fast. */
-export function weakShield(enemy: CombatEnemy): boolean {
-  return Boolean(enemy.tell && SHIELDED.has(enemy.tell.kind)) && statuses.shieldLeft(enemy.statuses) > 0;
-}
-
 /** Damage taken multiplier (a covered Bandido takes -50%). */
 export function damageTakenMult(combat: CombatState, enemy: CombatEnemy): number {
   const t = enemy.tell;
@@ -190,22 +113,16 @@ export function damageTakenMult(combat: CombatState, enemy: CombatEnemy): number
   return 1;
 }
 
-/** The telegraphed move this enemy does on this turn (cover and magma are passive and never "due"). */
+/** The telegraphed move this enemy does on this turn (cover is passive and never "due"). */
 export function dueTell(combat: CombatState, enemy: CombatEnemy): EnemyTell | null {
   const t = enemy.tell;
-  if (!t || PASSIVE.has(t.kind)) return null;
+  if (!t || t.kind === 'cover') return null;
   return combat.round >= t.dueRound ? t : null;
 }
 
 export function finishTell(combat: CombatState, enemy: CombatEnemy): void {
   enemy.tell = null;
-  enemy.nextTellRound = combat.round + ((enemy.tellMove && TELL_COOLDOWN_BY_KIND[enemy.tellMove]) ?? TELL_COOLDOWN_ROUNDS);
-}
-
-/** Phase 36: the marked player loses a lot by not defending (for the Consejo). */
-export function wantsDefence(enemy: CombatEnemy, playerId: string): boolean {
-  const t = enemy.tell;
-  return Boolean(t && t.targetId === playerId && ['burrow', 'smoke', 'strike', 'oath', 'kindle'].includes(t.kind));
+  enemy.nextTellRound = combat.round + TELL_COOLDOWN_ROUNDS;
 }
 
 /** Howl telegraph: the next hit is heavy (for the intent line). */
@@ -257,29 +174,6 @@ export function refreshTellTexts(combat: CombatState, players: PlayerState[]): v
       text = `${info.icon} Esquiva perfecta · muerde a ${who} y se cura`;
     } else if (t.kind === 'shadow') {
       text = `${info.icon} Defender · tajo a ${who} y Débil a todos`;
-    } else if (t.kind === 'swell') {
-      text = `${info.icon} Mátalo primero · explota contra todos (Quemadura)`;
-    } else if (t.kind === 'magma') {
-      const shield = statuses.shieldLeft(e.statuses);
-      text = shield > 0 ? `${info.icon} Rompe su Escudo (${shield}) · golpearlo sube tu Calor` : `${info.icon} Coraza rota: ya no quema`;
-    } else if (t.kind === 'blessing') {
-      const ally = combat.enemies.find((x) => x.id === t.targetId);
-      text = !ally || ally.hp <= 0 ? `${info.icon} Su aliado ha caído: no hay bendición` : `${info.icon} Acaba con uno · da Regeneración a ${ally === e ? 'sí misma' : ally.name}`;
-    } else if (t.kind === 'burrow') {
-      text = isHidden(combat.enemies, e) ? `${info.icon} ${who}: Defender · bajo tierra, no se le puede golpear` : `${info.icon} ${who}: Defender · ya puedes golpearlo`;
-    } else if (t.kind === 'smoke') {
-      text = `${info.icon} ${who}: Defender · humo que deja Débil`;
-    } else if (t.kind === 'strike') {
-      text = `${info.icon} ${who}: Defender · golpe que deja Aturdido`;
-    } else if (t.kind === 'venom') {
-      const shield = statuses.shieldLeft(e.statuses);
-      text = shield > 0 ? `${info.icon} Rompe su Escudo (${shield}) · Veneno a todos` : `${info.icon} Coraza rota: no podrá picar`;
-    } else if (t.kind === 'oath') {
-      text = `${info.icon} ${who}: Defender · tajo con Quemadura`;
-    } else if (t.kind === 'kindle') {
-      text = `${info.icon} ${who}: Defender · fuego bajo sus pies`;
-    } else if (t.kind === 'gust') {
-      text = `${info.icon} Defender · ráfaga a todos (Lento)`;
     } else {
       text = `${info.icon} Va a tocar el cuerno: refuerzo y Furia para los trasgos`;
     }

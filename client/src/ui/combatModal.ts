@@ -2,16 +2,10 @@ import {
   GOAL_VILLAGER_ID,
   GOAL_XP_BONUS,
   MYTHICS,
-  MYTHICS_ENABLED,
-  BATTLE_ITEMS,
-  isItemAction,
-  itemActionId,
-  type ItemAction,
   PLAYER_CLASSES,
   DUO_BAR_MAX,
   DUO_PROMPT_MS,
   ITEMS_BY_ID,
-  isGear,
   ADVICE_DEFAULT_MAX_LEVEL,
   COMBAT_GROUP_UNLOCK,
   TURN_INPUT_LOCK_MS,
@@ -23,12 +17,7 @@ import {
   ELITE_TRAITS,
   FORMATION_ROLES,
   SUPPORT_MIN_PLAYERS,
-  FIRE_SPOT_LABELS,
-  isHidden,
-  type FireSpot,
   damageReduction,
-  fireSpotOf,
-  heatDefense,
   enemyEmoji,
   RACE_EMOJI,
   FX_BOSS_BANNER_MS,
@@ -37,7 +26,7 @@ import {
   STATUS_DEFS,
   losesTurn,
   FX_LEVEL_BANNER_MS,
-  titleOf,
+  titleForLevel,
   FX_TURN_BANNER_MS,
   TRAP_LABELS,
   trapOfAction,
@@ -72,15 +61,14 @@ import {
   type DamageReductionInfo,
 } from '@tbd/shared';
 import { ICON_HEART, ICON_LUCK, ICON_POTION, ICON_RAPHAEL, ICON_SHIELD, ICON_SWORD, ICON_URIEL } from './icons';
-import { craftGainHtml } from './itemText';
-import { statBarsHtml } from './statBars';
-import { artHtml, characterHtml, itemBoxHtml, itemHtml, materialHtml, preloadArt, statusHtml } from './art';
+import { statsLine } from './itemText';
+import { artHtml, characterHtml, itemBoxHtml, itemHtml, preloadArt, statusHtml } from './art';
 import { actionEffect, dazeInner, floatNumber, lostTurnEffect, fxReduced, lunge, shakePortrait, showBanner, type ActionFx, type FloatKind } from './combatFx';
 
 /** Phase 7: the 4 big + 2 small buttons (same place and color every turn). */
 const GROUP_INFO: Record<CombatGroup, { label: string; icon: string; tip: string }> = {
-  attack: { label: 'Atacar', icon: ICON_SWORD, tip: 'Golpe con tu arma.' },
-  skills: { label: 'Habilidades', icon: '✦', tip: 'Las que elegiste para este combate.' },
+  attack: { label: 'Atacar', icon: ICON_SWORD, tip: 'Golpe con tu arma. 2d6: con 3 o menos fallas, con 11 o más es crítico.' },
+  skills: { label: 'Habilidades', icon: '✦', tip: 'Las que elegiste para este combate y las míticas.' },
   luck: { label: 'Suerte', icon: ICON_LUCK, tip: '50%: daño multiplicado por tu racha; si fallas pierdes un poco de vida.' },
   defend: { label: 'Defender', icon: ICON_SHIELD, tip: 'Recibes un 20% menos de daño hasta tu próximo turno.' },
   items: { label: 'Objetos', icon: ICON_POTION, tip: 'Pociones y bombas.' },
@@ -112,7 +100,7 @@ type MenuId = 'fight' | 'items' | 'team';
 
 function groupOf(action: string): CombatGroup | null {
   if (action === 'attack' || action === 'luck' || action === 'defend') return action;
-  if (action === 'potion' || action === 'bomb' || isItemAction(action)) return 'items';
+  if (action === 'potion' || action === 'bomb') return 'items';
   if (action === 'duo' || action === 'trio' || action === 'relay' || action === 'rescue') return 'team';
   return 'skills';
 }
@@ -129,7 +117,6 @@ export type CombatActionType =
   | 'defend'
   | 'potion'
   | 'bomb'
-  | ItemAction
   | 'mythic_uriel'
   | 'mythic_raphael'
   | 'relay'
@@ -321,7 +308,7 @@ export class CombatModal {
         this.selectedTargetId = livingRivals[0]?.id ?? null;
       }
     } else {
-      const livingEnemies = combat.enemies.filter((e) => e.hp > 0 && !isHidden(combat.enemies, e));
+      const livingEnemies = combat.enemies.filter((e) => e.hp > 0);
       if (!this.selectedTargetId || !livingEnemies.some((e) => e.id === this.selectedTargetId)) {
         this.selectedTargetId = livingEnemies[0]?.id ?? null;
       }
@@ -378,10 +365,10 @@ export class CombatModal {
             <span class="bt-lv">Nv.${p.level ?? 1}</span>
             ${p.aprendiz && !foe ? `<span class="aprendiz-badge" title="Va 4+ niveles por detrás: gana más EXP, pega más fuerte y recibe menos daño.">x${p.catchupMult ?? 1} EXP</span>` : ''}
           </div>
-          ${titleOf(p) ? `<div class="player-title">${titleOf(p)}</div>` : ''}
+          ${titleForLevel(p.level ?? 1) ? `<div class="player-title">${titleForLevel(p.level ?? 1)}</div>` : ''}
           <div class="hp-bar"><div class="hp-fill${foe ? ' enemy-hp' : ''}${hpCls(pct)}" style="width:${pct}%"></div></div>
           ${this.statusIconsHtml(statuses)}
-          <div class="bt-hp-text">${ICON_HEART} ${p.hp}/${p.maxHp} · <span title="${this.escapeHtml(this.defenseLabel(heatDefense(p.ac, p.heat)))}">${ICON_SHIELD} ${heatDefense(p.ac, p.heat)}</span>${foe ? ` · ${ICON_SWORD} ${p.attackMod}` : ''}${isDefending ? ' · 🛡️ Defiende' : ''}</div>
+          <div class="bt-hp-text">${ICON_HEART} ${p.hp}/${p.maxHp} · <span title="${this.escapeHtml(this.defenseLabel(p.ac))}">${ICON_SHIELD} ${p.ac}</span>${foe ? ` · ${ICON_SWORD} ${p.attackMod}` : ''}${isDefending ? ' · 🛡️ Defiende' : ''}</div>
           ${isDead ? '<div class="target-tag dead-tag">Derrotado</div>' : ''}
         </div>`;
       const stage = `
@@ -407,12 +394,12 @@ export class CombatModal {
       partyHtml = (me ? [me] : room.players).map((p) => playerUnit(p, false)).join('');
     } else {
       foesHtml = combat.enemies
-        .map((enemy, index) => {
+        .map((enemy) => {
           const pct = hpPct(enemy.hp, enemy.maxHp);
           const isSelected = enemy.id === this.selectedTargetId && enemy.hp > 0;
           const isDead = enemy.hp <= 0;
           const statuses = isDead ? [] : enemy.statuses ?? [];
-          const phaseBadge = (enemy.bossPhase ?? 1) > 1 ? `<span class="status-tag tag-fury">FASE ${enemy.bossPhase}</span>` : '';
+          const phaseBadge = enemy.bossPhase === 2 ? '<span class="status-tag tag-fury">FASE 2</span>' : '';
           const elite = enemy.elite ? ELITE_TRAITS[enemy.elite] : null;
           const elite2 = enemy.elite2 ? ELITE_TRAITS[enemy.elite2] : null;
           const eliteBadge = elite
@@ -435,12 +422,6 @@ export class CombatModal {
           // Phase 13: telegraphed move, one round ahead, with what to do
           const tellLine =
             enemy.tellText && !isDead ? `<div class="enemy-tell">${this.escapeHtml(enemy.tellText)}</div>` : '';
-          // Phase 35: the fire of this round and of the next one
-          const spot = fireSpotOf(index, combat.enemies.length);
-          const fireLine = isDead
-            ? ''
-            : ([combat.region?.fire, combat.region?.fire2].includes(spot) ? '<div class="enemy-fire now" title="Atacarlo de cerca te da Quemadura. Recibe +20% de daño de Quemadura.">🔥 En el fuego: de cerca quema</div>' : '') +
-              ([combat.region?.fireNext, combat.region?.fireNext2].includes(spot) ? '<div class="enemy-fire">🔥 Arde la próxima ronda</div>' : '');
           const rank = enemy.huntOf ? 'Caza' : enemy.captainOf ? 'Capitán' : enemy.miniBoss ? 'Mini-jefe' : '';
           const captainBadge = rank ? `<span class="status-tag tag-elite">${rank}</span>` : '';
           const addBadge = enemy.summoned ? '<span class="status-tag tag-formation">Refuerzo</span>' : '';
@@ -455,17 +436,15 @@ export class CombatModal {
             enemy.isBoss ? 'bt-boss' : '',
             isSelected ? 'selected' : '',
             isDead ? 'dead' : '',
-            !isDead && isHidden(combat.enemies, enemy) ? 'bt-buried' : '',
             actingUnitId === enemy.id && !isDead ? 'bt-acting' : '',
           ]
             .filter(Boolean)
             .join(' ');
           return `
-            <button type="button" class="${cls}" data-target-id="${enemy.id}" data-fx-id="${enemy.id}" ${isDead || isHidden(combat.enemies, enemy) ? 'disabled' : ''} aria-label="Objetivo: ${this.escapeHtml(enemy.name)}">
+            <button type="button" class="${cls}" data-target-id="${enemy.id}" data-fx-id="${enemy.id}" ${isDead ? 'disabled' : ''} aria-label="Objetivo: ${this.escapeHtml(enemy.name)}">
               <div class="bt-plate">
                 ${intentLine}
                 ${tellLine}
-                ${fireLine}
                 <div class="bt-name-row">
                   <strong class="bt-name ${elite ? 'elite-name' : ''}">${this.escapeHtml(enemy.name)}</strong>
                   ${phaseBadge}
@@ -887,7 +866,7 @@ export class CombatModal {
           <div class="cc-options bt-options">
             <label class="cc-toggle"><input type="checkbox" id="cc-confirm-toggle" ${this.confirmActions() ? 'checked' : ''}/> Confirmar</label>
             <label class="cc-toggle"><input type="checkbox" id="cc-advice-toggle" ${this.adviceOn(myLevel) ? 'checked' : ''}/> Consejo</label>
-            <button type="button" id="cc-details-btn" class="btn btn-sm btn-secondary">${this.showDetails ? 'Ocultar detalles' : 'Detalles'}</button>
+            <button type="button" id="cc-details-btn" class="btn btn-sm btn-secondary">${this.showDetails ? 'Ocultar dados' : 'Dados'}</button>
             ${canSkip ? `<button type="button" id="combat-skip-btn" class="btn btn-sm btn-secondary">Saltar turno (Líder)</button>` : ''}
           </div>
         </div>
@@ -1030,7 +1009,7 @@ export class CombatModal {
         ...(cd > 0 ? { wait: `En ${cd} turno${cd === 1 ? '' : 's'}` } : has(act) ? {} : { wait: 'Ahora no' }),
       });
     }
-    for (const id of MYTHICS_ENABLED ? (['uriel', 'raphael'] as MythicId[]) : []) {
+    for (const id of ['uriel', 'raphael'] as MythicId[]) {
       const act = `mythic_${id}` as PendingAction['action'];
       if (has(act)) {
         out.skills.push({ action: act, key: '_', targeted: false, label: MYTHICS[id].name, icon: id === 'uriel' ? ICON_URIEL : ICON_RAPHAEL });
@@ -1041,11 +1020,6 @@ export class CombatModal {
       out.items.push({ action: 'potion', key: '_', targeted: false, label: `Poción (${left})`, icon: itemHtml('potion') });
     }
     if (has('bomb')) out.items.push({ action: 'bomb', key: '_', targeted: true, label: `Bomba (${me.inventory?.bomb ?? 0})`, icon: itemHtml('bomb') });
-    // Phase 37: items of the workshop
-    for (const id of Object.keys(BATTLE_ITEMS)) {
-      const act: ItemAction = `item:${id}`;
-      if (has(act)) out.items.push({ action: act, key: '_', targeted: targeted(act), label: `${ITEMS_BY_ID[id].name} (${me.inventory?.[id] ?? 0})`, icon: itemHtml(id) });
-    }
     const nameOf = (id: string): string => room.players.find((p) => p.id === id)?.name ?? '?';
     for (const id of Object.keys(guide.previews.rescue ?? {})) {
       out.team.push({ action: 'rescue', key: id, targeted: false, label: `Rescatar a ${nameOf(id)}`, icon: '✚' });
@@ -1077,7 +1051,7 @@ export class CombatModal {
   }
 
   private itemCount(combat: CombatState, me: PublicPlayerState): number {
-    return (combat.potionsLeftByPlayer[me.id] ?? 0) + (me.inventory?.potion ?? 0) + (me.inventory?.bomb ?? 0) + Object.keys(BATTLE_ITEMS).reduce((n, id) => n + (me.inventory?.[id] ?? 0), 0);
+    return (combat.potionsLeftByPlayer[me.id] ?? 0) + (me.inventory?.potion ?? 0) + (me.inventory?.bomb ?? 0);
   }
 
   private actionLabel(action: string, me: PublicPlayerState): string {
@@ -1086,7 +1060,6 @@ export class CombatModal {
     if (action === 'defend') return 'Defender';
     if (action === 'potion') return 'Poción';
     if (action === 'bomb') return 'Bomba';
-    if (isItemAction(action)) return ITEMS_BY_ID[itemActionId(action)]?.name ?? 'Objeto';
     if (action === 'duo') return 'Dúo';
     if (action === 'trio') return 'Trío';
     if (action === 'relay') return 'Relevo';
@@ -1388,7 +1361,7 @@ export class CombatModal {
     if (!roll) {
       return `
         <div class="dice-placeholder">
-          Elige una acción para tu turno.
+          Elige una acción para lanzar los dados del turno.
         </div>
       `;
     }
@@ -1481,15 +1454,18 @@ export class CombatModal {
       roll.actorKind === 'enemy' && roll.critical
         ? '¡GOLPE PESADO!'
         : roll.critical
-          ? '¡Crítico!'
+          ? '¡CRÍTICO!'
           : roll.fumble
-            ? 'Fallo'
+            ? '¡FALLO!'
             : roll.hit
-              ? 'Golpe'
-              : 'Fallo';
+              ? '¡GOLPE CERTERO!'
+              : '¡FALLÓ!';
+    const dice = roll.dice ?? [0, 0];
 
     return `
       <div class="dice-visual-row">
+        <div class="die-box die-d20 ${outcomeCls}" data-die="0">${dice[0] || '?'}</div>
+        <div class="die-box die-d20 ${outcomeCls}" data-die="1">${dice[1] || '?'}</div>
         ${
           roll.hit
             ? `<div class="die-box die-dmg" id="anim-die-dmg">${roll.damageTotal ?? '?'}</div>`
@@ -1514,23 +1490,34 @@ export class CombatModal {
       this.diceTimer = null;
     }
 
+    const dieEls = Array.from(this.overlayEl?.querySelectorAll<HTMLElement>('[data-die]') ?? []);
     const dmgEl = this.overlayEl?.querySelector<HTMLElement>('#anim-die-dmg');
-    if (!dmgEl) return;
+    if (dieEls.length === 0 && !dmgEl) return;
 
-    dmgEl.classList.add('rolling');
+    dieEls.forEach((el) => el.classList.add('rolling'));
+    dmgEl?.classList.add('rolling');
 
     let ticks = 0;
     this.diceTimer = window.setInterval(() => {
       ticks += 1;
-      dmgEl.textContent = String(Math.floor(Math.random() * 10) + 1);
+      dieEls.forEach((el) => {
+        el.textContent = String(Math.floor(Math.random() * 6) + 1);
+      });
+      if (dmgEl) dmgEl.textContent = String(Math.floor(Math.random() * 10) + 1);
 
       if (ticks >= 7) {
         if (this.diceTimer !== null) {
           window.clearInterval(this.diceTimer);
           this.diceTimer = null;
         }
-        dmgEl.classList.remove('rolling');
-        dmgEl.textContent = String(roll.damageTotal ?? roll.healAmount ?? '?');
+        dieEls.forEach((el, idx) => {
+          el.classList.remove('rolling');
+          el.textContent = String(roll.dice?.[idx] ?? '?');
+        });
+        if (dmgEl) {
+          dmgEl.classList.remove('rolling');
+          dmgEl.textContent = String(roll.damageTotal ?? roll.healAmount ?? '?');
+        }
       }
     }, 55);
   }
@@ -1541,7 +1528,7 @@ export class CombatModal {
     this.playBossDownFx(this.pendingOutcome);
     const roll = this.pendingOutcome.lastRoll ?? null;
     const hasDice = Boolean(
-      roll && (roll.damageTotal !== undefined || roll.healAmount !== undefined)
+      roll && (roll.dice !== undefined || roll.damageTotal !== undefined || roll.healAmount !== undefined)
     );
     if (hasDice && roll) {
       const overlay = this.ensureOverlay();
@@ -1781,13 +1768,12 @@ export class CombatModal {
             ${itemBoxHtml(drop.itemId)}
             <div class="loot-kicker" style="color:${color}">${RARITY_LABELS[drop.rarity]}</div>
             <div class="loot-name" style="color:${color}">${this.escapeHtml(drop.itemName)}</div>
-            ${isGear(def) ? statBarsHtml(def, outcome.room.players.find((p) => p.id === mine)) : ''}
+            ${def ? `<div class="item-stats-line">${this.escapeHtml(statsLine(def))}</div>` : ''}
             ${def?.trait ? `<div class="shop-item-desc">${this.escapeHtml(def.trait)}</div>` : ''}
             ${drop.lost ? '<div class="item-curse-warn">Tu mochila está llena: el objeto se perdió.</div>' : drop.learned ? '<div class="loot-note">Mochila llena: ya aprendiste su habilidad.</div>' : '<div class="loot-note">Guardado en tu mochila.</div>'}
           </div>`;
       })
       .join('');
-    const mats = craftGainHtml(outcome.craftByPlayer?.[mine], (id) => materialHtml(id, 'ws-pic-s'));
     const allyLoot = Object.entries(loot)
       .filter(([id]) => id !== mine)
       .map(([id, drops]) => {
@@ -1826,7 +1812,6 @@ export class CombatModal {
         `
             : ''
         }
-        ${outcome.victory && mats ? `<div class="effects-row">${mats}</div>` : ''}
         ${outcome.victory && lootCards ? `<div class="loot-row">${lootCards}</div>` : ''}
         ${outcome.victory && allyLoot ? `<div class="effects-row">${allyLoot}</div>` : ''}
 
@@ -2182,10 +2167,7 @@ export class CombatModal {
     const r = combat.region;
     if (!r) return '';
     const live: string[] = [];
-    const spots = (list: Array<FireSpot | null | undefined>): string =>
-      list.filter((s): s is FireSpot => Boolean(s)).map((s) => FIRE_SPOT_LABELS[s]).join(' y ');
-    if (r.fire) live.push(`🔥 Arde: ${spots([r.fire, r.fire2])}`);
-    if (r.fireNext) live.push(`Próxima ronda: ${spots([r.fireNext, r.fireNext2])}`);
+    if (r.id === 'solceniza') live.push(`Ahora +${Math.round(Math.min(0.3, 0.05 * combat.round) * 100)}% de daño`);
     if (r.id === 'archipielago-coral') {
       live.push(combat.round % 2 === 1 ? 'Ronda impar: +15% de daño' : 'Ronda par: -15% de daño recibido');
     }

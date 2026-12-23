@@ -235,11 +235,6 @@ function emitToPlayer<E extends keyof import('@tbd/shared').ServerToClientEvents
   }
 }
 
-/** Phase 35: Calor of the players whose number changed. */
-function sendHeat(): void {
-  for (const { code, players } of roomManager.drainHeat()) io.to(code).emit('heat_changed', players);
-}
-
 /** Phase 31: chapter cards, scenes and finished steps of the main story. */
 function sendStory(): void {
   for (const { code, beats } of roomManager.tickStory()) {
@@ -429,8 +424,6 @@ io.on('connection', (socket) => {
     if (typeof payload.seq === 'number') socket.emit('move_ack', { seq: payload.seq, at: roomManager.positionOf(socket.id) });
     if (!outcome) return;
 
-    sendHeat();
-
     // Phase 28: a villager is in the way: move_ack already said where the player still is
     if (outcome.type === 'npc_blocked') return;
 
@@ -489,7 +482,7 @@ io.on('connection', (socket) => {
       });
       const itemPart = outcome.openedChest.itemName
         ? outcome.openedChest.inventoryFull
-          ? ` (Mochila llena: no pudo guardar ${outcome.openedChest.itemName})`
+          ? ` (Mochila 5/5 llena: no pudo guardar ${outcome.openedChest.itemName})`
           : ` y obtuvo ${outcome.openedChest.itemName}`
         : '';
       io.to(publicRoom.code).emit('system_notice', {
@@ -654,7 +647,7 @@ io.on('connection', (socket) => {
   socket.on('combat_action', (payload) => {
     if (
       !payload ||
-      (!/^(tree|item):\w+$/.test(String(payload.action)) && ![
+      (!/^tree:\w+$/.test(String(payload.action)) && ![
         'attack',
         'luck',
         'special',
@@ -887,55 +880,9 @@ io.on('connection', (socket) => {
     emitItemResult(roomManager.healAtNpc(socket.id, payload.npcId));
   });
 
-  // Phase 37: Bruno's workshop. The details only go to who uses it
-  const emitWorkshop = (result: ReturnType<typeof roomManager.craftItem>) => {
-    if ('error' in result) {
-      socket.emit('workshop_result', { ok: false, text: result.error });
-      return;
-    }
-    const publicRoom = roomManager.toPublicRoom(result.room);
-    io.to(publicRoom.code).emit('room_state', publicRoom);
-    socket.emit('workshop_result', { ok: result.ok, text: result.text, itemId: result.itemId });
-    if (result.notice) socket.to(publicRoom.code).emit('system_notice', { message: result.notice });
-  };
-  socket.on('craft_item', (payload) => {
-    if (payload) emitWorkshop(roomManager.craftItem(socket.id, payload.mats));
-  });
-  socket.on('upgrade_item', (payload) => {
-    if (!payload || typeof payload.itemId !== 'string') return;
-    emitWorkshop(roomManager.upgradeItem(socket.id, payload.itemId, payload.dust));
-  });
-  socket.on('salvage_item', (payload) => {
-    if (!payload || typeof payload.itemId !== 'string') return;
-    emitWorkshop(roomManager.salvageItem(socket.id, payload.itemId));
-  });
-  // Phase 38
-  socket.on('infuse_item', (payload) => {
-    if (!payload || typeof payload.itemId !== 'string' || typeof payload.element !== 'string') return;
-    emitWorkshop(roomManager.infuseItem(socket.id, payload.itemId, payload.element));
-  });
-  socket.on('socket_gem', (payload) => {
-    if (!payload || typeof payload.itemId !== 'string' || typeof payload.gem !== 'string') return;
-    emitWorkshop(roomManager.socketGem(socket.id, payload.itemId, payload.gem));
-  });
-  socket.on('remove_gem', (payload) => {
-    if (!payload || typeof payload.itemId !== 'string') return;
-    emitWorkshop(roomManager.removeGem(socket.id, payload.itemId, payload.index));
-  });
-  socket.on('gather_node', (payload) => {
-    if (!payload || typeof payload.nodeId !== 'string') return;
-    const result = roomManager.gatherNode(socket.id, payload.nodeId);
-    if ('error' in result) {
-      socket.emit('room_error', { message: result.error });
-      return;
-    }
-    const publicRoom = roomManager.toPublicRoom(result.room);
-    io.to(publicRoom.code).emit('node_gathered', { regionId: publicRoom.regionId, nodeId: payload.nodeId, playerId: result.playerId, material: result.material, amount: result.amount });
-    io.to(publicRoom.code).emit('room_state', publicRoom);
-  });
-  socket.on('buy_recipe', (payload) => {
-    if (!payload || typeof payload.recipeId !== 'string') return;
-    emitWorkshop(roomManager.buyRecipe(socket.id, payload.recipeId));
+  socket.on('forge_item', (payload) => {
+    if (!payload || !isSlot(payload.slot)) return;
+    emitItemResult(roomManager.forgeItem(socket.id, payload.slot));
   });
 
   socket.on('sell_item', (payload) => {
@@ -1076,12 +1023,6 @@ io.on('connection', (socket) => {
   socket.on('learn_talent', (payload) => {
     if (!payload || typeof payload.skillId !== 'string') return;
     sendTalentResult(roomManager.learnTalent(socket.id, payload.skillId));
-  });
-  socket.on('set_title', (payload) => {
-    if (!payload || typeof payload.title !== 'string') return;
-    const result = roomManager.setTitle(socket.id, payload.title);
-    if ('error' in result) socket.emit('room_error', { message: result.error });
-    else io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
   });
   socket.on('respec_talents', () => {
     sendTalentResult(roomManager.respecTalents(socket.id));
@@ -1277,7 +1218,7 @@ io.on('connection', (socket) => {
     });
     const itemPart = result.chest.itemName
       ? result.chest.inventoryFull
-        ? ` (Mochila llena: no pudo guardar ${result.chest.itemName})`
+        ? ` (Mochila 5/5 llena: no pudo guardar ${result.chest.itemName})`
         : ` y obtuvo ${result.chest.itemName}`
       : '';
     io.to(publicRoom.code).emit('system_notice', {
@@ -1442,12 +1383,6 @@ const gmInterval = setInterval(() => {
   }
 }, 1000);
 
-// Phase 35: cool places of Solceniza
-const heatInterval = setInterval(() => {
-  roomManager.tickHeat();
-  sendHeat();
-}, 1000);
-
 const roamingInterval = setInterval(() => {
   const updatedRooms = roomManager.tickRoamingMonsters();
   for (const item of updatedRooms) {
@@ -1475,7 +1410,6 @@ const blueCreatureInterval = setInterval(() => {
 
 process.on('SIGINT', () => {
   clearInterval(roamingInterval);
-  clearInterval(heatInterval);
   clearInterval(gmInterval);
   clearInterval(npcInterval);
   clearInterval(patrolInterval);

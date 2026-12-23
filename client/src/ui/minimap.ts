@@ -1,9 +1,12 @@
 import {
-  DUNGEON_FLOORS,
+  AREA_KEYS,
+  BOSS_KEY_BY_REGION,
   MINIMAP_REDRAW_MS,
   MINIMAP_ZOOMS,
   PLAYER_CLASSES,
   THEME_PALETTES,
+  areaHub,
+  storyNow,
   decodeFog,
   groundBase,
   isExplored,
@@ -13,7 +16,6 @@ import {
   type ThemePalette,
   type TileType,
 } from '@tbd/shared';
-import { objective, type Point } from '../questTargets';
 import { getSavedQuality } from './quality';
 
 /**
@@ -25,6 +27,11 @@ type IconKind = 'combat' | 'event' | 'shop' | 'spring' | 'slot' | 'boss' | 'capt
 
 interface Mark {
   kind: IconKind;
+  x: number;
+  y: number;
+}
+
+interface Point {
   x: number;
   y: number;
 }
@@ -211,14 +218,64 @@ function paintIcon(ctx: CanvasRenderingContext2D, kind: IconKind, s: number): vo
   }
 }
 
+/** Where the main story goes next on this map: a villager, a captain, a boss, a key piece... or the portal towards them. */
+function objective(room: PublicRoomState): Point | null {
+  const { map } = room;
+  const now = room.story ? storyNow(room) : null;
+  if (now?.locked) return null;
+  const o = now?.step.objective;
+  if (now && o && o.type !== 'keys') {
+    if (now.map !== room.regionId) return wayTo(map, now.map);
+    switch (o.type) {
+      case 'talk':
+        return room.npcs?.find((n) => n.id === o.npc) ?? null;
+      case 'captain':
+        return findTile(map, 'captain');
+      case 'boss':
+        return findTile(map, 'boss');
+      case 'secret':
+        return map.secrets?.find((s) => s.id === o.secret) ?? null;
+      case 'fight':
+        return findTile(map, 'combat');
+      default:
+        return null;
+    }
+  }
+  if (room.story && !now) return null;
+  const hub = areaHub(room.regionId);
+  const key = AREA_KEYS[hub];
+  if (!key) return null;
+  const have = new Set(room.keyPieces ?? []);
+  const piece = key.pieces.find((p) => !have.has(p.id));
+  const bossKey = BOSS_KEY_BY_REGION[hub]?.id;
+  if (!piece && bossKey && room.bossKeys.includes(bossKey)) return null;
+  const area = piece?.area ?? key.gateArea;
+  if (area === room.regionId) {
+    const spot = piece && map.secrets?.find((s) => s.piece === piece.id);
+    return spot ?? findTile(map, piece ? 'captain' : 'boss');
+  }
+  return wayTo(map, area);
+}
+
+/** The portal towards a map: straight, through the village, or the door of this house. */
+function wayTo(map: RegionMap, area: string): Point | null {
+  const to = (id: string): Point | undefined => map.portals.find((p) => p.targetRegionId === id);
+  return to(area) ?? to(areaHub(map.id)) ?? (map.interior ? map.portals[0] : null) ?? null;
+}
+
+function findTile(map: RegionMap, tile: TileType): Point | null {
+  for (let y = 0; y < map.height; y++) {
+    const x = map.tiles[y].indexOf(tile);
+    if (x >= 0) return { x, y };
+  }
+  return null;
+}
+
 export interface MinimapOptions {
   getRoom: () => PublicRoomState | null;
   getMyId: () => string | null;
   /** A fight or a full-screen window is open: the minimap hides and the big map closes. */
   isBlocked: () => boolean;
-  /** The row of keys under the minimap was pressed, and what it shows. */
-  onKeys: () => void;
-  keysHtml: (room: PublicRoomState) => string;
   /** The big map opened or closed. */
   onBigMapToggle: () => void;
 }
@@ -234,7 +291,6 @@ export class Minimap {
   private collapsed = false;
 
   private syncedRoom: PublicRoomState | null = null;
-  private keysHtml = '';
   private mapKey = '';
   private switchKey = '';
   private mask = new Uint8Array(0);
@@ -255,13 +311,11 @@ export class Minimap {
   public mount(host: HTMLElement): void {
     this.unmount();
     this.collapsed = this.loadCollapsed();
-    this.keysHtml = '';
     const el = document.createElement('div');
     el.className = 'minimap';
     el.innerHTML = `
       <button type="button" class="minimap-open" data-mm="expand" title="Mostrar minimapa" aria-label="Mostrar minimapa">🗺️</button>
       <div class="minimap-box">
-        <div class="minimap-floor" hidden></div>
         <canvas class="minimap-canvas" data-mm="big" title="Abrir mapa (M)"></canvas>
         <div class="minimap-bar">
           <button type="button" data-mm="out" title="Alejar" aria-label="Alejar">−</button>
@@ -270,14 +324,12 @@ export class Minimap {
           <button type="button" data-mm="collapse" title="Ocultar minimapa" aria-label="Ocultar minimapa">▾</button>
         </div>
       </div>
-      <button type="button" class="key-row" data-mm="keys" aria-label="Llaves"></button>
     `;
     el.addEventListener('click', (e) => {
       const action = (e.target as HTMLElement).closest<HTMLElement>('[data-mm]')?.dataset.mm;
       if (action === 'in') this.zoom = Math.max(0, this.zoom - 1);
       else if (action === 'out') this.zoom = Math.min(WHOLE_MAP, this.zoom + 1);
       else if (action === 'big') this.openBig();
-      else if (action === 'keys') this.opts.onKeys();
       else if (action === 'collapse') this.setCollapsed(true);
       else if (action === 'expand') this.setCollapsed(false);
       this.tick();
@@ -412,16 +464,6 @@ export class Minimap {
     this.sync();
     const room = this.syncedRoom;
     if (!room) return;
-    const keys = this.opts.keysHtml(room);
-    if (keys !== this.keysHtml) {
-      this.keysHtml = keys;
-      this.el.querySelector('.key-row')!.innerHTML = keys;
-    }
-
-    const floor = DUNGEON_FLOORS[room.regionId]?.label ?? '';
-    const floorEl = this.el.querySelector<HTMLElement>('.minimap-floor')!;
-    floorEl.hidden = !floor;
-    if (floorEl.textContent !== floor) floorEl.textContent = floor;
 
     if (this.bigEl && this.bigCanvas) {
       this.bigEl.querySelector('.bigmap-title')!.textContent = room.map.name;

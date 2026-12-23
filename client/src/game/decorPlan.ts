@@ -1,5 +1,5 @@
 // Phase 34: which decorations are baked in the ground and which ones stay as sprites (somebody can walk behind them).
-import { DECOR_BY_ID, TILE_SIZE, decorBlocked, isOpenGround, isRock, isSolid, type DecorDef, type DecorPiece, type RegionMap } from '@tbd/shared';
+import { DECOR_BY_ID, TILE_SIZE, decorBlocked, isOpenGround, type DecorDef, type DecorPiece, type RegionMap } from '@tbd/shared';
 import type { GraphicsQuality } from '../ui/quality';
 import type { DecorPart } from './mapAtlas';
 import { firesOf } from './fires';
@@ -73,7 +73,7 @@ export function planDecor(map: RegionMap, quality: GraphicsQuality): DecorPlan {
   const blocked = decorBlocked(map);
   const walkable = (x: number, y: number): boolean => {
     const tile = map.tiles[y]?.[x];
-    return tile !== undefined && !isSolid(tile) && !blocked.has(`${x},${y}`);
+    return tile !== undefined && tile !== 'wall' && tile !== 'water' && !blocked.has(`${x},${y}`);
   };
   /** Can somebody whose feet are higher on the screen than this piece be hidden by this part? */
   const hides = (p: PlannedPart): boolean => {
@@ -85,14 +85,13 @@ export function planDecor(map: RegionMap, quality: GraphicsQuality): DecorPlan {
     return false;
   };
 
-  // What is drawn between the ground and the pieces: markers, signs, portals, the ripples of the water and the glow of the lava
+  // What is drawn between the ground and the pieces: markers, signs, portals and the ripples of the water
   const between = new BoxIndex();
   const addSquare = (x: number, y: number): void =>
     between.add({ left: x * TILE_SIZE, top: y * TILE_SIZE, right: (x + 1) * TILE_SIZE, bottom: (y + 1) * TILE_SIZE });
   map.tiles.forEach((row, y) =>
     row.forEach((tile, x) => {
-      const moves = tile === 'water' || tile === 'lava' || tile === 'cracked_glow';
-      if (moves ? quality === 'low' : isRock(tile) || isOpenGround(tile)) return;
+      if (tile === 'wall' || isOpenGround(tile) || (tile === 'water' && quality === 'low')) return;
       addSquare(x, y);
     })
   );

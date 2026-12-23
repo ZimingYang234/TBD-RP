@@ -1,7 +1,6 @@
 import {
   FX_LEVEL_UP_CHEST_MS,
   FX_LEVEL_UP_MS,
-  POWER_PER_LEVEL,
   RARITY_COLORS,
   RARITY_LABELS,
   type LevelUpPayload,
@@ -9,7 +8,6 @@ import {
 } from '@tbd/shared';
 import { itemHtml } from './art';
 import { fxReduced } from './combatFx';
-import { decimal } from './itemText';
 
 /** A tap or key right after it appears was meant for the game, not for the banner. */
 const MIN_OPEN_MS = 600;
@@ -34,8 +32,7 @@ export class LevelUpBanner {
     }
     const gains = [
       up.gains.hp > 0 ? `❤️ +${up.gains.hp} Vida` : '',
-      up.toLevel > up.fromLevel ? `⚔️ +${decimal((up.toLevel - up.fromLevel) * POWER_PER_LEVEL)} Poder` : '',
-      up.gains.atk > 0 ? `💪 +${up.gains.atk} Ataque` : '',
+      up.gains.atk > 0 ? `⚔️ +${up.gains.atk} Ataque` : '',
       up.gains.def > 0 ? `🛡️ +${up.gains.def} Defensa` : '',
     ].filter(Boolean);
     const el = document.createElement('div');

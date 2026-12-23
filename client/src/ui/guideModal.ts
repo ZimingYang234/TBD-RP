@@ -87,7 +87,7 @@ export class GuideModal {
 
   private stateKey(): string {
     const me = this.room?.players.find((p) => p.id === this.myId);
-    return [me?.discovered, this.room?.visitedRegions, this.room?.keyPieces].map((l) => (l ?? []).length).join(':') + `:${me?.collectionClaimed ?? 0}:${me?.equippedWeaponId}:${me?.equippedArmorId}:${me?.equippedAmuletId}:${JSON.stringify(me?.itemUpgrades ?? {})}`;
+    return [me?.discovered, this.room?.visitedRegions, this.room?.keyPieces].map((l) => (l ?? []).length).join(':') + `:${me?.collectionClaimed ?? 0}`;
   }
 
   private card(id: string): GuideCard | undefined {
@@ -296,7 +296,6 @@ export class GuideModal {
           <button type="button" class="btn btn-sm btn-secondary" id="gb-detail-close" aria-label="Cerrar la carta">✕</button>
         </div>
         ${c.chips.length > 0 ? `<div class="gb-chips">${c.chips.map((x) => `<span class="gb-chip" title="${esc(x.title)}"><small>${esc(x.title)}</small>${x.icon} ${esc(x.text)}</span>`).join('')}</div>` : ''}
-        ${c.bars ?? ''}
         ${c.lines.map((l) => `<p>${esc(l)}</p>`).join('')}
         ${
           links.length > 0

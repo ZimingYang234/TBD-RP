@@ -51,8 +51,6 @@ export interface TreeSkill {
   rarity: ItemRarity;
   /** One line, max 70 characters once filled. {dmg}, {bonus}, {heal}... come from the rank. */
   text: string;
-  /** Phase 40: signature extra of a Legendario, in words (a second line under `text`). */
-  extra?: string;
   cooldown: number;
   target: TreeTarget;
   ranks: TreeRank[];
@@ -76,18 +74,6 @@ export interface TreeSkill {
   pierce?: boolean;
   /** Always counts as hitting the enemy's weakness. */
   sureWeak?: boolean;
-  /** Phase 35: a spell or a shot from far away: it does not touch the fire of Suelo Ardiente. */
-  ranged?: boolean;
-  /** Phase 36: a scroll that only the captains of this world (hub id) drop. */
-  world?: string;
-  /** Phase 40: takes the Escudo of each enemy away before hitting. */
-  breakShield?: boolean;
-  /** Turns of its Quemadura, when they are not the usual ones. */
-  burnTurns?: number;
-  /** Statuses for 1 turn on the enemy hit, or on all of them when the skill has no single target. */
-  curse?: StatusKind[];
-  /** Ready again at once, once per fight: when it kills its target or when the gamble is won. */
-  refund?: 'kill' | 'win';
   /** Winning the gamble also raises the Suerte streak. */
   streak?: boolean;
 }
@@ -138,416 +124,391 @@ export const TREE_SKILLS: TreeSkill[] = [
   // ------------------------------------------------------------------ Caballero
   {
     id: 'knight_slash', subclass: 'knight', path: 0, tier: 1, name: 'Tajo del Rey', emoji: '⚔️', rarity: 'comun',
-    text: 'Tajo que nunca falla: {dmg} de daño.', cooldown: 4, target: 'enemy',
-    ranks: three({ dmg: 1.5 }, { dmg: 1.6 }, { dmg: 1.75 }),
+    text: 'Tajo que nunca falla: {dmg} de daño.', cooldown: 3, target: 'enemy',
+    ranks: three({ dmg: 1.3 }, { dmg: 1.4 }, { dmg: 1.5 }),
   },
   {
     id: 'knight_punish', subclass: 'knight', path: 0, tier: 2, name: 'Castigo', emoji: '🔨', rarity: 'raro',
     text: '{dmg} de daño. +{bonus} si el enemigo apunta a un aliado.', cooldown: 4, target: 'enemy', bonusIf: 'aims-ally',
-    ranks: three({ dmg: 1.7, bonus: 0.2 }, { dmg: 1.8, bonus: 0.25 }, { dmg: 1.9, bonus: 0.25 }),
+    ranks: three({ dmg: 1.5, bonus: 0.2 }, { dmg: 1.6, bonus: 0.25 }, { dmg: 1.7, bonus: 0.25 }),
   },
   {
     id: 'knight_judgement', subclass: 'knight', path: 0, tier: 3, name: 'Juicio Real', emoji: '👑', rarity: 'legendario',
-    text: '{dmg} de daño y {chance} de dejarlo Aturdido.', cooldown: 5, breakShield: true, target: 'enemy', inflict: ['stun'],
-    extra: 'Además quita el Escudo del objetivo antes de golpear.',
-    ranks: three({ dmg: 2.6, chance: 0.4 }, { dmg: 2.85, chance: 0.45 }, { dmg: 3.1, chance: 0.55 }),
+    text: '{dmg} de daño y {chance} de dejarlo Aturdido.', cooldown: 7, target: 'enemy', inflict: ['stun'],
+    ranks: three({ dmg: 2, chance: 0.25 }, { dmg: 2.15, chance: 0.3 }, { dmg: 2.3, chance: 0.4 }),
   },
   {
     id: 'knight_guard', subclass: 'knight', path: 1, tier: 1, name: 'Guardia Firme', emoji: '🛡️', rarity: 'comun',
     text: 'Ganas un Escudo del {shield} de tu vida y te defiendes.', cooldown: 4, target: 'self', grant: ['shield'], guard: true,
-    ranks: three({ shield: 0.12 }, { shield: 0.15 }, { shield: 0.18 }),
+    ranks: three({ shield: 0.1 }, { shield: 0.13 }, { shield: 0.16 }),
   },
   {
     id: 'knight_wall', subclass: 'knight', path: 1, tier: 2, name: 'Muro de Escudos', emoji: '🏰', rarity: 'epico', exclusive: true,
     text: 'Todo el grupo gana un Escudo del {shield} de su vida.', cooldown: 5, target: 'party', grant: ['shield'],
-    ranks: three({ shield: 0.11 }, { shield: 0.14 }, { shield: 0.16 }),
+    ranks: three({ shield: 0.08 }, { shield: 0.1 }, { shield: 0.12 }),
   },
   {
     id: 'knight_bastion', subclass: 'knight', path: 1, tier: 3, name: 'Último Bastión', emoji: '🏛️', rarity: 'legendario',
-    text: 'El grupo se defiende y gana un Escudo del {shield}.', cooldown: 5, cleanse: true, target: 'party', grant: ['shield'], guard: true,
-    extra: 'Además quita los estados malos al grupo.',
-    ranks: three({ shield: 0.21 }, { shield: 0.26 }, { shield: 0.3 }),
+    text: 'El grupo se defiende y gana un Escudo del {shield}.', cooldown: 8, target: 'party', grant: ['shield'], guard: true,
+    ranks: three({ shield: 0.14 }, { shield: 0.17 }, { shield: 0.2 }),
   },
   {
     id: 'knight_rally', subclass: 'knight', path: 2, tier: 1, name: '¡A Formar!', emoji: '📯', rarity: 'comun',
     text: 'Cura un {heal} al grupo y llena +{duo} de la barra Dúo.', cooldown: 4, target: 'party',
-    ranks: three({ heal: 0.08, duo: 8 }, { heal: 0.1, duo: 10 }, { heal: 0.13, duo: 12 }),
+    ranks: three({ heal: 0.07, duo: 8 }, { heal: 0.09, duo: 10 }, { heal: 0.11, duo: 12 }),
   },
   {
     id: 'knight_charge', subclass: 'knight', path: 2, tier: 2, name: 'Grito de Carga', emoji: '🚩', rarity: 'raro', exclusive: true,
-    text: 'Furia al grupo ({turns}) y +{duo} a la barra Dúo.', cooldown: 4, target: 'party', grant: ['fury'],
-    ranks: three({ turns: 2, duo: 10 }, { turns: 2, duo: 15 }, { turns: 3, duo: 15 }),
+    text: 'Furia al grupo ({turns}) y +{duo} a la barra Dúo.', cooldown: 6, target: 'party', grant: ['fury'],
+    ranks: three({ turns: 1, duo: 5 }, { turns: 1, duo: 12 }, { turns: 2, duo: 12 }),
   },
   {
     id: 'knight_banner', subclass: 'knight', path: 2, tier: 3, name: 'Estandarte del Rey', emoji: '🏴', rarity: 'legendario',
-    text: 'Furia al grupo ({turns}) y cura un {heal} de vida.', cooldown: 5, target: 'party', grant: ['fury'],
-    extra: 'Además llena +15 de la barra Dúo.',
-    ranks: three({ turns: 3, heal: 0.18, duo: 15 }, { turns: 3, heal: 0.26, duo: 15 }, { turns: 3, heal: 0.33, duo: 15 }),
+    text: 'Furia al grupo ({turns}) y cura un {heal} de vida.', cooldown: 8, target: 'party', grant: ['fury'],
+    ranks: three({ turns: 2, heal: 0.12 }, { turns: 2, heal: 0.17 }, { turns: 2, heal: 0.22 }),
   },
   // ------------------------------------------------------------------ Pícaro
   {
     id: 'rogue_stab', subclass: 'rogue', path: 0, tier: 1, name: 'Puñalada', emoji: '🗡️', rarity: 'comun',
-    text: 'Golpe rápido que nunca falla: {dmg} de daño.', cooldown: 4, target: 'enemy',
-    ranks: three({ dmg: 1.55 }, { dmg: 1.65 }, { dmg: 1.8 }),
+    text: 'Golpe rápido que nunca falla: {dmg} de daño.', cooldown: 3, target: 'enemy',
+    ranks: three({ dmg: 1.35 }, { dmg: 1.45 }, { dmg: 1.55 }),
   },
   {
     id: 'rogue_backstab', subclass: 'rogue', path: 0, tier: 2, name: 'Por la Espalda', emoji: '🌑', rarity: 'raro', exclusive: true,
     text: '{dmg} de daño. +{bonus} si el enemigo tiene algún estado.', cooldown: 4, target: 'enemy', bonusIf: 'has-status',
-    ranks: three({ dmg: 1.7, bonus: 0.2 }, { dmg: 1.8, bonus: 0.25 }, { dmg: 1.9, bonus: 0.25 }),
+    ranks: three({ dmg: 1.5, bonus: 0.2 }, { dmg: 1.6, bonus: 0.25 }, { dmg: 1.7, bonus: 0.25 }),
   },
   {
     id: 'rogue_execute', subclass: 'rogue', path: 0, tier: 3, name: 'Ejecución', emoji: '💀', rarity: 'legendario',
-    text: '{dmg} de daño. +{bonus} si le queda menos del 30% de vida.', cooldown: 5, refund: 'kill', target: 'enemy', bonusIf: 'low-hp',
-    extra: 'Si lo mata, se recarga al momento (1 vez por combate).',
-    ranks: three({ dmg: 2.6, bonus: 0.2 }, { dmg: 2.85, bonus: 0.25 }, { dmg: 3.1, bonus: 0.25 }),
+    text: '{dmg} de daño. +{bonus} si le queda menos del 30% de vida.', cooldown: 7, target: 'enemy', bonusIf: 'low-hp',
+    ranks: three({ dmg: 1.9, bonus: 0.2 }, { dmg: 2.05, bonus: 0.25 }, { dmg: 2.2, bonus: 0.25 }),
   },
   {
     id: 'rogue_venom', subclass: 'rogue', path: 1, tier: 1, name: 'Daga Venenosa', emoji: '🧪', rarity: 'comun',
     text: '{dmg} de daño y Veneno ({turns}).', cooldown: 4, target: 'enemy', inflict: ['poison'],
-    ranks: three({ dmg: 1.15, turns: 2 }, { dmg: 1.3, turns: 2 }, { dmg: 1.4, turns: 3 }),
+    ranks: three({ dmg: 1, turns: 2 }, { dmg: 1.15, turns: 2 }, { dmg: 1.2, turns: 3 }),
   },
   {
     id: 'rogue_cloud', subclass: 'rogue', path: 1, tier: 2, name: 'Nube Tóxica', emoji: '☁️', rarity: 'epico', exclusive: true,
-    text: '{dmg} de daño y Veneno ({turns}) a todos.', cooldown: 5, target: 'enemies', ranged: true, inflict: ['poison'],
-    ranks: three({ dmg: 0.52, turns: 2 }, { dmg: 0.69, turns: 2 }, { dmg: 0.81, turns: 2 }),
+    text: '{dmg} de daño y Veneno ({turns}) a todos.', cooldown: 5, target: 'enemies', inflict: ['poison'],
+    ranks: three({ dmg: 0.45, turns: 2 }, { dmg: 0.6, turns: 2 }, { dmg: 0.7, turns: 2 }),
   },
   {
     id: 'rogue_plague', subclass: 'rogue', path: 1, tier: 3, name: 'Plaga Final', emoji: '☠️', rarity: 'legendario',
-    text: '{dmg} de daño, Veneno y Débil ({turns}) a todos.', cooldown: 5, target: 'enemies', ranged: true, inflict: ['poison', 'weak', 'slow'],
-    extra: 'Además deja Lento a todos.',
-    ranks: three({ dmg: 1.2, turns: 3 }, { dmg: 1.35, turns: 3 }, { dmg: 1.5, turns: 3 }),
+    text: '{dmg} de daño, Veneno y Débil ({turns}) a todos.', cooldown: 8, target: 'enemies', inflict: ['poison', 'weak'],
+    ranks: three({ dmg: 0.8, turns: 2 }, { dmg: 0.9, turns: 2 }, { dmg: 0.95, turns: 3 }),
   },
   {
     id: 'rogue_coin', subclass: 'rogue', path: 2, tier: 1, name: 'Moneda Trucada', emoji: '🪙', rarity: 'comun',
-    text: '{win}: {dmg} de daño. Si no, {lose}.', cooldown: 4, target: 'enemy',
-    ranks: three({ win: 0.55, dmg: 2.05, lose: 0.81 }, { win: 0.6, dmg: 2.15, lose: 0.86 }, { win: 0.65, dmg: 2.2, lose: 0.92 }),
+    text: '{win}: {dmg} de daño. Si no, {lose}.', cooldown: 3, target: 'enemy',
+    ranks: three({ win: 0.55, dmg: 1.8, lose: 0.7 }, { win: 0.6, dmg: 1.85, lose: 0.75 }, { win: 0.65, dmg: 1.9, lose: 0.8 }),
   },
   {
     id: 'rogue_double', subclass: 'rogue', path: 2, tier: 2, name: 'Doble o Nada', emoji: '🎲', rarity: 'raro',
     text: '{win}: {dmg} de daño y sube tu racha de Suerte. Si no, {lose}.', cooldown: 4, target: 'enemy', streak: true,
-    ranks: three({ win: 0.6, dmg: 2.35, lose: 0.58 }, { win: 0.65, dmg: 2.4, lose: 0.58 }, { win: 0.7, dmg: 2.45, lose: 0.69 }),
+    ranks: three({ win: 0.6, dmg: 2.05, lose: 0.5 }, { win: 0.65, dmg: 2.1, lose: 0.5 }, { win: 0.7, dmg: 2.15, lose: 0.6 }),
   },
   {
     id: 'rogue_jackpot', subclass: 'rogue', path: 2, tier: 3, name: 'Premio Gordo', emoji: '🎰', rarity: 'legendario',
-    text: '{win}: {dmg} de daño y sube tu racha de Suerte. Si no, {lose}.', cooldown: 5, refund: 'win', target: 'enemy', streak: true,
-    extra: 'Si sale bien, se recarga al momento (1 vez por combate).',
-    ranks: three({ win: 0.65, dmg: 2.6, lose: 1.3 }, { win: 0.7, dmg: 2.85, lose: 1.4 }, { win: 0.75, dmg: 3.1, lose: 1.5 }),
+    text: '{win}: {dmg} de daño y sube tu racha de Suerte. Si no, {lose}.', cooldown: 8, target: 'enemy', streak: true,
+    ranks: three({ win: 0.6, dmg: 2.5, lose: 0.9 }, { win: 0.65, dmg: 2.6, lose: 1 }, { win: 0.7, dmg: 2.7, lose: 1.1 }),
   },
   // ------------------------------------------------------------------ Mago
   {
     id: 'mage_spark', subclass: 'mage', path: 0, tier: 1, name: 'Chispa', emoji: '🔥', rarity: 'comun',
-    text: '{dmg} de daño y Quemadura.', cooldown: 4, target: 'enemy', ranged: true, inflict: ['burn'],
-    ranks: three({ dmg: 1.15 }, { dmg: 1.25 }, { dmg: 1.4 }),
+    text: '{dmg} de daño y Quemadura.', cooldown: 3, target: 'enemy', inflict: ['burn'],
+    ranks: three({ dmg: 1 }, { dmg: 1.1 }, { dmg: 1.2 }),
   },
   {
     id: 'mage_detonate', subclass: 'mage', path: 0, tier: 2, name: 'Detonar', emoji: '💥', rarity: 'raro', exclusive: true,
-    text: '{dmg} de daño. +{bonus} si el enemigo está ardiendo.', cooldown: 4, target: 'enemy', ranged: true, bonusIf: 'burning',
-    ranks: three({ dmg: 1.6, bonus: 0.25 }, { dmg: 1.75, bonus: 0.3 }, { dmg: 1.85, bonus: 0.3 }),
+    text: '{dmg} de daño. +{bonus} si el enemigo está ardiendo.', cooldown: 4, target: 'enemy', bonusIf: 'burning',
+    ranks: three({ dmg: 1.4, bonus: 0.25 }, { dmg: 1.5, bonus: 0.3 }, { dmg: 1.6, bonus: 0.3 }),
   },
   {
     id: 'mage_meteor', subclass: 'mage', path: 0, tier: 3, name: 'Meteorito', emoji: '☄️', rarity: 'legendario',
-    text: '{dmg} de daño y Quemadura a todos los enemigos.', cooldown: 5, burnTurns: 3, target: 'enemies', ranged: true, inflict: ['burn'],
-    extra: 'Su Quemadura dura 3 turnos.',
-    ranks: three({ dmg: 1.2 }, { dmg: 1.35 }, { dmg: 1.5 }),
+    text: '{dmg} de daño y Quemadura a todos los enemigos.', cooldown: 8, target: 'enemies', inflict: ['burn'],
+    ranks: three({ dmg: 0.8 }, { dmg: 0.88 }, { dmg: 0.95 }),
   },
   {
     id: 'mage_shard', subclass: 'mage', path: 1, tier: 1, name: 'Esquirla', emoji: '🔹', rarity: 'comun',
-    text: '{dmg} de daño y Lento ({turns}).', cooldown: 4, target: 'enemy', ranged: true, inflict: ['slow'],
-    ranks: three({ dmg: 1.4, turns: 1 }, { dmg: 1.5, turns: 2 }, { dmg: 1.6, turns: 2 }),
+    text: '{dmg} de daño y Lento ({turns}).', cooldown: 3, target: 'enemy', inflict: ['slow'],
+    ranks: three({ dmg: 1.2, turns: 1 }, { dmg: 1.3, turns: 2 }, { dmg: 1.4, turns: 2 }),
   },
   {
     id: 'mage_prison', subclass: 'mage', path: 1, tier: 2, name: 'Prisión de Hielo', emoji: '🧊', rarity: 'epico', exclusive: true,
-    text: '{dmg} de daño y {chance} de dejarlo Congelado.', cooldown: 5, target: 'enemy', ranged: true, inflict: ['frozen'],
-    ranks: three({ dmg: 1.25, chance: 0.5 }, { dmg: 1.35, chance: 0.6 }, { dmg: 1.45, chance: 0.7 }),
+    text: '{dmg} de daño y {chance} de dejarlo Congelado.', cooldown: 6, target: 'enemy', inflict: ['frozen'],
+    ranks: three({ dmg: 0.8, chance: 0.5 }, { dmg: 0.9, chance: 0.6 }, { dmg: 1, chance: 0.7 }),
   },
   {
     id: 'mage_iceage', subclass: 'mage', path: 1, tier: 3, name: 'Era Glacial', emoji: '🌨️', rarity: 'legendario',
-    text: '{dmg} de daño a todos y {chance} de Congelar a cada uno.', cooldown: 5, curse: ['slow'], target: 'enemies', ranged: true, inflict: ['frozen'],
-    extra: 'Además deja Lento a todos 1 turno.',
-    ranks: three({ dmg: 1.2, chance: 0.45 }, { dmg: 1.35, chance: 0.55 }, { dmg: 1.5, chance: 0.65 }),
+    text: '{dmg} de daño a todos y {chance} de Congelar a cada uno.', cooldown: 9, target: 'enemies', inflict: ['frozen'],
+    ranks: three({ dmg: 0.6, chance: 0.3 }, { dmg: 0.7, chance: 0.4 }, { dmg: 0.8, chance: 0.5 }),
   },
   {
     id: 'mage_barrier', subclass: 'mage', path: 2, tier: 1, name: 'Barrera Arcana', emoji: '🔮', rarity: 'comun',
     text: 'Escudo del {shield} al aliado con menos vida (o a ti).', cooldown: 4, target: 'weakest', grant: ['shield'],
-    ranks: three({ shield: 0.14 }, { shield: 0.17 }, { shield: 0.21 }),
+    ranks: three({ shield: 0.12 }, { shield: 0.15 }, { shield: 0.18 }),
   },
   {
     id: 'mage_light', subclass: 'mage', path: 2, tier: 2, name: 'Luz Sanadora', emoji: '✨', rarity: 'raro',
     text: 'Cura un {heal} al más herido y le quita los estados malos.', cooldown: 5, target: 'weakest', cleanse: true,
-    ranks: three({ heal: 0.25 }, { heal: 0.31 }, { heal: 0.37 }),
+    ranks: three({ heal: 0.22 }, { heal: 0.27 }, { heal: 0.32 }),
   },
   {
     id: 'mage_time', subclass: 'mage', path: 2, tier: 3, name: 'Tiempo Robado', emoji: '⏳', rarity: 'legendario',
-    text: 'Recargas del grupo -{cdCut} y cura un {heal} de vida.', cooldown: 5, curse: ['slow'], target: 'party',
-    extra: 'Además deja Lento a todos los enemigos 1 turno.',
-    ranks: three({ cdCut: 1, heal: 0.15 }, { cdCut: 2, heal: 0.15 }, { cdCut: 2, heal: 0.24 }),
+    text: 'Recargas del grupo -{cdCut} y cura un {heal} de vida.', cooldown: 8, target: 'party',
+    ranks: three({ cdCut: 1, heal: 0.1 }, { cdCut: 2, heal: 0.1 }, { cdCut: 2, heal: 0.16 }),
   },
   // ------------------------------------------------------------------ Explorador
   {
     id: 'explorer_shot', subclass: 'explorer', path: 0, tier: 1, name: 'Flecha Precisa', emoji: '🏹', rarity: 'comun',
-    text: '{dmg} de daño. Ignora la Defensa.', cooldown: 4, target: 'enemy', ranged: true, pierce: true,
-    ranks: three({ dmg: 1.4 }, { dmg: 1.5 }, { dmg: 1.6 }),
+    text: '{dmg} de daño. Ignora la Defensa.', cooldown: 3, target: 'enemy', pierce: true,
+    ranks: three({ dmg: 1.2 }, { dmg: 1.3 }, { dmg: 1.4 }),
   },
   {
     id: 'explorer_hawk', subclass: 'explorer', path: 0, tier: 2, name: 'Ojo de Halcón', emoji: '🦅', rarity: 'raro', exclusive: true,
-    text: '{dmg} de daño. Siempre da en el punto débil.', cooldown: 4, target: 'enemy', ranged: true, sureWeak: true,
-    ranks: three({ dmg: 1.4 }, { dmg: 1.5 }, { dmg: 1.6 }),
+    text: '{dmg} de daño. Siempre da en el punto débil.', cooldown: 5, target: 'enemy', sureWeak: true,
+    ranks: three({ dmg: 1.2 }, { dmg: 1.3 }, { dmg: 1.4 }),
   },
   {
     id: 'explorer_star', subclass: 'explorer', path: 0, tier: 3, name: 'Flecha Celestial', emoji: '🌠', rarity: 'legendario',
-    text: '{dmg} de daño. Ignora la Defensa y da en el punto débil.', cooldown: 5, breakShield: true, target: 'enemy', ranged: true, pierce: true, sureWeak: true,
-    extra: 'Además quita el Escudo del objetivo antes de golpear.',
-    ranks: three({ dmg: 2.6 }, { dmg: 2.85 }, { dmg: 3.1 }),
+    text: '{dmg} de daño. Ignora la Defensa y da en el punto débil.', cooldown: 8, target: 'enemy', pierce: true, sureWeak: true,
+    ranks: three({ dmg: 1.4 }, { dmg: 1.5 }, { dmg: 1.65 }),
   },
   {
     id: 'explorer_snare', subclass: 'explorer', path: 1, tier: 1, name: 'Lazo de Caza', emoji: '🪢', rarity: 'comun',
-    text: '{dmg} de daño y Lento ({turns}).', cooldown: 4, target: 'enemy', ranged: true, inflict: ['slow'],
-    ranks: three({ dmg: 1.4, turns: 1 }, { dmg: 1.5, turns: 2 }, { dmg: 1.6, turns: 2 }),
+    text: '{dmg} de daño y Lento ({turns}).', cooldown: 4, target: 'enemy', inflict: ['slow'],
+    ranks: three({ dmg: 1.2, turns: 1 }, { dmg: 1.3, turns: 2 }, { dmg: 1.4, turns: 2 }),
   },
   {
     id: 'explorer_rain', subclass: 'explorer', path: 1, tier: 2, name: 'Lluvia de Flechas', emoji: '🌧️', rarity: 'epico', exclusive: true,
-    text: '{dmg} de daño a todos los enemigos.', cooldown: 5, target: 'enemies', ranged: true,
-    ranks: three({ dmg: 0.69 }, { dmg: 0.76 }, { dmg: 0.83 }),
+    text: '{dmg} de daño a todos los enemigos.', cooldown: 5, target: 'enemies',
+    ranks: three({ dmg: 0.6 }, { dmg: 0.66 }, { dmg: 0.72 }),
   },
   {
     id: 'explorer_prey', subclass: 'explorer', path: 1, tier: 3, name: 'Presa Marcada', emoji: '🎯', rarity: 'legendario',
-    text: '{dmg} de daño. +{bonus} si el enemigo tiene algún estado.', cooldown: 5, curse: ['weak'], target: 'enemy', ranged: true, bonusIf: 'has-status',
-    extra: 'Además deja Débil a la presa 1 turno.',
-    ranks: three({ dmg: 2.6, bonus: 0.25 }, { dmg: 2.85, bonus: 0.3 }, { dmg: 3.1, bonus: 0.3 }),
+    text: '{dmg} de daño. +{bonus} si el enemigo tiene algún estado.', cooldown: 7, target: 'enemy', bonusIf: 'has-status',
+    ranks: three({ dmg: 2, bonus: 0.25 }, { dmg: 2.15, bonus: 0.3 }, { dmg: 2.3, bonus: 0.3 }),
   },
   {
     id: 'explorer_step', subclass: 'explorer', path: 2, tier: 1, name: 'Paso de Viento', emoji: '🍃', rarity: 'comun',
-    text: '{dmg} de daño. Próxima triple esquiva: {dodge}.', cooldown: 4, target: 'enemy', ranged: true,
-    ranks: three({ dmg: 1.05, dodge: 1 }, { dmg: 1.2, dodge: 1 }, { dmg: 1.4, dodge: 1 }),
+    text: '{dmg} de daño. Próxima triple esquiva: {dodge}.', cooldown: 4, target: 'enemy',
+    ranks: three({ dmg: 0.9, dodge: 1 }, { dmg: 1.05, dodge: 1 }, { dmg: 1.2, dodge: 1 }),
   },
   {
     id: 'explorer_camo', subclass: 'explorer', path: 2, tier: 2, name: 'Camuflaje', emoji: '🦎', rarity: 'raro',
     text: 'Escudo del {shield}. Próxima triple esquiva: {dodge}.', cooldown: 5, target: 'self', grant: ['shield'],
-    ranks: three({ shield: 0.12, dodge: 1 }, { shield: 0.15, dodge: 1 }, { shield: 0.18, dodge: 1 }),
+    ranks: three({ shield: 0.1, dodge: 1 }, { shield: 0.13, dodge: 1 }, { shield: 0.16, dodge: 1 }),
   },
   {
     id: 'explorer_gale', subclass: 'explorer', path: 2, tier: 3, name: 'Ojo del Huracán', emoji: '🌀', rarity: 'legendario',
-    text: '{dmg} de daño a todos. Próxima triple esquiva: {dodge}.', cooldown: 5, self: true, grant: ['shield'], target: 'enemies', ranged: true,
-    extra: 'Además ganas un Escudo del 10% de tu vida.',
-    ranks: three({ dmg: 1.2, dodge: 1, shield: 0.1 }, { dmg: 1.35, dodge: 2, shield: 0.1 }, { dmg: 1.5, dodge: 2, shield: 0.1 }),
+    text: '{dmg} de daño a todos. Próxima triple esquiva: {dodge}.', cooldown: 8, target: 'enemies',
+    ranks: three({ dmg: 0.75, dodge: 1 }, { dmg: 0.8, dodge: 2 }, { dmg: 0.9, dodge: 2 }),
   },
   // ------------------------------------------------------------------ Invocador
   {
     id: 'summoner_call', subclass: 'summoner', path: 0, tier: 1, name: 'Llamar al Espíritu', emoji: '👻', rarity: 'comun',
-    text: '{dmg} de daño y tu espíritu golpea {spirits}.', cooldown: 4, target: 'enemy', ranged: true,
-    ranks: three({ dmg: 0.92, spirits: 1 }, { dmg: 1.05, spirits: 1 }, { dmg: 1.15, spirits: 1 }),
+    text: '{dmg} de daño y tu espíritu golpea {spirits}.', cooldown: 3, target: 'enemy',
+    ranks: three({ dmg: 0.8, spirits: 1 }, { dmg: 0.9, spirits: 1 }, { dmg: 1, spirits: 1 }),
   },
   {
     id: 'summoner_pack', subclass: 'summoner', path: 0, tier: 2, name: 'Manada Espectral', emoji: '🐺', rarity: 'epico', exclusive: true,
-    text: '{dmg} de daño y tu espíritu golpea {spirits}.', cooldown: 5, target: 'enemy', ranged: true,
-    ranks: three({ dmg: 0.8, spirits: 2 }, { dmg: 1, spirits: 2 }, { dmg: 1.2, spirits: 2 }),
+    text: '{dmg} de daño y tu espíritu golpea {spirits}.', cooldown: 5, target: 'enemy',
+    ranks: three({ dmg: 0.6, spirits: 2 }, { dmg: 0.8, spirits: 2 }, { dmg: 0.95, spirits: 2 }),
   },
   {
     id: 'summoner_avatar', subclass: 'summoner', path: 0, tier: 3, name: 'Gran Espíritu', emoji: '🦌', rarity: 'legendario',
-    text: '{dmg} de daño y tu espíritu golpea {spirits}.', cooldown: 5, self: true, grant: ['shield'], target: 'enemy', ranged: true,
-    extra: 'Además ganas un Escudo del 10% de tu vida.',
-    ranks: three({ dmg: 2.6, spirits: 3, shield: 0.1 }, { dmg: 2.85, spirits: 3, shield: 0.1 }, { dmg: 3.1, spirits: 3, shield: 0.1 }),
+    text: '{dmg} de daño y tu espíritu golpea {spirits}.', cooldown: 8, target: 'enemy',
+    ranks: three({ dmg: 0.6, spirits: 3 }, { dmg: 0.9, spirits: 3 }, { dmg: 1.2, spirits: 3 }),
   },
   {
     id: 'summoner_roots', subclass: 'summoner', path: 1, tier: 1, name: 'Raíces', emoji: '🌿', rarity: 'comun',
-    text: '{dmg} de daño y Débil ({turns}).', cooldown: 4, target: 'enemy', ranged: true, inflict: ['weak'],
-    ranks: three({ dmg: 1.15, turns: 1 }, { dmg: 1.25, turns: 2 }, { dmg: 1.4, turns: 2 }),
+    text: '{dmg} de daño y Débil ({turns}).', cooldown: 4, target: 'enemy', inflict: ['weak'],
+    ranks: three({ dmg: 1, turns: 1 }, { dmg: 1.1, turns: 2 }, { dmg: 1.2, turns: 2 }),
   },
   {
     id: 'summoner_spring', subclass: 'summoner', path: 1, tier: 2, name: 'Manantial', emoji: '⛲', rarity: 'raro', exclusive: true,
     text: 'Cura un {heal} al grupo y le da Regeneración ({turns}).', cooldown: 6, target: 'party', grant: ['regen'],
-    ranks: three({ heal: 0.07, turns: 2 }, { heal: 0.1, turns: 2 }, { heal: 0.12, turns: 3 }),
+    ranks: three({ heal: 0.06, turns: 2 }, { heal: 0.09, turns: 2 }, { heal: 0.1, turns: 3 }),
   },
   {
     id: 'summoner_tree', subclass: 'summoner', path: 1, tier: 3, name: 'Árbol de la Vida', emoji: '🌲', rarity: 'legendario',
-    text: 'Cura un {heal} al grupo y le quita los estados malos.', cooldown: 5, grant: ['regen'], target: 'party', cleanse: true,
-    extra: 'Además da Regeneración al grupo 2 turnos.',
-    ranks: three({ heal: 0.33, turns: 2 }, { heal: 0.41, turns: 2 }, { heal: 0.48, turns: 2 }),
+    text: 'Cura un {heal} al grupo y le quita los estados malos.', cooldown: 8, target: 'party', cleanse: true,
+    ranks: three({ heal: 0.22 }, { heal: 0.27 }, { heal: 0.32 }),
   },
   {
     id: 'summoner_moon', subclass: 'summoner', path: 2, tier: 1, name: 'Rayo de Luna', emoji: '🌙', rarity: 'comun',
-    text: '{dmg} de daño. Siempre da en el punto débil.', cooldown: 4, target: 'enemy', ranged: true, sureWeak: true,
-    ranks: three({ dmg: 1.1 }, { dmg: 1.2 }, { dmg: 1.3 }),
+    text: '{dmg} de daño. Siempre da en el punto débil.', cooldown: 4, target: 'enemy', sureWeak: true,
+    ranks: three({ dmg: 0.95 }, { dmg: 1.05 }, { dmg: 1.15 }),
   },
   {
     id: 'summoner_veil', subclass: 'summoner', path: 2, tier: 2, name: 'Velo Lunar', emoji: '🌫️', rarity: 'epico',
     text: 'Escudo del {shield} al grupo. Tu triple esquiva: {dodge}.', cooldown: 5, target: 'party', grant: ['shield'],
-    ranks: three({ shield: 0.08, dodge: 1 }, { shield: 0.1, dodge: 1 }, { shield: 0.13, dodge: 1 }),
+    ranks: three({ shield: 0.07, dodge: 1 }, { shield: 0.09, dodge: 1 }, { shield: 0.11, dodge: 1 }),
   },
   {
     id: 'summoner_fullmoon', subclass: 'summoner', path: 2, tier: 3, name: 'Luna Llena', emoji: '🌕', rarity: 'legendario',
-    text: '{dmg} de daño a todos y {chance} de Aturdir a cada uno.', cooldown: 5, target: 'enemies', ranged: true, inflict: ['stun'],
-    extra: 'Además tu próxima triple esquiva suma 1 perfecta.',
-    ranks: three({ dmg: 1.2, chance: 0.45, dodge: 1 }, { dmg: 1.35, chance: 0.55, dodge: 1 }, { dmg: 1.5, chance: 0.65, dodge: 1 }),
+    text: '{dmg} de daño a todos y {chance} de Aturdir a cada uno.', cooldown: 9, target: 'enemies', inflict: ['stun'],
+    ranks: three({ dmg: 0.6, chance: 0.3 }, { dmg: 0.7, chance: 0.4 }, { dmg: 0.8, chance: 0.5 }),
   },
   // ------------------------------------------------------------------ Bailarín
   {
     id: 'dancer_twirl', subclass: 'dancer', path: 0, tier: 1, name: 'Giro Cortante', emoji: '💃', rarity: 'comun',
     text: '{dmg} de daño a todos los enemigos.', cooldown: 4, target: 'enemies',
-    ranks: three({ dmg: 0.52 }, { dmg: 0.58 }, { dmg: 0.63 }),
+    ranks: three({ dmg: 0.45 }, { dmg: 0.5 }, { dmg: 0.55 }),
   },
   {
     id: 'dancer_step', subclass: 'dancer', path: 0, tier: 2, name: 'Paso Mortal', emoji: '👠', rarity: 'raro', exclusive: true,
     text: '{dmg} de daño. +{bonus} si tu última triple esquiva dio 2+ perfectas.', cooldown: 4, target: 'enemy', bonusIf: 'dodged',
-    ranks: three({ dmg: 1.7, bonus: 0.2 }, { dmg: 1.8, bonus: 0.25 }, { dmg: 1.9, bonus: 0.25 }),
+    ranks: three({ dmg: 1.5, bonus: 0.2 }, { dmg: 1.6, bonus: 0.25 }, { dmg: 1.7, bonus: 0.25 }),
   },
   {
     id: 'dancer_cuts', subclass: 'dancer', path: 0, tier: 3, name: 'Mil Cortes', emoji: '🎇', rarity: 'legendario',
-    text: '{dmg} de daño. Ignora la Defensa.', cooldown: 5, target: 'enemy', pierce: true,
-    extra: 'Además tu próxima triple esquiva suma 1 perfecta.',
-    ranks: three({ dmg: 2.6, dodge: 1 }, { dmg: 2.85, dodge: 1 }, { dmg: 3.1, dodge: 1 }),
+    text: '{dmg} de daño. Ignora la Defensa.', cooldown: 8, target: 'enemy', pierce: true,
+    ranks: three({ dmg: 2.1 }, { dmg: 2.3 }, { dmg: 2.5 }),
   },
   {
     id: 'dancer_beat', subclass: 'dancer', path: 1, tier: 1, name: 'Compás', emoji: '🎵', rarity: 'comun',
     text: 'Te curas un {heal}. Próxima triple esquiva: {dodge}.', cooldown: 4, target: 'self',
-    ranks: three({ heal: 0.09, dodge: 1 }, { heal: 0.13, dodge: 1 }, { heal: 0.16, dodge: 1 }),
+    ranks: three({ heal: 0.08, dodge: 1 }, { heal: 0.11, dodge: 1 }, { heal: 0.14, dodge: 1 }),
   },
   {
     id: 'dancer_riposte', subclass: 'dancer', path: 1, tier: 2, name: 'Contragolpe', emoji: '🤺', rarity: 'epico', exclusive: true,
     text: 'Triple esquiva: {dodge}. Si sale perfecta, devuelves {riposte}.', cooldown: 5, target: 'self',
-    ranks: three({ dodge: 1, riposte: 1.6 }, { dodge: 1, riposte: 1.95 }, { dodge: 1, riposte: 2.3 }),
+    ranks: three({ dodge: 1, riposte: 1.4 }, { dodge: 1, riposte: 1.7 }, { dodge: 1, riposte: 2 }),
   },
   {
     id: 'dancer_perfect', subclass: 'dancer', path: 1, tier: 3, name: 'Danza Perfecta', emoji: '🌟', rarity: 'legendario',
-    text: '{dmg} de daño. Esquiva: {dodge}. Si es perfecta, devuelves {riposte}.', cooldown: 5, self: true, target: 'enemy',
-    extra: 'Además te curas un 8% de tu vida.',
-    ranks: three({ dmg: 2.6, dodge: 1, riposte: 1.8, heal: 0.08 }, { dmg: 2.85, dodge: 2, riposte: 1.95, heal: 0.08 }, { dmg: 3.1, dodge: 2, riposte: 2.25, heal: 0.08 }),
+    text: '{dmg} de daño. Esquiva: {dodge}. Si es perfecta, devuelves {riposte}.', cooldown: 8, target: 'enemy',
+    ranks: three({ dmg: 1.2, dodge: 1, riposte: 1.2 }, { dmg: 1.3, dodge: 2, riposte: 1.3 }, { dmg: 1.5, dodge: 2, riposte: 1.5 }),
   },
   {
     id: 'dancer_ovation', subclass: 'dancer', path: 2, tier: 1, name: 'Ovación', emoji: '👏', rarity: 'comun',
     text: 'Cura un {heal} al grupo y llena +{duo} de la barra Dúo.', cooldown: 4, target: 'party',
-    ranks: three({ heal: 0.06, duo: 10 }, { heal: 0.08, duo: 13 }, { heal: 0.1, duo: 16 }),
+    ranks: three({ heal: 0.05, duo: 10 }, { heal: 0.07, duo: 13 }, { heal: 0.09, duo: 16 }),
   },
   {
     id: 'dancer_fan', subclass: 'dancer', path: 2, tier: 2, name: 'Abanico Cegador', emoji: '🪭', rarity: 'raro',
     text: '{dmg} de daño y Débil ({turns}) a todos.', cooldown: 5, target: 'enemies', inflict: ['weak'],
-    ranks: three({ dmg: 0.46, turns: 1 }, { dmg: 0.58, turns: 2 }, { dmg: 0.69, turns: 2 }),
+    ranks: three({ dmg: 0.4, turns: 1 }, { dmg: 0.5, turns: 2 }, { dmg: 0.6, turns: 2 }),
   },
   {
     id: 'dancer_show', subclass: 'dancer', path: 2, tier: 3, name: 'Gran Función', emoji: '🎭', rarity: 'legendario',
-    text: 'Furia al grupo ({turns}) y recargas del grupo -{cdCut}.', cooldown: 5, target: 'party', grant: ['fury'],
-    extra: 'Además llena +15 de la barra Dúo.',
-    ranks: three({ turns: 2, cdCut: 1, duo: 15 }, { turns: 3, cdCut: 1, duo: 15 }, { turns: 3, cdCut: 2, duo: 15 }),
+    text: 'Furia al grupo ({turns}) y recargas del grupo -{cdCut}.', cooldown: 8, target: 'party', grant: ['fury'],
+    ranks: three({ turns: 1, cdCut: 1 }, { turns: 2, cdCut: 1 }, { turns: 2, cdCut: 2 }),
   },
   // ------------------------------------------------------------------ Guardián
   {
     id: 'guardian_lend', subclass: 'guardian', path: 0, tier: 1, name: 'Escudo Prestado', emoji: '🤲', rarity: 'comun',
     text: 'Escudo del {shield} al más herido, que se defiende.', cooldown: 4, target: 'weakest', grant: ['shield'], guard: true,
-    ranks: three({ shield: 0.12 }, { shield: 0.15 }, { shield: 0.18 }),
+    ranks: three({ shield: 0.1 }, { shield: 0.13 }, { shield: 0.16 }),
   },
   {
     id: 'guardian_ironwall', subclass: 'guardian', path: 0, tier: 2, name: 'Muralla de Hierro', emoji: '🧱', rarity: 'epico', exclusive: true,
     text: 'Todo el grupo gana un Escudo del {shield} de su vida.', cooldown: 5, target: 'party', grant: ['shield'],
-    ranks: three({ shield: 0.12 }, { shield: 0.15 }, { shield: 0.17 }),
+    ranks: three({ shield: 0.09 }, { shield: 0.11 }, { shield: 0.13 }),
   },
   {
     id: 'guardian_fortress', subclass: 'guardian', path: 0, tier: 3, name: 'Fortaleza Enana', emoji: '⛰️', rarity: 'legendario',
-    text: 'Escudo del {shield} y Regeneración ({turns}) al grupo.', cooldown: 5, guard: true, target: 'party', grant: ['shield', 'regen'],
-    extra: 'Además todo el grupo se defiende.',
-    ranks: three({ shield: 0.21, turns: 3 }, { shield: 0.26, turns: 3 }, { shield: 0.3, turns: 3 }),
+    text: 'Escudo del {shield} y Regeneración ({turns}) al grupo.', cooldown: 8, target: 'party', grant: ['shield', 'regen'],
+    ranks: three({ shield: 0.14, turns: 2 }, { shield: 0.17, turns: 2 }, { shield: 0.2, turns: 3 }),
   },
   {
     id: 'guardian_bash', subclass: 'guardian', path: 1, tier: 1, name: 'Golpe de Escudo', emoji: '🔰', rarity: 'comun',
     text: '{dmg} de daño y ganas un Escudo del {shield}.', cooldown: 4, target: 'enemy', self: true, grant: ['shield'],
-    ranks: three({ dmg: 1.25, shield: 0.06 }, { dmg: 1.4, shield: 0.07 }, { dmg: 1.5, shield: 0.09 }),
+    ranks: three({ dmg: 1.1, shield: 0.05 }, { dmg: 1.2, shield: 0.06 }, { dmg: 1.3, shield: 0.08 }),
   },
   {
     id: 'guardian_dare', subclass: 'guardian', path: 1, tier: 2, name: 'Desafío', emoji: '📢', rarity: 'raro', exclusive: true,
     text: 'Todos te atacan hasta tu turno. Ganas un Escudo del {shield}.', cooldown: 6, target: 'self', grant: ['shield'], taunt: true,
-    ranks: three({ shield: 0.09 }, { shield: 0.13 }, { shield: 0.16 }),
+    ranks: three({ shield: 0.08 }, { shield: 0.11 }, { shield: 0.14 }),
   },
   {
     id: 'guardian_king', subclass: 'guardian', path: 1, tier: 3, name: 'Rey de la Montaña', emoji: '🏔️', rarity: 'legendario',
-    text: 'Todos te atacan. Escudo del {shield} y devuelves un {reflect}.', cooldown: 5, curse: ['weak'], target: 'self', grant: ['shield'], taunt: true,
-    extra: 'Además deja Débil a todos los enemigos 1 turno.',
-    ranks: three({ shield: 0.21, reflect: 0.3 }, { shield: 0.26, reflect: 0.4 }, { shield: 0.3, reflect: 0.5 }),
+    text: 'Todos te atacan. Escudo del {shield} y devuelves un {reflect}.', cooldown: 8, target: 'self', grant: ['shield'], taunt: true,
+    ranks: three({ shield: 0.14, reflect: 0.3 }, { shield: 0.17, reflect: 0.4 }, { shield: 0.2, reflect: 0.5 }),
   },
   {
     id: 'guardian_tremor', subclass: 'guardian', path: 2, tier: 1, name: 'Temblor', emoji: '🪨', rarity: 'comun',
     text: '{dmg} de daño y Lento ({turns}) a todos.', cooldown: 4, target: 'enemies', inflict: ['slow'],
-    ranks: three({ dmg: 0.46, turns: 1 }, { dmg: 0.52, turns: 1 }, { dmg: 0.58, turns: 2 }),
+    ranks: three({ dmg: 0.4, turns: 1 }, { dmg: 0.45, turns: 1 }, { dmg: 0.5, turns: 2 }),
   },
   {
     id: 'guardian_ram', subclass: 'guardian', path: 2, tier: 2, name: 'Embestida', emoji: '🐏', rarity: 'raro',
     text: '{dmg} de daño. +{bonus} si tienes un Escudo.', cooldown: 4, target: 'enemy', bonusIf: 'shielded',
-    ranks: three({ dmg: 1.7, bonus: 0.2 }, { dmg: 1.8, bonus: 0.25 }, { dmg: 1.9, bonus: 0.25 }),
+    ranks: three({ dmg: 1.5, bonus: 0.2 }, { dmg: 1.6, bonus: 0.25 }, { dmg: 1.7, bonus: 0.25 }),
   },
   {
     id: 'guardian_rockfall', subclass: 'guardian', path: 2, tier: 3, name: 'Caída de la Montaña', emoji: '🌋', rarity: 'legendario',
-    text: '{dmg} de daño y Débil ({turns}). Te defiendes.', cooldown: 5, target: 'enemy', inflict: ['weak'], self: true, grant: ['shield'], guard: true,
-    extra: 'Además ganas un Escudo del 10% de tu vida.',
-    ranks: three({ dmg: 2.6, turns: 2, shield: 0.1 }, { dmg: 2.85, turns: 3, shield: 0.1 }, { dmg: 3.1, turns: 3, shield: 0.1 }),
+    text: '{dmg} de daño y Débil ({turns}). Te defiendes.', cooldown: 8, target: 'enemy', inflict: ['weak'], self: true, guard: true,
+    ranks: three({ dmg: 1.9, turns: 1 }, { dmg: 2.05, turns: 2 }, { dmg: 2.2, turns: 2 }),
   },
   // ------------------------------------------------------------------ Forjador
   {
     id: 'forge_hammer', subclass: 'forgemaster', path: 0, tier: 1, name: 'Martillazo', emoji: '⚒️', rarity: 'comun',
-    text: '{dmg} de daño. Ignora la Defensa.', cooldown: 4, target: 'enemy', pierce: true,
-    ranks: three({ dmg: 1.4 }, { dmg: 1.5 }, { dmg: 1.6 }),
+    text: '{dmg} de daño. Ignora la Defensa.', cooldown: 3, target: 'enemy', pierce: true,
+    ranks: three({ dmg: 1.2 }, { dmg: 1.3 }, { dmg: 1.4 }),
   },
   {
     id: 'forge_hotiron', subclass: 'forgemaster', path: 0, tier: 2, name: 'Hierro al Rojo', emoji: '♨️', rarity: 'raro', exclusive: true,
     text: '{dmg} de daño y Quemadura.', cooldown: 4, target: 'enemy', inflict: ['burn'],
-    ranks: three({ dmg: 1.6 }, { dmg: 1.75 }, { dmg: 1.85 }),
+    ranks: three({ dmg: 1.4 }, { dmg: 1.5 }, { dmg: 1.6 }),
   },
   {
     id: 'forge_anvil', subclass: 'forgemaster', path: 0, tier: 3, name: 'Yunque del Cielo', emoji: '🌩️', rarity: 'legendario',
-    text: '{dmg} de daño. Ignora la Defensa y deja Lento ({turns}).', cooldown: 5, breakShield: true, target: 'enemy', inflict: ['slow'], pierce: true,
-    extra: 'Además quita el Escudo del objetivo antes de golpear.',
-    ranks: three({ dmg: 2.6, turns: 2 }, { dmg: 2.85, turns: 3 }, { dmg: 3.1, turns: 3 }),
+    text: '{dmg} de daño. Ignora la Defensa y deja Lento ({turns}).', cooldown: 8, target: 'enemy', inflict: ['slow'], pierce: true,
+    ranks: three({ dmg: 1.65, turns: 1 }, { dmg: 1.8, turns: 2 }, { dmg: 1.95, turns: 2 }),
   },
   {
     id: 'forge_temper', subclass: 'forgemaster', path: 1, tier: 1, name: 'Armadura Templada', emoji: '🦾', rarity: 'comun',
     text: 'Escudo del {shield} al aliado con menos vida (o a ti).', cooldown: 4, target: 'weakest', grant: ['shield'],
-    ranks: three({ shield: 0.14 }, { shield: 0.17 }, { shield: 0.21 }),
+    ranks: three({ shield: 0.12 }, { shield: 0.15 }, { shield: 0.18 }),
   },
   {
     id: 'forge_spikes', subclass: 'forgemaster', path: 1, tier: 2, name: 'Placas con Púas', emoji: '🦔', rarity: 'epico', exclusive: true,
     text: 'Escudo del {shield} al más herido. Devuelve un {reflect} del daño.', cooldown: 5, target: 'weakest', grant: ['shield'],
-    ranks: three({ shield: 0.15, reflect: 0.3 }, { shield: 0.18, reflect: 0.4 }, { shield: 0.22, reflect: 0.5 }),
+    ranks: three({ shield: 0.12, reflect: 0.3 }, { shield: 0.15, reflect: 0.4 }, { shield: 0.18, reflect: 0.5 }),
   },
   {
     id: 'forge_masterwork', subclass: 'forgemaster', path: 1, tier: 3, name: 'Obra Maestra', emoji: '🏆', rarity: 'legendario',
-    text: 'Furia ({turns}) y Escudo del {shield} a todo el grupo.', cooldown: 5, target: 'party', grant: ['fury', 'shield'],
-    extra: 'Además el grupo devuelve un 20% del daño que recibe.',
-    ranks: three({ turns: 2, shield: 0.15, reflect: 0.2 }, { turns: 3, shield: 0.15, reflect: 0.2 }, { turns: 3, shield: 0.21, reflect: 0.2 }),
+    text: 'Furia ({turns}) y Escudo del {shield} a todo el grupo.', cooldown: 8, target: 'party', grant: ['fury', 'shield'],
+    ranks: three({ turns: 1, shield: 0.1 }, { turns: 2, shield: 0.1 }, { turns: 2, shield: 0.14 }),
   },
   {
     id: 'forge_mend', subclass: 'forgemaster', path: 2, tier: 1, name: 'Runa de Vigor', emoji: '💠', rarity: 'comun',
     text: 'Cura un {heal} al aliado con menos vida (o a ti).', cooldown: 4, target: 'weakest',
-    ranks: three({ heal: 0.14 }, { heal: 0.17 }, { heal: 0.21 }),
+    ranks: three({ heal: 0.12 }, { heal: 0.15 }, { heal: 0.18 }),
   },
   {
     id: 'forge_blast', subclass: 'forgemaster', path: 2, tier: 2, name: 'Runa Explosiva', emoji: '🧨', rarity: 'raro',
-    text: '{dmg} de daño y Quemadura a todos.', cooldown: 5, target: 'enemies', ranged: true, inflict: ['burn'],
-    ranks: three({ dmg: 0.52 }, { dmg: 0.6 }, { dmg: 0.69 }),
+    text: '{dmg} de daño y Quemadura a todos.', cooldown: 5, target: 'enemies', inflict: ['burn'],
+    ranks: three({ dmg: 0.45 }, { dmg: 0.52 }, { dmg: 0.6 }),
   },
   {
     id: 'forge_ancient', subclass: 'forgemaster', path: 2, tier: 3, name: 'Runa Ancestral', emoji: '🗿', rarity: 'legendario',
-    text: 'Recargas del grupo -{cdCut} y Escudo del {shield} a todos.', cooldown: 5, cleanse: true, target: 'party', grant: ['shield'],
-    extra: 'Además quita los estados malos al grupo.',
-    ranks: three({ cdCut: 1, shield: 0.15 }, { cdCut: 2, shield: 0.15 }, { cdCut: 2, shield: 0.23 }),
+    text: 'Recargas del grupo -{cdCut} y Escudo del {shield} a todos.', cooldown: 8, target: 'party', grant: ['shield'],
+    ranks: three({ cdCut: 1, shield: 0.1 }, { cdCut: 2, shield: 0.1 }, { cdCut: 2, shield: 0.15 }),
   },
   // ------------------------------------------------------------------ Berserker
   {
     id: 'berserker_chop', subclass: 'berserker', path: 0, tier: 1, name: 'Hachazo', emoji: '🪓', rarity: 'comun',
-    text: '{dmg} de daño. Pierdes un {cost} de tu vida.', cooldown: 4, target: 'enemy',
-    ranks: three({ dmg: 1.75, cost: 0.05 }, { dmg: 1.85, cost: 0.05 }, { dmg: 1.95, cost: 0.05 }),
+    text: '{dmg} de daño. Pierdes un {cost} de tu vida.', cooldown: 3, target: 'enemy',
+    ranks: three({ dmg: 1.5, cost: 0.05 }, { dmg: 1.6, cost: 0.05 }, { dmg: 1.7, cost: 0.05 }),
   },
   {
     id: 'berserker_whirl', subclass: 'berserker', path: 0, tier: 2, name: 'Torbellino de Hachas', emoji: '🌬️', rarity: 'raro', exclusive: true,
     text: '{dmg} de daño a todos. Pierdes un {cost} de tu vida.', cooldown: 5, target: 'enemies',
-    ranks: three({ dmg: 0.75, cost: 0.06 }, { dmg: 0.8, cost: 0.06 }, { dmg: 0.87, cost: 0.06 }),
+    ranks: three({ dmg: 0.62, cost: 0.06 }, { dmg: 0.67, cost: 0.06 }, { dmg: 0.73, cost: 0.06 }),
   },
   {
     id: 'berserker_behead', subclass: 'berserker', path: 0, tier: 3, name: 'Hacha del Fin', emoji: '⚰️', rarity: 'legendario',
-    text: '{dmg} de daño. +{bonus} si tienes menos de la mitad de vida.', cooldown: 5, refund: 'kill', target: 'enemy', bonusIf: 'hurt',
-    extra: 'Si lo mata, se recarga al momento (1 vez por combate).',
-    ranks: three({ dmg: 2.6, bonus: 0.2 }, { dmg: 2.85, bonus: 0.2 }, { dmg: 3.1, bonus: 0.25 }),
+    text: '{dmg} de daño. +{bonus} si tienes menos de la mitad de vida.', cooldown: 8, target: 'enemy', bonusIf: 'hurt',
+    ranks: three({ dmg: 2, bonus: 0.2 }, { dmg: 2.15, bonus: 0.2 }, { dmg: 2.3, bonus: 0.25 }),
   },
   {
     id: 'berserker_bite', subclass: 'berserker', path: 1, tier: 1, name: 'Mordisco de Acero', emoji: '🦷', rarity: 'comun',
     text: '{dmg} de daño. Te curas un {steal} del daño.', cooldown: 4, target: 'enemy',
-    ranks: three({ dmg: 1.25, steal: 0.2 }, { dmg: 1.4, steal: 0.25 }, { dmg: 1.5, steal: 0.3 }),
+    ranks: three({ dmg: 1.1, steal: 0.2 }, { dmg: 1.2, steal: 0.25 }, { dmg: 1.3, steal: 0.3 }),
   },
   {
     id: 'berserker_pact', subclass: 'berserker', path: 1, tier: 2, name: 'Pacto de Sangre', emoji: '🩸', rarity: 'epico', exclusive: true,
@@ -556,25 +517,23 @@ export const TREE_SKILLS: TreeSkill[] = [
   },
   {
     id: 'berserker_feast', subclass: 'berserker', path: 1, tier: 3, name: 'Festín de Batalla', emoji: '🍖', rarity: 'legendario',
-    text: '{dmg} de daño. Te curas un {steal} del daño.', cooldown: 5, self: true, grant: ['fury'], target: 'enemy',
-    extra: 'Además ganas Furia 1 turno.',
-    ranks: three({ dmg: 2.6, steal: 0.25, turns: 1 }, { dmg: 2.85, steal: 0.3, turns: 1 }, { dmg: 3.1, steal: 0.35, turns: 1 }),
+    text: '{dmg} de daño. Te curas un {steal} del daño.', cooldown: 8, target: 'enemy',
+    ranks: three({ dmg: 1.75, steal: 0.25 }, { dmg: 1.9, steal: 0.3 }, { dmg: 2.05, steal: 0.35 }),
   },
   {
     id: 'berserker_roar', subclass: 'berserker', path: 2, tier: 1, name: 'Rugido', emoji: '🦁', rarity: 'comun',
     text: '{dmg} de daño y Débil ({turns}) a todos.', cooldown: 5, target: 'enemies', inflict: ['weak'],
-    ranks: three({ dmg: 0.29, turns: 1 }, { dmg: 0.4, turns: 1 }, { dmg: 0.46, turns: 2 }),
+    ranks: three({ dmg: 0.25, turns: 1 }, { dmg: 0.35, turns: 1 }, { dmg: 0.4, turns: 2 }),
   },
   {
     id: 'berserker_brother', subclass: 'berserker', path: 2, tier: 2, name: 'Hermano de Sangre', emoji: '🫂', rarity: 'raro',
     text: 'Pierdes un {cost} de tu vida y curas un {heal} al más herido.', cooldown: 5, target: 'weakest',
-    ranks: three({ cost: 0.08, heal: 0.25 }, { cost: 0.08, heal: 0.31 }, { cost: 0.08, heal: 0.37 }),
+    ranks: three({ cost: 0.08, heal: 0.22 }, { cost: 0.08, heal: 0.27 }, { cost: 0.08, heal: 0.32 }),
   },
   {
     id: 'berserker_laststand', subclass: 'berserker', path: 2, tier: 3, name: 'Última Resistencia', emoji: '🚨', rarity: 'legendario',
-    text: 'Todos te atacan. Ganas Furia ({turns}) y Escudo del {shield}.', cooldown: 5, target: 'self', grant: ['fury', 'shield'], taunt: true,
-    extra: 'Además te curas un 10% de tu vida.',
-    ranks: three({ turns: 2, shield: 0.23, heal: 0.1 }, { turns: 3, shield: 0.27, heal: 0.1 }, { turns: 3, shield: 0.33, heal: 0.1 }),
+    text: 'Todos te atacan. Ganas Furia ({turns}) y Escudo del {shield}.', cooldown: 8, target: 'self', grant: ['fury', 'shield'], taunt: true,
+    ranks: three({ turns: 1, shield: 0.15 }, { turns: 2, shield: 0.18 }, { turns: 2, shield: 0.22 }),
   },
 ];
 
@@ -582,7 +541,7 @@ export const TREE_SKILLS: TreeSkill[] = [
 export const SCROLL_SKILLS: TreeSkill[] = [
   {
     id: 'scroll_gust', subclass: null, path: 0, tier: 1, name: 'Vendaval', emoji: '🌪️', rarity: 'raro',
-    text: '{dmg} de daño a todos los enemigos.', cooldown: 4, target: 'enemies', ranged: true, ranks: [{ dmg: 0.65 }],
+    text: '{dmg} de daño a todos los enemigos.', cooldown: 4, target: 'enemies', ranks: [{ dmg: 0.65 }],
   },
   {
     id: 'scroll_oak', subclass: null, path: 0, tier: 1, name: 'Piel de Roble', emoji: '🌳', rarity: 'raro',
@@ -591,7 +550,7 @@ export const SCROLL_SKILLS: TreeSkill[] = [
   },
   {
     id: 'scroll_bolt', subclass: null, path: 0, tier: 1, name: 'Rayo Certero', emoji: '⚡', rarity: 'epico',
-    text: '{dmg} de daño y {chance} de dejarlo Aturdido.', cooldown: 5, target: 'enemy', ranged: true, inflict: ['stun'],
+    text: '{dmg} de daño y {chance} de dejarlo Aturdido.', cooldown: 5, target: 'enemy', inflict: ['stun'],
     ranks: [{ dmg: 1.7, chance: 0.25 }],
   },
   {
@@ -604,19 +563,8 @@ export const SCROLL_SKILLS: TreeSkill[] = [
   },
   {
     id: 'scroll_eclipse', subclass: null, path: 0, tier: 1, name: 'Eclipse', emoji: '🌘', rarity: 'legendario',
-    text: '{dmg} de daño y Débil ({turns}) a todos.', cooldown: 8, target: 'enemies', ranged: true, inflict: ['weak'],
+    text: '{dmg} de daño y Débil ({turns}) a todos.', cooldown: 8, target: 'enemies', inflict: ['weak'],
     ranks: [{ dmg: 0.9, turns: 2 }],
-  },
-  // Phase 36: from the captains of Solceniza
-  {
-    id: 'scroll_muro_fuego', subclass: null, path: 0, tier: 1, name: 'Muro de Fuego', emoji: '🧱', rarity: 'raro',
-    text: '{dmg} de daño y Quemadura. Ganas Escudo del {shield}.', cooldown: 5, target: 'enemy', ranged: true, inflict: ['burn'],
-    grant: ['shield'], self: true, world: 'solceniza', ranks: [{ dmg: 0.9, shield: 0.12 }],
-  },
-  {
-    id: 'scroll_lluvia_ceniza', subclass: null, path: 0, tier: 1, name: 'Lluvia de Ceniza', emoji: '🌋', rarity: 'epico',
-    text: '{dmg} de daño, Quemadura y Débil ({turns}) a todos.', cooldown: 6, target: 'enemies', ranged: true, inflict: ['burn', 'weak'],
-    world: 'solceniza', ranks: [{ dmg: 0.6, turns: 2 }],
   },
 ];
 

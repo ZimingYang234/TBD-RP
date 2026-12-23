@@ -6436,37 +6436,5 @@
    ],
    "elite": true
   }
- ],
-  "nodes": [
-    {
-      "id": "n1",
-      "kind": "hierba",
-      "x": 25,
-      "y": 7
-    },
-    {
-      "id": "n2",
-      "kind": "hierba",
-      "x": 7,
-      "y": 7
-    },
-    {
-      "id": "n3",
-      "kind": "hierba",
-      "x": 8,
-      "y": 33
-    },
-    {
-      "id": "n4",
-      "kind": "hierba",
-      "x": 37,
-      "y": 51
-    },
-    {
-      "id": "n5",
-      "kind": "hierba",
-      "x": 73,
-      "y": 51
-    }
-  ]
+ ]
 }
