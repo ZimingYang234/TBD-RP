@@ -42,6 +42,7 @@ import {
   STATUS_TUNING,
   combatGroupUnlocked,
   damageReduction,
+  heatDefense,
   losesTurn,
   luckStreakMultiplier,
   potionHeal,
@@ -59,6 +60,8 @@ import {
   type WeaknessKind,
   type CombatStatus,
   TREE_SKILLS_BY_ID,
+  STATUS_TURNS,
+  isRangedAction,
   isTreeAction,
   skillRank,
   skillText,
@@ -116,7 +119,7 @@ export function pickIntentTarget(players: PlayerState[], combat?: CombatState): 
 
 /** Estimated damage of an enemy hit on a player, after Defense / Defender / map rule / statuses (Escudo not taken off). */
 function estimateIncoming(combat: CombatState, target: PlayerState, raw: number, defending?: boolean, players: PlayerState[] = []): number {
-  const dr = damageReduction(target.ac);
+  const dr = damageReduction(heatDefense(target.ac, target.heat));
   const def = defending ?? combat.defendingIds.includes(target.id);
   let mult =
     regionTraits.globalDamageMult(combat) *
@@ -549,6 +552,16 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
       const pct = (me.race ?? 'Human') === 'Human' ? RACE_TUNING.humanRescueHpPct : RESCUE_HP_PCT;
       const back = Math.max(1, Math.round(a.maxHp * pct));
       put('rescue', a.id, { short: `Vuelve con ~${back} vida`, detail: `Rescate: usas tu turno para levantar a ${a.name} con el ${Math.round(pct * 100)}% de su vida y Regeneración (una vez por combate).` });
+    }
+  }
+
+  // Phase 35 Suelo Ardiente: hitting the enemy in the fire from close range burns
+  const burning = combat.enemies.filter((e) => e.hp > 0 && regionTraits.inFire(combat, e));
+  for (const [action, byTarget] of Object.entries(previews)) {
+    if (!burning.length || isRangedAction(action, me)) continue;
+    for (const e of burning) {
+      const p = byTarget[e.id];
+      if (p) byTarget[e.id] = { ...p, short: `${p.short} 🔥`, detail: `${p.detail} 🔥 ${e.name} está en el fuego: atacarlo de cerca te da Quemadura (${STATUS_TURNS}).` };
     }
   }
 

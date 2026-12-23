@@ -27,6 +27,7 @@ const FLOOR_COLORS: Partial<Record<TileType, number>> = {
   wood_floor: 0x8d6440,
   bridge: 0x94693f,
   stairs: 0x8b909b,
+  cool_rock: 0x6f8fb0,
 };
 
 /** Main colour of a plain ground (the minimap uses it too); undefined for anything else. */
@@ -65,7 +66,7 @@ export function crossesSideways(map: { tiles: Tiles }, x: number, y: number): bo
 }
 
 /** The same colour in every world. The other types take the colours of the world. */
-const OWN_COLOR: ReadonlySet<string> = new Set(['dirt', 'sand', 'stone_floor', 'wood_floor', 'bridge', 'stairs']);
+const OWN_COLOR: ReadonlySet<string> = new Set(['dirt', 'sand', 'stone_floor', 'wood_floor', 'bridge', 'stairs', 'cool_rock']);
 
 function themeColor(type: TileType, palette: ThemePalette): number {
   if (type === 'path') return mixColor(palette.pathStoneA, palette.pathStoneB, 0.5);
@@ -112,7 +113,7 @@ function turned(src: Pixels, size: number, way: number, under: number): Pixels {
 
 /** Types whose edges are uneven and mix with each other. The built ones (walls, wood, bridges, stairs) keep straight edges. */
 const SOFT: ReadonlySet<TileType | undefined> = new Set<TileType | undefined>([
-  'grass', 'grass_light', 'grass_dark', 'grass_dry', 'path', 'dirt', 'sand', 'stone_floor', 'water',
+  'grass', 'grass_light', 'grass_dark', 'grass_dry', 'path', 'dirt', 'sand', 'stone_floor', 'water', 'cool_rock',
 ]);
 
 /** The walls of a cave are rock, not built: their edges are uneven too. */

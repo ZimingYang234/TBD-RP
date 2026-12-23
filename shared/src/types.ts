@@ -46,7 +46,9 @@ export type TileType =
   | 'stone_floor'
   | 'wood_floor'
   | 'bridge'
-  | 'stairs';
+  | 'stairs'
+  // Phase 35: cools down in Solceniza
+  | 'cool_rock';
 
 export type RegionTheme =
   | 'verdant'
@@ -165,6 +167,12 @@ export interface PortalDef {
   requiresFinalUnlock?: boolean;
   /** Phase 13: opens only with the full area key of this hub (all its pieces). */
   requiresAreaKey?: string;
+  /** Phase 35: stairs of a dungeon. The ones down stay locked until the floor is cleared. */
+  stairs?: 'down' | 'up';
+  /** Phase 35: Volver a la entrada, a stone that goes to the first floor (and back from there once found). */
+  shortcut?: boolean;
+  /** Phase 35: opens when the first chapter of the story is finished. */
+  requiresChapter1?: boolean;
   /** Phase 6: destination world info (filled by worldMap.ts). */
   targetTier?: number;
   targetMinLv?: number;
@@ -178,6 +186,14 @@ export interface PortalDef {
 /** Phase 28: what a villager does besides talking. */
 export type NpcRole = 'herrero' | 'sanador' | 'tabernero' | 'maestro' | 'tienda' | 'caza';
 
+/** Rectangle of squares of a map. */
+export interface MapArea {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /** Phase 28: a villager placed in the editor. What it says stays on the server. */
 export interface MapNpcDef {
   id: string;
@@ -188,7 +204,7 @@ export interface MapNpcDef {
   x: number;
   y: number;
   /** It walks inside this rectangle; missing = it stays on its square. */
-  area?: { x: number; y: number; w: number; h: number };
+  area?: MapArea;
   role?: NpcRole;
 }
 
@@ -337,6 +353,8 @@ export interface RegionMap {
   npcs?: MapNpcDef[];
   /** Phase 30: the weather changes between these (none: always clear). */
   weather?: WeatherId[];
+  /** Phase 35: patrols cannot enter these rectangles. */
+  safeZones?: MapArea[];
   /** Phase 28: inside a house (no fights, inside lighting). */
   interior?: boolean;
   /** Phase 18: changes when trigger switches change squares of this map (the client redraws). */
@@ -347,6 +365,14 @@ export interface RegionMap {
   maxLv?: number;
   /** Phase 6: mini worlds use the enemies and boss of this region. */
   parentRegionId?: string;
+}
+
+/** Phase 35: Calor of a player in Solceniza. */
+export interface HeatNews {
+  id: string;
+  heat: number;
+  hp: number;
+  warn?: string;
 }
 
 /** Phase 6: confirm card for entering a world early (Pase de Riesgo). */
@@ -441,6 +467,9 @@ export interface PlayerState {
   slotDry?: number;
   /** Phase 10: Fichas Doradas (free spins from boss wins). */
   goldenTokens?: number;
+  /** Phase 35: Calor in Solceniza (0-100), and steps since it last went up. */
+  heat?: number;
+  heatSteps?: number;
   /** Phase 9: max HP added by Guardián (+10%). */
   subclassHpBonus?: number;
   /** Phase 9: 2 = subclass already uses the Phase 9 effects (old flat perks removed). */
@@ -862,12 +891,18 @@ export interface DamageReductionInfo {
   elfDodge?: number[];
 }
 
+/** Phase 35: where an enemy stands in a fight. */
+export type FireSpot = 'left' | 'centre' | 'right';
+
 export interface RegionCombatState {
   id: string;
   name: string;
   desc: string;
   /** Phase 13 Trampas Trasgas: action trapped this round. */
   trap?: TrapKind | null;
+  /** Phase 35 Suelo Ardiente: spot on fire this round and the next one. */
+  fire?: FireSpot | null;
+  fireNext?: FireSpot | null;
   /** Abismo de Cristal: damage stored in the crystals. */
   crystal?: number;
   /** Plano Astral: turn order is currently reversed. */
@@ -1024,6 +1059,11 @@ export interface PublicRoomState {
   keyPieces?: string[];
   /** Phase 13: hidden secret spots already found (ids). */
   secretSpotsFound?: string[];
+  /** Phase 35: floors whose stairs down are open, and shortcut stones found (map ids). */
+  openStairs?: string[];
+  shortcuts?: string[];
+  /** Phase 35: switches of the current floor that open its stairs. */
+  floorSwitches?: { pressed: number; total: number };
   /** Phase 24B: explored squares of the current map (see fog.ts). */
   explored?: string;
   /** Phase 18: how many secret spots (without key pieces) each map has, for the Grimorio. */
@@ -1180,6 +1220,8 @@ export interface ServerToClientEvents {
   open_secret_question: (payload: SecretQuestionState) => void;
   secret_question_result: (payload: { correct: boolean; message: string; canCustomize: boolean }) => void;
   open_quest_board: (payload: QuestBoardPayload) => void;
+  /** Phase 35: the Calor of some players changed (hp too: at 100 each step hurts). `warn` = a new threshold. */
+  heat_changed: (players: HeatNews[]) => void;
   portal_hint: (payload: { x: number; y: number; message: string }) => void;
   open_slot: () => void;
   open_risk_pass: (payload: RiskPassPrompt) => void;

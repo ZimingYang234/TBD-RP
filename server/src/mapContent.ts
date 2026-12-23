@@ -26,6 +26,7 @@ import {
   type DialogueLine,
   type EnemyTemplateDef,
   type ItemRarity,
+  type MapArea,
   type MapCollectibleDef,
   type MapNpcDef,
   type MapSecretDef,
@@ -51,6 +52,8 @@ export interface MapTrigger {
   once: boolean;
   /** Phase 30: only works by day or by night. */
   when?: DayHalf;
+  /** Phase 35: pressing all of these on a map opens its stairs down. */
+  opensStairs?: boolean;
   actions: TriggerAction[];
 }
 
@@ -93,6 +96,8 @@ export interface MapContent {
   collectibles: MapCollectibleDef[];
   /** Phase 30: the weather changes between these. */
   weather: WeatherId[];
+  /** Phase 35: rectangles where patrols cannot go. */
+  safeZones: MapArea[];
   /** Which sections came from the map file (for the editor). */
   fromFile: string[];
 }
@@ -102,6 +107,7 @@ export const CHEST_RARITIES: ItemRarity[] = ['comun', 'raro', 'epico', 'legendar
 export const SWITCH_TILES = ['#', '.', ',', '~', 'X', ...Object.keys(GROUND_CHARS)];
 export const MAX_ROAMING = 12;
 export const MAX_ELITE_PCT = 50;
+export const MAX_SAFE_ZONES = 10;
 
 /** Every normal enemy by name (all regions; captains and bosses are not in these lists). */
 export const ENEMY_TEMPLATES: Map<string, EnemyTemplateDef> = (() => {
@@ -328,9 +334,24 @@ function parseTriggers(raw: unknown, g: Grid, regionId: string, noFights: boolea
       if (t.when !== 'day' && t.when !== 'night') throw new Error(`trigger "${id}": when must be day or night`);
       trigger.when = t.when;
     }
+    if (t.opensStairs === true) trigger.opensStairs = true;
     out.push(trigger);
   }
   return out;
+}
+
+function parseArea(a: unknown, g: Grid, where: string): MapArea {
+  if (!isObj(a) || !isInt(a.x, 0, g.w - 1) || !isInt(a.y, 0, g.h - 1) || !isInt(a.w, 1, g.w - a.x) || !isInt(a.h, 1, g.h - a.y)) {
+    throw new Error(`${where}: its area must be inside the map`);
+  }
+  return { x: a.x, y: a.y, w: a.w, h: a.h };
+}
+
+/** Phase 35: places without patrols. */
+function parseSafeZones(raw: unknown, g: Grid): MapArea[] {
+  if (!Array.isArray(raw)) throw new Error('must be a list');
+  if (raw.length > MAX_SAFE_ZONES) throw new Error(`too many (max ${MAX_SAFE_ZONES})`);
+  return raw.map((a, i) => parseArea(a, g, `safe zone ${i + 1}`));
 }
 
 /** Phase 28: villagers. */
@@ -357,12 +378,9 @@ function parseNpcs(raw: unknown, g: Grid): MapNpc[] {
       npc.role = n.role as MapNpc['role'];
     }
     if (n.area !== undefined) {
-      const a = n.area;
-      if (!isObj(a) || !isInt(a.x, 0, g.w - 1) || !isInt(a.y, 0, g.h - 1) || !isInt(a.w, 1, g.w - a.x) || !isInt(a.h, 1, g.h - a.y)) {
-        throw new Error(`${where}: its area must be inside the map`);
-      }
+      const a = parseArea(n.area, g, where);
       if (n.x < a.x || n.y < a.y || n.x >= a.x + a.w || n.y >= a.y + a.h) throw new Error(`${where} must start inside its area`);
-      npc.area = { x: a.x, y: a.y, w: a.w, h: a.h };
+      npc.area = a;
     }
     out.push(npc);
   }
@@ -455,19 +473,22 @@ export function readMapContent(
   codeChests: ChestDef[],
   usedSecretIds: Set<string>,
   /** Phase 28: inside a house: no fights, no patrols (Phase 30: and no weather). */
-  noFights = false
+  noFights = false,
+  /** Phase 35: what the code puts on the map when the file has no such section. */
+  code: Partial<Pick<MapContent, 'triggers' | 'npcs' | 'safeZones'>> = {}
 ): MapContent {
   const g: Grid = { rows, w: rows[0]?.length ?? 0, h: rows.length };
   const content: MapContent = {
     tileEvents: {},
     secrets: codeSecrets(regionId),
     chests: codeChests,
-    triggers: [],
+    triggers: code.triggers ?? [],
     decor: [],
-    npcs: [],
+    npcs: [...(code.npcs ?? [])],
     patrols: [],
     collectibles: COLLECTIBLE_SETS[regionId]?.spots ?? [],
     weather: [],
+    safeZones: code.safeZones ?? [],
     fromFile: [],
   };
   const section = <T>(key: string, parse: (raw: unknown) => T, apply: (v: T) => void): void => {
@@ -489,6 +510,7 @@ export function readMapContent(
   if (!noFights) section('patrols', (r) => parsePatrols(r, g), (v) => (content.patrols = v));
   if (!noFights) section('collectibles', (r) => parseCollectibles(r, g, regionId), (v) => (content.collectibles = v));
   if (!noFights) section('weather', parseWeather, (v) => (content.weather = v));
+  if (!noFights) section('safeZones', (r) => parseSafeZones(r, g), (v) => (content.safeZones = v));
   for (const s of content.secrets) usedSecretIds.add(s.id);
   return content;
 }

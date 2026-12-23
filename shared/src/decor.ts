@@ -158,6 +158,7 @@ export const GROUND_CHARS: Record<string, TileType> = {
   w: 'wood_floor',
   b: 'bridge',
   z: 'stairs',
+  i: 'cool_rock',
 };
 
 /** Phase 27B: ground types that can have a picture (art type "ground"). `turns`: each square turns or flips it, to hide the repetition. */
@@ -175,6 +176,7 @@ export const GROUND_ART = {
   wall: { name: 'Muro', turns: false },
   bridge: { name: 'Puente', turns: false },
   stairs: { name: 'Escaleras', turns: false },
+  cool_rock: { name: 'Roca fría', turns: true },
 } satisfies Partial<Record<TileType, { name: string; turns: boolean }>>;
 export type GroundArtId = keyof typeof GROUND_ART;
 

@@ -103,6 +103,8 @@ for (const s of TREE_SKILLS) add(skillArt(s.id), `${s.name}${s.subclass ? ` (${S
 
 for (const k of Object.keys(STATUS_DEFS) as StatusKind[]) add(statusArt(k), STATUS_DEFS[k].name);
 for (const id of Object.keys(REGION_TRAITS)) add(traitArt(id), REGION_TRAITS[id].name);
+// Its rule is gone, but the sheet already drawn keeps its place
+add({ type: 'traits', id: 'sol_abrasador' }, 'Sol Abrasador (sin uso)');
 
 for (const d of DECOR_DEFS) add({ type: 'tiles', id: d.id }, d.name);
 for (const [id, g] of Object.entries(GROUND_ART)) add({ type: 'ground', id }, g.name);

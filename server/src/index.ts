@@ -235,6 +235,11 @@ function emitToPlayer<E extends keyof import('@tbd/shared').ServerToClientEvents
   }
 }
 
+/** Phase 35: Calor of the players whose number changed. */
+function sendHeat(): void {
+  for (const { code, players } of roomManager.drainHeat()) io.to(code).emit('heat_changed', players);
+}
+
 /** Phase 31: chapter cards, scenes and finished steps of the main story. */
 function sendStory(): void {
   for (const { code, beats } of roomManager.tickStory()) {
@@ -423,6 +428,8 @@ io.on('connection', (socket) => {
     // Always answered and always first: the client counts on it to know which steps are done
     if (typeof payload.seq === 'number') socket.emit('move_ack', { seq: payload.seq, at: roomManager.positionOf(socket.id) });
     if (!outcome) return;
+
+    sendHeat();
 
     // Phase 28: a villager is in the way: move_ack already said where the player still is
     if (outcome.type === 'npc_blocked') return;
@@ -1383,6 +1390,12 @@ const gmInterval = setInterval(() => {
   }
 }, 1000);
 
+// Phase 35: cool places of Solceniza
+const heatInterval = setInterval(() => {
+  roomManager.tickHeat();
+  sendHeat();
+}, 1000);
+
 const roamingInterval = setInterval(() => {
   const updatedRooms = roomManager.tickRoamingMonsters();
   for (const item of updatedRooms) {
@@ -1410,6 +1423,7 @@ const blueCreatureInterval = setInterval(() => {
 
 process.on('SIGINT', () => {
   clearInterval(roamingInterval);
+  clearInterval(heatInterval);
   clearInterval(gmInterval);
   clearInterval(npcInterval);
   clearInterval(patrolInterval);

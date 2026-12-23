@@ -152,7 +152,7 @@ export class InventoryModal {
       const rarityColor = RARITY_COLORS[rarity];
       const gear = isGear(def);
       const lvl = upgrades[itemId] ?? 0;
-      const isUsable = itemId === 'potion' || itemId === 'elixir' || Boolean(SCROLL_ITEMS[itemId]);
+      const isUsable = itemId === 'potion' || itemId === 'elixir' || (itemId === 'agua_fresca' && (me.heat ?? 0) > 0) || Boolean(SCROLL_ITEMS[itemId]);
       const confirming = this.confirmingCursed === itemId;
       const setName = def?.set ? ` · Set ${def.set === 'igneo' ? 'Ígneo' : def.set === 'glacial' ? 'Glacial' : 'Hermandad'}` : '';
 

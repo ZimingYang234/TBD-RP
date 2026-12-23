@@ -90,7 +90,7 @@ const REGION_DESCRIPTIONS_ES: Record<string, { name: string; flavor: string }> =
   },
   solceniza: {
     name: 'Reino de Solceniza',
-    flavor: 'Desierto de dunas rojizas, oasis ocultos, ruinas solares y forjas ardientes.',
+    flavor: 'Mazmorra de fuego bajo las dunas: galerías de roca, ríos de lava, forjas apagadas y supervivientes escondidos.',
   },
   ventisca: {
     name: 'Reino de Ventisca',

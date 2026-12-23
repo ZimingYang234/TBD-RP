@@ -267,3 +267,9 @@ export type StoryBeat =
   | { kind: 'scene'; lines: DialogueLine[] }
   /** What each player got (playerId -> text). `side`: not a step of the main story. */
   | { kind: 'done'; text: string; gains: Record<string, string>; side?: boolean };
+
+/** Phase 35: the first chapter is finished but for its last step, the trip to Solceniza: the way there opens. */
+export function chapter1Done(room: { story?: Pick<StoryState, 'done'> }): boolean {
+  const done = room.story?.done ?? [];
+  return STORY[0].steps.every((s) => s.objective.type === 'reach' || done.includes(s.id));
+}

@@ -29,6 +29,9 @@ export const ART_DESCRIPTIONS: Record<ArtType, Record<string, string>> = {
     nino: 'small boy with messy hair, patched trousers and a wooden toy sword',
   },
   enemies: {
+    rey_escorpion: 'giant black scorpion with a golden crown, glowing orange cracks and a raised stinger',
+    capitan_brand_el_calcinado: 'burnt armoured captain with charred skin, glowing embers and a flaming greatsword',
+    matriarca_salamandra: 'huge red fire salamander with a crest of flames, guarding glowing eggs',
     trasgo_saqueador: 'small green goblin thief with a sack, dagger',
     lobo_huargo: 'big grey dire wolf with yellow eyes, snarling',
     bandido_del_robledal: 'burly forest bandit with a brown hood, face scarf and wooden shield',
@@ -72,6 +75,7 @@ export const ART_DESCRIPTIONS: Record<ArtType, Record<string, string>> = {
     criatura_celeste: 'mysterious sky-blue spirit creature with a glowing question mark aura, big round eyes',
   },
   items: {
+    agua_fresca: 'round blue glass bottle of cold water with drops and a cork',
     collect_clover: 'four-leaf clover with a soft golden glow',
     collect_acorn: 'shiny golden acorn with its cap',
     collect_crystal: 'cluster of bright blue crystals',
@@ -243,6 +247,7 @@ export const ART_DESCRIPTIONS: Record<ArtType, Record<string, string>> = {
     cursed: 'purple cursed eye with smoke',
   },
   traits: {
+    suelo_ardiente: 'cracked dark ground with flames rising from the cracks',
     trampas_trasgas: 'goblin bear trap half hidden in leaves',
     sol_abrasador: 'scorching orange sun with heat waves',
     viento_helado: 'icy wind gust with snowflakes',
@@ -321,6 +326,7 @@ export const ART_DESCRIPTIONS: Record<ArtType, Record<string, string>> = {
     water: 'seamless texture of blue water with small light waves seen from above',
     wall: 'seamless texture of a dark grey stone brick wall',
     bridge: 'seamless texture of horizontal wooden bridge planks seen from above',
+    cool_rock: 'seamless texture of cold bluish grey rock with thin frost lines seen from above',
     stairs: 'seamless texture of horizontal grey stone steps going up, seen from above',
   },
   critters: {

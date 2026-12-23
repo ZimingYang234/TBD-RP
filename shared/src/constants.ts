@@ -21,6 +21,7 @@ import type {
   CombatStatus,
   StatusDef,
   StatusKind,
+  FireSpot,
 } from './types.js';
 
 export const GAME_TITLE = 'TBD';
@@ -109,6 +110,11 @@ export const MINIGAMES_ENABLED = false;
 /** Worlds turned off while they are reworked like Valderroble. Saves inside them go back to the Aldea. */
 export const DISABLED_REGIONS: ReadonlySet<string> = new Set([
   'solceniza',
+  'solceniza-2',
+  'solceniza-3',
+  'solceniza-4',
+  'solceniza-5',
+  'solceniza-dragon',
   'ventisca',
   'plano-astral',
   'pantano-bruma',
@@ -365,6 +371,14 @@ export const ITEMS_BY_ID: Record<string, ItemDef> = {
     rarity: 'epico',
     description: 'Cura toda tu Vida y otorga +30 EXP.',
   },
+  // Phase 35: only useful in Solceniza
+  agua_fresca: {
+    id: 'agua_fresca',
+    name: 'Agua fresca',
+    kind: 'consumable',
+    rarity: 'comun',
+    description: 'Baja 40 de Calor en Solceniza.',
+  },
   ...Object.fromEntries(GEAR_LIST.map((item) => [item.id, item])),
 };
 
@@ -506,12 +520,14 @@ export const TRAIT = {
 };
 
 export interface ShopItemDef {
-  id: 'potion' | 'bomb' | 'sanctum_key';
+  id: 'potion' | 'bomb' | 'sanctum_key' | 'agua_fresca';
   name: string;
   category: 'consumable' | 'gear' | 'charm';
   price: number;
   maxOwned: number;
   description: string;
+  /** Phase 35: sold only in this world (hub id). */
+  world?: string;
 }
 
 export const SHOP_ITEMS: ShopItemDef[] = [
@@ -530,6 +546,15 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     price: 20,
     maxOwned: 3,
     description: 'Inflige 2d6+4 de daño directo en combate.',
+  },
+  {
+    id: 'agua_fresca',
+    name: 'Agua fresca',
+    category: 'consumable',
+    price: 15,
+    maxOwned: 5,
+    description: 'Baja 40 de Calor en Solceniza.',
+    world: 'solceniza',
   },
   {
     id: 'sanctum_key',
@@ -974,7 +999,7 @@ export function worldTierMults(tier: number) {
 }
 /** "Nivel 15-26" (difficulty symbol removed for now; tier kept for a future one). */
 export function worldLevelLabel(minLv: number, maxLv: number, _tier?: number): string {
-  return `Nivel ${minLv}-${maxLv}`;
+  return `Nivel ${minLv === maxLv ? minLv : `${minLv}-${maxLv}`}`;
 }
 /** Phase 6: Pase de Riesgo. */
 export const RISK_PASS_GOLD_PER_LEVEL = 20;
@@ -1227,10 +1252,16 @@ export const REGION_TRAITS: Record<string, { name: string; desc: string }> = {
     name: 'Trampas Trasgas',
     desc: 'Cada ronda los trasgos esconden una trampa 🪤 en una acción (Atacar, Habilidad, Suerte o Especial). Usarla funciona, pero cuesta un 10% de tu vida máxima.',
   },
-  solceniza: {
-    name: 'Sol Abrasador',
-    desc: 'Cada ronda todos hacen +5% de daño (máximo +30%).',
-  },
+  // Phase 35: every floor of Solceniza
+  ...Object.fromEntries(
+    ['solceniza', 'solceniza-2', 'solceniza-3', 'solceniza-4', 'solceniza-5', 'solceniza-dragon'].map((id) => [
+      id,
+      {
+        name: 'Suelo Ardiente',
+        desc: 'Cada ronda arde el sitio de un enemigo 🔥. Atacarlo de cerca te quema 2 turnos; a distancia, no. Ahí la Quemadura le hace +20%. Si queda uno solo, arde él.',
+      },
+    ])
+  ),
   ventisca: {
     name: 'Viento Helado',
     desc: 'Si repites la misma acción dos veces seguidas, la segunda hace -30% de daño.',
@@ -1274,8 +1305,16 @@ export function trapOfAction(action: string): TrapKind | null {
   if (action === 'skill_safe' || action === 'skill_pierce' || action === 'skill_shield' || action === 'skill_race' || action.startsWith('tree:')) return 'skill';
   return null;
 }
-export const REGION_SUN_PER_ROUND = 0.05;
-export const REGION_SUN_MAX = 0.3;
+/** Phase 35 Suelo Ardiente: extra Quemadura damage for an enemy standing in the fire. */
+export const REGION_FIRE_BURN_BONUS = 0.2;
+export const FIRE_SPOTS: FireSpot[] = ['left', 'centre', 'right'];
+export const FIRE_SPOT_LABELS: Record<FireSpot, string> = { left: 'izquierda', centre: 'centro', right: 'derecha' };
+/** Where the enemy number `index` of a fight stands: one is in the centre, two on the sides. */
+export function fireSpotOf(index: number, total: number): FireSpot {
+  if (total <= 1) return 'centre';
+  if (total === 2) return index === 0 ? 'left' : 'right';
+  return FIRE_SPOTS[Math.min(2, Math.floor((index * 3) / total))];
+}
 export const REGION_FROST_REPEAT_PENALTY = 0.3;
 export const REGION_ASTRAL_EVERY = 3;
 export const REGION_POISON_MAX_STACKS = 3;
@@ -1359,6 +1398,9 @@ export const ENEMY_EMOJI: Record<string, string> = {
   Muelapiedra: '👹',
   'Escorpión de Ceniza': '🦂',
   'Salamandra Ígnea': '🦎',
+  'Rey Escorpión': '🦂',
+  'Capitán Brand el Calcinado': '🔥',
+  'Matriarca Salamandra': '🦎',
   'Espectro de Escarcha': '👻',
   'Yeti de las Cumbres': '🦍',
   'Centinela Astral': '🤖',
@@ -1533,7 +1575,7 @@ export const BOSS_ARENA_DEFAULT_HP = 280;
 /** Phase 13: boss HP multiplier by region (Gruk -10% to keep fight length with his summons). */
 export const BOSS_HP_MULT_BY_REGION: Record<string, number> = { valderroble: 0.9 };
 /** Phase 13: hubs whose boss lives in one area (the boss tile and the Jefe button only work there). */
-export const BOSS_AREA_BY_HUB: Record<string, string> = { valderroble: 'valderroble-campamento' };
+export const BOSS_AREA_BY_HUB: Record<string, string> = { valderroble: 'valderroble-campamento', solceniza: 'solceniza-dragon' };
 
 /**
  * Phase 6: world tier and enemy level range. Enemy level = average party level clamped to [minLv, maxLv].
@@ -1541,9 +1583,10 @@ export const BOSS_AREA_BY_HUB: Record<string, string> = { valderroble: 'valderro
  */
 export const WORLD_LEVELS: Record<string, { tier: number; minLv: number; maxLv: number; parent?: string }> = {
   valderroble: { tier: 1, minLv: 1, maxLv: 10 },
-  solceniza: { tier: 2, minLv: 5, maxLv: 16 },
-  ventisca: { tier: 2, minLv: 5, maxLv: 16 },
-  'pantano-bruma': { tier: 2, minLv: 5, maxLv: 16 },
+  // Phase 35: the order of the story is Valderroble, Solceniza, Pantano, Ventisca
+  solceniza: { tier: 2, minLv: 8, maxLv: 16 },
+  'pantano-bruma': { tier: 3, minLv: 16, maxLv: 24 },
+  ventisca: { tier: 4, minLv: 24, maxLv: 35 },
   'plano-astral': { tier: 3, minLv: 15, maxLv: 26 },
   'ruinas-olvido': { tier: 3, minLv: 15, maxLv: 26 },
   'archipielago-coral': { tier: 3, minLv: 15, maxLv: 26 },
@@ -1551,6 +1594,12 @@ export const WORLD_LEVELS: Record<string, { tier: number; minLv: number; maxLv: 
   'valderroble-bosque': { tier: 1, minLv: 1, maxLv: 10, parent: 'valderroble' },
   'valderroble-mina': { tier: 1, minLv: 1, maxLv: 10, parent: 'valderroble' },
   'valderroble-campamento': { tier: 1, minLv: 1, maxLv: 10, parent: 'valderroble' },
+  // Phase 35: floors of Solceniza (floor 1 is `solceniza`; see DUNGEON_FLOORS for its own levels)
+  'solceniza-2': { tier: 2, minLv: 10, maxLv: 12, parent: 'solceniza' },
+  'solceniza-3': { tier: 2, minLv: 11, maxLv: 13, parent: 'solceniza' },
+  'solceniza-4': { tier: 2, minLv: 13, maxLv: 15, parent: 'solceniza' },
+  'solceniza-5': { tier: 2, minLv: 14, maxLv: 16, parent: 'solceniza' },
+  'solceniza-dragon': { tier: 2, minLv: 16, maxLv: 16, parent: 'solceniza' },
   'santuario-roble': { tier: 3, minLv: 15, maxLv: 26, parent: 'valderroble' },
   'forja-oculta': { tier: 3, minLv: 15, maxLv: 26, parent: 'solceniza' },
   'gruta-hielo': { tier: 3, minLv: 15, maxLv: 26, parent: 'ventisca' },
@@ -1558,6 +1607,81 @@ export const WORLD_LEVELS: Record<string, { tier: number; minLv: number; maxLv: 
   'observatorio-astral': { tier: 4, minLv: 25, maxLv: 32, parent: 'plano-astral' },
   'camara-final': { tier: 5, minLv: 30, maxLv: 34 },
 };
+
+// ---------------------------------------------------------------------------
+// Phase 35: Solceniza is a dungeon with floors, locked stairs and heat
+// ---------------------------------------------------------------------------
+
+export interface DungeonFloor {
+  /** Name in the HUD and on the minimap. */
+  label: string;
+  /** Enemy levels of the floor. */
+  minLv: number;
+  maxLv: number;
+  /** What opens the stairs down. */
+  opens?: 'captain' | 'switches';
+  /** Steps that give +1 Calor. */
+  heatSteps: number;
+}
+export const DUNGEON_FLOORS: Record<string, DungeonFloor> = {
+  solceniza: { label: 'Solceniza · Piso 1', minLv: 8, maxLv: 10, opens: 'captain', heatSteps: 4 },
+  'solceniza-2': { label: 'Solceniza · Piso 2', minLv: 10, maxLv: 12, opens: 'switches', heatSteps: 3 },
+  'solceniza-3': { label: 'Solceniza · Piso 3', minLv: 11, maxLv: 13, opens: 'captain', heatSteps: 3 },
+  'solceniza-4': { label: 'Solceniza · Piso 4', minLv: 13, maxLv: 15, opens: 'switches', heatSteps: 2 },
+  'solceniza-5': { label: 'Solceniza · Piso 5', minLv: 14, maxLv: 16, opens: 'captain', heatSteps: 2 },
+  'solceniza-dragon': { label: 'Solceniza · Cámara del Dragón', minLv: 16, maxLv: 16, heatSteps: 2 },
+};
+export const DUNGEON_ENTRY = 'solceniza';
+/** Monster keys are shared by all the floors of the dungeon: its boss lives where there are no other fights. */
+export function monsterKeyRegion(regionId: string): string {
+  return DUNGEON_FLOORS[regionId] ? DUNGEON_ENTRY : regionId;
+}
+
+/** Enemy levels of a map: those of its floor, or of its world. */
+export function mapLevels(regionId: string): { tier: number; minLv: number; maxLv: number } | undefined {
+  const world = WORLD_LEVELS[regionId];
+  const floor = DUNGEON_FLOORS[regionId];
+  return world && floor ? { ...world, minLv: floor.minLv, maxLv: floor.maxLv } : world;
+}
+
+export const HEAT = {
+  max: 100,
+  /** Per second on Roca fría or close to a spring. */
+  coolPerSecond: 2,
+  /** Squares around a spring that cool. */
+  springReach: 2,
+  /** Agua fresca. */
+  water: 40,
+  /** Acalorado: part of the Defensa lost in fights. */
+  hotAt: 50,
+  hotDefLoss: 0.1,
+  /** Sofocado: every fight starts with Quemadura. */
+  chokeAt: 80,
+  chokeBurnTurns: 2,
+  /** Max HP lost per step at 100 (never below 1). */
+  stepHpPct: 0.02,
+};
+
+export interface HeatLevel {
+  at: number;
+  name: string;
+  icon: string;
+  color: string;
+  warn: string;
+}
+export const HEAT_LEVELS: HeatLevel[] = [
+  { at: 0, name: 'Calor', icon: '🌡️', color: '#e0a13a', warn: '' },
+  { at: HEAT.hotAt, name: 'Acalorado', icon: '🥵', color: '#ea7a2c', warn: 'Acalorado: -10% de Defensa en los combates.' },
+  { at: HEAT.chokeAt, name: 'Sofocado', icon: '🔥', color: '#dd4326', warn: 'Sofocado: empiezas cada combate con Quemadura 2 turnos.' },
+  { at: HEAT.max, name: 'Abrasado', icon: '☠️', color: '#b3122a', warn: 'Calor al máximo: pierdes un 2% de vida en cada paso. ¡Busca agua o Roca fría!' },
+];
+export function heatLevel(heat: number): HeatLevel {
+  return [...HEAT_LEVELS].reverse().find((l) => heat >= l.at) ?? HEAT_LEVELS[0];
+}
+/** Defensa in fights with this Calor. */
+export function heatDefense(def: number, heat: number | undefined): number {
+  return (heat ?? 0) >= HEAT.hotAt ? Math.round(def * (1 - HEAT.hotDefLoss)) : def;
+}
 
 /** Highest world tier among the visited maps (1 at least). */
 export function highestTier(visited: readonly string[] | undefined): number {
@@ -1584,7 +1708,12 @@ export const REGION_INFO: Record<string, { name: string; short: string; subtitle
   'valderroble-bosque': { name: 'Bosque del Roble', short: 'Bosque del Roble', subtitle: 'Valderroble · Senda de los huargos' },
   'valderroble-mina': { name: 'Mina Abandonada', short: 'Mina Abandonada', subtitle: 'Valderroble · Túneles del Capataz' },
   'valderroble-campamento': { name: 'Campamento Trasgo', short: 'Campamento Trasgo', subtitle: 'Valderroble · Guarida del Rey Gruk' },
-  solceniza: { name: 'Reino de Solceniza', short: 'Solceniza', subtitle: 'Dunas y Forjas Ardientes' },
+  solceniza: { name: 'Solceniza · Piso 1', short: 'Solceniza', subtitle: 'La entrada de la mazmorra de fuego' },
+  'solceniza-2': { name: 'Solceniza · Piso 2', short: 'Solceniza · Piso 2', subtitle: 'Los interruptores' },
+  'solceniza-3': { name: 'Solceniza · Piso 3', short: 'Solceniza · Piso 3', subtitle: 'El campamento de los supervivientes' },
+  'solceniza-4': { name: 'Solceniza · Piso 4', short: 'Solceniza · Piso 4', subtitle: 'Los interruptores profundos' },
+  'solceniza-5': { name: 'Solceniza · Piso 5', short: 'Solceniza · Piso 5', subtitle: 'La antesala del dragón' },
+  'solceniza-dragon': { name: 'Solceniza · Cámara del Dragón', short: 'Cámara del Dragón', subtitle: 'El nido del Dragón Menor de Ceniza' },
   ventisca: { name: 'Reino de Ventisca', short: 'Ventisca', subtitle: 'Cumbres del Invierno Eterno' },
   'pantano-bruma': { name: 'Pantano de la Bruma', short: 'Pantano Bruma', subtitle: 'Ciénagas de Niebla Eterna' },
   'plano-astral': { name: 'Plano Astral', short: 'Plano Astral', subtitle: 'Santuario entre Estrellas' },
@@ -1639,20 +1768,25 @@ export const AREA_KEYS: Record<string, { name: string; gateArea: string; reward:
   },
 };
 
-/** Area captains: a fixed tile, an elite that gives a key piece and a guaranteed raro item. */
+/** Area captains: a fixed tile, an elite that gives a key piece (or opens the stairs of its floor) and a guaranteed raro item. */
 export interface CaptainDef {
   name: string;
   role: EnemyRole;
   initiativeMod: number;
   special: EnemySpecial;
   tell: EnemyTellKind;
-  piece: string;
+  /** Piece of the hub's key; floor captains drop the Llave del piso instead. */
+  piece?: string;
   /** HP multiplier over a normal enemy of its role. */
   hpMult: number;
 }
 export const AREA_CAPTAINS: Record<string, CaptainDef> = {
   'valderroble-bosque': { name: 'Colmillo Alfa', role: 'normal', initiativeMod: 4, special: 'poison', tell: 'howl', piece: 'valderroble:bosque', hpMult: 1.6 },
   'valderroble-mina': { name: 'Capataz Trasgo', role: 'tank', initiativeMod: 1, special: 'plain', tell: 'cover', piece: 'valderroble:mina', hpMult: 1.7 },
+  // Phase 35: one per odd floor of Solceniza (their own moves come in Phase 36)
+  solceniza: { name: 'Rey Escorpión', role: 'tank', initiativeMod: 2, special: 'poison', tell: 'cover', hpMult: 1.6 },
+  'solceniza-3': { name: 'Capitán Brand el Calcinado', role: 'normal', initiativeMod: 3, special: 'burn', tell: 'shadow', hpMult: 1.7 },
+  'solceniza-5': { name: 'Matriarca Salamandra', role: 'tank', initiativeMod: 3, special: 'burn', tell: 'charge', hpMult: 1.7 },
 };
 
 /** Hidden secret spots: look like grass, glow softly when a player is next to them. Found once per room. */

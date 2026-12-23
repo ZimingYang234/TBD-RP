@@ -2,6 +2,9 @@ import type Phaser from 'phaser';
 import {
   BOSS_ARENA_DEFAULT_HP,
   BOSS_KEY_BY_REGION,
+  DUNGEON_FLOORS,
+  heatDefense,
+  heatLevel,
   AREA_KEYS,
   BOSS_AREA_BY_HUB,
   areaHub,
@@ -1065,6 +1068,17 @@ function renderGameShell(room: PublicRoomState): void {
   syncInputLock();
 }
 
+/** Phase 35: Calor, under the health bar on the floors of Solceniza. */
+function heatBar(heat: number): string {
+  const level = heatLevel(heat);
+  return `
+    <div class="heat-row" title="${escapeHtml(level.warn || 'Calor: sube al caminar por Solceniza. Baja con Agua fresca, cerca de una fuente o en Roca fría.')}">
+      <span aria-hidden="true">${level.icon}</span>
+      <div class="hp-bar"><div class="heat-fill" style="width:${heat}%; background:${level.color}"></div></div>
+      <strong>${level.name} ${heat}</strong>
+    </div>`;
+}
+
 let lastHudSignature = '';
 
 function updateGameHud(room: PublicRoomState): void {
@@ -1083,7 +1097,7 @@ function updateGameHud(room: PublicRoomState): void {
     `${room.story?.done.length ?? -1}:${room.story?.fights ?? 0}`,
     ...room.players.map(
       (p) =>
-        `${p.id}:${p.hp}:${p.maxHp}:${p.ac}:${p.attackMod}:${p.gold}:${p.xp}:${p.level}:${p.connected}:${p.catchupMult ?? 1}:${p.luckBonus ?? 0}:${p.skillPoints ?? 0}:${freeTalentPoints(p)}:${p.equippedWeaponId ?? ''}:${p.equippedArmorId ?? ''}:${p.equippedAmuletId ?? ''}:${Object.keys(p.inventory ?? {}).length}`
+        `${p.id}:${p.hp}:${p.maxHp}:${p.ac}:${p.attackMod}:${p.gold}:${p.xp}:${p.level}:${p.connected}:${p.catchupMult ?? 1}:${p.luckBonus ?? 0}:${p.skillPoints ?? 0}:${p.heat ?? 0}:${freeTalentPoints(p)}:${p.equippedWeaponId ?? ''}:${p.equippedArmorId ?? ''}:${p.equippedAmuletId ?? ''}:${Object.keys(p.inventory ?? {}).length}`
     ),
   ].join('|');
 
@@ -1199,7 +1213,7 @@ function updateGameHud(room: PublicRoomState): void {
             <div class="party-stats-inline">
               <span class="stat-row-inline">${ICON_HEART} ${p.hp}/${p.maxHp}</span>
               <span class="stat-row-inline">${ICON_SWORD} +${p.attackMod}</span>
-              <span class="stat-row-inline" title="Defensa">${ICON_SHIELD} Defensa ${p.ac} (-${Math.round(damageReduction(p.ac) * 100)}%)</span>
+              <span class="stat-row-inline" title="Defensa">${ICON_SHIELD} Defensa ${heatDefense(p.ac, p.heat)} (-${Math.round(damageReduction(heatDefense(p.ac, p.heat)) * 100)}%)</span>
               ${(p.luckBonus ?? 0) > 0 ? `<span class="stat-row-inline">${ICON_LUCK} +${p.luckBonus}</span>` : ''}
             </div>
             <div class="party-stats-inline" style="color: #cbd5e8; margin-top: 3px;">
@@ -1209,6 +1223,7 @@ function updateGameHud(room: PublicRoomState): void {
             <div class="hp-bar">
               <div class="hp-fill" style="width:${hpPct}%"></div>
             </div>
+            ${DUNGEON_FLOORS[room.regionId] ? heatBar(p.heat ?? 0) : ''}
           </div>
         `;
       })
@@ -1233,6 +1248,9 @@ function checkHints(room: PublicRoomState): void {
         '#hud-guide-btn'
       );
     }
+  }
+  if (DUNGEON_FLOORS[room.regionId]) {
+    hintOnce('heat', 'Calor: sube al caminar. Baja con Agua fresca, cerca de una fuente o en Roca fría.');
   }
   if (room.npcs?.length) {
     hintOnce('villagers', 'Aldeanos: acércate y pulsa E o espacio, o tócalos, para hablar.');
@@ -1402,6 +1420,20 @@ socket.on('room_state', (room) => {
     overworldScene.configure(room, myPlayerId, requestMove);
   }
   syncInputLock();
+});
+
+socket.on('heat_changed', (players) => {
+  if (!currentRoom) return;
+  for (const { id, heat, hp, warn } of players) {
+    const p = currentRoom.players.find((x) => x.id === id);
+    if (!p) continue;
+    p.heat = heat;
+    p.hp = hp;
+    if (!warn) continue;
+    addLog(`${p.name}: ${warn}`);
+    if (id === myPlayerId) overworldScene?.showMapBubble(p.x, p.y, warn);
+  }
+  updateGameHud(currentRoom);
 });
 
 socket.on('move_ack', ({ seq, at }) => {

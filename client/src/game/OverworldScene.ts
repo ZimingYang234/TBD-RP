@@ -9,6 +9,7 @@ import {
   RARITY_LABELS,
   AREA_CAPTAINS,
   countdown,
+  dungeonLock,
   DECOR_BY_ID,
   THEME_PALETTES,
   TILE_SIZE,
@@ -169,6 +170,8 @@ export class OverworldScene extends Phaser.Scene {
   private domBannerEl: HTMLDivElement | null = null;
   private domSoonEl: HTMLDivElement | null = null;
   private domPortalEls: HTMLDivElement[] = [];
+  /** Phase 35: labels of the portals: their text changes when something opens. */
+  private portalLabels: Array<{ el: HTMLDivElement; portal: PortalDef }> = [];
   private boardObjects: Phaser.GameObjects.GameObject[] = [];
   private boardLabels: HTMLDivElement[] = [];
   private domBannerTimer: number | null = null;
@@ -239,8 +242,15 @@ export class OverworldScene extends Phaser.Scene {
     if (this.isSceneReady && this.renderedRegionId === regionId) this.patrols.moveAll(spots);
   }
 
+  /** Phase 35: what is missing for the stairs, the stones and the way to Solceniza. */
+  private portalLock(portal: PortalDef): string | null {
+    return this.room ? dungeonLock(this.room, this.room.map.id, portal) : null;
+  }
+
   /** Phase 6: portal label with the destination's level range, skulls and Pase de Riesgo state. */
   private portalLabelText(portal: PortalDef): string {
+    const lock = this.portalLock(portal);
+    if (lock) return `🔒 ${portal.label} · ${lock}`;
     let text = portal.label;
     if (portal.targetTier && portal.targetMinLv && portal.targetMaxLv) {
       text += ` · ${worldLevelLabel(portal.targetMinLv, portal.targetMaxLv, portal.targetTier)}`;
@@ -299,6 +309,7 @@ export class OverworldScene extends Phaser.Scene {
       this.syncGmObjects(room.gmChests ?? [], room.gmBoss ?? null);
       this.spawnQuestBoards(room.map);
       this.syncSecretGlows();
+      this.writePortalLabels();
     }
   }
 
@@ -710,7 +721,7 @@ export class OverworldScene extends Phaser.Scene {
       let tip: string | null = null;
       if (tile === 'portal') {
         const portal = this.room.map.portals.find((p) => p.x === tx && p.y === ty);
-        tip = portal ? `Portal ${this.portalLabelText(portal)}` : 'Portal';
+        tip = portal ? `${portal.stairs ? 'Escaleras' : portal.shortcut ? 'Piedra' : 'Portal'}: ${this.portalLabelText(portal)}` : 'Portal';
       } else if (tile === 'event') {
         tip = 'Evento (clic o camina aquí)';
       } else if (tile === 'combat') {
@@ -728,7 +739,7 @@ export class OverworldScene extends Phaser.Scene {
         tip = left > 0 ? `El jefe vuelve en ${countdown(left)}` : 'Jefe por turnos (2 llaves de monstruo)';
       } else if (tile === 'captain') {
         const cap = AREA_CAPTAINS[this.room.map.id];
-        tip = cap ? `Capitán: ${cap.name} (fragmento de llave + objeto raro)` : 'Capitán';
+        tip = cap ? `Capitán: ${cap.name} (${cap.piece ? 'fragmento de llave' : 'Llave del piso'} + objeto raro)` : 'Capitán';
       } else if (tile === 'slot') {
         tip = 'Slot machine (10 + 2 x nivel monedas)';
       } else if (tile === 'chest') {
@@ -957,6 +968,7 @@ export class OverworldScene extends Phaser.Scene {
       el.remove();
     }
     this.domPortalEls = [];
+    this.portalLabels = [];
   }
 
   private syncSoonTeaser(regionId: string): void {
@@ -1100,6 +1112,10 @@ export class OverworldScene extends Phaser.Scene {
         this.spawnDoor(portal, cx, cy);
         continue;
       }
+      if (portal.stairs || portal.shortcut) {
+        this.spawnStairs(portal, cx, cy);
+        continue;
+      }
 
       const ring = this.add
         .circle(cx, cy, TILE_SIZE * 0.34, palette.portalBase, 0.7)
@@ -1185,10 +1201,40 @@ export class OverworldScene extends Phaser.Scene {
     if (!overlay) return;
     const el = document.createElement('div');
     el.className = 'map-portal-label';
-    el.textContent = this.portalLabelText(portal);
+    this.portalLabels.push({ el, portal });
+    this.writePortalLabels();
     this.positionDomLabel(el, x, y);
     overlay.appendChild(el);
     this.domPortalEls.push(el);
+  }
+
+  private writePortalLabels(): void {
+    for (const { el, portal } of this.portalLabels) {
+      const text = this.portalLabelText(portal);
+      if (el.textContent !== text) el.textContent = text;
+      el.classList.toggle('locked', this.portalLock(portal) !== null);
+    }
+  }
+
+  /** Phase 35: stairs (drawn on the ground) with an arrow, and the stone that goes back to the entrance. */
+  private spawnStairs(portal: PortalDef, cx: number, cy: number): void {
+    if (portal.shortcut) {
+      const shadow = this.add.ellipse(cx, cy + TILE_SIZE * 0.32, TILE_SIZE * 0.6, TILE_SIZE * 0.2, 0x000000, 0.35).setDepth(4);
+      const stone = this.add.ellipse(cx, cy, TILE_SIZE * 0.5, TILE_SIZE * 0.72, 0x5b6472).setStrokeStyle(2, 0x2a2f38).setDepth(5);
+      const rune = this.add.star(cx, cy, 4, TILE_SIZE * 0.05, TILE_SIZE * 0.17, 0x7dd3fc).setDepth(6);
+      this.propObjects.push(shadow, stone, rune);
+      this.breathe(rune);
+    } else {
+      const arrow = this.add.triangle(cx, cy, 0, 12, 9, 0, 18, 12, 0xffd9a0, 0.95).setAngle(portal.stairs === 'down' ? 180 : 0).setDepth(5);
+      this.propObjects.push(arrow);
+      this.breathe(arrow);
+    }
+    this.addPortalLabel(portal, cx, cy + TILE_SIZE * (portal.stairs === 'down' ? 0.75 : -0.7));
+  }
+
+  private breathe(target: Phaser.GameObjects.Shape): void {
+    if (this.quality !== 'high' || this.reducedMotion()) return;
+    this.tweens.add({ targets: target, alpha: { from: 0.45, to: 1 }, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
   /** Phase 28: a door instead of a magic portal: warm light and an arrow, in front of the house. */
