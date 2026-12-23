@@ -1894,6 +1894,14 @@ export const HEAT = {
   stepHpPct: 0.02,
 };
 
+/** Phase 41: each step onto lava. */
+export const LAVA = {
+  /** Max HP lost (never below 1). */
+  hpPct: 0.05,
+  /** Calor, only in Solceniza. */
+  heat: 10,
+};
+
 export interface HeatLevel {
   at: number;
   name: string;

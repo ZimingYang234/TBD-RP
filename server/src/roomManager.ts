@@ -300,7 +300,10 @@ import {
   type RegionMap,
   GROUND_CHARS,
   decorBlocked,
+  LAVA,
   isOpenGround,
+  isRock,
+  isSolid,
   type TileType,
   type BlueCreatureState,
   type CombatEndedPayload,
@@ -1216,16 +1219,23 @@ export class RoomManager {
     return false;
   }
 
-  /** Players whose Calor changed since the last message to their room. */
-  private readonly heatNews = new Map<string, Map<string, string | undefined>>();
+  /** Players whose Calor changed (or who stepped on lava) since the last message to their room. */
+  private readonly heatNews = new Map<string, Map<string, Pick<HeatNews, 'warn' | 'lava'>>>();
+
+  private heatNewsOf(room: InternalRoom, player: PlayerState): Pick<HeatNews, 'warn' | 'lava'> {
+    const news = this.heatNews.get(room.code) ?? new Map<string, Pick<HeatNews, 'warn' | 'lava'>>();
+    const mine = news.get(player.id) ?? {};
+    news.set(player.id, mine);
+    this.heatNews.set(room.code, news);
+    return mine;
+  }
 
   private setHeat(room: InternalRoom, player: PlayerState, heat: number): void {
     const before = heatLevel(player.heat ?? 0);
     player.heat = Math.max(0, Math.min(HEAT.max, heat));
     const now = heatLevel(player.heat);
-    const news = this.heatNews.get(room.code) ?? new Map<string, string | undefined>();
-    news.set(player.id, now.at > before.at ? `${now.icon} ${now.warn}` : news.get(player.id));
-    this.heatNews.set(room.code, news);
+    const news = this.heatNewsOf(room, player);
+    if (now.at > before.at) news.warn = `${now.icon} ${now.warn}`;
   }
 
   /** Phase 36: Calor that goes up in a fight. Returns how much it went up. */
@@ -1251,6 +1261,16 @@ export class RoomManager {
     this.setHeat(room, player, (player.heat ?? 0) + 1);
   }
 
+  /** Phase 41: a step onto lava burns, and in Solceniza it heats up a lot. */
+  private lavaStep(room: InternalRoom, player: PlayerState, map: RegionMap): void {
+    const { x, y } = player;
+    if (this.roomTileAt(room, map, x, y) !== 'lava') return;
+    const damage = Math.min(Math.max(0, player.hp - 1), Math.max(1, Math.round(player.maxHp * LAVA.hpPct)));
+    player.hp -= damage;
+    this.heatNewsOf(room, player).lava = { x, y, damage };
+    this.heatUp(room, player, LAVA.heat);
+  }
+
   /** Every second: whoever stands somewhere cool loses Calor. */
   public tickHeat(): void {
     for (const room of this.rooms.values()) {
@@ -1267,7 +1287,7 @@ export class RoomManager {
       code,
       players: (this.rooms.get(code)?.players ?? [])
         .filter((p) => news.has(p.id))
-        .map((p) => ({ id: p.id, heat: p.heat ?? 0, hp: p.hp, ...(news.get(p.id) ? { warn: news.get(p.id) } : {}) })),
+        .map((p) => ({ id: p.id, heat: p.heat ?? 0, hp: p.hp, ...news.get(p.id) })),
     }));
     this.heatNews.clear();
     return out;
@@ -1400,7 +1420,7 @@ export class RoomManager {
       pos.x = Math.min(map.width - 1, pos.x * mult);
       pos.y = Math.min(map.height - 1, pos.y * mult);
       const tile = map.tiles[pos.y]?.[pos.x];
-      if (tile === 'wall' || tile === 'water' || tile === undefined) {
+      if (tile === undefined || isSolid(tile)) {
         pos.x = map.spawn.x;
         pos.y = map.spawn.y;
       }
@@ -2168,6 +2188,7 @@ export class RoomManager {
     player.y = nextY;
     this.exploreAround(room);
     this.heatStep(room, player, currentMap);
+    this.lavaStep(room, player, currentMap);
 
     const portal = findPortalAt(currentMap, nextX, nextY);
     if (portal) {
@@ -2357,7 +2378,7 @@ export class RoomManager {
   private roomWalkable(room: InternalRoom, map: RegionMap, x: number, y: number): boolean {
     if (x < 0 || y < 0 || x >= map.width || y >= map.height) return false;
     const tile = this.roomTileAt(room, map, x, y);
-    return tile !== undefined && tile !== 'wall' && tile !== 'water' && !decorBlocked(map).has(`${x},${y}`);
+    return tile !== undefined && !isSolid(tile) && !decorBlocked(map).has(`${x},${y}`);
   }
 
   /** Phase 18: the map the players see (a copy with switched squares when a trigger changed some). */
@@ -8398,7 +8419,7 @@ export class RoomManager {
         if (calm || now - (this.lastMoveAt.get(p.id) ?? 0) > PATROL_IDLE_MS) taken.add(`${p.x},${p.y}`);
         else if (!inSafeZone(map, p.x, p.y)) prey.push({ id: p.id, x: p.x, y: p.y, hidden: this.inTallGrass(map, p.x, p.y) });
       }
-      const blocksSight = (x: number, y: number): boolean => this.roomTileAt(room, map, x, y) === 'wall' || decorBlocked(map).has(`${x},${y}`);
+      const blocksSight = (x: number, y: number): boolean => isRock(this.roomTileAt(room, map, x, y)) || decorBlocked(map).has(`${x},${y}`);
       const moved: PatrolSpot[] = [];
       let caught: { patrolId: string; playerName: string } | undefined;
       for (const p of state.list) {
@@ -8465,7 +8486,7 @@ export class RoomManager {
     for (const def of getMapContent(map.id).npcs) {
       // The group may have arrived on its place: the closest free square, or it comes back later
       for (let r = 0; r <= 4; r++) {
-        const at = ringAround(def.x, def.y, r).find((s) => !taken.has(`${s.x},${s.y}`) && (r === 0 ? this.roomWalkable(room, map, s.x, s.y) : this.npcCanStand(room, map, s.x, s.y)));
+        const at = ringAround(def.x, def.y, r).find((s) => !taken.has(`${s.x},${s.y}`) && (r === 0 ? this.roomWalkable(room, map, s.x, s.y) && this.roomTileAt(room, map, s.x, s.y) !== 'lava' : this.npcCanStand(room, map, s.x, s.y)));
         if (!at) continue;
         taken.add(`${at.x},${at.y}`);
         spots.push({ id: def.id, ...at, waitUntil: 0, near: false });

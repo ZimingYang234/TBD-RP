@@ -19,6 +19,8 @@ import {
   hash2D,
   isCave,
   isOpenGround,
+  isRock,
+  isSolid,
   isTime,
   questBoardSpot,
   titleOf,
@@ -403,6 +405,19 @@ export class OverworldScene extends Phaser.Scene {
     overlay.appendChild(bubble);
     this.positionDomLabel(bubble, tileX * TILE_SIZE + TILE_SIZE / 2, tileY * TILE_SIZE);
     window.setTimeout(() => bubble.remove(), 2800);
+  }
+
+  /** Phase 41: a step on lava: 🔥 on the player and the HP lost over it. */
+  public showLavaBurn(tileX: number, tileY: number, damage: number): void {
+    const overlay = this.ensureLabelLayer();
+    if (!overlay) return;
+    const burn = document.createElement('div');
+    burn.className = 'map-burn';
+    burn.innerHTML = '<span>🔥</span><b></b>';
+    burn.querySelector('b')!.textContent = damage > 0 ? `-${damage}` : '';
+    overlay.appendChild(burn);
+    this.positionDomLabel(burn, tileX * TILE_SIZE + TILE_SIZE / 2, tileY * TILE_SIZE + TILE_SIZE / 2);
+    window.setTimeout(() => burn.remove(), 900);
   }
 
   public showRegionBanner(title: string, subtitle: string, rule = ''): void {
@@ -938,6 +953,7 @@ export class OverworldScene extends Phaser.Scene {
         height: map.height,
         walkable: (x, y) => this.isWalkableTile(x, y),
         avoid: (x, y) => !isOpenGround(map.tiles[y][x]) || signs.has(`${x},${y}`) || this.patrols.at(x, y) !== null,
+        burns: (x, y) => map.tiles[y][x] === 'lava',
       },
       { x: me.tileX, y: me.tileY },
       target
@@ -958,7 +974,7 @@ export class OverworldScene extends Phaser.Scene {
     const { map } = this.room;
     if (x < 0 || y < 0 || x >= map.width || y >= map.height) return false;
     const tile = map.tiles[y]?.[x];
-    return tile !== 'wall' && tile !== 'water' && !decorBlocked(map).has(`${x},${y}`) && !this.npcs.at(x, y);
+    return !isSolid(tile) && !decorBlocked(map).has(`${x},${y}`) && !this.npcs.at(x, y);
   }
 
   private readClickStepDirection(): Direction | null {
@@ -1223,7 +1239,7 @@ export class OverworldScene extends Phaser.Scene {
       const aboveTile = map.tiles[portal.y - 1]?.[portal.x];
       const belowTile = map.tiles[portal.y + 1]?.[portal.x];
       const placeBelow =
-        portal.y <= 1 || (aboveTile === 'wall' && belowTile !== undefined && belowTile !== 'wall');
+        portal.y <= 1 || (isRock(aboveTile) && belowTile !== undefined && !isRock(belowTile));
       const labelY = placeBelow ? cy + TILE_SIZE * 0.625 : cy - TILE_SIZE * 0.625;
       const labelX = Math.max(76, Math.min(mapPixelWidth - 76, cx));
 

@@ -386,6 +386,11 @@ export const ART_DESCRIPTIONS: Record<ArtType, Record<string, string>> = {
     wall: 'seamless texture of a dark grey stone brick wall',
     bridge: 'seamless texture of horizontal wooden bridge planks seen from above',
     cool_rock: 'seamless texture of cold bluish grey rock with thin frost lines seen from above',
+    basalt: 'seamless texture of black basalt rock floor with thin dark joints seen from above',
+    cracked_glow: 'seamless texture of dark cracked volcanic floor with a dim orange glow in the cracks, seen from above',
+    ash: 'seamless texture of soft grey volcanic ash ground seen from above',
+    volcanic_wall: 'seamless texture of rough dark reddish volcanic rock, a solid wall seen from above',
+    lava: 'seamless texture of bright orange molten lava with darker cooling skin, seen from above',
     stairs: 'seamless texture of horizontal grey stone steps going up, seen from above',
   },
   critters: {

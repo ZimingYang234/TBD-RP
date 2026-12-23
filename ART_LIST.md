@@ -6,7 +6,7 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 The `ground` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
-`[x]` = the file exists. Done: 283/384.
+`[x]` = the file exists. Done: 283/389.
 
 ## Sheets
 
@@ -72,6 +72,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **npcs-5** (1 columns x 1 rows): garrick
 - **nodes-1** (3 columns x 3 rows): vein_hierro, vein_cristal_azul, vein_obsidiana, vein_escarcha, vein_empty, plant_hierba, plant_flor_ceniza, plant_musgo, plant_empty
 - **elements-1** (3 columns x 2 rows): fuego, hielo, veneno, rayo, sombra, luz
+- **ground-4** (5 columns x 1 rows): basalt, cracked_glow, ash, volcanic_wall, lava
 
 ## Characters (class_race)
 
@@ -468,6 +469,11 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `ground/bridge.png` — Puente — seamless texture of horizontal wooden bridge planks seen from above
 - [x] `ground/stairs.png` — Escaleras — seamless texture of horizontal grey stone steps going up, seen from above
 - [ ] `ground/cool_rock.png` — Roca fría — seamless texture of cold bluish grey rock with thin frost lines seen from above
+- [ ] `ground/basalt.png` — Basalto — seamless texture of black basalt rock floor with thin dark joints seen from above
+- [ ] `ground/cracked_glow.png` — Grieta ardiente — seamless texture of dark cracked volcanic floor with a dim orange glow in the cracks, seen from above
+- [ ] `ground/ash.png` — Ceniza — seamless texture of soft grey volcanic ash ground seen from above
+- [ ] `ground/volcanic_wall.png` — Roca volcánica — seamless texture of rough dark reddish volcanic rock, a solid wall seen from above
+- [ ] `ground/lava.png` — Lava — seamless texture of bright orange molten lava with darker cooling skin, seen from above
 
 ## Critters (small, facing left)
 

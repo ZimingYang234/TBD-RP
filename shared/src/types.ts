@@ -49,7 +49,13 @@ export type TileType =
   | 'bridge'
   | 'stairs'
   // Phase 35: cools down in Solceniza
-  | 'cool_rock';
+  | 'cool_rock'
+  // Phase 41: volcanic ground
+  | 'basalt'
+  | 'cracked_glow'
+  | 'ash'
+  | 'volcanic_wall'
+  | 'lava';
 
 export type RegionTheme =
   | 'verdant'
@@ -380,6 +386,8 @@ export interface HeatNews {
   heat: number;
   hp: number;
   warn?: string;
+  /** Phase 41: stepped on lava here: the HP lost. */
+  lava?: { x: number; y: number; damage: number };
 }
 
 /** Phase 6: confirm card for entering a world early (Pase de Riesgo). */

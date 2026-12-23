@@ -152,6 +152,48 @@ export function drawGround(
         for (let i = 0; i < 4; i++) g.fillRect(px + 4 + r(i + 10) * 50, py + 4 + r(i + 20) * 54, 3 + r(i + 30) * 8, 2);
       }
       break;
+    case 'basalt':
+      // Rounded blocks of black rock with dark joints
+      g.fillStyle(mixColor(base, 0x000000, 0.45), 0.9);
+      g.fillRect(px, py + 18 + r(1) * 26, B, 3);
+      g.fillRect(px + 16 + r(2) * 30, py, 3, B);
+      if (detail) {
+        g.fillStyle(mixColor(base, 0xffffff, 0.2), 0.6);
+        for (let i = 0; i < 3; i++) g.fillRect(px + 5 + r(i + 10) * 46, py + 5 + r(i + 20) * 50, 4 + r(i + 30) * 8, 2.5);
+      }
+      break;
+    case 'cracked_glow': {
+      // One crooked crack across the square and a branch, with fire inside
+      const from = 10 + r(1) * 44;
+      const middle = 14 + r(2) * 36;
+      const to = 10 + r(3) * 44;
+      for (const [width, color] of [[9, 0xa8371a], [4, 0xffa53a]] as const) {
+        g.lineStyle(width, color, 1);
+        g.lineBetween(px + from, py, px + middle, py + 32);
+        g.lineBetween(px + middle, py + 32, px + to, py + B);
+        if (detail) g.lineBetween(px + middle, py + 32, px + (r(4) < 0.5 ? 0 : B), py + 22 + r(5) * 20);
+      }
+      break;
+    }
+    case 'ash':
+      if (detail) {
+        for (let i = 0; i < 5; i++) {
+          g.fillStyle(mixColor(base, r(i) > 0.5 ? 0xffffff : 0x000000, 0.24), 0.65);
+          g.fillRect(px + 3 + r(i + 10) * 50, py + 4 + r(i + 20) * 54, 3 + r(i + 30) * 7, 3);
+        }
+      }
+      break;
+    case 'lava':
+      // Bright streams between darker, colder skin
+      if (detail) {
+        for (let i = 0; i < 3; i++) {
+          g.fillStyle(0xc23a12, 0.75);
+          g.fillEllipse(px + 10 + r(i + 10) * 44, py + 8 + r(i + 20) * 48, 14 + r(i + 30) * 12, 7 + r(i + 40) * 6);
+        }
+        g.fillStyle(0xffd25a, 0.85);
+        for (let i = 0; i < 3; i++) g.fillEllipse(px + 8 + r(i + 50) * 46, py + 8 + r(i + 60) * 48, 8 + r(i + 70) * 8, 4);
+      }
+      break;
     case 'stairs':
       for (let i = 0; i < 4; i++) {
         g.fillStyle(mixColor(base, 0xffffff, 0.34), 1);
