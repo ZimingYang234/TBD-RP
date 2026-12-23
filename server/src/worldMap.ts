@@ -1428,6 +1428,15 @@ export function reachableSquare(regionId: string, x: number, y: number): { x: nu
 /** Phase 32: the squares written in the code follow the map; the ones of the map file were checked in the editor. */
 for (const c of Object.entries(MAP_CONTENT)) {
   const [id, content] = c;
+  // Phase 36: and so do the villagers of the story, who must always be there to talk
+  for (const npc of content.npcs.filter((n) => STORY_NPCS[id]?.some((s) => s.id === n.id))) {
+    const map = REGIONS[id];
+    const at = reachableSquare(id, npc.x, npc.y);
+    // The place may be solid rock in a redrawn map: then next to where the group arrives
+    Object.assign(npc, isTileWalkable(map, at.x, at.y) ? at : reachableSquare(id, map.spawn.x + 1, map.spawn.y));
+    const seen = map.npcs?.find((n) => n.id === npc.id);
+    if (seen) Object.assign(seen, { x: npc.x, y: npc.y });
+  }
   if (!content.fromFile.includes('collectibles')) content.collectibles = content.collectibles.map((s) => ({ id: s.id, ...reachableSquare(id, s.x, s.y) }));
 }
 

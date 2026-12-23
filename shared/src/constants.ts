@@ -1,6 +1,7 @@
 import { SCROLL_ITEMS } from './skills.js';
 import type {
   BossMechanic,
+  CombatEnemy,
   EliteTrait,
   EnemySpecial,
   ItemDef,
@@ -261,7 +262,7 @@ export const ITEM_SETS: Record<ItemSetId, { name: string; bonus: string }> = {
   hermandad: { name: 'Hermandad', bonus: 'La barra Dúo se llena un 30% más rápido.' },
 };
 
-type GearExtra = Partial<Pick<ItemDef, 'attackBonus' | 'defenseBonus' | 'hpBonus' | 'luckBonus' | 'critBonus' | 'set' | 'hpPenaltyPct'>>;
+type GearExtra = Partial<Pick<ItemDef, 'attackBonus' | 'defenseBonus' | 'hpBonus' | 'luckBonus' | 'critBonus' | 'set' | 'hpPenaltyPct' | 'world'>>;
 
 function gear(
   id: string,
@@ -289,6 +290,7 @@ function gear(
   if (extra.critBonus) def.critBonus = extra.critBonus;
   if (extra.set) def.set = extra.set;
   if (extra.hpPenaltyPct) def.hpPenaltyPct = extra.hpPenaltyPct;
+  if (extra.world) def.world = extra.world;
   return def;
 }
 
@@ -346,6 +348,11 @@ const GEAR_LIST: ItemDef[] = [
   gear('armor_gargoyle_wings', 'Alas de Gárgola', 'armor', 'exclusivo', 'Tras una esquiva perfecta, el siguiente golpe que recibes hace -30%.'),
   gear('weapon_giant_pincer', 'Pinza Gigante', 'weapon', 'exclusivo', '+25% de daño en tu primer ataque de cada combate y +10% en rondas pares.'),
   gear('amulet_quartz_core', 'Núcleo de Cuarzo', 'amulet', 'exclusivo', 'Guarda el 10% del daño que recibes y lo suma a tu próximo especial.'),
+  // Phase 36: Solceniza
+  gear('capa_ignifuga', 'Capa Ignífuga', 'armor', 'raro', 'Tu Calor sube un 50% más despacio. +2 Defensa.', { defenseBonus: 2, world: 'solceniza' }),
+  gear('guanteletes_de_forja', 'Guanteletes de Forja', 'weapon', 'epico', '+25% de daño a enemigos con Escudo.', { world: 'solceniza' }),
+  gear('amuleto_obsidiana', 'Amuleto de Obsidiana', 'amulet', 'epico', 'El Suelo Ardiente no te quema.', { world: 'solceniza' }),
+  gear('brasa_eterna', 'Brasa Eterna', 'amulet', 'epico', 'Tus Quemaduras duran 1 turno más.', { world: 'solceniza' }),
 ];
 
 export const ITEMS_BY_ID: Record<string, ItemDef> = {
@@ -386,9 +393,9 @@ export function isGear(def: ItemDef | undefined): boolean {
   return Boolean(def && (def.kind === 'weapon' || def.kind === 'armor' || def.kind === 'amulet'));
 }
 
-/** Gear ids that can drop by rarity (chests, minigames and normal fights). */
-export function gearPool(rarity: ItemRarity): string[] {
-  return GEAR_LIST.filter((item) => item.rarity === rarity).map((item) => item.id);
+/** Gear ids that can drop by rarity (chests, minigames and normal fights). `hub` adds what only drops in that world. */
+export function gearPool(rarity: ItemRarity, hub?: string): string[] {
+  return GEAR_LIST.filter((item) => item.rarity === rarity && (!item.world || item.world === hub)).map((item) => item.id);
 }
 
 /** Boss legendary by region. */
@@ -517,6 +524,10 @@ export const TRAIT = {
   pincerFirstDmg: 0.25,
   pincerEvenDmg: 0.1,
   quartzStore: 0.1,
+  // Phase 36: Solceniza
+  fireproofHeat: 0.5,
+  gauntletShieldDmg: 0.25,
+  eternalEmberTurns: 1,
 };
 
 export interface ShopItemDef {
@@ -933,7 +944,7 @@ export const STATUS_TUNING = {
 const sPct = (n: number): string => `${Math.round(n * 1000) / 10}%`;
 /** Phase 21: the one table of statuses (order = Grimorio order). */
 export const STATUS_DEFS: Record<StatusKind, StatusDef> = {
-  burn: { id: 'burn', name: 'Quemadura', emoji: '🔥', color: '#ff8a3d', text: `Pierde un ${sPct(STATUS_DOT_PCT.burn.normal)} de vida al empezar su turno.`, maxTurns: 3, counts: 'start', strength: 7 },
+  burn: { id: 'burn', name: 'Quemadura', emoji: '🔥', color: '#ff8a3d', text: `Pierde un ${sPct(STATUS_DOT_PCT.burn.normal)} de vida al empezar su turno.`, maxTurns: 4, counts: 'start', strength: 7 },
   poison: { id: 'poison', name: 'Veneno', emoji: '☠️', color: '#5fd35f', text: `Pierde un ${sPct(STATUS_DOT_PCT.poison.normal)} de vida al empezar su turno.`, stacks: true, maxTurns: 3, counts: 'start', strength: 6 },
   stun: { id: 'stun', name: 'Aturdido', emoji: '💫', color: '#ffe14d', text: 'Pierde su próximo turno.', maxTurns: 1, counts: 'start', strength: 11 },
   frozen: { id: 'frozen', name: 'Congelado', emoji: '❄️', color: '#8fe3ff', text: `Pierde su próximo turno. El próximo golpe le hace +${sPct(STATUS_TUNING.frozenTaken)}.`, maxTurns: 1, counts: 'start', strength: 10 },
@@ -1157,6 +1168,15 @@ export const BOSS_KEY_BY_REGION: Record<string, { id: string; label: string }> =
   'plano-astral': { id: 'key_astral', label: 'Llave Astral' },
 };
 
+/** Keys with their own picture (ids of the items sheet). */
+export const KEY_NAMES: Record<string, string> = {
+  ...Object.fromEntries(Object.values(BOSS_KEY_BY_REGION).map((k) => [k.id, k.label])),
+  monster_key: 'Llave de monstruo',
+  camp_key_piece: 'Fragmento de la Llave del Campamento',
+  camp_key: 'Llave del Campamento',
+  floor_key: 'Llave del piso',
+};
+
 /** Phase 4: enemies and bosses. */
 export const ENEMY_SPECIAL_LABELS: Record<EnemySpecial, string> = {
   poison: 'Golpe pesado + Veneno',
@@ -1220,12 +1240,23 @@ export const BOSS_MECHANICS: Record<BossMechanic, { name: string; desc: string }
   },
   wave: { name: 'Marea', desc: 'Cada 3 rondas lanza una ola a todos que ignora la Defensa. Solo Defender la reduce a la mitad.' },
   mirror: { name: 'Espejo', desc: 'En las rondas pares refleja un 20% del daño de Suerte y habilidades.' },
+  dragon: {
+    name: 'Tres fases',
+    desc: 'Hasta el 60% de vida lanza ráfagas de alas que dejan Lento. Del 60% al 30% arden 2 de los 3 sitios. Por debajo del 30% el Calor de todos sube 20 cada ronda.',
+  },
   shifting: { name: 'Cambiante', desc: 'Cada 25% de vida perdida cambia a la mecánica de otro jefe.' },
 };
+/** Phase 36 Dragón de Ceniza: HP parts where phases 2 and 3 start, and Calor per round in the last one. */
+export const DRAGON_PHASES_AT = [0.6, 0.3];
+export const DRAGON_HEAT = 20;
+/** Damage multiplier of a boss from its second phase on (the dragon: only in its last one, its fire already hurts). */
+export function bossRage(e: { isBoss?: boolean; bossPhase?: number; mechanic?: BossMechanic }): number {
+  return e.isBoss && (e.bossPhase ?? 1) >= (e.mechanic === 'dragon' ? 3 : 2) ? BOSS_PHASE2_DMG_MULT : 1;
+}
 /** Boss mechanic by region. */
 export const BOSS_MECHANIC_BY_REGION: Record<string, BossMechanic> = {
   valderroble: 'gold_thief',
-  solceniza: 'charge',
+  solceniza: 'dragon',
   ventisca: 'freeze',
   'plano-astral': 'swap',
   'pantano-bruma': 'regrow',
@@ -1254,7 +1285,7 @@ export const REGION_TRAITS: Record<string, { name: string; desc: string }> = {
   },
   // Phase 35: every floor of Solceniza
   ...Object.fromEntries(
-    ['solceniza', 'solceniza-2', 'solceniza-3', 'solceniza-4', 'solceniza-5', 'solceniza-dragon'].map((id) => [
+    ['solceniza', 'solceniza-2', 'solceniza-3', 'solceniza-4', 'solceniza-5'].map((id) => [
       id,
       {
         name: 'Suelo Ardiente',
@@ -1262,6 +1293,11 @@ export const REGION_TRAITS: Record<string, { name: string; desc: string }> = {
       },
     ])
   ),
+  // Phase 36: the dragon decides where it burns
+  'solceniza-dragon': {
+    name: 'Suelo Ardiente',
+    desc: 'Aquí manda el dragón. Del 60% al 30% de su vida arden 2 de los 3 sitios cada ronda 🔥. Él está en el centro: si arde, atacarlo de cerca te quema 2 turnos.',
+  },
   ventisca: {
     name: 'Viento Helado',
     desc: 'Si repites la misma acción dos veces seguidas, la segunda hace -30% de daño.',
@@ -1314,6 +1350,10 @@ export function fireSpotOf(index: number, total: number): FireSpot {
   if (total <= 1) return 'centre';
   if (total === 2) return index === 0 ? 'left' : 'right';
   return FIRE_SPOTS[Math.min(2, Math.floor((index * 3) / total))];
+}
+/** Phase 36: under the ground, so nobody can hit it. When everyone left is down there, they can be hit. */
+export function isHidden(enemies: CombatEnemy[], enemy: CombatEnemy): boolean {
+  return enemy.tell?.kind === 'burrow' && enemies.some((e) => e.hp > 0 && e.tell?.kind !== 'burrow');
 }
 export const REGION_FROST_REPEAT_PENALTY = 0.3;
 export const REGION_ASTRAL_EVERY = 3;
@@ -1401,6 +1441,12 @@ export const ENEMY_EMOJI: Record<string, string> = {
   'Rey Escorpión': '🦂',
   'Capitán Brand el Calcinado': '🔥',
   'Matriarca Salamandra': '🦎',
+  'Diablillo de Brasa': '👿',
+  'Gólem de Magma': '🌋',
+  'Sacerdotisa de la Llama': '🕯️',
+  'Gusano de Lava': '🪱',
+  'Espíritu de Humo': '💨',
+  'Caballero Calcinado': '⚔️',
   'Espectro de Escarcha': '👻',
   'Yeti de las Cumbres': '🦍',
   'Centinela Astral': '🤖',
@@ -1414,7 +1460,7 @@ export const ENEMY_EMOJI: Record<string, string> = {
   'Gólem de Cuarzo': '🪨',
   'Murciélago Sombrío': '🦇',
   'Rey Trasgo Gruk': '👹',
-  'Dragón Menor de Ceniza': '🐉',
+  'Dragón de Ceniza': '🐉',
   'Señor de la Escarcha': '🥶',
   'Titán del Vacío': '🌑',
   'Hidra del Pantano': '🐍',
@@ -1497,6 +1543,17 @@ const MURCIELAGO: EnemyTemplateDef = { name: 'Murciélago Vampiro', initiativeMo
 /** Mini-boss: a scout of Sir Aldric. */
 const CABALLERO: EnemyTemplateDef = { name: 'Caballero Hueco', initiativeMod: 2, role: 'normal', special: 'plain', tell: 'shadow', weight: 0.35, miniBossHp: 1.8, hitWeak: true };
 
+// Phase 36: Solceniza, the same way
+const ESCORPION: EnemyTemplateDef = { name: 'Escorpión de Ceniza', initiativeMod: 2, role: 'glass', special: 'poison' };
+const SALAMANDRA: EnemyTemplateDef = { name: 'Salamandra Ígnea', initiativeMod: 3, role: 'tank', special: 'burn' };
+const DIABLILLO: EnemyTemplateDef = { name: 'Diablillo de Brasa', initiativeMod: 4, role: 'glass', special: 'burn', tell: 'swell' };
+const GOLEM: EnemyTemplateDef = { name: 'Gólem de Magma', initiativeMod: 0, role: 'tank', special: 'plain', tell: 'magma' };
+const SACERDOTISA: EnemyTemplateDef = { name: 'Sacerdotisa de la Llama', initiativeMod: 2, role: 'glass', special: 'burn', tell: 'blessing' };
+const GUSANO: EnemyTemplateDef = { name: 'Gusano de Lava', initiativeMod: 1, role: 'normal', special: 'plain', tell: 'burrow' };
+const HUMO: EnemyTemplateDef = { name: 'Espíritu de Humo', initiativeMod: 4, role: 'glass', special: 'plain', tell: 'smoke' };
+/** Mini-boss: a burned soldier of the old royal army. */
+const CALCINADO: EnemyTemplateDef = { name: 'Caballero Calcinado', initiativeMod: 2, role: 'normal', special: 'burn', tell: 'strike', weight: 0.35, miniBossHp: 1.8 };
+
 export const REGION_ENEMIES: Record<string, EnemyTemplateDef[]> = {
   valderroble: [
     { name: 'Trasgo Saqueador', initiativeMod: 2, role: 'glass', special: 'plain' },
@@ -1529,10 +1586,12 @@ export const REGION_ENEMIES: Record<string, EnemyTemplateDef[]> = {
     LANZABOMBAS,
     CABALLERO,
   ],
-  solceniza: [
-    { name: 'Escorpión de Ceniza', initiativeMod: 2, role: 'glass', special: 'poison' },
-    { name: 'Salamandra Ígnea', initiativeMod: 3, role: 'tank', special: 'burn' },
-  ],
+  // Each floor brings something new
+  solceniza: [ESCORPION, SALAMANDRA, DIABLILLO],
+  'solceniza-2': [ESCORPION, SALAMANDRA, DIABLILLO, GOLEM, HUMO],
+  'solceniza-3': [ESCORPION, SALAMANDRA, GOLEM, SACERDOTISA, HUMO, CALCINADO],
+  'solceniza-4': [SALAMANDRA, DIABLILLO, SACERDOTISA, GUSANO, HUMO, CALCINADO],
+  'solceniza-5': [ESCORPION, SALAMANDRA, DIABLILLO, GOLEM, SACERDOTISA, GUSANO, HUMO, CALCINADO],
   ventisca: [
     { name: 'Espectro de Escarcha', initiativeMod: 3, role: 'glass', special: 'weaken' },
     { name: 'Yeti de las Cumbres', initiativeMod: 2, role: 'tank', special: 'slow' },
@@ -1562,7 +1621,7 @@ export const REGION_ENEMIES: Record<string, EnemyTemplateDef[]> = {
 /** Boss of each region. arenaHp is the HP of the boss arena minigame (Jefe button). */
 export const REGION_BOSSES: Record<string, EnemyTemplateDef & { arenaHp: number }> = {
   valderroble: { name: 'Rey Trasgo Gruk', initiativeMod: 2, role: 'normal', arenaHp: 220 },
-  solceniza: { name: 'Dragón Menor de Ceniza', initiativeMod: 3, role: 'normal', arenaHp: 260 },
+  solceniza: { name: 'Dragón de Ceniza', initiativeMod: 3, role: 'normal', arenaHp: 260 },
   ventisca: { name: 'Señor de la Escarcha', initiativeMod: 2, role: 'normal', arenaHp: 280 },
   'plano-astral': { name: 'Titán del Vacío', initiativeMod: 3, role: 'normal', arenaHp: 340 },
   'pantano-bruma': { name: 'Hidra del Pantano', initiativeMod: 2, role: 'normal', arenaHp: 270 },
@@ -1573,7 +1632,7 @@ export const REGION_BOSSES: Record<string, EnemyTemplateDef & { arenaHp: number 
 };
 export const BOSS_ARENA_DEFAULT_HP = 280;
 /** Phase 13: boss HP multiplier by region (Gruk -10% to keep fight length with his summons). */
-export const BOSS_HP_MULT_BY_REGION: Record<string, number> = { valderroble: 0.9 };
+export const BOSS_HP_MULT_BY_REGION: Record<string, number> = { valderroble: 0.9, solceniza: 0.85 };
 /** Phase 13: hubs whose boss lives in one area (the boss tile and the Jefe button only work there). */
 export const BOSS_AREA_BY_HUB: Record<string, string> = { valderroble: 'valderroble-campamento', solceniza: 'solceniza-dragon' };
 
@@ -1713,7 +1772,7 @@ export const REGION_INFO: Record<string, { name: string; short: string; subtitle
   'solceniza-3': { name: 'Solceniza · Piso 3', short: 'Solceniza · Piso 3', subtitle: 'El campamento de los supervivientes' },
   'solceniza-4': { name: 'Solceniza · Piso 4', short: 'Solceniza · Piso 4', subtitle: 'Los interruptores profundos' },
   'solceniza-5': { name: 'Solceniza · Piso 5', short: 'Solceniza · Piso 5', subtitle: 'La antesala del dragón' },
-  'solceniza-dragon': { name: 'Solceniza · Cámara del Dragón', short: 'Cámara del Dragón', subtitle: 'El nido del Dragón Menor de Ceniza' },
+  'solceniza-dragon': { name: 'Solceniza · Cámara del Dragón', short: 'Cámara del Dragón', subtitle: 'El nido del Dragón de Ceniza' },
   ventisca: { name: 'Reino de Ventisca', short: 'Ventisca', subtitle: 'Cumbres del Invierno Eterno' },
   'pantano-bruma': { name: 'Pantano de la Bruma', short: 'Pantano Bruma', subtitle: 'Ciénagas de Niebla Eterna' },
   'plano-astral': { name: 'Plano Astral', short: 'Plano Astral', subtitle: 'Santuario entre Estrellas' },
@@ -1783,10 +1842,10 @@ export interface CaptainDef {
 export const AREA_CAPTAINS: Record<string, CaptainDef> = {
   'valderroble-bosque': { name: 'Colmillo Alfa', role: 'normal', initiativeMod: 4, special: 'poison', tell: 'howl', piece: 'valderroble:bosque', hpMult: 1.6 },
   'valderroble-mina': { name: 'Capataz Trasgo', role: 'tank', initiativeMod: 1, special: 'plain', tell: 'cover', piece: 'valderroble:mina', hpMult: 1.7 },
-  // Phase 35: one per odd floor of Solceniza (their own moves come in Phase 36)
-  solceniza: { name: 'Rey Escorpión', role: 'tank', initiativeMod: 2, special: 'poison', tell: 'cover', hpMult: 1.6 },
-  'solceniza-3': { name: 'Capitán Brand el Calcinado', role: 'normal', initiativeMod: 3, special: 'burn', tell: 'shadow', hpMult: 1.7 },
-  'solceniza-5': { name: 'Matriarca Salamandra', role: 'tank', initiativeMod: 3, special: 'burn', tell: 'charge', hpMult: 1.7 },
+  // Phase 35: one per odd floor of Solceniza
+  solceniza: { name: 'Rey Escorpión', role: 'tank', initiativeMod: 2, special: 'poison', tell: 'venom', hpMult: 1.6 },
+  'solceniza-3': { name: 'Capitán Brand el Calcinado', role: 'normal', initiativeMod: 3, special: 'burn', tell: 'oath', hpMult: 1.5 },
+  'solceniza-5': { name: 'Matriarca Salamandra', role: 'tank', initiativeMod: 3, special: 'burn', tell: 'kindle', hpMult: 1.7 },
 };
 
 /** Hidden secret spots: look like grass, glow softly when a player is next to them. Found once per room. */
@@ -1825,7 +1884,34 @@ export const TELL_INFO: Record<EnemyTellKind, { icon: string; name: string; warn
   lob: { icon: '💣', name: 'Bombazo', warn: 'Va a lanzar una bomba a todos: aturde 1 turno', counter: 'pégale fuerte entre todos y se le caerá encima' },
   bite: { icon: '🦇', name: 'Mordisco', warn: 'Va a morder y ganar Regeneración', counter: 'haz una esquiva perfecta y no se curará' },
   shadow: { icon: '🌑', name: 'Tajo Sombrío', warn: 'Tajo muy fuerte a uno y Débil para todo el grupo', counter: 'quien use Defender se libra de Débil' },
+  swell: { icon: '🎈', name: 'Se infla', warn: 'Se infla y va a explotar contra todos: Quemadura', counter: 'mátalo primero' },
+  magma: { icon: '🌋', name: 'Coraza de magma', warn: 'Se cubre con Escudo y golpearlo sube tu Calor', counter: 'rompe su Escudo con Suerte, Especial o habilidades: le quitan el doble' },
+  blessing: { icon: '🕯️', name: 'Bendición de la Llama', warn: 'Va a dar Regeneración a un aliado', counter: 'acaba antes con ella o con su aliado' },
+  burrow: { icon: '🪱', name: 'Bajo tierra', warn: 'Se entierra, no se le puede golpear y saldrá bajo un jugador', counter: 'quien está marcado usa Defender' },
+  smoke: { icon: '💨', name: 'Humo espeso', warn: 'Va a dejar a un jugador Débil 2 turnos', counter: 'Defender lo evita, y también lo quita' },
+  strike: { icon: '⚔️', name: 'Carga calcinada', warn: 'Golpe muy fuerte que deja Aturdido', counter: 'Defender para no quedar Aturdido' },
+  venom: { icon: '🦂', name: 'Aguijón real', warn: 'Se acoraza con Escudo y va a envenenar a todos', counter: 'rompe su Escudo antes de su turno (Suerte, Especial y habilidades le quitan el doble)' },
+  oath: { icon: '🔥', name: 'Tajo Calcinado', warn: 'Tajo muy fuerte a uno con Quemadura', counter: 'Defender: no ardes y él queda Aturdido' },
+  kindle: { icon: '☄️', name: 'Llamada del fuego', warn: 'Cada ronda hace arder el suelo bajo un jugador', counter: 'quien está marcado usa Defender' },
+  gust: { icon: '🌬️', name: 'Ráfaga de alas', warn: 'Ráfaga contra todos: Lento 2 turnos', counter: 'Defender para que no te frene' },
 };
+/** Phase 36: moves of Solceniza. */
+export const TELL_SWELL_MULT = 0.8;
+export const TELL_MAGMA_SHIELD = 0.3;
+/** Calor for hitting a Coraza de magma. */
+export const TELL_MAGMA_HEAT = 5;
+export const TELL_BLESSING_REGEN_TURNS = 3;
+export const TELL_BURROW_MULT = 1.6;
+/** When the marked player defends (on top of Defender itself). */
+export const TELL_BURROW_DEFENDED_MULT = 0.8;
+export const TELL_SMOKE_MULT = 0.6;
+export const TELL_SMOKE_WEAK_TURNS = 2;
+export const TELL_STRIKE_MULT = 1.3;
+export const TELL_VENOM_SHIELD = 0.2;
+export const TELL_VENOM_MULT = 0.6;
+export const TELL_OATH_MULT = 1.3;
+export const TELL_GUST_MULT = 0.8;
+export const TELL_GUST_SLOW_TURNS = 2;
 /** Phase 33: moves of the new enemies. */
 export const TELL_FURY_TURNS = 2;
 export const TELL_CHARGE_SHIELD = 0.25;
@@ -1872,6 +1958,8 @@ export const GOAL_VILLAGERS: Record<string, Array<{ name: string; pic: string; e
 export const GOAL_VILLAGER_ID = 'goal-villager';
 /** First telegraph of enemy i comes at round 1 + i; after one, the next comes this many rounds later. */
 export const TELL_COOLDOWN_ROUNDS = 3;
+/** Phase 36: moves that come more often. */
+export const TELL_COOLDOWN_BY_KIND: Partial<Record<EnemyTellKind, number>> = { blessing: 1, gust: 2 };
 /** Aimed arrow: x this damage, fully blocked by Defender. */
 export const TELL_AIM_MULT = 1.8;
 /** Covered bandit takes this much less damage. */
@@ -1886,7 +1974,7 @@ export function grukAddCap(players: number): number {
   return 1 + Math.floor(Math.max(1, players) / 2);
 }
 /** Boss telegraphs by region. */
-export const BOSS_TELL_BY_REGION: Record<string, EnemyTellKind> = { valderroble: 'horn' };
+export const BOSS_TELL_BY_REGION: Record<string, EnemyTellKind> = { valderroble: 'horn', solceniza: 'gust' };
 
 /** Grimorio map order. */
 export const GUIDE_REGION_ORDER = Object.keys(REGION_INFO);

@@ -6,7 +6,7 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 The `ground` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
-`[x]` = the file exists. Done: 283/310.
+`[x]` = the file exists. Done: 283/369.
 
 ## Sheets
 
@@ -61,6 +61,15 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **items-11** (1 columns x 1 rows): agua_fresca
 - **traits-2** (1 columns x 1 rows): suelo_ardiente
 - **ground-3** (1 columns x 1 rows): cool_rock
+- **items-12** (4 columns x 2 rows): key_valderroble, key_solceniza, key_ventisca, key_astral, monster_key, camp_key_piece, camp_key, floor_key
+- **items-13** (3 columns x 3 rows): mat_hierro, mat_cristal_azul, mat_cuero, mat_colmillo, mat_retal, mat_polvora, mat_hierba, mat_obsidiana, mat_escama
+- **items-14** (3 columns x 3 rows): mat_brasa, mat_aguijon, mat_flor_ceniza, mat_nucleo, mat_musgo, mat_piel_sapo, mat_lodo, mat_escarcha, mat_piel_yeti
+- **items-15** (3 columns x 1 rows): mat_cristal_hielo, mat_esencia, mat_polvo
+- **items-16** (3 columns x 2 rows): gem_rubi, gem_zafiro, gem_esmeralda, gem_topacio, gem_onix, gem_perla
+- **items-17** (4 columns x 2 rows): capa_ignifuga, guanteletes_de_forja, amuleto_obsidiana, brasa_eterna, scroll_muro_fuego, scroll_lluvia_ceniza, escama_del_dragon, bomba_ignea
+- **items-18** (3 columns x 3 rows): antidoto_bruma, bomba_lodo, coraza_sapo, daga_lodo, te_montana, bomba_escarcha, abrigo_yeti, pocion_sanadora, bomba_racimo
+- **enemies-7** (3 columns x 2 rows): diablillo_de_brasa, golem_de_magma, sacerdotisa_de_la_llama, gusano_de_lava, espiritu_de_humo, caballero_calcinado
+- **npcs-5** (1 columns x 1 rows): garrick
 
 ## Characters (class_race)
 
@@ -88,6 +97,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `npcs/maestro.png` — Maestro — wise old master in a blue robe with a long white beard, holding a book
 - [ ] `npcs/sir_aldric.png` — Sir Aldric — fallen knight in black full plate armor with a torn dark red cape, glowing red eyes behind the helmet, cracked oak emblem on the chest
 - [ ] `npcs/tablon_caza.png` — Tablón de caza — wooden notice board on two posts with wanted posters of monsters and a red ribbon
+- [ ] `npcs/garrick.png` — Garrick — tired old veteran soldier with a grey stubble, dented helmet, worn royal armor and a wool blanket over his shoulders
 - [ ] `npcs/cartel.png` — Cartel — fantasy villager
 
 ## Enemies
@@ -105,6 +115,12 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [ ] `enemies/caballero_hueco.png` — Caballero Hueco — empty suit of black armor with blue flames inside the helmet, long sword and a broken oak emblem
 - [x] `enemies/escorpion_de_ceniza.png` — Escorpión de Ceniza — ash-grey scorpion with glowing orange cracks and a raised stinger
 - [x] `enemies/salamandra_ignea.png` — Salamandra Ígnea — red fire salamander with flames along its back
+- [ ] `enemies/diablillo_de_brasa.png` — Diablillo de Brasa — small round ember imp puffed up like a balloon, glowing orange belly, tiny horns and a scared grin
+- [ ] `enemies/golem_de_magma.png` — Gólem de Magma — huge black rock golem with glowing lava cracks and a chest of molten stone
+- [ ] `enemies/espiritu_de_humo.png` — Espíritu de Humo — ghost made of dark grey smoke with two ember eyes and wispy claws
+- [ ] `enemies/sacerdotisa_de_la_llama.png` — Sacerdotisa de la Llama — priestess in a red and gold robe with a veil, holding a bowl of sacred fire
+- [ ] `enemies/caballero_calcinado.png` — Caballero Calcinado — burnt royal knight in charred armor with embers inside, broken crown emblem and a cracked lance
+- [ ] `enemies/gusano_de_lava.png` — Gusano de Lava — giant segmented lava worm bursting out of cracked ground, round toothy mouth glowing orange
 - [x] `enemies/espectro_de_escarcha.png` — Espectro de Escarcha — pale blue frost ghost with a tattered icy cloak
 - [x] `enemies/yeti_de_las_cumbres.png` — Yeti de las Cumbres — large white furry yeti with blue skin and big fists
 - [x] `enemies/centinela_astral.png` — Centinela Astral — floating purple stone sentinel robot with one glowing eye and stars
@@ -128,7 +144,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 ## Bosses
 
 - [x] `bosses/rey_trasgo_gruk.png` — Rey Trasgo Gruk — fat goblin king with a crooked gold crown, red cape and war horn
-- [x] `bosses/dragon_menor_de_ceniza.png` — Dragón Menor de Ceniza — young ash-grey dragon with ember cracks and smoke from its mouth
+- [x] `bosses/dragon_menor_de_ceniza.png` — Dragón de Ceniza — young ash-grey dragon with ember cracks and smoke from its mouth
 - [x] `bosses/senor_de_la_escarcha.png` — Señor de la Escarcha — frost lord in ice armor with a crown of icicles and a frozen sword
 - [x] `bosses/titan_del_vacio.png` — Titán del Vacío — colossal void titan made of black rock and purple stars, glowing core
 - [x] `bosses/hidra_del_pantano.png` — Hidra del Pantano — green swamp hydra with three snake heads
@@ -146,6 +162,8 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `items/scroll_song.png` — Pergamino: Canto de Vida — parchment scroll with a pink music note symbol
 - [x] `items/scroll_dragon.png` — Pergamino: Filo del Dragón — parchment scroll with a red dragon symbol, gold handles
 - [x] `items/scroll_eclipse.png` — Pergamino: Eclipse — dark parchment scroll with an eclipse symbol, gold handles
+- [ ] `items/scroll_muro_fuego.png` — Pergamino: Muro de Fuego — parchment scroll with a wall of flames symbol, brick red handles
+- [ ] `items/scroll_lluvia_ceniza.png` — Pergamino: Lluvia de Ceniza — parchment scroll with a volcano and falling ash symbol, dark grey handles
 - [x] `items/potion.png` — Poción de vida — round glass flask with red healing liquid and a cork
 - [x] `items/bomb.png` — Bomba arcana — round purple arcane bomb with a lit fuse and a rune
 - [x] `items/elixir.png` — Elixir Dorado — elegant golden elixir bottle with sparkles
@@ -197,14 +215,64 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `items/armor_gargoyle_wings.png` — Alas de Gárgola — grey stone armor with folded gargoyle wings
 - [x] `items/weapon_giant_pincer.png` — Pinza Gigante — weapon made of a giant orange crab claw on a handle
 - [x] `items/amulet_quartz_core.png` — Núcleo de Cuarzo — glowing pink quartz core crystal
+- [ ] `items/capa_ignifuga.png` — Capa Ignífuga — dark red hooded cloak with a silver lining and small water runes
+- [ ] `items/guanteletes_de_forja.png` — Guanteletes de Forja — pair of heavy iron forge gauntlets with glowing orange knuckles
+- [ ] `items/amuleto_obsidiana.png` — Amuleto de Obsidiana — black obsidian teardrop pendant with a sharp glassy shine on an iron chain
+- [ ] `items/brasa_eterna.png` — Brasa Eterna — small ember that never goes out inside a round bronze cage pendant
 - [x] `items/sanctum_key.png` — Llave del Eclipse — black key with an engraved eclipse ring
 - [ ] `items/black_knight_seal.png` — Sello del Caballero Negro — round black iron seal engraved with an oak tree split in two, faint red glow
+- [ ] `items/escama_del_dragon.png` — Escama del Dragón — large ash-grey dragon scale with a glowing orange oak tree mark in its centre
 - [ ] `items/collect_clover.png` — Trébol de la suerte — four-leaf clover with a soft golden glow
 - [ ] `items/collect_acorn.png` — Bellota dorada — shiny golden acorn with its cap
 - [ ] `items/collect_crystal.png` — Cristal azul — cluster of bright blue crystals
 - [ ] `items/collect_banner.png` — Estandarte robado — torn green village banner with an oak tree, on a broken pole
 - [ ] `items/lost_top.png` — Peonza de Pablito — red wooden spinning top with a white stripe and a string
 - [ ] `items/lost_axe.png` — Hacha de Iván — old woodcutter axe with a carved oak handle
+- [ ] `items/key_valderroble.png` — Llave de Valderroble — big bronze key with an oak leaf handle and a green gem
+- [ ] `items/key_solceniza.png` — Llave de Solceniza — big black iron key with a flame shaped handle and an orange gem
+- [ ] `items/key_ventisca.png` — Llave de Ventisca — big silver key with a snowflake handle and an ice blue gem
+- [ ] `items/key_astral.png` — Llave Astral — big violet key with a star handle and tiny glowing stars around it
+- [ ] `items/monster_key.png` — Llave de monstruo — small crude bone key with a skull handle
+- [ ] `items/camp_key_piece.png` — Fragmento de la Llave del Campamento — broken piece of an old rusty goblin key
+- [ ] `items/camp_key.png` — Llave del Campamento — old rusty goblin key put together from three pieces, with teeth marks
+- [ ] `items/floor_key.png` — Llave del piso — charred iron key with glowing red edges and a crown seal
+- [ ] `items/bomba_ignea.png` — Bomba ígnea — round black bomb with a live ember inside glowing through its cracks
+- [ ] `items/mat_hierro.png` — Mineral de hierro — chunk of grey iron ore with rusty orange spots
+- [ ] `items/mat_cristal_azul.png` — Cristal azul — cluster of bright blue crystals
+- [ ] `items/mat_cuero.png` — Cuero de lobo — rolled piece of brown wolf leather
+- [ ] `items/mat_colmillo.png` — Colmillo — long curved white fang
+- [ ] `items/mat_retal.png` — Retal de tela — scrap of torn beige cloth with loose threads
+- [ ] `items/mat_polvora.png` — Pólvora trasga — small open sack of black goblin gunpowder
+- [ ] `items/mat_hierba.png` — Hierba curativa — bunch of fresh green healing herbs tied with a string
+- [ ] `items/mat_obsidiana.png` — Obsidiana — sharp shard of shiny black obsidian
+- [ ] `items/mat_escama.png` — Escama ígnea — glowing orange and red salamander scale
+- [ ] `items/mat_brasa.png` — Brasa viva — glowing live ember with small sparks
+- [ ] `items/mat_aguijon.png` — Aguijón de escorpión — dark scorpion stinger with a green poison drop
+- [ ] `items/mat_flor_ceniza.png` — Flor de ceniza — pale grey flower with a small orange heart
+- [ ] `items/mat_nucleo.png` — Núcleo de magma — round core of cracked black rock with bright lava inside
+- [ ] `items/mat_musgo.png` — Musgo de bruma — clump of blue-green moss in a wisp of mist
+- [ ] `items/mat_piel_sapo.png` — Piel de sapo — folded green toad skin with warts
+- [ ] `items/mat_lodo.png` — Lodo negro — glass jar full of thick black mud
+- [ ] `items/mat_escarcha.png` — Mineral de escarcha — chunk of pale blue ore covered in frost
+- [ ] `items/mat_piel_yeti.png` — Piel de yeti — folded thick white yeti fur
+- [ ] `items/mat_cristal_hielo.png` — Cristal de hielo — large clear ice crystal with a cold glow
+- [ ] `items/mat_esencia.png` — Esencia de capitán — small bottle with a swirling golden captain essence
+- [ ] `items/mat_polvo.png` — Polvo de estrella — little open pouch of glittering star dust
+- [ ] `items/gem_rubi.png` — Rubí — cut red ruby gem
+- [ ] `items/gem_zafiro.png` — Zafiro — cut deep blue sapphire gem
+- [ ] `items/gem_esmeralda.png` — Esmeralda — cut green emerald gem
+- [ ] `items/gem_topacio.png` — Topacio — cut yellow topaz gem
+- [ ] `items/gem_onix.png` — Ónix — cut black onyx gem with a violet shine
+- [ ] `items/gem_perla.png` — Perla — round white pearl with a soft glow
+- [ ] `items/antidoto_bruma.png` — Antídoto de Bruma — small flask of misty blue-green antidote
+- [ ] `items/bomba_lodo.png` — Bomba de lodo — round clay bomb dripping black mud
+- [ ] `items/coraza_sapo.png` — Coraza de Sapo — green warty toad skin chest armor
+- [ ] `items/daga_lodo.png` — Daga de Lodo — curved dagger with a blade covered in black mud
+- [ ] `items/te_montana.png` — Té de montaña — steaming wooden mug of herbal mountain tea
+- [ ] `items/bomba_escarcha.png` — Bomba de escarcha — round frosted bomb with ice crystals growing on it
+- [ ] `items/abrigo_yeti.png` — Abrigo de Yeti — thick white yeti fur coat with a leather belt
+- [ ] `items/pocion_sanadora.png` — Poción sanadora — large flask of bright pink healing potion with a leaf
+- [ ] `items/bomba_racimo.png` — Bomba de racimo — cluster of four small bombs tied together with one fuse
 
 ## Skills
 

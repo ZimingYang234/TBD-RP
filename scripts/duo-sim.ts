@@ -11,6 +11,7 @@ import {
   TREE_SKILLS,
   TREE_SKILLS_BY_ID,
   WORLD_LEVELS,
+  isHidden,
   isTreeAction,
   skillRank,
   talentError,
@@ -121,8 +122,8 @@ function fight(level: number, sub: SubclassId, must: TreeSkill | null, mode: Mod
 
   const dealt: Record<string, number> = { [a.id]: 0, [b.id]: 0 };
   const act = (p: PlayerState, socket: string): { type: string; outcome?: { victory: boolean } } => {
-    const foes = combat.enemies.filter((e) => e.hp > 0).sort((x, y) => x.hp - y.hp);
-    const before = foes.reduce((n, e) => n + e.hp, 0);
+    const foes = combat.enemies.filter((e) => e.hp > 0 && !isHidden(combat.enemies, e)).sort((x, y) => x.hp - y.hp);
+    const before = combat.enemies.reduce((n, e) => n + Math.max(0, e.hp), 0);
     const mates = room.players.filter((x) => x.hp > 0);
     const low = Math.min(...mates.map((x) => x.hp / x.maxHp));
     let choice: string;

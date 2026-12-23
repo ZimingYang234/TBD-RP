@@ -18,6 +18,8 @@ import {
   FORMATION_ROLES,
   SUPPORT_MIN_PLAYERS,
   FIRE_SPOT_LABELS,
+  isHidden,
+  type FireSpot,
   damageReduction,
   fireSpotOf,
   heatDefense,
@@ -311,7 +313,7 @@ export class CombatModal {
         this.selectedTargetId = livingRivals[0]?.id ?? null;
       }
     } else {
-      const livingEnemies = combat.enemies.filter((e) => e.hp > 0);
+      const livingEnemies = combat.enemies.filter((e) => e.hp > 0 && !isHidden(combat.enemies, e));
       if (!this.selectedTargetId || !livingEnemies.some((e) => e.id === this.selectedTargetId)) {
         this.selectedTargetId = livingEnemies[0]?.id ?? null;
       }
@@ -402,7 +404,7 @@ export class CombatModal {
           const isSelected = enemy.id === this.selectedTargetId && enemy.hp > 0;
           const isDead = enemy.hp <= 0;
           const statuses = isDead ? [] : enemy.statuses ?? [];
-          const phaseBadge = enemy.bossPhase === 2 ? '<span class="status-tag tag-fury">FASE 2</span>' : '';
+          const phaseBadge = (enemy.bossPhase ?? 1) > 1 ? `<span class="status-tag tag-fury">FASE ${enemy.bossPhase}</span>` : '';
           const elite = enemy.elite ? ELITE_TRAITS[enemy.elite] : null;
           const elite2 = enemy.elite2 ? ELITE_TRAITS[enemy.elite2] : null;
           const eliteBadge = elite
@@ -429,8 +431,8 @@ export class CombatModal {
           const spot = fireSpotOf(index, combat.enemies.length);
           const fireLine = isDead
             ? ''
-            : (combat.region?.fire === spot ? '<div class="enemy-fire now" title="Atacarlo de cerca te da Quemadura. Recibe +20% de daño de Quemadura.">🔥 En el fuego: de cerca quema</div>' : '') +
-              (combat.region?.fireNext === spot ? '<div class="enemy-fire">🔥 Arde la próxima ronda</div>' : '');
+            : ([combat.region?.fire, combat.region?.fire2].includes(spot) ? '<div class="enemy-fire now" title="Atacarlo de cerca te da Quemadura. Recibe +20% de daño de Quemadura.">🔥 En el fuego: de cerca quema</div>' : '') +
+              ([combat.region?.fireNext, combat.region?.fireNext2].includes(spot) ? '<div class="enemy-fire">🔥 Arde la próxima ronda</div>' : '');
           const rank = enemy.huntOf ? 'Caza' : enemy.captainOf ? 'Capitán' : enemy.miniBoss ? 'Mini-jefe' : '';
           const captainBadge = rank ? `<span class="status-tag tag-elite">${rank}</span>` : '';
           const addBadge = enemy.summoned ? '<span class="status-tag tag-formation">Refuerzo</span>' : '';
@@ -445,12 +447,13 @@ export class CombatModal {
             enemy.isBoss ? 'bt-boss' : '',
             isSelected ? 'selected' : '',
             isDead ? 'dead' : '',
+            !isDead && isHidden(combat.enemies, enemy) ? 'bt-buried' : '',
             actingUnitId === enemy.id && !isDead ? 'bt-acting' : '',
           ]
             .filter(Boolean)
             .join(' ');
           return `
-            <button type="button" class="${cls}" data-target-id="${enemy.id}" data-fx-id="${enemy.id}" ${isDead ? 'disabled' : ''} aria-label="Objetivo: ${this.escapeHtml(enemy.name)}">
+            <button type="button" class="${cls}" data-target-id="${enemy.id}" data-fx-id="${enemy.id}" ${isDead || isHidden(combat.enemies, enemy) ? 'disabled' : ''} aria-label="Objetivo: ${this.escapeHtml(enemy.name)}">
               <div class="bt-plate">
                 ${intentLine}
                 ${tellLine}
@@ -2177,8 +2180,10 @@ export class CombatModal {
     const r = combat.region;
     if (!r) return '';
     const live: string[] = [];
-    if (r.fire) live.push(`🔥 Arde: ${FIRE_SPOT_LABELS[r.fire]}`);
-    if (r.fireNext) live.push(`Próxima ronda: ${FIRE_SPOT_LABELS[r.fireNext]}`);
+    const spots = (list: Array<FireSpot | null | undefined>): string =>
+      list.filter((s): s is FireSpot => Boolean(s)).map((s) => FIRE_SPOT_LABELS[s]).join(' y ');
+    if (r.fire) live.push(`🔥 Arde: ${spots([r.fire, r.fire2])}`);
+    if (r.fireNext) live.push(`Próxima ronda: ${spots([r.fireNext, r.fireNext2])}`);
     if (r.id === 'archipielago-coral') {
       live.push(combat.round % 2 === 1 ? 'Ronda impar: +15% de daño' : 'Ronda par: -15% de daño recibido');
     }

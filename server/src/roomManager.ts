@@ -31,6 +31,21 @@ import {
   BOSS_GOLD_MULT,
   BOSS_PHASE2_AT,
   BOSS_PHASE2_DMG_MULT,
+  DRAGON_HEAT,
+  DRAGON_PHASES_AT,
+  bossRage,
+  TELL_BLESSING_REGEN_TURNS,
+  TELL_BURROW_DEFENDED_MULT,
+  TELL_BURROW_MULT,
+  TELL_GUST_MULT,
+  TELL_GUST_SLOW_TURNS,
+  TELL_MAGMA_HEAT,
+  TELL_OATH_MULT,
+  TELL_SMOKE_MULT,
+  TELL_SMOKE_WEAK_TURNS,
+  TELL_STRIKE_MULT,
+  TELL_SWELL_MULT,
+  TELL_VENOM_MULT,
   BOSS_WIN_HEAL_FLOOR,
   CLASS_DAMAGE_MOD,
   CRIT_MULTIPLIER,
@@ -175,6 +190,7 @@ import {
   curseLiftCost,
   forgeCost,
   gearPool,
+  isHidden,
   isGear,
   sellPrice,
   type EquipSlot,
@@ -1141,6 +1157,14 @@ export class RoomManager {
     this.heatNews.set(room.code, news);
   }
 
+  /** Phase 36: Calor that goes up in a fight. Returns how much it went up. */
+  private heatUp(room: InternalRoom, player: PlayerState, amount: number): number {
+    if (!DUNGEON_FLOORS[room.regionId]) return 0;
+    const before = player.heat ?? 0;
+    this.setHeat(room, player, before + Math.ceil(amount * traits.heatRate(player)));
+    return (player.heat ?? 0) - before;
+  }
+
   /** One step in the dungeon: it gets hotter every few steps, and at the top it hurts. */
   private heatStep(room: InternalRoom, player: PlayerState, map: RegionMap): void {
     const floor = DUNGEON_FLOORS[map.id];
@@ -1151,7 +1175,7 @@ export class RoomManager {
       return;
     }
     player.heatSteps = (player.heatSteps ?? 0) + 1;
-    if (player.heatSteps < floor.heatSteps) return;
+    if (player.heatSteps < Math.round(floor.heatSteps / traits.heatRate(player))) return;
     player.heatSteps = 0;
     this.setHeat(room, player, (player.heat ?? 0) + 1);
   }
@@ -2573,7 +2597,7 @@ export class RoomManager {
     const gold = Math.round(goldByRarity[rarity] * traits.goldMult(player) * goldMult * (room ? this.overlevelFactor(room) : 1));
     player.gold = (player.gold ?? 0) + gold;
 
-    const pool = gearPool(this.capRarity(room, poolRarity));
+    const pool = gearPool(this.capRarity(room, poolRarity), room ? areaHub(room.regionId) : undefined);
     const pickedId = pool[Math.floor(Math.random() * pool.length)];
     const itemDef = pickedId ? ITEMS_BY_ID[pickedId] : undefined;
     const added = itemDef ? this.addItemToInventory(player, itemDef.id) : false;
@@ -2718,12 +2742,12 @@ export class RoomManager {
         // Phase 4: elite = guaranteed drop, one rarity step better (max épico)
         const base = this.rollDropRarity(tier);
         const rarity: ItemRarity = base === 'comun' ? 'raro' : 'epico';
-        const pool = gearPool(this.capRarity(room, rarity));
+        const pool = gearPool(this.capRarity(room, rarity), areaHub(room.regionId));
         const id = pool[Math.floor(Math.random() * pool.length)];
         const d = id ? this.giveDrop(p, id) : null;
         if (d) drops.push(d);
       } else if (Math.random() < NORMAL_DROP_CHANCE) {
-        const pool = gearPool(this.capRarity(room, this.rollDropRarity(tier)));
+        const pool = gearPool(this.capRarity(room, this.rollDropRarity(tier)), areaHub(room.regionId));
         const id = pool[Math.floor(Math.random() * pool.length)];
         const d = id ? this.giveDrop(p, id) : null;
         if (d) drops.push(d);
@@ -3346,7 +3370,13 @@ export class RoomManager {
       for (const e of enemies) e.onVillager = Math.random() < GOAL_VILLAGER_AIM;
     }
     const mini = enemies.find((e) => e.miniBoss);
-    if (mini) phase4Log.push(`🌑 ${mini.name}: un explorador de Sir Aldric. Cada golpe suyo deja Débil a quien no use Defender.`);
+    if (mini) {
+      phase4Log.push(
+        mini.hitWeak
+          ? `🌑 ${mini.name}: un explorador de Sir Aldric. Cada golpe suyo deja Débil a quien no use Defender.`
+          : `⚔️ ${mini.name}: un soldado del viejo ejército real. Aún arde y aún obedece al rey.`
+      );
+    }
     // Phase 7: each enemy has a weakness (+25% damage) and +10% HP to compensate; intent planned in advance
     for (const e of enemies) {
       e.weakness = guide.rollWeakness(room.players);
@@ -3705,6 +3735,12 @@ export class RoomManager {
     regionTraits.onRoundStart(this.regionWorld(room));
     // Phase 21: Lento acts last
     statuses.sendSlowLast(combat);
+    // Phase 36: the last phase of the Dragón de Ceniza
+    const dragon = combat.enemies.find((e) => e.mechanic === 'dragon' && e.bossPhase === 3 && e.hp > 0);
+    if (dragon) {
+      const hotter = room.players.filter((p) => p.hp > 0 && this.heatUp(room, p, DRAGON_HEAT) > 0);
+      if (hotter.length > 0) this.pushLog(combat, `🌡️ ${dragon.name} arde: sube el Calor (${hotter.map((p) => `${p.name} ${p.heat}`).join(', ')}).`);
+    }
     this.announceTells(room);
   }
 
@@ -3909,6 +3945,7 @@ export class RoomManager {
       maxHp: e.maxHp,
       isBoss: Boolean(e.isBoss),
       burning: (e.statuses ?? []).some((x) => x.kind === 'burn'),
+      shielded: statuses.shieldLeft(e.statuses) > 0,
       intentAlly: Boolean(
         e.intent && ((e.intent.targetId && e.intent.targetId !== player.id) || (e.intent.area && room.players.length > 1))
       ),
@@ -3925,6 +3962,7 @@ export class RoomManager {
         maxHp: target.maxHp,
         isBoss: false,
         burning: (combat.playerStatuses?.[target.id] ?? []).some((x) => x.kind === 'burn'),
+        shielded: statuses.shieldLeft(combat.playerStatuses?.[target.id]) > 0,
       },
       rival: target,
       applyDamage: (dmg: number) => this.hitRival(room, player, target, dmg * this.regionHitMult(hitCtx), traitNotes),
@@ -3938,10 +3976,10 @@ export class RoomManager {
       enemy: target,
       applyDamage: (dmg: number) => this.damageEnemy(room, player, target, dmg, action, hitCtx),
     });
-    /** Every living enemy (or rival). */
+    /** Every enemy (or rival) that can be hit. */
     const allTargets = (): ResolvedTarget[] =>
       coop
-        ? combat.enemies.filter((e) => e.hp > 0).map(enemyTarget)
+        ? tells.reachable(combat).map(enemyTarget)
         : room.players.filter((p) => p.id !== player.id && p.hp > 0).map(rivalTarget);
     const resolveTarget = (): ResolvedTarget | { error: string } => {
       if (combat.mode === 'pvp') {
@@ -3951,7 +3989,9 @@ export class RoomManager {
         return rivalTarget(target);
       }
 
-      const livingEnemies = combat.enemies.filter((e) => e.hp > 0);
+      const livingEnemies = tells.reachable(combat);
+      const hidden = combat.enemies.find((e) => e.id === targetId && e.hp > 0 && isHidden(combat.enemies, e));
+      if (hidden) return { error: `${hidden.name} está bajo tierra: ahora no se le puede golpear.` };
       const target = livingEnemies.find((e) => e.id === targetId) ?? livingEnemies[0];
       if (!target) return { error: 'No quedan enemigos vivos.' };
       return enemyTarget(target);
@@ -4159,7 +4199,7 @@ export class RoomManager {
             summary: `${headline} — ${player.name} sacude el suelo bajo ${target.name}.`,
           };
         } else {
-          const living = combat.enemies.filter((e) => e.hp > 0);
+          const living = tells.reachable(combat);
           const mult = living.length === 1 ? SPECIAL_MULT.fighterSingle : SPECIAL_MULT.fighterAll;
           const tb = preAttack('special', living.length === 1 ? enemyInfo(living[0]) : null);
           const dmg = this.rollPlayerDamage(player, qteBonus + tb.bonus);
@@ -4399,7 +4439,7 @@ export class RoomManager {
             if (control && Math.random() >= treeSkills.controlChance(rank, Boolean(t.enemy?.isBoss) || Boolean(t.rival))) continue;
             const status = traits.makeStatus(player, kind);
             if (control) status.turns = 1;
-            else if (rank.turns) status.turns = rank.turns;
+            else if (rank.turns && kind !== 'burn') status.turns = rank.turns;
             if (statuses.apply(combat, t.id, status)) inflicted.add(kind);
           }
         }
@@ -4583,7 +4623,7 @@ export class RoomManager {
       let targetName = target.name;
       let targetIdOut: string | undefined = target.id;
       if (pair === 'Fighter+Wizard') {
-        const living = combat.enemies.filter((e) => e.hp > 0);
+        const living = tells.reachable(combat);
         for (const e of living) {
           const hit = hitFor(dmg.raw * tb.mult * DUO_MULT_FIGHTER_WIZARD_ALL, { def: e.ac, defending: false });
           total += this.damageEnemy(room, player, e, hit, action, hitCtx);
@@ -4647,7 +4687,7 @@ export class RoomManager {
       const dmg = this.rollPlayerDamage(player, tb.bonus);
       let total = target.applyDamage(hitFor(dmg.raw * tb.mult * TRIO_MULT, target));
       let splash = 0;
-      for (const e of combat.enemies.filter((x) => x.hp > 0 && x.id !== target.id)) {
+      for (const e of tells.reachable(combat).filter((x) => x.id !== target.id)) {
         splash += this.damageEnemy(room, player, e, hitFor(dmg.raw * tb.mult * TRIO_SPLASH_MULT, { def: e.ac, defending: false }), action, hitCtx);
       }
       total += splash;
@@ -4712,6 +4752,11 @@ export class RoomManager {
         if (!combat.defendingIds.includes(id)) combat.defendingIds.push(id);
       }
       if (covered.length > 0) traitNotes.push('Set Glacial: cubres a tus aliados');
+      // Phase 36: behind the guard, the smoke clears
+      if (statuses.listOf(combat, player.id).some((s) => s.kind === 'weak' && s.smoke)) {
+        statuses.remove(combat, player.id, 'weak');
+        traitNotes.push('💨 El humo se va: ya no estás Débil');
+      }
       roll = {
         actorId: player.id,
         actorName: player.name,
@@ -4776,7 +4821,7 @@ export class RoomManager {
 
     // Phase 9: Mago (subclass), the special burns every enemy
     if (coop && roll.hit && player.subclass === 'mage' && roll.actionType === 'special') {
-      for (const e of combat.enemies.filter((x) => x.hp > 0)) {
+      for (const e of tells.reachable(combat)) {
         statuses.apply(combat, e.id, traits.makeStatus(player, 'burn'));
       }
       traits.feed(world, 'Mago: todos los enemigos arden');
@@ -4789,7 +4834,7 @@ export class RoomManager {
     }
     // Phase 21: Tajo Sísmico = Lento, Golpe Furtivo = Débil, Descarga Certera = Aturdido (chance)
     if (coop && action === 'special' && player.playerClass === 'Fighter') {
-      for (const e of combat.enemies.filter((x) => x.hp > 0)) statuses.apply(combat, e.id, { kind: 'slow', turns: STATUS_TUNING.slowTurns });
+      for (const e of tells.reachable(combat)) statuses.apply(combat, e.id, { kind: 'slow', turns: STATUS_TUNING.slowTurns });
       traitNotes.push('+Lento');
     }
     const struck = coop ? combat.enemies.find((e) => e.id === roll.targetId && e.hp > 0) : undefined;
@@ -4808,7 +4853,7 @@ export class RoomManager {
     for (let i = 0; i < spiritHits; i++) {
       const spiritDmg = this.rollPlayerDamage(player, 0).raw * RACE_TUNING.summonerPct;
       if (coop) {
-        const pool = combat.enemies.filter((e) => e.hp > 0);
+        const pool = tells.reachable(combat);
         const victim = pool[Math.floor(Math.random() * pool.length)];
         if (victim) {
           const spiritCtx = { ...hitCtx, forceWeak: false, weakBonus: 0, notes: [] as string[], regionNoted: true, touched: undefined };
@@ -4827,9 +4872,12 @@ export class RoomManager {
 
     // Phase 35 Suelo Ardiente: touching the enemy in the fire burns (a miss gets close too)
     if (coop && !isRangedAction(action, player) && combat.enemies.some((e) => (hitCtx.touched.has(e.id) || e.id === roll.targetId) && regionTraits.inFire(combat, e))) {
-      statuses.apply(combat, player.id, { kind: 'burn', turns: STATUS_TURNS });
-      this.pushLog(combat, `🔥 ${player.name} ataca dentro del fuego: Quemadura (${STATUS_TURNS}).`);
-      traitNotes.push('🔥 Te quemas');
+      if (traits.groundProof(player)) traitNotes.push('Amuleto de Obsidiana: el fuego no te quema');
+      else {
+        statuses.apply(combat, player.id, { kind: 'burn', turns: STATUS_TURNS });
+        this.pushLog(combat, `🔥 ${player.name} ataca dentro del fuego: Quemadura (${STATUS_TURNS}).`);
+        traitNotes.push('🔥 Te quemas');
+      }
     }
 
     if (!inRelay && action !== 'relay') traits.forgetDodge(world, player);
@@ -4906,7 +4954,7 @@ export class RoomManager {
     if ((combat.duoBar ?? 0) < DUO_BAR_MAX) return { error: 'La barra de Dúo aún no está llena.' };
     const me = room.players.find((p) => p.id === binding.playerId);
     if (!me || me.hp <= 0) return { error: 'Tu personaje no puede actuar ahora.' };
-    const living = combat.enemies.filter((e) => e.hp > 0);
+    const living = tells.reachable(combat);
     const target = living.find((e) => e.id === targetId) ?? living[0];
     if (!target) return { error: 'No quedan enemigos vivos.' };
     const ready = room.players.filter((p) => p.id !== me.id && p.hp > 0 && p.connected);
@@ -5160,12 +5208,23 @@ export class RoomManager {
   private checkBossPhase(combat: CombatState): void {
     if (combat.mode !== 'pve') return;
     for (const e of combat.enemies) {
-      if (e.isBoss && e.hp > 0 && e.hp <= e.maxHp * BOSS_PHASE2_AT && e.bossPhase !== 2) {
-        e.bossPhase = 2;
-        combat.log = [
-          ...combat.log,
-          `¡FASE 2! ${e.name} se desata (daño x${BOSS_PHASE2_DMG_MULT} y un ataque en área cada ronda).`,
-        ].slice(-20);
+      if (!e.isBoss || e.hp <= 0) continue;
+      const dragon = e.mechanic === 'dragon';
+      const phase = (1 + (dragon ? DRAGON_PHASES_AT : [BOSS_PHASE2_AT]).filter((at) => e.hp <= e.maxHp * at).length) as 1 | 2 | 3;
+      if (phase <= (e.bossPhase ?? 1)) continue;
+      e.bossPhase = phase;
+      if (!dragon) {
+        this.pushLog(combat, `¡FASE 2! ${e.name} se desata (daño x${BOSS_PHASE2_DMG_MULT} y un ataque en área cada ronda).`);
+        continue;
+      }
+      // Phase 36: no more gusts; then the ground, then the heat
+      e.tellMove = undefined;
+      e.tell = null;
+      if (phase === 2) {
+        regionTraits.markDragonFire(combat);
+        this.pushLog(combat, `¡FASE 2! ${e.name} cae al suelo y lo hace arder: desde la próxima ronda arden 2 de los 3 sitios.`);
+      } else {
+        this.pushLog(combat, `¡FASE 3! ${e.name} arde entero: cada ronda sube ${DRAGON_HEAT} el Calor de todos y ataca a todo el grupo (daño x${BOSS_PHASE2_DMG_MULT}). ¡Acabad rápido!`);
       }
     }
   }
@@ -5296,7 +5355,7 @@ export class RoomManager {
         // Phase 7: the planned target goes first
         const planned = queue.indexOf(targetId);
         if (planned > 0) queue.unshift(...queue.splice(planned, 1));
-        if (enemy.bossPhase === 2 && queue.length > 0) {
+        if ((enemy.bossPhase ?? 1) >= (enemy.mechanic === 'dragon' ? 3 : 2) && queue.length > 0) {
           const areaAt = queue.length > 1 ? 1 + Math.floor(Math.random() * (queue.length - 1)) : 0;
           queue[areaAt] = BOSS_AREA_TOKEN;
         }
@@ -5435,6 +5494,7 @@ export class RoomManager {
 
     const rewards = this.grantFightRewards(room, true, areaHub(room.regionId));
     this.restBoss(room);
+    if (DUNGEON_FLOORS[room.regionId]) this.openStairs(room, room.regionId);
 
     const BOSS_KEY_BY_REGION: Record<string, { id: string; label: string }> = {
       valderroble: { id: 'key_valderroble', label: 'Llave del Roble' },
@@ -5555,6 +5615,9 @@ export class RoomManager {
       return sum;
     };
     const defends = (p: PlayerState): boolean => combat.defendingIds.includes(p.id);
+    if (enemy.tell?.kind === 'burrow' && !due) {
+      return act('¡Bajo tierra!', `🪱 ${enemy.name} se mueve bajo el suelo.`);
+    }
     if (due) {
       tells.finishTell(combat, enemy);
       if (due.kind === 'horn') {
@@ -5666,6 +5729,66 @@ export class RoomManager {
         tellNote = '🌑 Tajo Sombrío: ';
         const weak = livingPlayers.filter((p) => !defends(p) && statuses.apply(combat, p.id, { kind: 'weak', turns: TELL_SHADOW_WEAK_TURNS }));
         if (weak.length > 0) this.pushLog(combat, `💔 Débil: ${weak.map((p) => p.name).join(', ')}.`);
+      } else if (due.kind === 'swell') {
+        const { total, blocked } = hitAll(TELL_SWELL_MULT, (p) => void statuses.apply(combat, p.id, { kind: 'burn', turns: STATUS_TURNS }));
+        return act(`¡Explosión de brasas! ${total} en total`, `🎈 ${enemy.name} explota en una nube de brasas (${total} de daño en total) y deja a todos con Quemadura (${STATUS_TURNS}).`, {
+          targetName: 'todo el grupo',
+          actionType: 'attack',
+          hit: true,
+          critical: true,
+          damageTotal: total,
+          plain: `${blocked > 0 ? `Defender paró ${blocked} de daño · ` : ''}🎈 Explosión: ${total} daño y Quemadura`,
+        });
+      } else if (due.kind === 'blessing') {
+        const ally = combat.enemies.find((e) => e.id === due.targetId && e.hp > 0);
+        if (!ally) return act('¡Bendición perdida!', `🕯️ ${enemy.name} reza por un aliado que ya ha caído: no pasa nada.`);
+        statuses.apply(combat, ally.id, { kind: 'regen', turns: TELL_BLESSING_REGEN_TURNS });
+        return act('¡Bendición de la Llama!', `🕯️ ${enemy.name} da Regeneración (${TELL_BLESSING_REGEN_TURNS}) a ${ally === enemy ? 'sí misma' : ally.name}.`);
+      } else if (due.kind === 'venom') {
+        if (statuses.shieldLeft(enemy.statuses) <= 0) {
+          return act('¡Aguijón frenado!', `🦂 Con la coraza rota, ${enemy.name} no puede levantar el aguijón y pierde el turno.`);
+        }
+        statuses.remove(combat, enemy.id, 'shield');
+        const { total, blocked } = hitAll(TELL_VENOM_MULT, (p) => void statuses.apply(combat, p.id, { kind: 'poison', turns: STATUS_TURNS }));
+        return act(`¡Aguijón real! ${total} en total`, `🦂 ${enemy.name} barre a todo el grupo con su aguijón (${total} de daño en total): Veneno (${STATUS_TURNS}) para todos.`, {
+          targetName: 'todo el grupo',
+          actionType: 'attack',
+          hit: true,
+          damageTotal: total,
+          plain: `${blocked > 0 ? `Defender paró ${blocked} de daño · ` : ''}🦂 Aguijón real: ${total} daño y Veneno`,
+        });
+      } else if (due.kind === 'gust') {
+        // It takes the place of every attack of this turn
+        combat.bossQueue = [];
+        const caught: string[] = [];
+        const { total, blocked } = hitAll(TELL_GUST_MULT, (p) => {
+          if (!defends(p) && statuses.apply(combat, p.id, { kind: 'slow', turns: TELL_GUST_SLOW_TURNS })) caught.push(p.name);
+        });
+        const slow = caught.length > 0 ? ` 🐌 Lento: ${caught.join(', ')}.` : ' Nadie pierde el equilibrio.';
+        return act(`¡Ráfaga de alas! ${total} en total`, `🌬️ ${enemy.name} bate las alas contra todo el grupo (${total} de daño en total).${slow}`, {
+          targetName: 'todo el grupo',
+          actionType: 'attack',
+          hit: true,
+          damageTotal: total,
+          plain: `${blocked > 0 ? `Defender paró ${blocked} de daño · ` : ''}🌬️ Ráfaga: ${total} daño.${slow}`,
+        });
+      } else if (due.kind === 'kindle') {
+        // The ground burns, then she attacks as always
+        const target = livingPlayers.find((p) => p.id === due.targetId);
+        if (target) {
+          const safe = traits.groundProof(target) ? 'su Amuleto de Obsidiana lo protege' : defends(target) ? 'se cubre a tiempo' : null;
+          if (!safe) statuses.apply(combat, target.id, { kind: 'burn', turns: STATUS_TURNS });
+          this.pushLog(combat, `☄️ El suelo arde bajo ${target.name}${safe ? `, pero ${safe}` : `: Quemadura (${STATUS_TURNS})`}.`);
+        }
+        this.pushLog(combat, tells.markNextFire(combat, enemy, guide.pickIntentTarget(room.players, combat), room.players));
+      } else if (due.kind === 'burrow' || due.kind === 'smoke' || due.kind === 'strike' || due.kind === 'oath') {
+        const target = livingPlayers.find((p) => p.id === due.targetId);
+        if (target) plan.targetId = target.id;
+        plan.area = false;
+        tellNoMiss = true;
+        tellNote = { burrow: '🪱 Sale de la tierra: ', smoke: '💨 Humo espeso: ', strike: '⚔️ Carga calcinada: ', oath: '🔥 Tajo Calcinado: ' }[due.kind];
+        const guarded = Boolean(target && defends(target));
+        tellMult = { burrow: guarded ? TELL_BURROW_DEFENDED_MULT : TELL_BURROW_MULT, smoke: TELL_SMOKE_MULT, strike: TELL_STRIKE_MULT, oath: TELL_OATH_MULT }[due.kind];
       } else if (due.kind === 'bomb' || due.kind === 'lob') {
         const stunned: string[] = [];
         const { total, blocked } = hitAll(due.kind === 'bomb' ? TELL_BOMB_MULT : TELL_LOB_MULT, (p) => {
@@ -5725,7 +5848,7 @@ export class RoomManager {
     }
 
     enemy.attacksMade = (enemy.attacksMade ?? 0) + 1;
-    const phaseMult = enemy.isBoss && enemy.bossPhase === 2 ? BOSS_PHASE2_DMG_MULT : 1;
+    const phaseMult = bossRage(enemy);
     // Shield types do not hit harder: they shield themselves instead
     const shieldMove = plan.heavy && enemy.special === 'shield';
     const heavyMult = plan.heavy && !shieldMove ? HEAVY_MULT : 1;
@@ -5828,6 +5951,20 @@ export class RoomManager {
             statuses.apply(combat, enemy.id, { kind: 'regen', turns: TELL_BITE_REGEN_TURNS });
             hitNotes.push(`${enemy.name} gana Regeneración`);
           }
+        }
+        if (target.hp > 0 && !combat.defendingIds.includes(target.id)) {
+          if (due?.kind === 'smoke') {
+            statuses.apply(combat, target.id, { kind: 'weak', turns: TELL_SMOKE_WEAK_TURNS, smoke: true });
+            hitNotes.push('Débil: Defender lo quita');
+          } else if (due?.kind === 'strike' && statuses.apply(combat, target.id, { kind: 'stun', turns: 1 })) {
+            hitNotes.push('¡Aturdido!');
+          } else if (due?.kind === 'oath') {
+            statuses.apply(combat, target.id, { kind: 'burn', turns: STATUS_TURNS });
+            hitNotes.push('Quemadura');
+          }
+        } else if (target.hp > 0 && enemy.hp > 0 && due?.kind === 'oath' && statuses.apply(combat, enemy.id, { kind: 'stun', turns: 1 })) {
+          // Blocking the big swing is worth the turn it costs
+          hitNotes.push(`¡${enemy.name} pierde el equilibrio! Aturdido`);
         }
         if (dodge.perfect && target.hp > 0 && enemy.hp > 0) this.riposte(room, target, enemy, hitNotes);
         let statusNote = '';
@@ -5988,6 +6125,9 @@ export class RoomManager {
       alert = next === 0 ? '¡Ola esta ronda! Defended' : `Ola en ${next} ronda(s)`;
     } else if (mech === 'mirror') {
       alert = this.mirrorActive(combat) ? 'Espejo activo: refleja Suerte y habilidades' : 'Espejo inactivo esta ronda';
+    } else if (mech === 'dragon') {
+      const phase = enemy.bossPhase ?? 1;
+      alert = phase === 1 ? 'Vuela: ráfagas de alas' : phase === 2 ? 'Arden 2 de los 3 sitios' : `Calor +${DRAGON_HEAT} cada ronda`;
     } else if (mech === 'gold_thief') {
       alert = 'Roba oro con cada golpe';
     }
@@ -6099,8 +6239,13 @@ export class RoomManager {
       st.lastHitRound = combat.round;
     }
     const strong = actionType === 'luck' || actionType === 'special' || actionType === 'skill_safe' || actionType === 'skill_pierce' || isTreeAction(actionType);
-    // Phase 33: strong actions break the Escudo of an Embestida twice as fast
-    const bite = strong && enemy.tell?.kind === 'charge' && statuses.shieldLeft(enemy.statuses) > 0 ? TELL_CHARGE_BREAK : 1;
+    // Phase 33: strong actions break the Escudo of some moves twice as fast
+    const bite = strong && tells.weakShield(enemy) ? TELL_CHARGE_BREAK : 1;
+    // Phase 36: magma heats whoever hits it (a counter or a spirit does not get close)
+    if (enemy.tell?.kind === 'magma' && ctx.touched && statuses.shieldLeft(enemy.statuses) > 0) {
+      const heat = this.heatUp(room, player, TELL_MAGMA_HEAT);
+      if (heat > 0) ctx.notes.push(`🌋 Calor +${heat}`);
+    }
     const guarded = statuses.absorb(combat, enemy.id, Math.max(1, Math.round(d * bite)));
     if (guarded.absorbed > 0) ctx.notes.push(`Escudo de ${enemy.name} absorbe ${guarded.absorbed}`);
     const dealt = Math.round(guarded.damage / bite);
@@ -6218,7 +6363,7 @@ export class RoomManager {
 
   private switchEmperor(combat: CombatState, e: CombatEnemy): void {
     const options = (Object.keys(BOSS_MECHANICS) as BossMechanic[]).filter(
-      (m): m is Exclude<BossMechanic, 'shifting'> => m !== 'shifting' && m !== e.mech?.active
+      (m): m is Exclude<BossMechanic, 'shifting'> => m !== 'shifting' && m !== 'dragon' && m !== e.mech?.active
     );
     const next = options[Math.floor(Math.random() * options.length)];
     e.mech = { active: next, shiftSteps: e.mech?.shiftSteps ?? 0 };
@@ -6450,7 +6595,7 @@ export class RoomManager {
 
   private reflectUriel(room: InternalRoom, amount: number): void {
     if (amount <= 0 || !room.combat || room.combat.mode !== 'pve') return;
-    const victims = room.combat.enemies.filter((enemy) => enemy.hp > 0).slice(0, 2);
+    const victims = tells.reachable(room.combat).slice(0, 2);
     for (const enemy of victims) {
       enemy.hp = Math.max(0, enemy.hp - amount);
       if (enemy.hp <= 0) regionTraits.tryRevive(this.traitWorld(room), enemy, 'uriel');
@@ -6593,12 +6738,12 @@ export class RoomManager {
       const source = combat.isBlueCreature ? 'hunt' : combat.isBoss ? 'boss' : captain ? 'captain' : null;
       if (source) {
         for (const p of room.players) {
-          const d = Math.random() < SCROLL_DROP[source] ? this.giveScroll(room, p) : null;
+          const d = Math.random() < SCROLL_DROP[source] ? this.giveScroll(room, p, captain ? areaHub(room.regionId) : undefined) : null;
           if (d) rewards.lootByPlayer[p.id] = [...(rewards.lootByPlayer[p.id] ?? []), d];
         }
       }
       if (captain?.captainOf) {
-        const raros = gearPool('raro');
+        const raros = gearPool('raro', areaHub(captain.captainOf));
         for (const p of room.players) {
           const id = raros[Math.floor(Math.random() * raros.length)];
           const d = id ? this.giveDrop(p, id) : null;
@@ -6658,6 +6803,8 @@ export class RoomManager {
         for (const p of room.players) p.goldenTokens = (p.goldenTokens ?? 0) + 1;
         stolenPart += ' +1 Ficha Dorada para cada jugador.';
         if (!combat.gmFight) this.restBoss(room);
+        // Phase 36: the story knows the dragon of the dungeon is beaten
+        if (!combat.gmFight && DUNGEON_FLOORS[room.regionId]) this.openStairs(room, room.regionId);
         if (combat.gmFight) {
           // Phase 19: a game master boss gives no boss key (and does not rest); the boss assault ends
           if (combat.gmBossEventId) this.gmEndBossRun(room, combat.gmBossEventId);
@@ -8326,6 +8473,7 @@ export class RoomManager {
         story,
         keyPieces: room.keyPieces ?? [],
         bossKeys: room.bossKeys ?? [],
+        openStairs: room.openStairs ?? [],
         secretSpotsFound: room.secretSpotsFound ?? [],
         visitedRegions: room.visitedRegions ?? [],
         hasItem: (id) => room.players.some((p) => (p.inventory?.[id] ?? 0) > 0),
@@ -8489,9 +8637,11 @@ export class RoomManager {
     return { room, notice: `${player.name} reinició sus talentos${cost > 0 ? ` por ${cost} monedas` : ''}.` };
   }
 
-  /** A scroll the player does not have yet. With a full bag it is learned on the spot, never lost. */
-  private giveScroll(room: InternalRoom, player: PlayerState): LootDrop | null {
-    const fresh = SCROLL_SKILLS.filter((s) => this.capRarity(room, s.rarity) === s.rarity && skillRank(player, s.id) === 0 && !(player.inventory?.[s.id] ?? 0));
+  /** A scroll the player does not have yet; `world`: a captain gives first the ones of its world. With a full bag it is learned on the spot, never lost. */
+  private giveScroll(room: InternalRoom, player: PlayerState, world?: string): LootDrop | null {
+    const all = SCROLL_SKILLS.filter((s) => (!s.world || s.world === world) && this.capRarity(room, s.rarity) === s.rarity && skillRank(player, s.id) === 0 && !(player.inventory?.[s.id] ?? 0));
+    const own = all.filter((s) => s.world);
+    const fresh = own.length > 0 ? own : all;
     const weights = SCROLL_RARITY_WEIGHTS.filter(([rarity]) => fresh.some((s) => s.rarity === rarity));
     let roll = Math.random() * weights.reduce((a, [, w]) => a + w, 0);
     const rarity = weights.find(([, w]) => (roll -= w) < 0)?.[0];

@@ -1322,6 +1322,17 @@
     return null;
   }
 
+  /** Phase 36: ready-made switches. On a floor whose stairs open with switches, they open them. */
+  const TRIGGER_PRESETS = [
+    { name: 'Palanca', icon: '🕹️', text: 'La palanca baja con un golpe seco. Algo se mueve bajo el suelo.' },
+    { name: 'Placa de presión', icon: '🔲', text: 'La losa se hunde bajo tus pies. Se oye un mecanismo.' },
+    { name: 'Brasero', icon: '🔥', text: 'El brasero se enciende y la sala se llena de luz.' },
+  ];
+  function applyPreset(t, p) {
+    Object.assign(t, { visible: 'sign', icon: p.icon, once: true, actions: [{ type: 'text', lines: [{ emoji: p.icon, text: p.text }] }] });
+    if (region(cur).opens === 'switches') t.opensStairs = true; else delete t.opensStairs;
+  }
+
   function renderTriggerForm(body, c) {
     const t = c.triggers.find((i) => i.id === sel.id);
     if (!t) { sel = null; body.innerHTML = ''; return; }
@@ -1329,6 +1340,7 @@
     const vis = t.visible || 'none';
     body.innerHTML = `
       <div class="row"><label>Posición</label><span>${t.x}, ${t.y}</span><button id="tgMove" class="${moving ? 'on' : ''}">${moving ? 'Toca el mapa…' : 'Mover'}</button></div>
+      <div class="row" title="Cambia el icono, el texto y las acciones de este disparador"><label>Hacer</label>${TRIGGER_PRESETS.map((p, i) => `<button class="mini" data-preset="${i}">${p.icon} ${p.name}</button>`).join('')}</div>
       <div class="row"><label>Se ve</label><select id="tgVis">${opt('none', 'Invisible', vis)}${opt('sign', 'Cartel 🪧', vis)}${opt('npc', 'Personaje (emoji)', vis)}</select>
         ${vis !== 'none' ? `<input type="text" id="tgIcon" maxlength="8" value="${esc(t.icon || '')}" placeholder="${vis === 'sign' ? '🪧' : '🧙'}" style="max-width:52px" />` : ''}</div>
       <div class="row"><label style="min-width:0"><input type="checkbox" id="tgOnce" ${t.once ? 'checked' : ''} /> Solo una vez por sala</label></div>
@@ -1342,6 +1354,7 @@
       <div class="row"><select id="tgAdd"><option value="">+ acción…</option>${Object.entries(ACTION_NAMES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
       <div class="row"><button class="danger" id="tgDel">Borrar disparador</button></div>`;
     $('tgMove').addEventListener('click', () => { moving = !moving; pickSwitch = -1; render(); });
+    body.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => { pickSwitch = -1; upd(() => applyPreset(t, TRIGGER_PRESETS[Number(b.dataset.preset)])); }));
     $('tgVis').addEventListener('change', (e) => upd(() => {
       t.visible = e.target.value;
       if (t.visible === 'none') delete t.icon; else t.icon = t.visible === 'sign' ? '🪧' : '🧙';

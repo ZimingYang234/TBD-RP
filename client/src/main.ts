@@ -84,7 +84,7 @@ import { ChapterCard } from './ui/chapterCard';
 import { LevelUpBanner } from './ui/levelUpBanner';
 import { Minimap } from './ui/minimap';
 import { DialogueBox, type DialogueAction } from './ui/dialogueBox';
-import { characterHtml, itemHtml } from './ui/art';
+import { artHtml, characterHtml, itemHtml } from './ui/art';
 import { GmPanel, timeLeft } from './ui/gmPanel';
 import { ICON_BOSS_KEY, ICON_COIN, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './ui/icons';
 import { canLowerQuality, getSavedQuality, renderQualityControl, saveQuality, showLowQualityToast, type GraphicsQuality } from './ui/quality';
@@ -144,6 +144,9 @@ function areaQuestLine(room: PublicRoomState): string {
   return `<div class="quest-title area-quest-line">${escapeHtml(text)}</div>`;
 }
 
+/** Picture of a key (KEY_NAMES), or its emoji while it is not drawn. */
+const keyHtml = (id: string): string => artHtml({ type: 'items', id }, '🗝️');
+
 function showKeysModal(room: PublicRoomState): void {
   document.getElementById('keys-overlay')?.remove();
   const overlay = document.createElement('div');
@@ -152,13 +155,13 @@ function showKeysModal(room: PublicRoomState): void {
   const monster = room.monsterKeys ?? {};
   const monsterLines = Object.entries(monster)
     .filter(([, count]) => count > 0)
-    .map(([region, count]) => `<li>${escapeHtml(REGION_INFO[region]?.short ?? region)}: <strong>${count}</strong></li>`)
+    .map(([region, count]) => `<li>${keyHtml('monster_key')} ${escapeHtml(REGION_INFO[region]?.short ?? region)}: <strong>${count}</strong></li>`)
     .join('') || '<li>Ninguna</li>';
   const bossLines = (LOCAL_BOSS_KEY_IDS as readonly string[])
     .map((id) => {
       const label = Object.values(BOSS_KEY_BY_REGION).find((key) => key.id === id)?.label ?? id;
       const owned = (room.bossKeys ?? []).includes(id);
-      return `<li>${escapeHtml(label)}: <strong>${owned ? 'Sí' : 'No'}</strong></li>`;
+      return `<li>${keyHtml(id)} ${escapeHtml(label)}: <strong>${owned ? 'Sí' : 'No'}</strong></li>`;
     })
     .join('');
   overlay.innerHTML = `
@@ -176,7 +179,7 @@ function showKeysModal(room: PublicRoomState): void {
         .map(([, key]) => {
           const have = new Set(room.keyPieces ?? []);
           const got = key.pieces.filter((p) => have.has(p.id)).length;
-          return `<div class="board-copy"><strong>${escapeHtml(key.name)}</strong><ul><li>Fragmentos: <strong>${got}/${key.pieces.length}</strong></li></ul></div>`;
+          return `<div class="board-copy"><strong>${escapeHtml(key.name)}</strong><ul><li>${keyHtml(got >= key.pieces.length ? 'camp_key' : 'camp_key_piece')} Fragmentos: <strong>${got}/${key.pieces.length}</strong></li></ul></div>`;
         })
         .join('')}
       <div class="board-copy"><strong>Llave maestra</strong><ul><li>${room.sanctumKey ? 'Sí' : 'No'}</li></ul></div>

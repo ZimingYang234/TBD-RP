@@ -76,6 +76,8 @@ export interface TreeSkill {
   sureWeak?: boolean;
   /** Phase 35: a spell or a shot from far away: it does not touch the fire of Suelo Ardiente. */
   ranged?: boolean;
+  /** Phase 36: a scroll that only the captains of this world (hub id) drop. */
+  world?: string;
   /** Winning the gamble also raises the Suerte streak. */
   streak?: boolean;
 }
@@ -567,6 +569,17 @@ export const SCROLL_SKILLS: TreeSkill[] = [
     id: 'scroll_eclipse', subclass: null, path: 0, tier: 1, name: 'Eclipse', emoji: '🌘', rarity: 'legendario',
     text: '{dmg} de daño y Débil ({turns}) a todos.', cooldown: 8, target: 'enemies', ranged: true, inflict: ['weak'],
     ranks: [{ dmg: 0.9, turns: 2 }],
+  },
+  // Phase 36: from the captains of Solceniza
+  {
+    id: 'scroll_muro_fuego', subclass: null, path: 0, tier: 1, name: 'Muro de Fuego', emoji: '🧱', rarity: 'raro',
+    text: '{dmg} de daño y Quemadura. Ganas Escudo del {shield}.', cooldown: 5, target: 'enemy', ranged: true, inflict: ['burn'],
+    grant: ['shield'], self: true, world: 'solceniza', ranks: [{ dmg: 0.9, shield: 0.12 }],
+  },
+  {
+    id: 'scroll_lluvia_ceniza', subclass: null, path: 0, tier: 1, name: 'Lluvia de Ceniza', emoji: '🌋', rarity: 'epico',
+    text: '{dmg} de daño, Quemadura y Débil ({turns}) a todos.', cooldown: 6, target: 'enemies', ranged: true, inflict: ['burn', 'weak'],
+    world: 'solceniza', ranks: [{ dmg: 0.6, turns: 2 }],
   },
 ];
 

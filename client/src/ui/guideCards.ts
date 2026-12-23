@@ -30,6 +30,7 @@ import {
   DEFEND_DAMAGE_MULT,
   DISABLED_REGIONS,
   DUNGEON_ENTRY,
+  DUNGEON_FLOORS,
   HEAT,
   REGION_FIRE_BURN_BONUS,
   STORY,
@@ -173,6 +174,7 @@ import {
   worldTierMults,
   type CombatGroup,
   type EliteTrait,
+  type EnemyTellKind,
   type EnemyTemplateDef,
   type ItemDef,
   type ItemRarity,
@@ -361,7 +363,8 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
   const enemiesOf = (rid: string): string[] => {
     const edited = room?.mapEnemies?.[rid];
     if (edited) return edited;
-    if (REGION_ENEMIES[rid]) return BOSS_AREA_BY_HUB[rid] ? [] : REGION_ENEMIES[rid].map((e) => e.name);
+    // The boss of an area world is somewhere else; the first floor of a dungeon still has its own fights
+    if (REGION_ENEMIES[rid]) return BOSS_AREA_BY_HUB[rid] && !DUNGEON_FLOORS[rid] ? [] : REGION_ENEMIES[rid].map((e) => e.name);
     const parent = WORLD_LEVELS[rid]?.parent;
     return parent ? (REGION_ENEMIES[parent] ?? []).map((e) => e.name) : [];
   };
@@ -520,13 +523,13 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
   for (const d of items) if (d.kind === 'consumable') addItem(d, CONSUMABLES);
 
   function addItem(d: ItemDef, group: string): void {
-    const from = legendaryFrom.get(d.id) ?? exclusiveFrom.get(d.id);
+    const from = legendaryFrom.get(d.id) ?? exclusiveFrom.get(d.id) ?? d.world ?? SCROLL_SKILLS.find((s) => s.id === d.id)?.world;
     const shop = SHOP_ITEMS.find((s) => s.id === d.id);
     const scroll = SCROLL_SKILLS.find((s) => s.id === d.id);
     const where = legendaryFrom.has(d.id)
       ? `Lo suelta el jefe de ${mapName(from!)}.`
       : from
-        ? `Solo cae en ${mapName(from)}.`
+        ? `${scroll ? 'Lo sueltan los capitanes de' : 'Solo cae en'} ${mapName(from)}.`
         : shop
           ? 'Se compra en la Tienda.'
           : scroll
@@ -827,12 +830,14 @@ function addRules(
     chip('⚔️', `+${pct(WEAKNESS_DMG_BONUS)}`, 'Daño'),
     chip('🧝', `+${pct(RACE_TUNING.elfWeaknessBonus)}`, 'Daño (Elfo)'),
   ]);
-  for (const t of ['steal', 'howl', 'aim', 'cover', 'bomb', 'chant', 'charge', 'web', 'lob', 'bite', 'shadow'] as const) {
-    const info = TELL_INFO[t];
-    rule(C, info.icon, `Aviso: ${info.name}`, [
-      t === 'aim' ? 'Apunta a un jugador con un disparo muy fuerte.' : `${info.warn}.`,
-      `Qué hacer: ${info.counter}.`,
-    ]);
+  const tellRule = (t: EnemyTellKind, worlds: string[] = []): void =>
+    rule(C, TELL_INFO[t].icon, `Aviso: ${TELL_INFO[t].name}`, [
+      t === 'aim' ? 'Apunta a un jugador con un disparo muy fuerte.' : `${TELL_INFO[t].warn}.`,
+      `Qué hacer: ${TELL_INFO[t].counter}.`,
+    ], [], { worlds });
+  for (const t of ['steal', 'howl', 'aim', 'cover', 'bomb', 'chant', 'charge', 'web', 'lob', 'bite', 'shadow'] as const) tellRule(t);
+  if (!DISABLED_REGIONS.has(DUNGEON_ENTRY)) {
+    for (const t of ['swell', 'magma', 'blessing', 'burrow', 'smoke', 'strike', 'venom', 'oath', 'kindle', 'gust'] as const) tellRule(t, [DUNGEON_ENTRY]);
   }
   rule(C, '🎯', 'Peleas con objetivo', [
     'En Valderroble, 1 de cada 6 peleas pide algo más: proteger a un aldeano o aguantar unas rondas.',
