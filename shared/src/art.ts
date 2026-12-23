@@ -446,6 +446,70 @@ const SHEET_LIST: ArtSheet[] = [
       'cool_rock',
     ],
   },
+  {
+    id: 'items-12', type: 'items', cols: 4, rows: 2,
+    ids: [
+      'key_valderroble', 'key_solceniza', 'key_ventisca', 'key_astral',
+      'monster_key', 'camp_key_piece', 'camp_key', 'floor_key',
+    ],
+  },
+  {
+    id: 'items-13', type: 'items', cols: 3, rows: 3,
+    ids: [
+      'mat_hierro', 'mat_cristal_azul', 'mat_cuero',
+      'mat_colmillo', 'mat_retal', 'mat_polvora',
+      'mat_hierba', 'mat_obsidiana', 'mat_escama',
+    ],
+  },
+  {
+    id: 'items-14', type: 'items', cols: 3, rows: 3,
+    ids: [
+      'mat_brasa', 'mat_aguijon', 'mat_flor_ceniza',
+      'mat_nucleo', 'mat_musgo', 'mat_piel_sapo',
+      'mat_lodo', 'mat_escarcha', 'mat_piel_yeti',
+    ],
+  },
+  {
+    id: 'items-15', type: 'items', cols: 3, rows: 1,
+    ids: [
+      'mat_cristal_hielo', 'mat_esencia', 'mat_polvo',
+    ],
+  },
+  {
+    id: 'items-16', type: 'items', cols: 3, rows: 2,
+    ids: [
+      'gem_rubi', 'gem_zafiro', 'gem_esmeralda',
+      'gem_topacio', 'gem_onix', 'gem_perla',
+    ],
+  },
+  {
+    id: 'items-17', type: 'items', cols: 4, rows: 2,
+    ids: [
+      'capa_ignifuga', 'guanteletes_de_forja', 'amuleto_obsidiana', 'brasa_eterna',
+      'scroll_muro_fuego', 'scroll_lluvia_ceniza', 'escama_del_dragon', 'bomba_ignea',
+    ],
+  },
+  {
+    id: 'items-18', type: 'items', cols: 3, rows: 3,
+    ids: [
+      'antidoto_bruma', 'bomba_lodo', 'coraza_sapo',
+      'daga_lodo', 'te_montana', 'bomba_escarcha',
+      'abrigo_yeti', 'pocion_sanadora', 'bomba_racimo',
+    ],
+  },
+  {
+    id: 'enemies-7', type: 'enemies', cols: 3, rows: 2,
+    ids: [
+      'diablillo_de_brasa', 'golem_de_magma', 'sacerdotisa_de_la_llama',
+      'gusano_de_lava', 'espiritu_de_humo', 'caballero_calcinado',
+    ],
+  },
+  {
+    id: 'npcs-5', type: 'npcs', cols: 1, rows: 1,
+    ids: [
+      'garrick',
+    ],
+  },
 ];
 
 /** Never reorder a sheet: the drawings already made follow this order. New things go to a new sheet. */
