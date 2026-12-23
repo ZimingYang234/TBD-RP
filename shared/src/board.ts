@@ -1,4 +1,3 @@
-import { DUNGEON_FLOORS } from './constants.js';
 import type { RegionMap } from './types.js';
 
 // Phase 13: Valderroble areas open without road tasks (the Campamento has its own key)
@@ -10,7 +9,6 @@ const FREE_REGIONS = new Set([
   'valderroble-bosque',
   'valderroble-mina',
   'valderroble-campamento',
-  ...Object.keys(DUNGEON_FLOORS),
 ]);
 
 export function portalKey(regionId: string, x: number, y: number): string {

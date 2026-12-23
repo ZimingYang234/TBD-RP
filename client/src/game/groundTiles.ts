@@ -2,13 +2,9 @@
 import type Phaser from 'phaser';
 import {
   ART_TILE_SIZE,
-  groundBase,
   groundUnder,
   hash2D,
   isCave,
-  isRock,
-  isSolid,
-  mixColor,
   type RegionMap,
   type ThemePalette,
   type TileType,
@@ -21,7 +17,7 @@ const B = ART_TILE_SIZE;
 
 function drawWallShadow(s: Phaser.GameObjects.Graphics, map: RegionMap, x: number, y: number, q: GraphicsQuality): void {
   const below = map.tiles[y + 1]?.[x];
-  if (!below || isRock(below)) return;
+  if (!below || below === 'wall') return;
   s.fillStyle(0x000000, q === 'high' ? 0.28 : 0.18);
   s.fillRect(x * ART_TILE_SIZE, (y + 1) * ART_TILE_SIZE, ART_TILE_SIZE, q === 'high' ? 10 : 7);
 }
@@ -45,7 +41,7 @@ export function drawSquare(
   // Phase 27B: the picture is painted when the map is baked, under this layer
   const picture = groundPicture(map, x, y);
   if (
-    (tile === ground && tile !== 'path' && !isSolid(tile)) ||
+    (tile === ground && tile !== 'path') ||
     tile === 'event' ||
     tile === 'combat' ||
     tile === 'shop' ||
@@ -130,22 +126,19 @@ export function drawSquare(
         g.fillRoundedRect(px + 36, py + 34, 21, 4, 2);
       }
     }
-  } else if (isRock(tile)) {
-    const rock = groundBase('volcanic_wall', palette)!;
-    const [face, top, light] =
-      tile === 'wall' ? [palette.wallFace, palette.wallTop, palette.wallHighlight] : [mixColor(rock, 0x000000, 0.5), rock, mixColor(rock, 0xff7a1a, 0.35)];
-    g.fillStyle(face, 1);
+  } else if (tile === 'wall') {
+    g.fillStyle(palette.wallFace, 1);
     g.fillRect(px, py, B, B);
 
     if (q !== 'high') {
-      g.fillStyle(top, 1);
+      g.fillStyle(palette.wallTop, 1);
       g.fillRect(px + 4, py + 4, B - 8, B - 14);
     } else {
-      g.fillStyle(top, 1);
+      g.fillStyle(palette.wallTop, 1);
       g.fillRoundedRect(px + 3, py + 3, B - 6, B - 14, 6);
 
       if (q === 'high') {
-        g.fillStyle(light, 0.85);
+        g.fillStyle(palette.wallHighlight, 0.85);
         g.fillRoundedRect(px + 5, py + 4, B - 10, 6, 3);
       }
 
@@ -186,19 +179,6 @@ export function drawSquare(
     g.fillStyle(0xc68a48, 1);
     g.fillRect(px + 14, py + 22, B - 28, 5);
     g.fillRect(px + 14, py + B - 27, B - 28, 5);
-  } else if (tile === 'portal' && map.portals.some((p) => p.stairs && p.x === x && p.y === y)) {
-    // Phase 35: steps that go into the dark (down) or into the light (up)
-    const down = map.portals.some((p) => p.stairs === 'down' && p.x === x && p.y === y);
-    g.fillStyle(0x17110f, 1);
-    g.fillRect(px, py, B, B);
-    for (let i = 0; i < 5; i++) {
-      const light = (down ? 4 - i : i) / 4;
-      g.fillStyle(mixColor(0x2a211d, 0xb9a48c, light), 1);
-      g.fillRect(px + 5, py + 4 + i * 11, B - 10, 8);
-    }
-    g.fillStyle(0x6d5a4a, 1);
-    g.fillRect(px, py, 5, B);
-    g.fillRect(px + B - 5, py, 5, B);
   } else if (tile === 'portal') {
     g.fillStyle(palette.pathBase, 1);
     g.fillRect(px, py, B, B);

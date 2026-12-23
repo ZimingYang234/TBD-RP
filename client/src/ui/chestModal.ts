@@ -4,14 +4,11 @@ import {
   RARITY_COLORS,
   RARITY_LABELS,
   isGear,
-  type CraftGain,
   type ItemRarity,
-  type PublicPlayerState,
 } from '@tbd/shared';
-import { itemBoxHtml, materialHtml } from './art';
+import { itemBoxHtml } from './art';
 import { ICON_COIN } from './icons';
-import { craftGainHtml } from './itemText';
-import { statBarsHtml } from './statBars';
+import { statsLine } from './itemText';
 
 export interface ChestLootPayload {
   rarity: ItemRarity;
@@ -20,7 +17,6 @@ export interface ChestLootPayload {
   itemId?: string;
   itemName?: string;
   inventoryFull?: boolean;
-  craft?: CraftGain;
 }
 
 export interface ChestModalCallbacks {
@@ -40,9 +36,9 @@ export class ChestModal {
     return this.open;
   }
 
-  public show(loot: ChestLootPayload, me?: PublicPlayerState | null): void {
+  public show(loot: ChestLootPayload): void {
     this.open = true;
-    this.render(loot, me);
+    this.render(loot);
   }
 
   public hide(): void {
@@ -58,7 +54,7 @@ export class ChestModal {
     this.callbacks.onClosed();
   }
 
-  private render(loot: ChestLootPayload, me?: PublicPlayerState | null): void {
+  private render(loot: ChestLootPayload): void {
     if (!this.overlayEl) {
       const el = document.createElement('div');
       el.id = 'chest-modal-overlay';
@@ -95,7 +91,6 @@ export class ChestModal {
           <div class="effects-row" style="justify-content:center;">
             <span class="effect-pill effect-gold stat-row-inline">${ICON_COIN} +${loot.gold} monedas</span>
             <span class="effect-pill effect-xp">+${loot.xp} EXP</span>
-            ${craftGainHtml(loot.craft, (id) => materialHtml(id, 'ws-pic-s'))}
           </div>
 
           ${
@@ -107,7 +102,7 @@ export class ChestModal {
                     <strong style="color:${itemColor}">${this.escapeHtml(itemDef.name)}</strong>
                     <span class="shop-cat-pill" style="color:${itemColor}; border-color:${itemColor}66">${RARITY_LABELS[itemDef.rarity]}</span>
                   </div>
-                  ${isGear(itemDef) ? statBarsHtml(itemDef, me) : ''}
+                  ${isGear(itemDef) ? `<div class="item-stats-line">${this.escapeHtml(statsLine(itemDef))}</div>` : ''}
                   <div class="shop-item-desc">${this.escapeHtml(itemDef.trait ?? itemDef.description)}</div>
                   ${
                     loot.inventoryFull

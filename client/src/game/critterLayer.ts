@@ -11,7 +11,6 @@ import {
   crittersAt,
   decorBlocked,
   isOpenGround,
-  isRock,
   type CritterKind,
   type RegionMap,
 } from '@tbd/shared';
@@ -284,7 +283,7 @@ export class CritterLayer {
     const x = c.x + (Math.cos(c.angle) * speed * dt) / 1000;
     const y = c.y + (Math.sin(c.angle) * speed * dt) / 1000;
     const tile = this.map?.tiles[Math.floor((y - 1) / TILE_SIZE)]?.[Math.floor(x / TILE_SIZE)];
-    if (tile === undefined || (isRock(tile) && !scared)) c.angle += Math.PI / 2;
+    if (tile === undefined || (tile === 'wall' && !scared)) c.angle += Math.PI / 2;
     else {
       c.x = x;
       c.y = y;

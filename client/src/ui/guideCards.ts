@@ -7,8 +7,8 @@ import {
   HUNTS,
   VILLAGER_REQUESTS,
   AREA_KEYS,
-  ATTACK_CRIT_PCT,
-  ATTACK_MISS_PCT,
+  ATTACK_CRIT_MIN,
+  ATTACK_MISS_MAX,
   BOSS_AREA_BY_HUB,
   BOSS_COOLDOWN_MS,
   BOSS_HP_MULT_BY_REGION,
@@ -29,18 +29,6 @@ import {
   DEFEAT_HP_PCT,
   DEFEND_DAMAGE_MULT,
   DISABLED_REGIONS,
-  CRAFT,
-  ELEMENT_LIST,
-  ENCHANT,
-  MATERIALS,
-  NODE_AMOUNT,
-  NODE_RESPAWN_MS,
-  RECIPES,
-  RECIPES_BY_ID,
-  DUNGEON_ENTRY,
-  DUNGEON_FLOORS,
-  HEAT,
-  REGION_FIRE_BURN_BONUS,
   STORY,
   DISCOVER_BOSS_PREFIX,
   DISCOVER_ELITE_PREFIX,
@@ -74,7 +62,6 @@ import {
   GUIDE_REGION_ORDER,
   HEAVY_MULT,
   ITEMS_BY_ID,
-  isGear,
   ITEM_SETS,
   LEGENDARY_BY_REGION,
   LOADOUT_MAX,
@@ -169,6 +156,7 @@ import {
   enemyDiscoverId,
   enemyEmoji,
   forgeCap,
+  forgeCost,
   milestoneChest,
   normalEnemyDmg,
   normalEnemyHp,
@@ -182,7 +170,6 @@ import {
   worldTierMults,
   type CombatGroup,
   type EliteTrait,
-  type EnemyTellKind,
   type EnemyTemplateDef,
   type ItemDef,
   type ItemRarity,
@@ -194,8 +181,7 @@ import {
   type TreeSkill,
 } from '@tbd/shared';
 import { artHtml, itemHtml, skillHtml, statusHtml } from './art';
-import { escapeHtml } from './itemText';
-import { statBarsHtml } from './statBars';
+import { escapeHtml, statsLine } from './itemText';
 
 export type CardType = 'reglas' | 'enemigos' | 'jefes' | 'objetos' | 'habilidades' | 'estados' | 'razas' | 'mapas';
 
@@ -235,8 +221,6 @@ export interface GuideCard {
   /** Detail: at most MAX_LINES short lines. */
   lines: string[];
   chips: GuideChip[];
-  /** Phase 40: stat bars of a piece of equipment (HTML). */
-  bars?: string;
   /** Ids of related cards. */
   links: string[];
   /** Not found yet: silhouette and "???". Its texts say nothing about it. */
@@ -374,8 +358,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
   const enemiesOf = (rid: string): string[] => {
     const edited = room?.mapEnemies?.[rid];
     if (edited) return edited;
-    // The boss of an area world is somewhere else; the first floor of a dungeon still has its own fights
-    if (REGION_ENEMIES[rid]) return BOSS_AREA_BY_HUB[rid] && !DUNGEON_FLOORS[rid] ? [] : REGION_ENEMIES[rid].map((e) => e.name);
+    if (REGION_ENEMIES[rid]) return BOSS_AREA_BY_HUB[rid] ? [] : REGION_ENEMIES[rid].map((e) => e.name);
     const parent = WORLD_LEVELS[rid]?.parent;
     return parent ? (REGION_ENEMIES[parent] ?? []).map((e) => e.name) : [];
   };
@@ -441,7 +424,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       lines: [
         `${tell.icon} ${tell.warn}. Qué hacer: ${tell.counter}.`,
         `💢 ${ENEMY_SPECIAL_LABELS[cap.special]}.`,
-        `🎁 ${cap.piece ? 'Un fragmento de la llave' : 'La Llave del piso, que abre la bajada,'} y un objeto raro para cada uno.`,
+        '🎁 Un fragmento de la llave y un objeto raro para cada uno.',
       ],
       chips: [...fightChips(areaId, { role: cap.role, hpMult: cap.hpMult }), chip('🎭', ROLE_LABEL[cap.role], 'Tipo')],
       links: [`map:${areaId}`],
@@ -534,19 +517,15 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
   for (const d of items) if (d.kind === 'consumable') addItem(d, CONSUMABLES);
 
   function addItem(d: ItemDef, group: string): void {
-    const from = legendaryFrom.get(d.id) ?? exclusiveFrom.get(d.id) ?? d.world ?? SCROLL_SKILLS.find((s) => s.id === d.id)?.world;
+    const from = legendaryFrom.get(d.id) ?? exclusiveFrom.get(d.id);
     const shop = SHOP_ITEMS.find((s) => s.id === d.id);
     const scroll = SCROLL_SKILLS.find((s) => s.id === d.id);
     const where = legendaryFrom.has(d.id)
       ? `Lo suelta el jefe de ${mapName(from!)}.`
       : from
-        ? `${scroll ? 'Lo sueltan los capitanes de' : 'Solo cae en'} ${mapName(from)}.`
+        ? `Solo cae en ${mapName(from)}.`
         : shop
           ? 'Se compra en la Tienda.'
-          : RECIPES_BY_ID[d.id]?.source.type === 'secret' && d.kind === 'consumable'
-            ? 'Se fabrica en el Taller con una receta secreta.'
-          : d.id === 'bomba_ignea'
-            ? 'Se fabrica en el Taller.'
           : scroll
             ? 'Cae de jefes y capitanes.'
             : 'Cae en combates y cofres.';
@@ -567,15 +546,15 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
     const set = d.set ? ITEM_SETS[d.set] : null;
     add({
       ...base,
-      ...(isGear(d) ? { bars: statBarsHtml(d, me) } : {}),
       name: d.name,
       line: sentences(text)[0],
       lines: [
         ...sentences(text).slice(0, 2),
-        set ? `Set ${set.name} (3 piezas): ${set.bonus}` : d.rarity === 'maldita' ? 'Romper la maldición cuesta oro en el Taller.' : where,
+        set ? `Set ${set.name} (3 piezas): ${set.bonus}` : d.rarity === 'maldita' ? 'Romper la maldición cuesta oro en la Tienda.' : where,
       ],
       chips: [
         kindChip,
+        ...statsLine(d).split(' · ').filter(Boolean).map((t) => chip('📊', t, 'Estadística')),
         ...(shop ? [chip('🪙', `${shop.price} oro`, 'Precio'), chip('🎒', `máx. ${shop.maxOwned}`, 'Cuántos puedes llevar')] : []),
         ...(collectible.has(d.id) ? [chip('💰', `${sellPrice(d.rarity)} oro`, 'Precio al vender')] : []),
         ...(d.rarity === 'maldita' ? [chip('🔓', `${curseLiftCost(1)}+ oro`, 'Romper la maldición')] : []),
@@ -672,7 +651,6 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       lines: [
         first === last ? first : `Rango 1: ${first}`,
         ...(first === last ? [] : [`Rango ${s.ranks.length}: ${last}`]),
-        ...(s.extra ? [`✨ ${s.extra}`] : []),
         ...(s.exclusive ? ['⚔️ Exclusiva: solo puedes aprender una de las dos del árbol.'] : []),
       ],
       chips: [
@@ -813,9 +791,8 @@ function addRules(
     add({ type: 'reglas', id: `rule:${artSlug(name).replace(/_/g, '-')}`, group, name, pic: icon, color: '#f2b749', line: lines[0], lines, chips, ...more });
 
   const C = 'Combate';
-  rule(C, '⚔️', 'Atacar', ['Golpe con tu arma. Puede fallar o ser crítico.', 'Daño: Poder del arma + 0,7 por nivel + clase + 5% de tu Vida máxima. Ataque lo sube un 2% por punto.'], [
-    chip('💨', `${Math.round(ATTACK_MISS_PCT)}%`, 'Fallar'),
-    chip('🎯', `${Math.round(ATTACK_CRIT_PCT)}%`, 'Crítico'),
+  rule(C, '⚔️', 'Atacar', [`Tira 2 dados: ${ATTACK_MISS_MAX} o menos falla, ${ATTACK_CRIT_MIN} o más es crítico.`], [
+    chip('🎲', '2d6', 'Tirada'),
     chip('💥', `x${CRIT_MULTIPLIER}`, 'Daño del crítico'),
   ]);
   rule(C, '🛡️', 'Defender', ['Recibes menos daño hasta tu próximo turno.'], [
@@ -847,14 +824,12 @@ function addRules(
     chip('⚔️', `+${pct(WEAKNESS_DMG_BONUS)}`, 'Daño'),
     chip('🧝', `+${pct(RACE_TUNING.elfWeaknessBonus)}`, 'Daño (Elfo)'),
   ]);
-  const tellRule = (t: EnemyTellKind, worlds: string[] = []): void =>
-    rule(C, TELL_INFO[t].icon, `Aviso: ${TELL_INFO[t].name}`, [
-      t === 'aim' ? 'Apunta a un jugador con un disparo muy fuerte.' : `${TELL_INFO[t].warn}.`,
-      `Qué hacer: ${TELL_INFO[t].counter}.`,
-    ], [], { worlds });
-  for (const t of ['steal', 'howl', 'aim', 'cover', 'bomb', 'chant', 'charge', 'web', 'lob', 'bite', 'shadow'] as const) tellRule(t);
-  if (!DISABLED_REGIONS.has(DUNGEON_ENTRY)) {
-    for (const t of ['swell', 'magma', 'blessing', 'burrow', 'smoke', 'strike', 'venom', 'oath', 'kindle', 'gust'] as const) tellRule(t, [DUNGEON_ENTRY]);
+  for (const t of ['steal', 'howl', 'aim', 'cover', 'bomb', 'chant', 'charge', 'web', 'lob', 'bite', 'shadow'] as const) {
+    const info = TELL_INFO[t];
+    rule(C, info.icon, `Aviso: ${info.name}`, [
+      t === 'aim' ? 'Apunta a un jugador con un disparo muy fuerte.' : `${info.warn}.`,
+      `Qué hacer: ${info.counter}.`,
+    ]);
   }
   rule(C, '🎯', 'Peleas con objetivo', [
     'En Valderroble, 1 de cada 6 peleas pide algo más: proteger a un aldeano o aguantar unas rondas.',
@@ -933,7 +908,6 @@ function addRules(
   rule(W, '❗', 'Misiones secundarias', [
     'Peticiones de aldeanos, cazas del tablón de la plaza y colecciones escondidas en cada mapa.',
     'Se ven en la segunda pestaña de Misiones y las comparte todo el grupo.',
-    'Con 📌 eliges hasta 4 para verlas sobre el mapa. L las muestra y las oculta.',
     'Lo escondido solo se ve cuando estás cerca.',
   ], [
     chip('📜', `${VILLAGER_REQUESTS.length}`, 'Peticiones'),
@@ -990,9 +964,9 @@ function addRules(
   ]);
   rule(W, '🌦️', 'Clima', ['Lluvia, niebla, hojas, nieve o chispas según el mapa. Puede cambiar.', 'Solo es ambiente: no afecta al combate. En calidad Baja no se ve.']);
   rule(W, '🏘️', 'Aldeas y casas', ['Entra por la puerta iluminada: todo el grupo va contigo. Dentro no hay combates.', 'Acércate a un aldeano y pulsa E o espacio, o tócalo, para hablar.'], [
-    chip('🔨', 'Herrero', 'Abre el Taller'),
+    chip('🔨', 'Herrero', 'Abre la Forja'),
     chip('💚', `Sanador: ${healerCost(1)}+ oro`, 'Cura toda tu Vida (sube con tu nivel)'),
-    chip('🍺', 'Tabernero', 'Rumores de la misión y apuestas'),
+    chip('🍺', 'Tabernero', 'Rumores de la misión y dados'),
     chip('♻️', 'Maestro', 'Reinicia tus talentos'),
     chip('🛒', 'Tienda', 'Compra y vende'),
   ]);
@@ -1011,51 +985,20 @@ function addRules(
       chip('🧩', `${key.pieces.filter((p) => have.has(p.id)).length}/${key.pieces.length}`, 'Fragmentos'),
       chip('🪙', `+${key.reward} oro`, 'Premio para cada uno'),
     ], { line: `Junta ${key.pieces.length} fragmentos para abrir el ${mapName(key.gateArea)}.`, worlds: [hub], links: [`map:${key.gateArea}`] });
-    rule(W, '🔍', 'Lugares secretos', ['Parecen hierba y brillan si estás al lado.', 'Dan materiales y además oro, un consumible o un fragmento.'], [
+    rule(W, '🔍', 'Lugares secretos', ['Parecen hierba y brillan si estás al lado.', 'Dan oro, un consumible o un fragmento.'], [
       chip('📍', `${spots} en ${mapName(hub)}`, 'Además del que tiene un fragmento'),
     ], { worlds: [hub] });
   }
   rule(W, '🪤', 'Trampas Trasgas', ['Cada ronda una acción lleva 🪤. Usarla funciona, pero cuesta vida.', 'Nunca está en Defender ni en las pociones, y nunca te mata.'], [
     chip('💔', `-${pct(TRAP_HP_PCT)}`, 'Vida máxima'),
   ], { worlds: ['valderroble'] });
-  if (!DISABLED_REGIONS.has(DUNGEON_ENTRY)) {
-    rule(W, '🌡️', 'Calor', [
-      `Sube al caminar por Solceniza. Desde ${HEAT.hotAt} pierdes Defensa, desde ${HEAT.chokeAt} empiezas quemado y a ${HEAT.max} cada paso duele.`,
-      'Baja con Agua fresca, al lado de una fuente o en Roca fría.',
-    ], [
-      chip('🛡️', `-${pct(HEAT.hotDefLoss)}`, `Defensa con ${HEAT.hotAt} o más`),
-      chip('💧', `-${HEAT.water}`, 'Calor que quita Agua fresca'),
-      chip('💔', `-${pct(HEAT.stepHpPct)}`, `Vida por paso con ${HEAT.max}`),
-    ], { worlds: [DUNGEON_ENTRY] });
-    rule(W, '🔥', 'Suelo Ardiente', ['Cada ronda arde el sitio de un enemigo. Se avisa una ronda antes.', 'Atacarlo de cerca te quema. A distancia, no.'], [
-      chip('🔥', `+${pct(REGION_FIRE_BURN_BONUS)}`, 'Quemadura del enemigo en el fuego'),
-    ], { worlds: [DUNGEON_ENTRY] });
-  }
-  rule(W, '🔨', 'Taller', [
-    'Bruno, en la Herrería: fabrica con materiales, mejora tu equipo o desguázalo.',
-    'Lo mejor es un objeto caído y mejorado. Uno fabricado (⚒) tiene el 85% de sus números.',
-    'Si pruebas una mezcla que no existe, pierdes la mitad. Si falla una mejora, el objeto se queda igual.',
-  ], [
-    chip('📘', `${RECIPES.length} recetas`, 'Planos de capitanes, cofres, misiones y Bruno. Algunas son secretas'),
-    chip('🔝', `+${forgeCap(room?.visitedRegions)} ahora`, `Límite de mejora (máximo +${FORGE_MAX_LEVEL})`),
+  rule(W, '🔨', 'Forja', ['Mejora tu equipo. Si falla, pierdes el oro, no el objeto.', 'El límite sube al visitar mundos más difíciles.'], [
+    chip('🔝', `+${forgeCap(room?.visitedRegions)} ahora`, `Límite actual (máximo +${FORGE_MAX_LEVEL})`),
     chip('🎯', FORGE_SUCCESS_PCT.map((p) => `${p}%`).join(' '), 'Éxito de cada nivel'),
-    chip('🌟', `+${CRAFT.dustBonus}%`, `Éxito por Polvo de estrella (máximo ${CRAFT.dustMax})`),
-    chip('🤝', `+${CRAFT.brunoBonus}% cada una`, `Tus mejoras con éxito suben la amistad con Bruno (máximo +${CRAFT.brunoMax}%)`),
+    chip('🪙', `${forgeCost('comun', 1)}+ oro`, 'Precio más bajo'),
     chip('🗡️', `+${pct(FORGE_WEAPON_DMG_PER_LEVEL)}`, 'Daño por nivel (arma)'),
-    chip('🛡️', `+${String(FORGE_ARMOR_DEF_PER_LEVEL).replace('.', ',')}`, 'Defensa por nivel (armadura)'),
+    chip('🛡️', `+${FORGE_ARMOR_DEF_PER_LEVEL}`, 'Defensa por nivel (armadura)'),
     chip('📿', `+${FORGE_AMULET_LUCK_PER_LEVEL}`, 'Suerte por nivel (amuleto)'),
-  ]);
-  rule(W, '💠', 'Elementos y gemas', [
-    'En el Taller, infunde un elemento en un arma o una armadura. Cada objeto tiene uno; otro nuevo lo sustituye.',
-    'Las gemas van en los huecos del objeto. Al sacar una, se rompe.',
-    'Con 3 y con 5 estrellas, el objeto gana un rasgo ✦ al azar.',
-  ], [
-    ...ELEMENT_LIST.map((e) => chip(e.emoji, e.name, `Arma: ${[...e.procs.map((p) => `${pct(p.chance)} de ${STATUS_DEFS[p.kind].name}`), ...(e.heal ? [`te cura el ${pct(e.heal)} del daño`] : [])].join(', ')}. Armadura: lo resiste. Gema: ${MATERIALS[e.gem].name}`)),
-    chip('🕳️', RARITY_ORDER.filter((r) => ENCHANT.sockets[r]).map((r) => `${RARITY_LABELS[r]} ${ENCHANT.sockets[r]}`).join(' · '), 'Huecos para gemas'),
-  ]);
-  rule(W, '⛏️', 'Recolectar', ['Hay vetas en la Mina y hierbas en el Bosque y la Aldea.', 'Ponte al lado y pulsa E, o tócalas. Lo que sale es para ti.'], [
-    chip('🎒', `${NODE_AMOUNT[0]}-${NODE_AMOUNT[1]}`, 'Materiales cada vez'),
-    chip('⏱️', `${NODE_RESPAWN_MS / 60_000} min`, 'Lo que tarda en volver a salir'),
   ]);
   rule(W, '💰', 'Vender', ['Vende lo que no uses en la Tienda.'], RARITY_ORDER.map((r) => chip('🪙', `${RARITY_LABELS[r]} ${sellPrice(r)}`, 'Oro')));
   rule(W, '🧩', 'Sets', ['Lleva las 3 piezas del mismo set para ganar su bonus.'], Object.values(ITEM_SETS).map((s) => chip('🧩', s.name, s.bonus)));
@@ -1076,7 +1019,7 @@ function addRules(
     chip('🔥', `${SLOT_FEVER_AFTER} sin premio`, 'Fever: salen más Monedas'),
     chip('🎟️', 'Ficha Dorada', 'Tirada gratis'),
   ]);
-  rule(W, '🍺', 'Taberna', ['Apuesta oro y prueba tu suerte.'], [
+  rule(W, '🍺', 'Taberna', ['Apuesta oro y tira 2 dados.'], [
     chip('🎲', `${TAVERN_WIN_MIN}-11: x${TAVERN_WIN_MULT}`, 'Premio'),
     chip('🎲', `12: x${TAVERN_JACKPOT_MULT}`, 'Premio gordo'),
     chip('⏳', `${TAVERN_MAX_PLAYS} cada ${minutes(TAVERN_WINDOW_MS)}`, 'Tiradas'),

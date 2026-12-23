@@ -1812,25 +1812,5 @@
    "emoji": "👩"
   }
  ],
- "patrols": [],
-  "nodes": [
-    {
-      "id": "n1",
-      "kind": "hierba",
-      "x": 7,
-      "y": 35
-    },
-    {
-      "id": "n2",
-      "kind": "hierba",
-      "x": 43,
-      "y": 14
-    },
-    {
-      "id": "n3",
-      "kind": "hierba",
-      "x": 64,
-      "y": 34
-    }
-  ]
+ "patrols": []
 }

@@ -3,39 +3,27 @@
  * Per-fight state is kept in combat.traitState[playerId].
  */
 import {
-  CRAFT,
-  ELEMENTS,
-  ENCHANT,
   DEFEND_DAMAGE_MULT,
   DODGE_PERFECT_PCT,
   ELF_DODGE_PCT,
   RACE_TUNING,
   WEAKNESS_DMG_BONUS,
-  craftedId,
   damageReduction,
-  heatDefense,
   forgeBonusMult,
   ELITE_CURSE_HEAL_MULT,
   FORGE_WEAPON_DMG_PER_LEVEL,
   ITEMS_BY_ID,
   STATUS_TURNS,
   TALENT,
-  STATUS_DEFS,
-  STATUS_TUNING,
   TRAIT,
-  armorElements,
-  modStats,
-  weaponElements,
   type CombatEnemy,
   type CombatState,
   type CombatStatus,
-  type GearStat,
   type ItemSetId,
   type PlayerState,
   type StatusKind,
 } from '@tbd/shared';
 import * as statuses from './statuses.js';
-import * as tells from './goblinTells.js';
 
 export interface TraitWorld {
   combat: CombatState;
@@ -55,33 +43,8 @@ export function equippedIds(p: PlayerState): string[] {
   );
 }
 
-function wears(p: PlayerState, itemId: string): boolean {
-  return p.equippedWeaponId === itemId || p.equippedArmorId === itemId || p.equippedAmuletId === itemId;
-}
-
-/** How strong the trait of an item is on this player: 1, 0.85 for the crafted one (Phase 37), 0 without it. */
-function power(p: PlayerState, itemId: string): number {
-  return wears(p, itemId) ? 1 : wears(p, craftedId(itemId)) ? CRAFT.power : 0;
-}
-
 function has(p: PlayerState, itemId: string): boolean {
-  return power(p, itemId) > 0;
-}
-
-/** Phase 38: one number of the traits (✦) and amulet gems of everything the player wears. */
-export function gearStat(p: PlayerState, stat: GearStat): number {
-  return equippedIds(p).reduce((sum, id) => sum + (modStats(ITEMS_BY_ID[id]?.kind ?? '', p.itemMods?.[id])[stat] ?? 0), 0);
-}
-
-function armorResists(p: PlayerState): ReturnType<typeof armorElements> {
-  return p.equippedArmorId ? armorElements(p.itemMods?.[p.equippedArmorId]) : [];
-}
-
-/** Phase 38: statuses that last less on each player, for combat.resists. */
-export function resistsOf(players: PlayerState[]): Record<string, StatusKind[]> {
-  return Object.fromEntries(
-    players.map((p) => [p.id, [...new Set([...armorResists(p).flatMap((e) => ELEMENTS[e].resists), ...(has(p, 'coraza_sapo') ? (['poison'] as const) : [])])]])
-  );
+  return p.equippedWeaponId === itemId || p.equippedArmorId === itemId || p.equippedAmuletId === itemId;
 }
 
 /** Pieces of a set the player wears (0-3). */
@@ -103,34 +66,13 @@ function chance(p: number): boolean {
   return Math.random() < p;
 }
 
-/** Brasa Eterna: turns added to the Quemadura of this player. */
-function extraBurnTurns(p: PlayerState | null): number {
-  return p && has(p, 'brasa_eterna') ? TRAIT.eternalEmberTurns : 0;
-}
-
-/** Amuleto de Obsidiana: the burning ground does nothing. */
-export function groundProof(p: PlayerState): boolean {
-  return has(p, 'amuleto_obsidiana');
-}
-
-/** Capa Ignífuga: how fast the Calor goes up. */
-export function heatRate(p: PlayerState): number {
-  return (1 - (1 - TRAIT.fireproofHeat) * power(p, 'capa_ignifuga')) * (armorResists(p).includes('fuego') ? ENCHANT.fireHeat : 1);
-}
-
 /** A burn/poison applied by this player (Corazón de Ceniza doubles their burns). */
 export function makeStatus(p: PlayerState | null, kind: StatusKind): CombatStatus {
-  const turns = (p && kind === 'burn' && p.subclass === 'mage' ? RACE_TUNING.mageBurnTurns : STATUS_TURNS) + (kind === 'burn' ? extraBurnTurns(p) : 0);
+  const turns = p && kind === 'burn' && p.subclass === 'mage' ? RACE_TUNING.mageBurnTurns : STATUS_TURNS;
   const status: CombatStatus = { kind, turns };
   if (p) status.sourceId = p.id;
   if (p && kind === 'burn' && has(p, 'amulet_ash_heart')) status.mult = TRAIT.ashBurnMult;
   return status;
-}
-
-/** Phase 38: a status put by a hit, with its usual turns. */
-export function hitStatus(p: PlayerState, kind: StatusKind, turns?: number): CombatStatus {
-  if (kind === 'burn' || kind === 'poison') return makeStatus(p, kind);
-  return { kind, sourceId: p.id, turns: turns ?? (kind === 'slow' ? STATUS_TUNING.slowTurns : kind === 'weak' ? STATUS_TUNING.weakTurns : 1) };
 }
 
 function applyToEnemy(world: TraitWorld, enemy: CombatEnemy, status: CombatStatus): void {
@@ -145,31 +87,25 @@ function applyToPlayer(world: TraitWorld, target: PlayerState, status: CombatSta
 // Passive numbers used outside combat hooks
 // ---------------------------------------------------------------------------
 
-/** Gold multiplier (Bolsa Rota, traits and gems). */
+/** Gold multiplier (Bolsa Rota). */
 export function goldMult(p: PlayerState): number {
-  return 1 + TRAIT.pursesGold * power(p, 'amulet_purse') + gearStat(p, 'gold');
-}
-
-/** Phase 38: every heal of this player (traits and gems). onHeal already counts it. */
-export function healMult(p: PlayerState): number {
-  return 1 + gearStat(p, 'heal');
+  return has(p, 'amulet_purse') ? 1 + TRAIT.pursesGold : 1;
 }
 
 /** Potion heal (Frasco Eterno). */
 export function potionAmount(p: PlayerState, base: number): number {
-  return Math.round(base * (1 + TRAIT.flaskPotion * power(p, 'amulet_flask')));
+  return has(p, 'amulet_flask') ? Math.round(base * (1 + TRAIT.flaskPotion)) : base;
 }
 
 /** Skill cooldown (Ojo del Emperador). */
 export function cooldownFor(p: PlayerState, base: number): number {
   if (!has(p, 'amulet_emperor_eye')) return base;
-  const min = TRAIT.emperorCdMin + (power(p, 'amulet_emperor_eye') < 1 ? 1 : 0);
-  return Math.min(base, Math.max(min, base - TRAIT.emperorCdCut));
+  return Math.max(TRAIT.emperorCdMin, base - TRAIT.emperorCdCut);
 }
 
 /** Perfect dodge reduction in percent (Túnica Ligera). */
 export function perfectDodgePct(p: PlayerState): number {
-  return Math.round(DODGE_PERFECT_PCT + (TRAIT.lightPerfectDodgePct - DODGE_PERFECT_PCT) * power(p, 'armor_light'));
+  return has(p, 'armor_light') ? TRAIT.lightPerfectDodgePct : DODGE_PERFECT_PCT;
 }
 
 /** Duo bar fill rate (Hermandad set). Used by the Duo bar. */
@@ -205,10 +141,10 @@ export function onHeal(world: TraitWorld, p: PlayerState, amount: number, share 
   // Phase 4: Maldito elites halve healing
   const cursed = (world.combat?.playerStatuses?.[p.id] ?? []).some((s) => s.kind === 'cursed');
   const before = p.hp;
-  p.hp = Math.min(p.maxHp, p.hp + Math.max(cursed ? 1 : 0, Math.round(amount * healMult(p) * (cursed ? ELITE_CURSE_HEAL_MULT : 1))));
+  p.hp = Math.min(p.maxHp, p.hp + Math.max(cursed ? 1 : 0, Math.round(amount * (cursed ? ELITE_CURSE_HEAL_MULT : 1))));
   const gained = p.hp - before;
   if (share && has(p, 'amulet_bond') && gained > 0) {
-    const part = Math.max(1, Math.round(gained * TRAIT.bondShare * power(p, 'amulet_bond')));
+    const part = Math.max(1, Math.round(gained * TRAIT.bondShare));
     for (const ally of world.players) {
       if (ally.id === p.id || ally.hp <= 0) continue;
       const g = onHeal(world, ally, part, false);
@@ -239,11 +175,7 @@ export interface AttackTarget {
   hp: number;
   maxHp: number;
   isBoss: boolean;
-  /** Phase 38: elite, mini boss or captain. */
-  elite?: boolean;
   burning: boolean;
-  /** Phase 36: has an Escudo up (Guanteletes de Forja). */
-  shielded?: boolean;
   /** Phase 9: the enemy's intent targets an ally of the attacker (Caballero). */
   intentAlly?: boolean;
 }
@@ -269,34 +201,25 @@ export function onAttack(
   bonus += rb.bonus;
   notes.push(...rb.notes);
 
-  // Phase 38: traits of upgraded items
-  if (target?.elite) bonus += gearStat(p, 'elite');
-  if (target?.isBoss) bonus += gearStat(p, 'boss');
-  if (target && target.hp < target.maxHp * ENCHANT.finishBelow) bonus += gearStat(p, 'finish');
-
-  bonus += TRAIT.rustyDmg * power(p, 'weapon_rusty') + TRAIT.mudDmg * power(p, 'daga_lodo');
+  if (has(p, 'weapon_rusty')) bonus += TRAIT.rustyDmg;
   if (has(p, 'weapon_club') && target && target.hp >= target.maxHp) {
-    bonus += TRAIT.clubFullHpDmg * power(p, 'weapon_club');
+    bonus += TRAIT.clubFullHpDmg;
     notes.push('Garrote');
   }
-  bonus += TRAIT.crossbowDmg * power(p, 'weapon_crossbow');
+  if (has(p, 'weapon_crossbow')) bonus += TRAIT.crossbowDmg;
   if (has(p, 'amulet_ember') && target?.burning) {
-    bonus += TRAIT.emberBurningDmg * power(p, 'amulet_ember');
+    bonus += TRAIT.emberBurningDmg;
     notes.push('Ascua Viva');
-  }
-  if (has(p, 'guanteletes_de_forja') && target?.shielded) {
-    bonus += TRAIT.gauntletShieldDmg * power(p, 'guanteletes_de_forja');
-    notes.push('Guanteletes de Forja');
   }
   if (s.afterDefend) {
     s.afterDefend = 0;
     if (has(p, 'amulet_blackflake')) {
-      bonus += TRAIT.blackflakeDmg * power(p, 'amulet_blackflake');
+      bonus += TRAIT.blackflakeDmg;
       notes.push('Copo Negro');
     }
   }
   if (has(p, 'weapon_astral') && target?.isBoss) {
-    bonus += TRAIT.dragonBossDmg * power(p, 'weapon_astral');
+    bonus += TRAIT.dragonBossDmg;
     notes.push('Matadragones');
   }
   if (has(p, 'weapon_reaper')) {
@@ -305,7 +228,7 @@ export function onAttack(
     p.hp = Math.max(1, p.hp - cost);
     notes.push(`Segadora -${cost} PV`);
   }
-  if (action === 'luck') bonus += TRAIT.diceLuckDmg * power(p, 'amulet_dice');
+  if (action === 'luck' && has(p, 'amulet_dice')) bonus += TRAIT.diceLuckDmg;
   // Phase 6: exclusivo
   if (has(p, 'weapon_warg_fang')) {
     const others = world.players.filter((a) => a.id !== p.id);
@@ -348,8 +271,8 @@ export function onAttack(
     if (ally.id === p.id) continue;
     const as = st(world, ally.id);
     if (as.sisterReady) {
-      bonus += TRAIT.sisterAllyDmg * as.sisterReady;
       as.sisterReady = 0;
+      bonus += TRAIT.sisterAllyDmg;
       notes.push('Lanza Hermana');
       break;
     }
@@ -372,7 +295,7 @@ export function onAttackLanded(
   const notes: string[] = [];
   const s = st(world, p.id);
   const pve = world.combat.mode === 'pve';
-  const living = pve ? tells.reachable(world.combat) : [];
+  const living = pve ? world.combat.enemies.filter((e) => e.hp > 0) : [];
 
   const inflict = (kind: StatusKind): void => {
     const status = makeStatus(p, kind);
@@ -380,46 +303,23 @@ export function onAttackLanded(
     else if (rival && rival.hp > 0 && (kind === 'burn' || kind === 'poison')) applyToPlayer(world, rival, status);
   };
 
-  /** Phase 38: any status, on enemies and rivals. */
-  const inflictAny = (kind: StatusKind, note: string): void => {
-    const target = enemy && enemy.hp > 0 ? enemy : !enemy && rival && rival.hp > 0 ? rival : null;
-    if (target && statuses.apply(world.combat, target.id, hitStatus(p, kind))) notes.push(note);
-  };
-
-  if (chance(TRAIT.chippedPoison * power(p, 'weapon_chipped'))) {
+  if (has(p, 'weapon_chipped') && chance(TRAIT.chippedPoison)) {
     inflict('poison');
     notes.push('+Veneno');
   }
-  if (chance(TRAIT.fieryBurn * power(p, 'weapon_fiery'))) {
+  if (has(p, 'weapon_fiery') && chance(TRAIT.fieryBurn)) {
     inflict('burn');
     notes.push('+Quemadura');
   }
-  if (enemy && chance(TRAIT.iceChill * power(p, 'weapon_ice'))) {
+  if (has(p, 'weapon_ice') && enemy && chance(TRAIT.iceChill)) {
     inflict('chilled');
     notes.push('+Helado');
   }
   if (has(p, 'weapon_bloody') && damage > 0) {
-    const g = onHeal(world, p, Math.max(1, Math.round(damage * TRAIT.bloodySteal * power(p, 'weapon_bloody'))));
+    const g = onHeal(world, p, Math.max(1, Math.round(damage * TRAIT.bloodySteal)));
     if (g > 0) notes.push(`Robo de vida +${g}`);
   }
-  if (chance(TRAIT.mudWeak * power(p, 'daga_lodo'))) inflictAny('weak', '+Débil');
-  // Phase 38: element and gems of the weapon, and life steal of a trait
-  const steal = gearStat(p, 'steal');
-  if (steal > 0 && damage > 0) {
-    const g = onHeal(world, p, Math.max(1, Math.round(damage * steal)));
-    if (g > 0) notes.push(`✦ Robo de vida +${g}`);
-  }
-  for (const el of p.equippedWeaponId && damage > 0 ? weaponElements(p.itemMods?.[p.equippedWeaponId]) : []) {
-    for (const proc of el.procs) {
-      const control = enemy?.isBoss && (proc.kind === 'stun' || proc.kind === 'frozen') ? ENCHANT.bossControl : 1;
-      if (chance(proc.chance * control)) inflictAny(proc.kind, `${ELEMENTS[el.element].emoji} ${STATUS_DEFS[proc.kind].name}`);
-    }
-    if (el.heal > 0) {
-      const g = onHeal(world, p, Math.max(1, Math.round(damage * el.heal)));
-      if (g > 0) notes.push(`${ELEMENTS[el.element].emoji} Luz +${g}`);
-    }
-  }
-  if (has(p, 'weapon_sister')) s.sisterReady = power(p, 'weapon_sister');
+  if (has(p, 'weapon_sister')) s.sisterReady = 1;
   // Phase 9: Berserker heals 10% of the damage dealt while under 30% HP
   if (p.subclass === 'berserker' && damage > 0 && p.hp > 0 && p.hp < p.maxHp * RACE_TUNING.berserkHealBelow) {
     const g = onHeal(world, p, Math.max(1, Math.round(damage * RACE_TUNING.berserkHeal)), false);
@@ -450,13 +350,12 @@ export function onAttackLanded(
     s.titanCount = (s.titanCount ?? 0) + 1;
     if (s.titanCount % TRAIT.titanEvery === 0 && pve) {
       const others = living.filter((e) => e.id !== enemy?.id);
-      const splash = Math.round(damage * power(p, 'weapon_titan_hammer'));
-      for (const e of others) e.hp = Math.max(0, e.hp - splash);
-      if (others.length > 0) notes.push(`Martillo del Titán: ${splash} a todos`);
+      for (const e of others) e.hp = Math.max(0, e.hp - damage);
+      if (others.length > 0) notes.push(`Martillo del Titán: ${damage} a todos`);
     }
   }
   if (action === 'special' && pve && setComplete(p, 'igneo')) {
-    for (const e of tells.reachable(world.combat)) applyToEnemy(world, e, makeStatus(p, 'burn'));
+    for (const e of world.combat.enemies.filter((en) => en.hp > 0)) applyToEnemy(world, e, makeStatus(p, 'burn'));
     notes.push('Set Ígneo: todos quemados');
   }
   return notes;
@@ -521,22 +420,17 @@ export function onHitTaken(
   const firstHit = !s.hitsTaken;
   s.hitsTaken = (s.hitsTaken ?? 0) + 1;
   if (firstHit && has(victim, 'armor_glacial')) {
-    const cut = TRAIT.glacialFirstHit * power(victim, 'armor_glacial');
-    dmg *= 1 - cut;
-    notes.push(`Coraza Glacial -${Math.round(cut * 100)}%`);
+    dmg *= 1 - TRAIT.glacialFirstHit;
+    notes.push('Coraza Glacial -50%');
   } else if (firstHit && has(victim, 'armor_woodshield')) {
-    const cut = TRAIT.woodShieldFirstHit * power(victim, 'armor_woodshield');
-    dmg *= 1 - cut;
-    notes.push(`Escudo de Madera -${Math.round(cut * 100)}%`);
+    dmg *= 1 - TRAIT.woodShieldFirstHit;
+    notes.push('Escudo de Madera -25%');
   }
-  if (firstHit) dmg *= 1 - gearStat(victim, 'first');
-  dmg *= 1 - gearStat(victim, 'cut');
   if (has(victim, 'armor_damned')) dmg *= 1 - TRAIT.damnedCut;
   if (s.whistleGuard) {
-    const cut = TRAIT.whistleCut * s.whistleGuard;
     s.whistleGuard = 0;
-    dmg *= 1 - cut;
-    notes.push(`Silbato -${Math.round(cut * 100)}%`);
+    dmg *= 1 - TRAIT.whistleCut;
+    notes.push('Silbato -50%');
   }
   dmg = Math.max(dmg > 0 ? 1 : 0, Math.round(dmg));
 
@@ -546,7 +440,7 @@ export function onHitTaken(
     if (wall) {
       const part = Math.round(dmg * RACE_TUNING.dwarfCoverShare);
       if (part > 0) {
-        const taken = Math.min(wall.hp - 1, Math.max(1, Math.round(part * (1 - damageReduction(heatDefense(wall.ac, wall.heat))))));
+        const taken = Math.min(wall.hp - 1, Math.max(1, Math.round(part * (1 - damageReduction(wall.ac)))));
         wall.hp = Math.max(1, wall.hp - taken);
         dmg -= part;
         notes.push(`Muralla: ${wall.name} cubre ${part}`);
@@ -559,7 +453,7 @@ export function onHitTaken(
   if (dmg > 0) {
     const twin = world.players.find((a) => a.id !== victim.id && a.hp > 1 && has(a, 'armor_twin'));
     if (twin) {
-      const part = Math.round(dmg * TRAIT.twinShare * power(twin, 'armor_twin'));
+      const part = Math.round(dmg * TRAIT.twinShare);
       if (part > 0) {
         twin.hp = Math.max(1, twin.hp - part);
         dmg -= part;
@@ -591,17 +485,10 @@ export function onHitTaken(
       }
     }
     if (has(victim, 'armor_thorns')) {
-      const back = Math.max(1, Math.round(dmg * TRAIT.thornsReflect * power(victim, 'armor_thorns')));
+      const back = Math.max(1, Math.round(dmg * TRAIT.thornsReflect));
       if (attacker.enemy) attacker.enemy.hp = Math.max(0, attacker.enemy.hp - back);
       else if (attacker.player) attacker.player.hp = Math.max(1, attacker.player.hp - back);
       notes.push(`Espinas ${back}`);
-    }
-    const spikes = gearStat(victim, 'thorns');
-    if (spikes > 0) {
-      const back = Math.max(1, Math.round(dmg * spikes));
-      if (attacker.enemy) attacker.enemy.hp = Math.max(0, attacker.enemy.hp - back);
-      else if (attacker.player) attacker.player.hp = Math.max(1, attacker.player.hp - back);
-      notes.push(`✦ Espinas ${back}`);
     }
     // Phase 9: Provocar solo, return 30% of the damage taken. Phase 24: talents that give damage back (the best one counts)
     const soloTaunt = Boolean(taunter && taunter.id === victim.id && world.players.length === 1 && attacker.enemy);
@@ -614,7 +501,7 @@ export function onHitTaken(
       notes.push(`${source} devuelve ${back}`);
       feed(world, `${source}: ${victim.name} devuelve ${back}`);
     }
-    if (chance(TRAIT.embersBurn * power(victim, 'armor_embers'))) {
+    if (has(victim, 'armor_embers') && chance(TRAIT.embersBurn)) {
       if (attacker.enemy) applyToEnemy(world, attacker.enemy, makeStatus(victim, 'burn'));
       else if (attacker.player) applyToPlayer(world, attacker.player, makeStatus(victim, 'burn'));
       notes.push('Brasas');
@@ -642,7 +529,7 @@ export function onHitTaken(
       const owner = world.players.find((a) => has(a, 'amulet_whistle') && !st(world, a.id).whistleUsed);
       if (owner) {
         st(world, owner.id).whistleUsed = 1;
-        s.whistleGuard = power(owner, 'amulet_whistle');
+        s.whistleGuard = 1;
         notes.push('Silbato');
       }
     }
@@ -761,14 +648,6 @@ export function spiritReady(world: TraitWorld, p: PlayerState): boolean {
   if (p.subclass !== 'summoner') return false;
   const n = st(world, p.id).ownTurns ?? 0;
   return n > 0 && n % RACE_TUNING.summonerEvery === 0;
-}
-
-/** True the first time in this fight (Phase 40: a Legendario that is ready again at once). */
-export function useOnce(world: TraitWorld, p: PlayerState, key: string): boolean {
-  const s = st(world, p.id);
-  if (s[key]) return false;
-  s[key] = 1;
-  return true;
 }
 
 /** Explorador: the first Atacar of each fight is a guaranteed crit. */

@@ -1,7 +1,6 @@
 import {
   ITEMS_BY_ID,
   MYTHICS,
-  MYTHICS_ENABLED,
   SLOT_FEVER_AFTER,
   SLOT_PITY_SPINS,
   SLOT_BOTE_START,
@@ -395,7 +394,7 @@ export class SlotModal {
               <span class="slot-pity">Jackpot asegurado en ${pityLeft}</span>
               ${fever ? '<span class="slot-fever">FIEBRE: Moneda x2</span>' : ''}
             </p>
-            ${MYTHICS_ENABLED ? `<p class="slot-owned">Míticos: ${this.escape(mythicLine)}</p>` : ''}
+            <p class="slot-owned">Míticos: ${this.escape(mythicLine)}</p>
           </div>
           <aside class="slot-odds">
             <h3>Premios</h3>

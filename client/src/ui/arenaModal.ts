@@ -227,7 +227,7 @@ export class ArenaModal {
         <div class="arena-controls-row">
           <button type="button" id="arena-sword-btn" class="btn btn-sm">Espada (Espacio / Clic)</button>
           <button type="button" id="arena-spell-btn" class="btn btn-special btn-sm">Hechizo (E / Clic Der.)</button>
-          <button type="button" id="arena-dash-btn" class="btn btn-secondary btn-sm">Esquivar (Shift / R)</button>
+          <button type="button" id="arena-dash-btn" class="btn btn-secondary btn-sm">Esquivar (Shift / Q)</button>
           <button type="button" id="arena-cashout-btn" class="btn btn-secondary btn-sm">Cobrar y salir</button>
         </div>
       </div>
@@ -269,7 +269,7 @@ export class ArenaModal {
     } else if (k === 'e') {
       e.preventDefault();
       this.castSpell();
-    } else if (k === 'shift' || k === 'r') {
+    } else if (k === 'shift' || k === 'q') {
       e.preventDefault();
       this.triggerDash();
     }
