@@ -473,6 +473,8 @@ export interface PlayerState {
   /** Regions whose boss legendary this player already got. */
   legendaryClaimed?: string[];
   redeemedCodes: string[];
+  /** Test code: what it adds now to each stat (missing = off). */
+  testBoost?: { hp: number; atk: number; def: number; luck: number };
   tavernPlays?: number[];
   /** Phase 31: main story steps already paid to this player (another room does not pay them again). */
   storyDone?: string[];
@@ -983,6 +985,18 @@ export interface TavernResultPayload {
   room: PublicRoomState;
 }
 
+/** Phase 43: the messages over the map, by colour. */
+export type FeedKind = 'loot' | 'reward' | 'party' | 'warn';
+
+/** An entry of the server log. `info` is only flavour and is never sent. */
+export interface LogEntry {
+  kind: FeedKind | 'info';
+  message: string;
+  /** Only this player reads `message`; the rest read `others`, if there is one. */
+  playerId?: string;
+  others?: string;
+}
+
 export interface CombatEndedPayload {
   victory: boolean;
   summary: string;
@@ -1275,7 +1289,7 @@ export interface ServerToClientEvents {
   }) => void;
   save_code_generated: (payload: { saveCode: string }) => void;
   room_error: (payload: { message: string; code?: string }) => void;
-  system_notice: (payload: { message: string }) => void;
+  system_notice: (payload: { message: string; kind: FeedKind }) => void;
   /** Phase 18: a sign, NPC or trigger talks to the player who stepped on it. */
   map_dialogue: (payload: { x: number; y: number; lines: DialogueLine[] }) => void;
   /** Phase 19: big banner on every screen of the room (announcements, events starting and ending). */
@@ -1298,8 +1312,6 @@ export interface ClientToServerEvents {
   npc_heal: (payload: { npcId: string }) => void;
   vote_event: (payload: { choiceId: string }) => void;
   resolve_event_now: () => void;
-  start_combat_encounter: () => void;
-  start_boss_fight: () => void;
   start_pvp_duel: () => void;
   combat_action: (payload: {
     action:
@@ -1327,7 +1339,6 @@ export interface ClientToServerEvents {
   duo_respond: (payload: { accept: boolean }) => void;
   /** quality for everyone; perfects (0-3) for an Elfo target (Phase 15). */
   combat_dodge: (payload: { quality?: 'perfect' | 'medium' | 'bad'; perfects?: number }) => void;
-  complete_boss_arena: (payload: { victory: boolean; regionId: string }) => void;
   skip_combat_turn: () => void;
   play_tavern_dice: (payload: { bet: number }) => void;
   buy_item: (payload: { itemId: string }) => void;

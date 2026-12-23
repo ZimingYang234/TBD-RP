@@ -34,9 +34,6 @@ export const ROOM_CODE_LENGTH = 4;
 export const TILE_SIZE = 48;
 /** Size the old drawings were made for: fixed-pixel art scales by TILE_SIZE / ART_TILE_SIZE. */
 export const ART_TILE_SIZE = 64;
-/** Phase 16: fixed Phaser view (what a 20x15 map at 64 px used to fill). */
-export const GAME_VIEW_WIDTH = 1280;
-export const GAME_VIEW_HEIGHT = 960;
 /** Phase 17: one square at a time, 8 squares per second (was 65 ms). */
 export const MOVE_COOLDOWN_MS = 125;
 /** Steps my player may show before the server answers (1.5 s of walking); then it waits instead of jumping back. */
@@ -1040,6 +1037,9 @@ export const ATK_PER_LEVEL = 1;
 /** +1 DEF every N levels. */
 export const DEF_LEVEL_STEP = 2;
 export const ELF_LUCK_BONUS = 3;
+/** Test code (server/src/roomManager.ts): stats and damage x2, EXP x3, only for who redeems it. */
+export const TEST_BOOST = { stats: 2, xp: 3 };
+
 export const HUMAN_XP_MULT = 1.1;
 
 /** Skill cooldowns, counted in the player's own turns. */
@@ -1791,19 +1791,18 @@ export const REGION_ENEMIES: Record<string, EnemyTemplateDef[]> = {
   ],
 };
 
-/** Boss of each region. arenaHp is the HP of the boss arena minigame (Jefe button). */
-export const REGION_BOSSES: Record<string, EnemyTemplateDef & { arenaHp: number }> = {
-  valderroble: { name: 'Rey Trasgo Gruk', initiativeMod: 2, role: 'normal', arenaHp: 220 },
-  solceniza: { name: 'Dragón de Ceniza', initiativeMod: 3, role: 'normal', arenaHp: 260 },
-  ventisca: { name: 'Señor de la Escarcha', initiativeMod: 2, role: 'normal', arenaHp: 280 },
-  'plano-astral': { name: 'Titán del Vacío', initiativeMod: 3, role: 'normal', arenaHp: 340 },
-  'pantano-bruma': { name: 'Hidra del Pantano', initiativeMod: 2, role: 'normal', arenaHp: 270 },
-  'ruinas-olvido': { name: 'Coloso de Piedra', initiativeMod: 1, role: 'normal', arenaHp: 300 },
-  'archipielago-coral': { name: 'Leviatán de Coral', initiativeMod: 3, role: 'normal', arenaHp: 320 },
-  'abismo-cristal': { name: 'Dragón de Cristal', initiativeMod: 3, role: 'normal', arenaHp: 380 },
-  'camara-final': { name: 'Emperador del Abismo', initiativeMod: 4, role: 'normal', arenaHp: 460 },
+/** Boss of each region. */
+export const REGION_BOSSES: Record<string, EnemyTemplateDef> = {
+  valderroble: { name: 'Rey Trasgo Gruk', initiativeMod: 2, role: 'normal' },
+  solceniza: { name: 'Dragón de Ceniza', initiativeMod: 3, role: 'normal' },
+  ventisca: { name: 'Señor de la Escarcha', initiativeMod: 2, role: 'normal' },
+  'plano-astral': { name: 'Titán del Vacío', initiativeMod: 3, role: 'normal' },
+  'pantano-bruma': { name: 'Hidra del Pantano', initiativeMod: 2, role: 'normal' },
+  'ruinas-olvido': { name: 'Coloso de Piedra', initiativeMod: 1, role: 'normal' },
+  'archipielago-coral': { name: 'Leviatán de Coral', initiativeMod: 3, role: 'normal' },
+  'abismo-cristal': { name: 'Dragón de Cristal', initiativeMod: 3, role: 'normal' },
+  'camara-final': { name: 'Emperador del Abismo', initiativeMod: 4, role: 'normal' },
 };
-export const BOSS_ARENA_DEFAULT_HP = 280;
 /** Phase 13: boss HP multiplier by region (Gruk -10% to keep fight length with his summons). */
 export const BOSS_HP_MULT_BY_REGION: Record<string, number> = { valderroble: 0.9, solceniza: 0.85 };
 /** Phase 13: hubs whose boss lives in one area (the boss tile and the Jefe button only work there). */

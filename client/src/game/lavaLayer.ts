@@ -1,6 +1,7 @@
 // Phase 41: the lava of the screen glows slowly and small bubbles pop on it; the cracked floor glows a little with it.
 import Phaser from 'phaser';
-import { GAME_VIEW_HEIGHT, GAME_VIEW_WIDTH, TILE_SIZE, hash2D, type RegionMap } from '@tbd/shared';
+import { TILE_SIZE, hash2D, type RegionMap } from '@tbd/shared';
+import { VIEW_HEIGHT, VIEW_WIDTH } from './view';
 import type { GraphicsQuality } from '../ui/quality';
 
 /** Over the baked ground and the ripples, under the shadows. */
@@ -128,8 +129,8 @@ export class LavaLayer {
   private place(map: RegionMap, x0: number, y0: number): void {
     this.glows = [];
     this.bubbles = [];
-    for (let y = Math.max(0, y0 - 1); y <= Math.min(map.height - 1, y0 + GAME_VIEW_HEIGHT / TILE_SIZE + 1); y++) {
-      for (let x = Math.max(0, x0 - 1); x <= Math.min(map.width - 1, x0 + GAME_VIEW_WIDTH / TILE_SIZE + 1); x++) {
+    for (let y = Math.max(0, y0 - 1); y <= Math.min(map.height - 1, y0 + VIEW_HEIGHT / TILE_SIZE + 1); y++) {
+      for (let x = Math.max(0, x0 - 1); x <= Math.min(map.width - 1, x0 + VIEW_WIDTH / TILE_SIZE + 1); x++) {
         const tile = map.tiles[y][x];
         if (tile !== 'lava' && tile !== 'cracked_glow') continue;
         const cx = (x + 0.5) * TILE_SIZE;

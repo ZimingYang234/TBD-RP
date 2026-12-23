@@ -4,8 +4,6 @@ import {
   ART_SIZE,
   CRITTER_ART,
   CRITTER_FEAR,
-  GAME_VIEW_HEIGHT,
-  GAME_VIEW_WIDTH,
   MAX_CRITTERS,
   TILE_SIZE,
   crittersAt,
@@ -16,6 +14,7 @@ import {
   type RegionMap,
   type TileType,
 } from '@tbd/shared';
+import { VIEW_HEIGHT, VIEW_WIDTH } from './view';
 import type { GraphicsQuality } from '../ui/quality';
 import { SORT_ORDER, sortDepth } from './decorLayer';
 import { radialTexture } from './fires';
@@ -155,7 +154,7 @@ export class CritterLayer {
     const m = LEAVE_MARGIN * TILE_SIZE;
     const x = c.x - cam.scrollX;
     const y = c.y - cam.scrollY;
-    return x < -m || y < -m || x > GAME_VIEW_WIDTH + m || y > GAME_VIEW_HEIGHT + m;
+    return x < -m || y < -m || x > VIEW_WIDTH + m || y > VIEW_HEIGHT + m;
   }
 
   private free(kind: CritterKind, x: number, y: number): boolean {
@@ -167,8 +166,8 @@ export class CritterLayer {
 
   private birth(kinds: CritterKind[], time: number, cam: Phaser.Cameras.Scene2D.Camera, players: Square[]): void {
     const kind = kinds[Math.floor(Math.random() * kinds.length)];
-    const cols = GAME_VIEW_WIDTH / TILE_SIZE + HOME_MARGIN * 2;
-    const rows = GAME_VIEW_HEIGHT / TILE_SIZE + HOME_MARGIN * 2;
+    const cols = VIEW_WIDTH / TILE_SIZE + HOME_MARGIN * 2;
+    const rows = VIEW_HEIGHT / TILE_SIZE + HOME_MARGIN * 2;
     for (let i = 0; i < 25; i++) {
       const at = {
         x: Math.floor(cam.scrollX / TILE_SIZE - HOME_MARGIN + Math.random() * cols),

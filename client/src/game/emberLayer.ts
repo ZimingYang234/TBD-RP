@@ -1,6 +1,7 @@
 // Phase 42: sparks that rise from the "ember_vent" decorations on the screen.
 import type Phaser from 'phaser';
-import { GAME_VIEW_HEIGHT, GAME_VIEW_WIDTH, TILE_SIZE, hash2D, type RegionMap } from '@tbd/shared';
+import { TILE_SIZE, hash2D, type RegionMap } from '@tbd/shared';
+import { VIEW_HEIGHT, VIEW_WIDTH } from './view';
 import type { GraphicsQuality } from '../ui/quality';
 
 export const VENT = 'ember_vent';
@@ -39,7 +40,7 @@ export class EmberLayer {
     for (const { dot, x, y, shift, side } of this.sparks) {
       const sx = x - cam.scrollX;
       const sy = y - cam.scrollY;
-      const seen = sx > -TILE_SIZE && sy > -TILE_SIZE && sx < GAME_VIEW_WIDTH + TILE_SIZE && sy < GAME_VIEW_HEIGHT + RISE_PX;
+      const seen = sx > -TILE_SIZE && sy > -TILE_SIZE && sx < VIEW_WIDTH + TILE_SIZE && sy < VIEW_HEIGHT + RISE_PX;
       if (dot.visible !== seen) dot.setVisible(seen);
       if (!seen) continue;
       const t = ((time + shift) % RISE_MS) / RISE_MS;

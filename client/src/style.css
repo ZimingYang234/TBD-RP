@@ -333,7 +333,7 @@ body {
 .game-main {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(280px, 26vw, 340px);
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
 }
 
@@ -919,44 +919,6 @@ body:has(.dialogue-box) .map-npc-hint {
   color: #a5f3fc;
 }
 
-.sidebar {
-  background: var(--panel);
-  border-left: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  padding: 12px;
-  gap: 10px;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.sidebar h3 {
-  margin: 0;
-  font-size: 0.78rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-
-.party-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.party-card {
-  background: var(--panel-alt);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 9px 11px;
-  font-size: 0.88rem;
-}
-
-.party-card.me {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px rgba(242, 183, 73, 0.25);
-}
-
 .hp-bar {
   height: 7px;
   background: var(--bg);
@@ -970,44 +932,6 @@ body:has(.dialogue-box) .map-npc-hint {
   background: linear-gradient(90deg, #37a165 0%, #57d18c 100%);
 }
 
-/* Phase 35: Calor in Solceniza */
-.heat-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 5px;
-  font-size: 0.74rem;
-  line-height: 1.1;
-}
-.heat-row .hp-bar {
-  flex: 1;
-  margin-top: 0;
-}
-.heat-row strong {
-  min-width: 6.4em;
-  text-align: right;
-}
-.heat-fill {
-  height: 100%;
-  transition: width 0.3s;
-}
-
-.log-box {
-  flex: 1;
-  min-height: 120px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px;
-  overflow-y: auto;
-  font-size: 0.82rem;
-  line-height: 1.45;
-  color: var(--muted);
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
 .controls-hint {
   font-size: 0.8rem;
   line-height: 1.45;
@@ -1019,24 +943,9 @@ body:has(.dialogue-box) .map-npc-hint {
 }
 
 @media (max-width: 960px) {
-  .game-shell {
-    height: auto;
-    min-height: 100vh;
-    overflow-y: auto;
-  }
   .class-grid,
-  .actions-row,
-  .game-main {
+  .actions-row {
     grid-template-columns: 1fr;
-  }
-  .canvas-host {
-    height: 54vh;
-    min-height: 280px;
-  }
-  .sidebar {
-    border-left: none;
-    border-top: 1px solid var(--border);
-    overflow-y: visible;
   }
 }
 
@@ -2480,16 +2389,6 @@ body:has(.dialogue-box) .map-npc-hint {
   gap: 4px;
 }
 
-.party-stats-inline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  font-size: 0.84rem;
-  color: var(--muted);
-  margin-top: 4px;
-}
-
 .tutorial-modal-card {
   max-width: 780px;
 }
@@ -2537,9 +2436,7 @@ body:has(.dialogue-box) .map-npc-hint {
     grid-template-columns: 1fr;
   }
   .btn,
-  .badge,
-  .party-card,
-  .log-box {
+  .badge {
     font-size: 0.92rem;
   }
 }
@@ -3188,33 +3085,6 @@ body:has(.dialogue-box) .map-npc-hint {
   background: rgba(94, 234, 212, 0.18);
   color: #5eead4;
   border: 1px solid rgba(94, 234, 212, 0.45);
-}
-
-/* 4 players: the group panel fits on a 1366x768 Chromebook */
-.party-cards.compact {
-  gap: 5px;
-}
-.party-cards.compact .party-card {
-  padding: 5px 8px;
-  font-size: 0.8rem;
-}
-.party-cards.compact .party-stats-inline {
-  font-size: 0.76rem;
-  gap: 6px;
-}
-.party-cards.compact .hp-bar {
-  margin-top: 3px;
-  height: 5px;
-}
-@media (max-height: 800px) {
-  .party-cards.compact .party-card {
-    padding: 4px 7px;
-    font-size: 0.76rem;
-  }
-  .sidebar {
-    gap: 7px;
-    padding: 9px;
-  }
 }
 
 .turn-bar.compact {
@@ -4851,7 +4721,6 @@ body:has(.dialogue-box) .map-npc-hint {
 .map-player-label .player-title { text-align: center; }
 /* The title grows upwards, so it never covers the character */
 .map-player-label { transform: translate(-50%, calc(-100% + 11px)); }
-.party-cards.compact .player-title { display: inline; margin-left: 5px; }
 
 /* ---------------------------------------------------------------------------
    Phase 22: Talentos (3 columns, also on a phone) and the skill choice before a fight
@@ -5358,22 +5227,16 @@ body:has(.bt-prep) .hint-card { display: none; }
 @keyframes fx-smoke { from { transform: scale(0.4); opacity: 0; } 40% { opacity: 1; } to { transform: translateY(-56px) scale(1.6); opacity: 0.35; } }
 
 /* Phase 40: character screen (Q) */
-.log-toasts { position: absolute; left: 18px; bottom: 16px; z-index: 28; display: grid; gap: 4px; max-width: min(440px, 60%); pointer-events: none; }
-.log-toasts > div { justify-self: start; padding: 4px 9px; border-radius: 7px; background: rgba(13, 16, 24, 0.82); font-size: 0.8rem; line-height: 1.3; animation: log-toast 6s linear both; }
-@keyframes log-toast { 90% { opacity: 1; } to { opacity: 0; } }
 .cm-card { position: relative; width: min(1180px, 96vw); max-width: none; max-height: 94vh; overflow-y: auto; }
-.cm-toasts { position: sticky; left: auto; top: 0; bottom: auto; height: 0; max-width: none; justify-items: center; z-index: 6; }
-.cm-toasts > div { justify-self: center; border: 1px solid var(--accent); background: #171b26; }
-.cm-actions { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.cm-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .cm-actions .btn { padding: 9px 6px; font-size: 0.82rem; }
 .cm-main { display: grid; grid-template-columns: minmax(250px, 1fr) minmax(360px, 1.45fr) minmax(250px, 1fr); gap: 12px; align-items: start; margin-top: 12px; }
-.cm-more { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.cm-code { max-width: 460px; margin-top: 12px; }
 .cm-box { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
 .cm-box h3 { margin: 14px 0 7px; font-size: 0.85rem; color: var(--accent); }
 .cm-box h3:first-child { margin-top: 0; }
 .cm-box h3 small { color: var(--muted); }
-.cm-box .log-box { height: 150px; flex: none; background: var(--panel); }
-.cm-note, .cm-keys { margin: 6px 0 0; font-size: 0.78rem; line-height: 1.4; color: var(--muted); }
+.cm-note { margin: 6px 0 0; font-size: 0.78rem; line-height: 1.4; color: var(--muted); }
 .cm-stats .stat-bars { gap: 10px; }
 .cm-stats .sb-row, .equip-box .sb-row { grid-template-columns: 1fr auto; gap: 3px 8px; }
 .cm-stats .sb-row { font-size: 0.84rem; }
@@ -5412,15 +5275,90 @@ body:has(.bt-prep) .hint-card { display: none; }
 @media (max-width: 1000px) {
   .cm-main { grid-template-columns: 1fr 1fr; }
   .cm-hero { grid-column: 1 / -1; order: -1; }
-  .cm-actions { grid-template-columns: repeat(4, 1fr); }
 }
 @media (max-width: 680px) {
-  .cm-main, .cm-more { grid-template-columns: 1fr; }
+  .cm-main { grid-template-columns: 1fr; }
   .cm-actions { grid-template-columns: 1fr 1fr; }
   .cm-doll { grid-template-columns: 1fr 1fr 1fr; gap: 7px; }
   .cm-id { grid-column: 1 / 3; }
   .cm-portrait .art-img.art-lg { width: 96px; height: 96px; }
   .cm-option { flex-wrap: wrap; }
   .cm-option .btn { flex: 1 1 100%; }
-  .log-toasts { left: 8px; bottom: 8px; max-width: 70%; }
 }
+
+/* Phase 43: messages over the map */
+.feed { position: fixed; left: 24px; bottom: 22px; z-index: 9000; display: grid; gap: 5px; max-width: min(460px, 58vw); pointer-events: none; }
+.feed[hidden], .party-frames[hidden] { display: none; }
+.feed-line {
+  justify-self: start; font-size: 0.95rem; font-weight: 700; line-height: 1.3; animation: feed-in 0.2s ease-out; transition: opacity 0.5s;
+  text-shadow: -1px -1px 0 #0b0d14, 1px -1px 0 #0b0d14, -1px 1px 0 #0b0d14, 1px 1px 0 #0b0d14, 0 0 4px #0b0d14, 0 2px 5px rgba(0, 0, 0, 0.9);
+}
+.feed-line.out { opacity: 0; }
+.feed-loot { color: #ffd34d; }
+.feed-reward { color: #d2a8ff; }
+.feed-party { color: #8cc8ff; }
+.feed-warn { color: #ff8f80; }
+@keyframes feed-in { from { transform: translateX(-10px); opacity: 0; } }
+.map-gain {
+  position: absolute; transform: translate(-50%, -100%); font-size: 1.05rem; font-weight: 800; white-space: nowrap; color: #fff; z-index: 6;
+  text-shadow: -1px -1px 0 #0b0d14, 1px -1px 0 #0b0d14, -1px 1px 0 #0b0d14, 1px 1px 0 #0b0d14, 0 2px 5px rgba(0, 0, 0, 0.9); animation: map-gain 1.4s ease-out both;
+}
+@keyframes map-gain { 15% { opacity: 1; } 60% { opacity: 1; } to { transform: translate(-50%, -230%); opacity: 0; } }
+
+/* Phase 43: the group over the map */
+.party-frames { position: absolute; left: 18px; top: 16px; z-index: 35; display: grid; gap: 6px; width: 190px; pointer-events: none; }
+.pf {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px 5px 5px; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 9px;
+  background: rgba(13, 16, 24, 0.74); color: var(--text); font: inherit; font-size: 0.8rem; text-align: left; pointer-events: auto;
+}
+.pf.me { border: 2px solid var(--accent); padding: 6px 8px 6px 5px; }
+button.pf { cursor: pointer; }
+button.pf:hover, button.pf[aria-expanded='true'] { border-color: #8cc8ff; }
+button.pf:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pf-friend.off .pf { opacity: 0.6; }
+.pf-pic { position: relative; flex: none; width: 34px; height: 34px; display: grid; place-items: center; font-size: 1.4rem; }
+.pf-pic .art-img { width: 34px; height: 34px; }
+.pf.me .pf-pic, .pf.me .pf-pic .art-img { width: 40px; height: 40px; }
+.pf-dot { position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #0d1018; background: #ff7d6b; }
+.pf-dot.on { background: #57d18c; }
+.pf-info { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.pf-top { display: flex; justify-content: space-between; gap: 6px; line-height: 1.15; white-space: nowrap; }
+.pf-top strong { overflow: hidden; text-overflow: ellipsis; }
+.pf-top span { color: #cbd5e8; }
+.pf-bar { position: relative; display: block; flex: 1; height: 6px; border-radius: 999px; background: #0b0e17; overflow: hidden; }
+.pf-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; transition: width 0.3s; }
+.pf-hp { height: 13px; }
+.pf-hp i { background: linear-gradient(90deg, #2f8c54, #44b878); }
+.pf-hp.low i { background: linear-gradient(90deg, #b5302a, #e0574a); }
+.pf-hp b { position: absolute; inset: 0; font-size: 0.66rem; line-height: 13px; text-align: center; text-shadow: 0 1px 2px #000, 0 0 2px #000; }
+.pf-xp { height: 4px; }
+.pf-xp i { background: linear-gradient(90deg, #4b7be0, #7fb0ff); }
+.pf-heat { display: flex; align-items: center; gap: 5px; font-size: 0.7rem; line-height: 1; }
+.pf-extra { font-size: 0.66rem; font-weight: 700; line-height: 1.1; color: #7eead0; }
+.pf-menu { display: grid; gap: 4px; margin-top: 4px; padding: 5px; border-radius: 9px; background: rgba(13, 16, 24, 0.92); pointer-events: auto; }
+.gift-to { margin-bottom: 8px; }
+
+/* Phase 43: help (H) */
+.help-card { width: min(980px, 96vw); max-width: none; max-height: 94vh; overflow-y: auto; }
+.help-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.help-how { grid-column: 1 / -1; }
+.help-how ul { margin: 0; padding-left: 18px; display: grid; gap: 5px; font-size: 0.88rem; line-height: 1.4; }
+.help-keys { margin: 0; display: grid; gap: 6px; font-size: 0.86rem; }
+.help-keys > div { display: grid; grid-template-columns: minmax(130px, auto) 1fr; align-items: center; gap: 10px; }
+.help-keys dd { margin: 0; color: #cbd5e8; }
+.help-keys kbd { display: inline-block; padding: 2px 7px; border: 1px solid var(--border); border-bottom-width: 3px; border-radius: 6px; background: var(--panel-alt); font: inherit; font-weight: 700; white-space: nowrap; }
+@media (max-width: 760px) {
+  .topbar { padding: 6px 8px; gap: 6px; }
+  .topbar-left, .topbar-right { gap: 5px; }
+  .topbar .btn, .topbar .badge { padding: 5px 8px; font-size: 0.76rem; }
+  .canvas-host { padding: 4px; }
+  .feed { left: 12px; bottom: 14px; max-width: 52vw; }
+  .feed-line { font-size: 0.82rem; }
+  .party-frames { left: 8px; top: 8px; width: 142px; gap: 4px; }
+  .pf { font-size: 0.7rem; gap: 5px; padding: 3px 5px 3px 3px; }
+  .pf.me { padding: 4px 5px 4px 3px; }
+  .pf-pic, .pf-pic .art-img, .pf.me .pf-pic, .pf.me .pf-pic .art-img { width: 28px; height: 28px; }
+  .help-grid { grid-template-columns: 1fr; }
+  .tracker { right: 10px; top: 10px; width: min(300px, calc(100% - 170px)); }
+}
+@media (prefers-reduced-motion: reduce) { .feed-line, .map-gain { animation-duration: 0.01s; } .map-gain { animation: none; } }

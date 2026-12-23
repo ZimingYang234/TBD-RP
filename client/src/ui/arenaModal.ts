@@ -1,6 +1,5 @@
 export interface ArenaModalCallbacks {
   onComplete: (score: number, difficulty: 'normal' | 'dificil') => void;
-  onBossComplete?: (victory: boolean, regionId: string) => void;
   onClosed: () => void;
 }
 
@@ -13,8 +12,6 @@ interface ArenaEnemy {
   radius: number;
   color: string;
   hitFlashMs: number;
-  isBoss?: boolean;
-  shootCdMs?: number;
 }
 
 interface ArenaProjectile {
@@ -57,9 +54,6 @@ export class ArenaModal {
   private spellCooldownMs = 0;
 
   // World state
-  private bossMode: { bossName: string; bossHp: number; regionId: string } | null = null;
-  private bossCycleMs = 0;
-  private bossVulnerable = false;
   private wave = 1;
   private kills = 0;
   private finished = false;
@@ -79,22 +73,7 @@ export class ArenaModal {
   }
 
   public show(difficulty: 'normal' | 'dificil' = 'normal'): void {
-    this.bossMode = null;
     this.difficulty = difficulty;
-    this.open = true;
-    this.resetRun();
-    this.render();
-    window.addEventListener('keydown', this.onKeyDownBound);
-    window.addEventListener('keyup', this.onKeyUpBound);
-    this.lastTs = performance.now();
-    this.loop(this.lastTs);
-  }
-
-  public showBossBattle(bossName: string, bossHp: number, regionId: string): void {
-    this.bossMode = { bossName, bossHp, regionId };
-    this.bossCycleMs = 0;
-    this.bossVulnerable = false;
-    this.difficulty = 'normal';
     this.open = true;
     this.resetRun();
     this.render();
@@ -141,22 +120,6 @@ export class ArenaModal {
 
   private spawnWave(waveNum: number): void {
     this.enemies = [];
-    if (this.bossMode) {
-      this.enemies.push({
-        x: this.bossMode.regionId === 'camara-final' ? ARENA_SIZE / 2 : 44 + 22,
-        y: this.bossMode.regionId === 'camara-final' ? ARENA_SIZE / 2 : ARENA_SIZE - 44 - 22,
-        hp: this.bossMode.bossHp,
-        maxHp: this.bossMode.bossHp,
-        speed: 82,
-        radius: 22,
-        color: '#f59e0b',
-        hitFlashMs: 0,
-        isBoss: true,
-        shootCdMs: 1400,
-      });
-      return;
-    }
-
     const count = (this.difficulty === 'dificil' ? 4 : 3) + (waveNum - 1);
     for (let i = 0; i < count; i++) {
       const edge = i % 4;
@@ -205,12 +168,12 @@ export class ArenaModal {
       <div class="modal-card shop-modal-card" role="dialog" aria-modal="true" aria-labelledby="arena-title">
         <div class="modal-header">
           <div>
-            <div class="modal-kicker">${this.bossMode ? 'Jefe del Reino • Acción en Tiempo Real' : 'Portal Minijuego • Roguelike'}</div>
-            <h2 id="arena-title" class="modal-title">${this.bossMode ? this.bossMode.bossName : 'Arena de Supervivencia'}</h2>
+            <div class="modal-kicker">Portal Minijuego • Roguelike</div>
+            <h2 id="arena-title" class="modal-title">Arena de Supervivencia</h2>
           </div>
           <div style="display:flex; gap:8px; align-items:center;">
-            <span class="badge" id="arena-wave-badge">${this.bossMode ? 'JEFE' : 'Oleada 1'}</span>
-            <span class="gold-badge" id="arena-kills-badge">${this.bossMode ? `PV Jefe: ${this.bossMode.bossHp}` : 'Bajas: 0'}</span>
+            <span class="badge" id="arena-wave-badge">Oleada 1</span>
+            <span class="gold-badge" id="arena-kills-badge">Bajas: 0</span>
           </div>
         </div>
 
@@ -281,13 +244,12 @@ export class ArenaModal {
 
   private swingSword(): void {
     if (this.finished || this.swordCooldownMs > 0) return;
-    if (this.bossMode && !this.bossVulnerable) return;
     this.swordCooldownMs = 300;
     this.swordSwingMs = 150;
     this.swordAngle = this.aimAngle;
 
-    const reach = this.bossMode ? 92 : 64;
-    const dmg = this.bossMode ? 18 : 2;
+    const reach = 64;
+    const dmg = 2;
     for (const enemy of this.enemies) {
       const dx = enemy.x - this.px;
       const dy = enemy.y - this.py;
@@ -309,7 +271,6 @@ export class ArenaModal {
 
   private castSpell(): void {
     if (this.finished || this.spellCooldownMs > 0) return;
-    if (this.bossMode && !this.bossVulnerable) return;
     this.spellCooldownMs = 1100;
     const speed = 340;
     this.projectiles.push({
@@ -343,30 +304,21 @@ export class ArenaModal {
     this.enemies = alive;
 
     if (this.enemies.length === 0 && !this.finished) {
-      if (this.bossMode) {
-        this.finishRun(true);
-        return;
-      }
       this.wave += 1;
       if (this.wave > 5) {
-        this.finishRun(true);
+        this.finishRun();
         return;
       }
       this.spawnWave(this.wave);
     }
   }
 
-  private finishRun(victory = false): void {
+  private finishRun(): void {
     if (this.finished) return;
     this.finished = true;
-    const boss = this.bossMode;
     const score = this.kills + (this.wave - 1) * 3;
     const diff = this.difficulty;
     this.hide();
-    if (boss && this.callbacks.onBossComplete) {
-      this.callbacks.onBossComplete(victory, boss.regionId);
-      return;
-    }
     this.callbacks.onComplete(score, diff);
   }
 
@@ -390,7 +342,6 @@ export class ArenaModal {
 
   private updateState(dtMs: number): void {
     const dt = dtMs / 1000;
-    if (this.bossMode) this.bossCycleMs += dtMs;
     this.invulnMs = Math.max(0, this.invulnMs - dtMs);
     this.dashMs = Math.max(0, this.dashMs - dtMs);
     this.dashCooldownMs = Math.max(0, this.dashCooldownMs - dtMs);
@@ -429,7 +380,7 @@ export class ArenaModal {
           this.hp -= 1;
           this.invulnMs = 750;
           if (this.hp <= 0) {
-            this.finishRun(false);
+            this.finishRun();
             return;
           }
           continue;
@@ -457,105 +408,15 @@ export class ArenaModal {
       const dx = this.px - e.x;
       const dy = this.py - e.y;
       const dist = Math.hypot(dx, dy);
-      const isPhase2 = Boolean(e.isBoss && e.hp <= e.maxHp * 0.5);
-      const curSpeed = isPhase2 ? e.speed * 1.25 : e.speed;
-
-      if (e.isBoss && this.bossMode) {
-        e.x = this.bossMode.regionId === 'camara-final' ? ARENA_SIZE / 2 : 44 + 22;
-        e.y = this.bossMode.regionId === 'camara-final' ? ARENA_SIZE / 2 : ARENA_SIZE - 44 - 22;
-        const cycle = 19000;
-        const beat = this.bossCycleMs % cycle;
-        this.bossVulnerable = beat >= 15000;
-        e.shootCdMs = (e.shootCdMs ?? 0) - dtMs;
-        if (!this.bossVulnerable && e.shootCdMs <= 0) {
-          const baseAng = Math.atan2(this.py - e.y, this.px - e.x);
-          if (beat < 5000) {
-            e.shootCdMs = 380;
-            for (const off of [-0.28, 0, 0.28]) {
-              this.projectiles.push({
-                x: e.x,
-                y: e.y,
-                vx: Math.cos(baseAng + off) * 210,
-                vy: Math.sin(baseAng + off) * 210,
-                lifeMs: 2400,
-                fromEnemy: true,
-              });
-            }
-          } else if (beat < 10000) {
-            e.shootCdMs = 860;
-            for (let i = 0; i < 10; i++) {
-              const ang = (Math.PI * 2 * i) / 10 + beat / 900;
-              this.projectiles.push({
-                x: e.x,
-                y: e.y,
-                vx: Math.cos(ang) * 150,
-                vy: Math.sin(ang) * 150,
-                lifeMs: 2600,
-                fromEnemy: true,
-              });
-            }
-          } else {
-            e.shootCdMs = 640;
-            for (let i = -2; i <= 2; i++) {
-              this.projectiles.push({
-                x: 20,
-                y: e.y + i * 28,
-                vx: 120,
-                vy: 0,
-                lifeMs: 2800,
-                fromEnemy: true,
-              });
-              this.projectiles.push({
-                x: e.x + i * 28,
-                y: 20,
-                vx: 0,
-                vy: 110,
-                lifeMs: 2800,
-                fromEnemy: true,
-              });
-            }
-          }
-        }
-      } else if (e.isBoss) {
-        e.shootCdMs = (e.shootCdMs ?? 1400) - dtMs;
-        if (e.shootCdMs <= 0) {
-          e.shootCdMs = isPhase2 ? 1050 : 1650;
-          const baseAng = Math.atan2(dy, dx);
-          const offsets = isPhase2 ? [-0.35, 0, 0.35] : [0];
-          for (const off of offsets) {
-            this.projectiles.push({
-              x: e.x,
-              y: e.y,
-              vx: Math.cos(baseAng + off) * 190,
-              vy: Math.sin(baseAng + off) * 190,
-              lifeMs: 2200,
-              fromEnemy: true,
-            });
-          }
-        }
-      }
-
-      if (this.bossMode && e.isBoss) {
-        if (!this.bossVulnerable && dist <= e.radius + 16 && this.invulnMs <= 0) {
-          this.hp -= 1;
-          this.invulnMs = 700;
-          if (this.hp <= 0) {
-            this.finishRun(false);
-            return;
-          }
-        }
-        continue;
-      }
-
       if (dist > 1) {
-        e.x += (dx / dist) * curSpeed * dt;
-        e.y += (dy / dist) * curSpeed * dt;
+        e.x += (dx / dist) * e.speed * dt;
+        e.y += (dy / dist) * e.speed * dt;
       }
       if (dist <= e.radius + 11 && this.invulnMs <= 0) {
         this.hp -= 1;
         this.invulnMs = 750;
         if (this.hp <= 0) {
-          this.finishRun(false);
+          this.finishRun();
           return;
         }
       }
@@ -574,14 +435,8 @@ export class ArenaModal {
     const waveEl = this.overlayEl?.querySelector('#arena-wave-badge');
     const killsEl = this.overlayEl?.querySelector('#arena-kills-badge');
     const hpEl = this.overlayEl?.querySelector('#arena-hp-text');
-    if (this.bossMode) {
-      const boss = this.enemies[0];
-      if (waveEl) waveEl.textContent = this.bossVulnerable ? '¡ATACA!' : 'Esquiva';
-      if (killsEl) killsEl.textContent = `PV Jefe: ${Math.max(0, boss?.hp ?? 0)}`;
-    } else {
-      if (waveEl) waveEl.textContent = `Oleada ${this.wave}/5`;
-      if (killsEl) killsEl.textContent = `Bajas: ${this.kills}`;
-    }
+    if (waveEl) waveEl.textContent = `Oleada ${this.wave}/5`;
+    if (killsEl) killsEl.textContent = `Bajas: ${this.kills}`;
     if (hpEl) hpEl.innerHTML = `Vida: <strong>${this.hp}/${this.maxHp}</strong>`;
   }
 

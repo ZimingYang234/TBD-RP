@@ -1,6 +1,7 @@
 // Phase 30: rain, fog, leaves, snow and sparks over the camera.
 import Phaser from 'phaser';
-import { GAME_VIEW_HEIGHT, GAME_VIEW_WIDTH, weatherAt, type RegionMap, type WeatherId } from '@tbd/shared';
+import { weatherAt, type RegionMap, type WeatherId } from '@tbd/shared';
+import { VIEW_HEIGHT, VIEW_WIDTH } from './view';
 import type { GraphicsQuality } from '../ui/quality';
 import { radialTexture } from './fires';
 import { SKY_DEPTH } from './skyLayer';
@@ -97,7 +98,7 @@ export class WeatherLayer {
     const kind = KINDS[weather];
     if (kind.veil) {
       this.veil = this.scene.add
-        .rectangle(0, 0, GAME_VIEW_WIDTH, GAME_VIEW_HEIGHT, kind.veil[0])
+        .rectangle(0, 0, VIEW_WIDTH, VIEW_HEIGHT, kind.veil[0])
         .setOrigin(0, 0)
         .setScrollFactor(0)
         .setDepth(WEATHER_DEPTH - 0.1)
@@ -116,8 +117,8 @@ export class WeatherLayer {
       if (weather === 'sparks') image.setBlendMode(Phaser.BlendModes.ADD);
       this.particles.push({
         image,
-        x: Math.random() * (GAME_VIEW_WIDTH + kind.margin * 2),
-        y: Math.random() * (GAME_VIEW_HEIGHT + kind.margin * 2),
+        x: Math.random() * (VIEW_WIDTH + kind.margin * 2),
+        y: Math.random() * (VIEW_HEIGHT + kind.margin * 2),
         vx: between(kind.vx),
         vy: between(kind.vy),
         alpha: between(kind.alpha),
@@ -186,8 +187,8 @@ export class WeatherLayer {
     if (this.now === 'none') return;
 
     const kind = KINDS[this.now];
-    const w = GAME_VIEW_WIDTH + kind.margin * 2;
-    const h = GAME_VIEW_HEIGHT + kind.margin * 2;
+    const w = VIEW_WIDTH + kind.margin * 2;
+    const h = VIEW_HEIGHT + kind.margin * 2;
     const dt = Math.min(delta, 100) / 1000;
     const level = Math.max(0, this.level);
     if (kind.veil) this.veil?.setAlpha(kind.veil[1] * level);

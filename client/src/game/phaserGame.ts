@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { GAME_VIEW_HEIGHT, GAME_VIEW_WIDTH, type PublicRoomState } from '@tbd/shared';
+import { type PublicRoomState } from '@tbd/shared';
+import { VIEW_HEIGHT, VIEW_WIDTH, fitView } from './view';
 import { getSavedQuality, isLowPowerDevice, type GraphicsQuality } from '../ui/quality';
 import { OverworldScene } from './OverworldScene';
 import { setupPerfOverlay } from './perfOverlay';
@@ -15,12 +16,17 @@ export function createPhaserGame(
   // loss is what makes Chromebook tabs reload.
   const useCanvas = lowPower || quality !== 'high';
 
+  const fit = (): boolean => {
+    const { paddingLeft, paddingTop } = getComputedStyle(parent);
+    return fitView(parent.clientWidth - 2 * parseFloat(paddingLeft), parent.clientHeight - 2 * parseFloat(paddingTop));
+  };
+  fit();
   const game = new Phaser.Game({
     type: useCanvas ? Phaser.CANVAS : Phaser.AUTO,
     parent,
-    // Phase 16: fixed view; the camera follows the player on bigger maps
-    width: GAME_VIEW_WIDTH,
-    height: GAME_VIEW_HEIGHT,
+    // The camera follows the player on maps bigger than the view
+    width: VIEW_WIDTH,
+    height: VIEW_HEIGHT,
     backgroundColor: '#0c0e14',
     disableContextMenu: true,
     banner: false,
@@ -53,7 +59,20 @@ export function createPhaserGame(
     else game.loop.wake();
   };
   document.addEventListener('visibilitychange', onVisibility);
+  // Phase 43: another size of the window: the view takes its shape
+  let resizeTimer = 0;
+  const watcher = new ResizeObserver(() => {
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => {
+      if (!fit()) return;
+      game.scale.setGameSize(VIEW_WIDTH, VIEW_HEIGHT);
+      scene.viewChanged();
+    }, 200);
+  });
+  watcher.observe(parent);
   game.events.once('destroy', () => {
+    window.clearTimeout(resizeTimer);
+    watcher.disconnect();
     document.removeEventListener('visibilitychange', onVisibility);
   });
 

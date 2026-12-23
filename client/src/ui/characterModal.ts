@@ -39,7 +39,7 @@ import { elementHtml } from './itemMods';
 import { SLOT_LABELS, decimal, equippedIn, escapeHtml, setProgress, slotIcon } from './itemText';
 import { STAT_INFO, barHtml, starsHtml, statBarsHtml } from './statBars';
 
-export type MenuAction = 'quests' | 'bag' | 'skills' | 'talents' | 'combat' | 'boss' | 'pvp';
+export type MenuAction = 'quests' | 'bag' | 'skills' | 'talents';
 
 export interface CharacterModalCallbacks {
   onAction: (action: MenuAction) => void;
@@ -47,7 +47,7 @@ export interface CharacterModalCallbacks {
   onUnequip: (slot: EquipSlot) => void;
   onTitle: (title: string) => void;
   onRedeem: (code: string) => void;
-  /** The window was just built: fill in the buttons and the log. */
+  /** The window was just built: fill in the buttons. */
   onBuilt: () => void;
   onClosed: () => void;
 }
@@ -90,40 +90,20 @@ export class CharacterModal {
           <h2 id="cm-title" class="modal-title">Personaje</h2>
           <button type="button" class="btn btn-secondary btn-sm" data-close>Cerrar (Q)</button>
         </div>
-        <div class="cm-toasts log-toasts" role="status"></div>
         <div class="cm-actions">
           <button type="button" id="hud-quests-btn" class="btn btn-secondary" data-act="quests" title="Misiones (J)">📜 Misiones</button>
           <button type="button" id="hud-bag-btn" class="btn btn-secondary" data-act="bag">Mochila</button>
           <button type="button" id="hud-skills-btn" class="btn btn-special-outline" data-act="skills">Habilidades</button>
           <button type="button" id="hud-talents-btn" class="btn btn-special-outline" data-act="talents">Talentos</button>
-          <button type="button" id="hud-combat-btn" class="btn btn-danger-outline" data-act="combat">Combate PvE</button>
-          <button type="button" id="hud-boss-btn" class="btn btn-boss-outline" data-act="boss">Jefe</button>
-          <button type="button" id="hud-pvp-btn" class="btn btn-pvp-outline" data-act="pvp">Duelo PvP</button>
         </div>
         <div id="cm-main" class="cm-main"></div>
-        <div class="cm-more">
-          <section class="cm-box">
-            <h3>Registro</h3>
-            <div id="game-log" class="log-box"></div>
-          </section>
-          <section class="cm-box">
-            <h3>Código de premio</h3>
-            <div class="redeem-box">
-              <input id="hud-code-input" class="input redeem-input" type="text" maxlength="20" placeholder="Código de premio..." aria-label="Código de premio" />
-              <button type="button" id="hud-code-btn" class="btn btn-secondary">Canjear</button>
-            </div>
-            <h3>Mapa y teclas</h3>
-            <div class="map-legend">
-              <span class="legend-chip"><span class="legend-dot dot-portal"></span>Portal</span>
-              <span class="legend-chip"><span class="legend-dot dot-event"></span>Evento</span>
-              <span class="legend-chip"><span class="legend-dot dot-combat"></span>Combate o jefe</span>
-              <span class="legend-chip"><span class="legend-dot dot-shop"></span>Tienda</span>
-              <span class="legend-chip"><span class="legend-dot dot-chest"></span>Cofre</span>
-              <span class="legend-chip"><span class="legend-dot dot-spring"></span>Fuente</span>
-            </div>
-            <div class="cm-keys"><strong>Clic</strong>, <strong>WASD</strong> o <strong>flechas</strong>: moverte. <strong>Q</strong>: personaje. <strong>M</strong>: mapa. <strong>J</strong>: misiones. <strong>L</strong>: ver u ocultar misiones. <strong>G</strong>: Grimorio.</div>
-          </section>
-        </div>
+        <section class="cm-box cm-code">
+          <h3>Código de premio</h3>
+          <div class="redeem-box">
+            <input id="hud-code-input" class="input redeem-input" type="text" maxlength="20" placeholder="Código de premio..." aria-label="Código de premio" />
+            <button type="button" id="hud-code-btn" class="btn btn-secondary">Canjear</button>
+          </div>
+        </section>
       </div>`;
     el.addEventListener('click', (e) => this.onClick(e));
     el.querySelector('#hud-code-input')?.addEventListener('keydown', (e) => {

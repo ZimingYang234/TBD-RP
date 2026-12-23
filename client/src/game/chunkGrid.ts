@@ -1,6 +1,7 @@
 // Phase 34: what stands still on the map, by chunks of 16x16 squares. Only the chunks near the camera are drawn and animated.
 import type Phaser from 'phaser';
-import { GAME_VIEW_HEIGHT, GAME_VIEW_WIDTH, TILE_SIZE } from '@tbd/shared';
+import { TILE_SIZE } from '@tbd/shared';
+import { VIEW_HEIGHT, VIEW_WIDTH } from './view';
 
 export const CHUNK_SQUARES = 16;
 export const CHUNK_PX = CHUNK_SQUARES * TILE_SIZE;
@@ -47,8 +48,8 @@ export class ChunkGrid {
   update(cam: Phaser.Cameras.Scene2D.Camera): void {
     const x0 = Math.floor((cam.scrollX - WAKE_PX) / CHUNK_PX);
     const y0 = Math.floor((cam.scrollY - WAKE_PX) / CHUNK_PX);
-    const x1 = Math.floor((cam.scrollX + GAME_VIEW_WIDTH + WAKE_PX) / CHUNK_PX);
-    const y1 = Math.floor((cam.scrollY + GAME_VIEW_HEIGHT + WAKE_PX) / CHUNK_PX);
+    const x1 = Math.floor((cam.scrollX + VIEW_WIDTH + WAKE_PX) / CHUNK_PX);
+    const y1 = Math.floor((cam.scrollY + VIEW_HEIGHT + WAKE_PX) / CHUNK_PX);
     if (x0 === this.x0 && y0 === this.y0 && x1 === this.x1 && y1 === this.y1) return;
     this.x0 = x0;
     this.y0 = y0;

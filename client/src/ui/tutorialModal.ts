@@ -82,7 +82,7 @@ export class TutorialModal {
       { id: 'special', text: `Es débil a ${WEAKNESS_LABELS.skill}. Usa tu especial: ${special}.`, target: 'special' },
       { id: 'luck', text: 'Suerte es 50/50 y multiplica. Pulsa Suerte dos veces seguidas.', target: 'luck' },
       { id: 'potion', text: 'Tienes poca vida. Pulsa Poción para curarte.', target: 'potion' },
-      { id: 'done', text: '¡Listo! Pulsa G cuando quieras para abrir el Grimorio.', target: 'finish' },
+      { id: 'done', text: '¡Listo! Pulsa H para ver todas las teclas y G para abrir el Grimorio.', target: 'finish' },
     ];
   }
 

@@ -50,8 +50,10 @@ export class InventoryModal {
     return this.open;
   }
 
-  public show(room: PublicRoomState, myPlayerId: string | null): void {
+  /** `giftTo`: opened from the frame of a friend: what is given goes to them. */
+  public show(room: PublicRoomState, myPlayerId: string | null, giftTo: string | null = null): void {
     this.open = true;
+    this.giftTo = giftTo;
     this.confirmingCursed = null;
     this.giftItemId = null;
     this.render(room, myPlayerId);
@@ -67,6 +69,7 @@ export class InventoryModal {
     this.callbacks.onClosed();
   }
 
+  private giftTo: string | null = null;
   private lastRoom: PublicRoomState | null = null;
   private lastPlayerId: string | null = null;
 
@@ -93,7 +96,8 @@ export class InventoryModal {
       this.overlayEl = el;
     }
 
-    const allies = room.players.filter((p) => p.id !== me.id);
+    const allies = room.players.filter((p) => p.id !== me.id && (!this.giftTo || p.id === this.giftTo));
+    const giftName = this.giftTo ? allies[0]?.name : undefined;
     const upgrades = me.itemUpgrades ?? {};
     const lifted = me.cursesLifted ?? [];
 
@@ -211,6 +215,7 @@ export class InventoryModal {
           <span class="badge">Nivel ${me.level ?? 1}</span>
         </div>
 
+        ${giftName ? `<div class="gift-note gift-to">🎁 Elige qué regalar a <strong>${escapeHtml(giftName)}</strong>: pulsa Regalar en un objeto o un material.</div>` : ''}
         ${this.giftItemId !== null ? this.renderGiftMenu(me, allies) : ''}
 
         <div class="equip-grid equip-grid-3">${equipHtml}</div>

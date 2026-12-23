@@ -1,6 +1,7 @@
 // Phase 30: day and night over the map, and the light of lamps, torches and campfires.
 import Phaser from 'phaser';
-import { GAME_VIEW_HEIGHT, GAME_VIEW_WIDTH, TILE_SIZE, skyLight, type RegionMap, type SkyLight } from '@tbd/shared';
+import { TILE_SIZE, skyLight, type RegionMap, type SkyLight } from '@tbd/shared';
+import { VIEW_HEIGHT, VIEW_WIDTH } from './view';
 import { SORT_ORDER, sortDepth } from './decorLayer';
 import { firesOf, radialTexture, type Fire } from './fires';
 
@@ -11,8 +12,8 @@ const SHRINK = 8;
 const DARK_KEY = 'sky-dark';
 /** Phase 34: the dark stays on the map and is drawn again when the camera is this far (px), not on every frame. */
 const DARK_STEP = TILE_SIZE;
-const DARK_W = GAME_VIEW_WIDTH + DARK_STEP;
-const DARK_H = GAME_VIEW_HEIGHT + DARK_STEP;
+const darkWidth = (): number => VIEW_WIDTH + DARK_STEP;
+const darkHeight = (): number => VIEW_HEIGHT + DARK_STEP;
 /** Radius in squares of the hole a lamp makes in the dark, and of the one around a player. */
 const LAMP_REACH = 3.6;
 const PLAYER_REACH = 2.6;
@@ -88,8 +89,10 @@ export class SkyLayer {
 
   private makeDark(): Phaser.GameObjects.Image | null {
     const { textures } = this.scene;
+    const [w, h] = [darkWidth() / SHRINK, darkHeight() / SHRINK];
+    if (textures.exists(DARK_KEY) && (textures.get(DARK_KEY).source[0].width !== w || textures.get(DARK_KEY).source[0].height !== h)) textures.remove(DARK_KEY);
     if (!textures.exists(DARK_KEY)) {
-      const tex = textures.createCanvas(DARK_KEY, DARK_W / SHRINK, DARK_H / SHRINK);
+      const tex = textures.createCanvas(DARK_KEY, w, h);
       // Smooth when it is made big again (the rest of the game is pixelated)
       tex?.setFilter(Phaser.Textures.FilterMode.LINEAR);
     }
@@ -140,7 +143,7 @@ export class SkyLayer {
     const r = reach * TILE_SIZE;
     const x = at.x - cam.scrollX;
     const y = at.y - cam.scrollY;
-    return x > -r && y > -r && x < GAME_VIEW_WIDTH + r && y < GAME_VIEW_HEIGHT + r;
+    return x > -r && y > -r && x < VIEW_WIDTH + r && y < VIEW_HEIGHT + r;
   }
 
   private drawDark(cam: Phaser.Cameras.Scene2D.Camera, players: Array<{ x: number; y: number }>): void {

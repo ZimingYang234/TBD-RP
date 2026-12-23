@@ -223,6 +223,12 @@ export function rollTraits(p: PlayerState, itemId: string): string[] {
 }
 
 /** "⛏️ 2 Mineral de hierro, 📘 Plano: Garrote" for a line of text. */
+/** The same for the message feed: "+3 Hierro". */
+export function gainList(gain: CraftGain): string[] {
+  const mats = MATERIAL_LIST.filter((m) => gain.mats[m.id]).map((m) => `+${gain.mats[m.id]} ${m.name}`);
+  return [...mats, ...gain.recipes.map((id) => `Plano: ${ITEMS_BY_ID[id]?.name ?? id}`)];
+}
+
 export function gainText(gain: CraftGain): string {
   const mats = MATERIAL_LIST.filter((m) => gain.mats[m.id]).map((m) => `${m.emoji} ${gain.mats[m.id]} ${m.name}`);
   return [...mats, ...gain.recipes.map((id) => `📘 Plano: ${ITEMS_BY_ID[id]?.name ?? id}`)].join(', ');

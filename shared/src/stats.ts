@@ -14,6 +14,7 @@ import {
   PLAYER_TITLES,
   POWER_PER_LEVEL,
   RACE_TUNING,
+  TEST_BOOST,
   forgeBonusMult,
   forgeStat,
   isGear,
@@ -26,12 +27,13 @@ type Fighter = Omit<PublicPlayerState, 'catchupMult' | 'aprendiz'>;
 /** Average hit before bonuses and defense: (Poder + 0.7 x level + class + 5% max HP) x (1 + ATK x 0.02). */
 export function hitBase(p: Fighter): number {
   const weapon = p.equippedWeaponId ? ITEMS_BY_ID[p.equippedWeaponId] : undefined;
+  const boost = p.testBoost;
   const base =
     (weapon?.power ?? DEFAULT_WEAPON_POWER) +
     POWER_PER_LEVEL * (p.level ?? 1) +
     (CLASS_DAMAGE_MOD[p.playerClass] ?? 3) +
-    p.maxHp * DMG_MAXHP_PCT;
-  return base * Math.max(0, 1 + (p.attackMod ?? 0) * DMG_PER_ATK);
+    (p.maxHp - (boost?.hp ?? 0)) * DMG_MAXHP_PCT;
+  return base * Math.max(0, 1 + ((p.attackMod ?? 0) - (boost?.atk ?? 0)) * DMG_PER_ATK) * (boost ? TEST_BOOST.stats : 1);
 }
 
 /** Extra damage from the upgrades of the weapon in use (0.1 = 10%). */
@@ -48,7 +50,7 @@ export function hitRange(p: Fighter): [number, number] {
 
 /** Chance in percent of a critical Atacar, with the bonuses of items and race. */
 export function critPct(p: Fighter): number {
-  return Math.min(100, Math.round(ATTACK_CRIT_PCT + (p.critBonus ?? 0) + (p.race === 'Elf' ? RACE_TUNING.elfCritPct : 0)));
+  return Math.min(100, Math.round(ATTACK_CRIT_PCT + (p.critBonus ?? 0) + (p.race === 'Elf' ? RACE_TUNING.elfCritPct : 0)) * (p.testBoost ? TEST_BOOST.stats : 1));
 }
 
 /** "8% de fallar · 8% de crítico" */

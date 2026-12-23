@@ -1,19 +1,12 @@
 import type Phaser from 'phaser';
 import {
-  MATERIALS,
-  BOSS_ARENA_DEFAULT_HP,
   BOSS_KEY_BY_REGION,
   DUNGEON_FLOORS,
-  heatDefense,
-  heatLevel,
   AREA_KEYS,
-  BOSS_AREA_BY_HUB,
   areaHub,
-  countdown,
   COMBAT_GROUP_UNLOCK,
   DUO_BAR_MAX,
   RACE_SKILL,
-  REGION_BOSSES,
   REGION_INFO,
   REGION_TRAITS,
   SPRING_HEAL_PCT,
@@ -30,16 +23,12 @@ import {
   KEY_NAMES,
   LOCAL_BOSS_KEY_IDS,
   MAX_INVENTORY_SLOTS,
-  PLAYER_CLASSES,
   ITEMS_BY_ID,
   RARITY_COLORS,
   RARITY_LABELS,
   isGear,
-  damageReduction,
   losesTurn,
   worldLevelLabel,
-  xpForNextLevel,
-  titleOf,
   type Direction,
   type PublicRoomState,
   type GiftReceivedPayload,
@@ -87,10 +76,12 @@ import { QuestTracker } from './ui/questTracker';
 import { ChapterCard } from './ui/chapterCard';
 import { LevelUpBanner } from './ui/levelUpBanner';
 import { Minimap } from './ui/minimap';
+import { MessageFeed } from './ui/messageFeed';
+import { PartyFrames } from './ui/partyFrames';
+import { HelpModal } from './ui/helpModal';
 import { DialogueBox, type DialogueAction } from './ui/dialogueBox';
-import { artHtml, characterHtml, itemHtml } from './ui/art';
+import { artHtml, itemHtml } from './ui/art';
 import { GmPanel, timeLeft } from './ui/gmPanel';
-import { ICON_COIN, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './ui/icons';
 import { canLowerQuality, getSavedQuality, renderQualityControl, saveQuality, showLowQualityToast, type GraphicsQuality } from './ui/quality';
 import type { OverworldScene } from './game/OverworldScene';
 
@@ -102,40 +93,10 @@ const socket = createGameSocket();
 let currentRoom: PublicRoomState | null = null;
 let myPlayerId: string | null = null;
 let lastError: string | null = null;
-const logs: string[] = [];
-const LOG_TOASTS = 3;
-const LOG_TOAST_MS = 6000;
 
 let phaserGame: Phaser.Game | null = null;
 let overworldScene: OverworldScene | null = null;
 let phaserLoading = false;
-
-function addLog(msg: string): void {
-  const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  logs.push(`[${timestamp}] ${msg}`);
-  if (logs.length > 40) logs.shift();
-  renderLogs();
-  showLogToast(msg);
-}
-
-/** Phase 40: the log lives in the character screen; what just happened shows for a moment over the map. */
-function showLogToast(msg: string): void {
-  // Over the character screen its own log is in sight only after scrolling
-  const host = document.querySelector<HTMLElement>('#character-overlay .cm-toasts') ?? document.querySelector<HTMLElement>('#log-toasts');
-  if (!host) return;
-  const line = document.createElement('div');
-  line.textContent = msg;
-  host.appendChild(line);
-  while (host.children.length > LOG_TOASTS) host.firstElementChild?.remove();
-  window.setTimeout(() => line.remove(), LOG_TOAST_MS);
-}
-
-function renderLogs(): void {
-  const logEl = document.querySelector<HTMLElement>('#game-log');
-  if (!logEl) return;
-  logEl.innerHTML = logs.map((line) => `<div>${escapeHtml(line)}</div>`).join('');
-  logEl.scrollTop = logEl.scrollHeight;
-}
 
 /** Picture of a key (KEY_NAMES), or its emoji while it is not drawn. */
 const keyHtml = (id: string): string => artHtml({ type: 'items', id }, '🗝️');
@@ -336,7 +297,7 @@ function madridTime(t: number): string {
   }).format(new Date(t));
 }
 
-/** Phase 19: HUD badge with active and next events (tooltip; a tap writes it in the log). */
+/** Phase 19: HUD badge with active and next events (tooltip; a tap opens it). */
 function gmEventsText(room: PublicRoomState): string {
   const now = Date.now();
   const active = (room.gmEvents ?? []).filter((e) => e.endsAt > now);
@@ -352,29 +313,6 @@ function gmEventsText(room: PublicRoomState): string {
   }
   return lines.join('\n');
 }
-
-/** Phase 21B: the boss button counts down while a beaten boss rests. */
-function updateBossButton(room: PublicRoomState): void {
-  const bossBtn = document.querySelector<HTMLButtonElement>('#hud-boss-btn');
-  if (!bossBtn) return;
-  const bossArea = BOSS_AREA_BY_HUB[areaHub(room.regionId)];
-  const away = Boolean(bossArea && room.regionId !== bossArea);
-  const rest = away ? 0 : (room.bossReadyAt ?? 0) - Date.now();
-  const indoors = Boolean(room.map.interior);
-  bossBtn.disabled = room.phase !== 'playing' || away || indoors || rest > 0;
-  bossBtn.textContent = rest > 0 ? `Jefe ${countdown(rest)}` : 'Jefe';
-  bossBtn.title = away
-    ? `El jefe está en el ${REGION_INFO[bossArea]?.name ?? ''}`
-    : rest > 0
-      ? 'El jefe se está recuperando.'
-      : indoors
-        ? 'Dentro de una casa no hay combates.'
-        : '';
-}
-
-window.setInterval(() => {
-  if (currentRoom && currentRoom.phase !== 'lobby') updateBossButton(currentRoom);
-}, 1000);
 
 function updateGmBadge(room: PublicRoomState): void {
   const badge = document.querySelector<HTMLElement>('#hud-gm-events');
@@ -576,7 +514,6 @@ const characterModal = new CharacterModal({
   },
   onBuilt: () => {
     if (currentRoom) updateMenuButtons(currentRoom);
-    renderLogs();
   },
   onClosed: () => {
     syncInputLock();
@@ -596,29 +533,14 @@ function toggleCharacter(): void {
 function menuAction(action: MenuAction): void {
   const room = currentRoom;
   if (!room || room.phase !== 'playing') return;
-  if (action === 'combat') socket.emit('start_combat_encounter');
-  else if (action === 'pvp') socket.emit('start_pvp_duel');
-  else if (action === 'bag') inventoryModal.show(room, myPlayerId);
+  if (action === 'bag') inventoryModal.show(room, myPlayerId);
   else if (action === 'skills') skillTreeModal.show(room, myPlayerId);
   else if (action === 'talents') talentModal.show(room, myPlayerId);
   else if (action === 'quests') {
     characterModal.hide();
     toggleQuestLog();
-  } else if (action === 'boss') startBoss(room);
-  syncInputLock();
-}
-
-function startBoss(room: PublicRoomState): void {
-  // Phase 13: area maps use their hub's boss, which only fights in its own area
-  const hub = areaHub(room.regionId);
-  const bossArea = BOSS_AREA_BY_HUB[hub];
-  if (bossArea && room.regionId !== bossArea) {
-    addLog(`El jefe de este reino espera en el ${REGION_INFO[bossArea]?.name ?? bossArea}.`);
-    return;
   }
-  characterModal.hide();
-  const boss = REGION_BOSSES[hub];
-  arenaModal.showBossBattle(boss?.name ?? 'Jefe del Reino', boss?.arenaHp ?? BOSS_ARENA_DEFAULT_HP, room.regionId);
+  syncInputLock();
 }
 
 /** Phase 22: free talent points, 0 while the player has no tree. */
@@ -638,9 +560,6 @@ const minigameModal = new MinigameModal({
 const arenaModal = new ArenaModal({
   onComplete: (score, difficulty) => {
     socket.emit('complete_minigame', { game: 'arena', difficulty, score });
-  },
-  onBossComplete: (victory, regionId) => {
-    socket.emit('complete_boss_arena', { victory, regionId });
   },
   onClosed: () => {
     syncInputLock();
@@ -765,6 +684,28 @@ const slotModal = new SlotModal({
   },
 });
 
+// Phase 43: the messages, the group and the help, all over the map
+const feed = new MessageFeed(() => currentRoom?.phase === 'combat' || combatModal.isOpen());
+const partyFrames = new PartyFrames({
+  onDuel: () => socket.emit('start_pvp_duel'),
+  onGift: (playerId) => {
+    if (!currentRoom || gameCovered()) return;
+    inventoryModal.show(currentRoom, myPlayerId, playerId);
+    syncInputLock();
+  },
+});
+const helpModal = new HelpModal(() => syncInputLock());
+
+function toggleHelp(): void {
+  if (helpModal.isOpen()) {
+    helpModal.hide();
+    return;
+  }
+  if (!currentRoom || gameCovered() || minimap.isBigMapOpen()) return;
+  helpModal.show();
+  syncInputLock();
+}
+
 // Phase 24B: corner minimap and big map (M key)
 const minimap = new Minimap({
   getRoom: () => currentRoom,
@@ -815,11 +756,12 @@ function openQuestLog(questId?: string): void {
 
 window.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
-  if ((key !== 'j' && key !== 'l' && key !== 'q') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ((key !== 'j' && key !== 'l' && key !== 'q' && key !== 'h') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target as HTMLElement | null;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
   if (key === 'j') toggleQuestLog();
   else if (key === 'q') toggleCharacter();
+  else if (key === 'h') toggleHelp();
   // Phase 39: L shows and hides the quests over the map
   else if (currentRoom && !gameCovered()) questTracker.toggle();
 });
@@ -920,6 +862,7 @@ function gameCovered(): boolean {
     chapterCard.isOpen() ||
     dialogueBox.isOpen() ||
     gmPanel.isOpen() ||
+    helpModal.isOpen() ||
     currentRoom?.phase !== 'playing'
   );
 }
@@ -959,6 +902,8 @@ function lowerQuality(): void {
 function destroyPhaser(): void {
   minimap.unmount();
   questTracker.unmount();
+  partyFrames.unmount();
+  feed.clear();
   if (phaserGame) {
     phaserGame.destroy(true);
     phaserGame = null;
@@ -989,18 +934,15 @@ function renderGameShell(room: PublicRoomState): void {
             <button type="button" id="hud-progress-btn" class="btn btn-secondary">Guardar / Reiniciar</button>
             <button type="button" id="hud-keys-btn" class="btn btn-secondary">Llaves</button>
             <button type="button" id="hud-guide-btn" class="btn btn-secondary" title="Grimorio (G)">📖 Grimorio</button>
-            <button type="button" id="hud-tutorial-btn" class="btn btn-secondary">? Tutorial</button>
+            <button type="button" id="hud-tutorial-btn" class="btn btn-secondary">Tutorial</button>
+            <button type="button" id="hud-help-btn" class="btn btn-secondary" title="Ayuda (H)" aria-label="Ayuda (H)">?</button>
             <div id="hud-quality-slot"></div>
             <span class="badge" id="hud-net-status"></span>
             <button type="button" id="hud-leave-btn" class="btn btn-secondary">Salir</button>
           </div>
         </div>
         <div class="game-main">
-          <div id="phaser-host" class="canvas-host"><div id="log-toasts" class="log-toasts" role="status"></div></div>
-          <aside class="sidebar">
-            <h3>Grupo</h3>
-            <div id="hud-party-cards" class="party-cards"></div>
-          </aside>
+          <div id="phaser-host" class="canvas-host"></div>
         </div>
       </div>
     `;
@@ -1012,7 +954,9 @@ function renderGameShell(room: PublicRoomState): void {
     });
 
     document.querySelector('#hud-gm-events')?.addEventListener('click', () => {
-      if (currentRoom) addLog(gmEventsText(currentRoom).replace(/\n/g, ' ') || 'No hay eventos.');
+      if (!currentRoom || gameCovered()) return;
+      dialogueBox.show([{ speaker: 'Eventos', emoji: '✨', text: gmEventsText(currentRoom).replace(/\n/g, ' ') || 'No hay eventos.' }]);
+      syncInputLock();
     });
 
     document.querySelector('#hud-copy-code-btn')?.addEventListener('click', async () => {
@@ -1036,6 +980,8 @@ function renderGameShell(room: PublicRoomState): void {
     });
 
     document.querySelector('#hud-char-btn')?.addEventListener('click', toggleCharacter);
+
+    document.querySelector('#hud-help-btn')?.addEventListener('click', toggleHelp);
 
     document.querySelector('#hud-keys-btn')?.addEventListener('click', () => {
       if (!currentRoom) return;
@@ -1079,6 +1025,7 @@ function renderGameShell(room: PublicRoomState): void {
     const host = document.querySelector<HTMLElement>('#phaser-host')!;
     minimap.mount(host);
     questTracker.mount(host);
+    partyFrames.mount(host);
     const initialQuality = getSavedQuality();
     if (!phaserLoading) {
       phaserLoading = true;
@@ -1105,7 +1052,6 @@ function renderGameShell(room: PublicRoomState): void {
   maybeOfferSubclass();
   guideModal.update(room);
   checkHints(room);
-  renderLogs();
   eventModal.render(room, myPlayerId);
   combatModal.render(room, myPlayerId);
   shopModal.render(room, myPlayerId);
@@ -1119,26 +1065,8 @@ function renderGameShell(room: PublicRoomState): void {
   syncInputLock();
 }
 
-/** Phase 35: Calor, under the health bar on the floors of Solceniza. */
-function heatBar(heat: number): string {
-  const level = heatLevel(heat);
-  return `
-    <div class="heat-row" title="${escapeHtml(level.warn || 'Calor: sube al caminar por Solceniza. Baja con Agua fresca, cerca de una fuente o en Roca fría.')}">
-      <span aria-hidden="true">${level.icon}</span>
-      <div class="hp-bar"><div class="heat-fill" style="width:${heat}%; background:${level.color}"></div></div>
-      <strong>${level.name} ${heat}</strong>
-    </div>`;
-}
-
 /** Phase 40: the buttons of the character screen (Q), when it is open. */
 function updateMenuButtons(room: PublicRoomState): void {
-  const combatBtn = document.querySelector<HTMLButtonElement>('#hud-combat-btn');
-  if (combatBtn) {
-    combatBtn.disabled = room.phase !== 'playing';
-  }
-
-  updateBossButton(room);
-
   const bagBtn = document.querySelector<HTMLButtonElement>('#hud-bag-btn');
   if (bagBtn) {
     const me = room.players.find((p) => p.id === myPlayerId);
@@ -1161,16 +1089,6 @@ function updateMenuButtons(room: PublicRoomState): void {
     talentsBtn.textContent = pts > 0 ? `Talentos (${pts} pt${pts === 1 ? '' : 's'})` : 'Talentos';
     talentsBtn.disabled = room.phase !== 'playing';
   }
-
-  const pvpBtn = document.querySelector<HTMLButtonElement>('#hud-pvp-btn');
-  if (pvpBtn) {
-    const canPvp = room.phase === 'playing' && room.players.length >= 2;
-    pvpBtn.disabled = !canPvp;
-    pvpBtn.title =
-      room.players.length < 2
-        ? 'Necesitas al menos 2 jugadores en la sala para un duelo PvP'
-        : 'Iniciar duelo PvP contra tus compañeros';
-  }
 }
 
 let lastHudSignature = '';
@@ -1179,27 +1097,23 @@ function updateGameHud(room: PublicRoomState): void {
   const codeEl = document.querySelector('#hud-room-code');
   const regionEl = document.querySelector<HTMLElement>('#hud-region-name');
   const netEl = document.querySelector('#hud-net-status');
-  const partyEl = document.querySelector('#hud-party-cards');
   const hudSignature = [
     room.code,
     room.regionId,
     room.phase,
     room.map.modifierLabel ?? '',
-    ...room.players.map(
-      (p) =>
-        `${p.id}:${p.hp}:${p.maxHp}:${p.ac}:${p.attackMod}:${p.gold}:${p.xp}:${p.level}:${p.connected}:${p.catchupMult ?? 1}:${p.luckBonus ?? 0}:${p.skillPoints ?? 0}:${p.heat ?? 0}:${p.title ?? ''}:${freeTalentPoints(p)}:${p.equippedWeaponId ?? ''}:${p.equippedArmorId ?? ''}:${p.equippedAmuletId ?? ''}:${Object.keys(p.inventory ?? {}).length}`
-    ),
   ].join('|');
 
   if (netEl) netEl.textContent = getTransportLabel();
   updateGmBadge(room);
   gmPanel.updateRoom(room);
   updateMenuButtons(room);
+  partyFrames.render(room, myPlayerId);
   const mine = room.players.find((p) => p.id === myPlayerId);
   const points = (mine?.skillPoints ?? 0) + freeTalentPoints(mine);
   const charBtn = document.querySelector<HTMLElement>('#hud-char-btn');
   if (charBtn) charBtn.textContent = points > 0 ? `👤 Personaje (${points} pt${points === 1 ? '' : 's'})` : '👤 Personaje (Q)';
-  if (hudSignature === lastHudSignature && partyEl) return;
+  if (hudSignature === lastHudSignature && codeEl?.textContent) return;
   lastHudSignature = hudSignature;
 
   if (codeEl) codeEl.textContent = room.code;
@@ -1210,53 +1124,6 @@ function updateGameHud(room: PublicRoomState): void {
       room.map.tier && room.map.minLv && room.map.maxLv
         ? `${room.map.name} · ${worldLevelLabel(room.map.minLv, room.map.maxLv, room.map.tier)}`
         : room.map.name;
-  }
-
-  if (partyEl) {
-    // Phase 8: 4 players fit on a 1366x768 screen
-    partyEl.classList.toggle('compact', room.players.length >= 4);
-    partyEl.innerHTML = room.players
-      .map((p) => {
-        const cfg = PLAYER_CLASSES[p.playerClass];
-        const hpPct = Math.max(0, Math.min(100, Math.round((p.hp / p.maxHp) * 100)));
-        const isMe = p.id === myPlayerId;
-        return `
-          <div class="party-card ${isMe ? 'me' : ''}">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span>
-                ${characterHtml(p, `<span class="class-dot" style="background:${cfg.colorHex}; margin-right:6px;"></span>`, 'art-hud')}
-                <strong>${escapeHtml(p.name)}</strong>${isMe ? ' (Tú)' : ''}
-                ${
-                  p.aprendiz
-                    ? `<span class="aprendiz-badge" title="Va 4+ niveles por detrás del grupo: EXP x${p.catchupMult ?? 1}, pega más fuerte y recibe menos daño. Nunca bloquea portales.">Aprendiz: EXP x${p.catchupMult ?? 1}</span>`
-                    : (p.catchupMult ?? 1) > 1
-                      ? `<span class="aprendiz-badge soft" title="Va por detrás del grupo: gana más EXP.">EXP x${p.catchupMult}</span>`
-                      : ''
-                }
-                ${titleOf(p) ? `<div class="player-title">${titleOf(p)}</div>` : ''}
-              </span>
-              <span style="font-size:0.78rem; color:${p.connected ? '#7ee0a8' : '#ff9c8d'}">
-                ${p.connected ? 'En línea' : 'Desconectado'}
-              </span>
-            </div>
-            <div class="party-stats-inline">
-              <span class="stat-row-inline">${ICON_HEART} ${p.hp}/${p.maxHp}</span>
-              <span class="stat-row-inline">${ICON_SWORD} +${p.attackMod}</span>
-              <span class="stat-row-inline" title="Defensa">${ICON_SHIELD} Defensa ${heatDefense(p.ac, p.heat)} (-${Math.round(damageReduction(heatDefense(p.ac, p.heat)) * 100)}%)</span>
-              ${(p.luckBonus ?? 0) > 0 ? `<span class="stat-row-inline">${ICON_LUCK} +${p.luckBonus}</span>` : ''}
-            </div>
-            <div class="party-stats-inline" style="color: #cbd5e8; margin-top: 3px;">
-              <span class="stat-row-inline">${ICON_COIN} <strong>${p.gold ?? 0}</strong></span>
-              <span><strong>Niv. ${p.level ?? 1}</strong> (${p.xp ?? 0}/${xpForNextLevel(p.level ?? 1)} EXP)</span>
-            </div>
-            <div class="hp-bar">
-              <div class="hp-fill" style="width:${hpPct}%"></div>
-            </div>
-            ${DUNGEON_FLOORS[room.regionId] ? heatBar(p.heat ?? 0) : ''}
-          </div>
-        `;
-      })
-      .join('');
   }
 }
 
@@ -1381,6 +1248,7 @@ function renderApp(): void {
   slotModal.hide();
   questBoardModal.hide();
   questLogModal.hide();
+  helpModal.hide();
   resetStory();
   destroyPhaser();
   lobbyUI.render(currentRoom, myPlayerId, lastError);
@@ -1463,8 +1331,9 @@ socket.on('heat_changed', (players) => {
     p.hp = hp;
     if (lava) overworldScene?.showLavaBurn(lava.x, lava.y, lava.damage);
     if (!warn) continue;
-    addLog(`${p.name}: ${warn}`);
-    if (id === myPlayerId) overworldScene?.showMapBubble(p.x, p.y, warn);
+    if (id !== myPlayerId) continue;
+    feed.add('warn', warn);
+    overworldScene?.showMapBubble(p.x, p.y, warn);
   }
   updateGameHud(currentRoom);
 });
@@ -1476,6 +1345,7 @@ socket.on('move_ack', ({ seq, at }) => {
   if (me && here) {
     me.x = here.x;
     me.y = here.y;
+    if (currentRoom?.map.tiles[here.y]?.[here.x] === 'spring') hintOnce('fountain', `Fuente: cura al grupo un ${Math.round(SPRING_HEAL_PCT * 100)}% de su vida. Luego tarda en volver.`);
   }
   overworldScene?.confirmStep(seq, here);
 });
@@ -1557,9 +1427,6 @@ socket.on('event_updated', ({ activeEvent }) => {
 socket.on('event_resolved', (payload) => {
   currentRoom = payload.room;
   eventModal.setOutcome(payload);
-  addLog(
-    `[Evento: ${payload.eventTitle}] "${payload.winningChoiceLabel}" — ${payload.outcomeNarration} (${payload.effects.summary})`
-  );
   renderApp();
   if (overworldScene && myPlayerId) {
     overworldScene.configure(payload.room, myPlayerId, requestMove);
@@ -1570,6 +1437,7 @@ socket.on('event_resolved', (payload) => {
 socket.on('combat_started', ({ room }) => {
   currentRoom = room;
   pauseStory();
+  helpModal.hide();
   combatModal.clearOutcome();
   levelUpBanner.dismiss();
   renderApp();
@@ -1579,9 +1447,8 @@ socket.on('combat_started', ({ room }) => {
   syncInputLock();
 });
 
-socket.on('combat_updated', ({ room, roll }) => {
+socket.on('combat_updated', ({ room }) => {
   currentRoom = room;
-  addLog(`[Combate] ${roll.summary}`);
   renderApp();
   if (overworldScene && myPlayerId) {
     overworldScene.configure(room, myPlayerId, requestMove);
@@ -1605,7 +1472,6 @@ socket.on('combat_ended', (payload) => {
   }
   combatModal.setOutcome(payload);
   window.setTimeout(showLevelUps, combatModal.bossBannerLeft());
-  addLog(`[Combate] ${payload.summary}`);
   renderApp();
   if (overworldScene && myPlayerId) {
     overworldScene.configure(payload.room, myPlayerId, requestMove);
@@ -1691,14 +1557,12 @@ socket.on('slot_result', (payload) => {
   currentRoom = payload.room;
   slotModal.play(payload);
   updateGameHud(payload.room);
-  if (payload.stage === 'done') addLog(`[Slot machine] ${payload.summary}`);
 });
 
 socket.on('slot_item_result', (payload) => {
   currentRoom = payload.room;
   slotModal.itemResolved(payload.summary, payload.room);
   updateGameHud(payload.room);
-  addLog(`[Slot machine] ${payload.summary}`);
 });
 
 socket.on('open_risk_pass', (prompt) => {
@@ -1744,7 +1608,7 @@ socket.on('room_error', ({ message, code }) => {
     return;
   }
   if (currentRoom && currentRoom.phase !== 'lobby') {
-    addLog(`Aviso: ${message}`);
+    feed.add('warn', message);
     return;
   }
   lastError = message;
@@ -1783,20 +1647,13 @@ function showGiftCard(gift: GiftReceivedPayload): void {
 }
 
 socket.on('node_gathered', ({ regionId, nodeId, playerId, material, amount }) => {
-  overworldScene?.nodeGathered(regionId, nodeId, material, amount);
-  if (playerId === myPlayerId) addLog(`${MATERIALS[material].emoji} Recoges ${amount} ${MATERIALS[material].name}.`);
+  overworldScene?.nodeGathered(regionId, nodeId, playerId, material, amount);
 });
 
 socket.on('workshop_result', (result) => {
   workshopModal.setResult(result);
-  addLog(result.text);
 });
 
-socket.on('system_notice', ({ message }) => {
-  addLog(message);
-  if (message.startsWith('Fuente Curativa')) {
-    hintOnce('fountain', `Fuente: cura al grupo un ${Math.round(SPRING_HEAL_PCT * 100)}% de su vida. Luego tarda en volver.`);
-  }
-});
+socket.on('system_notice', ({ kind, message }) => feed.add(kind, message));
 
 renderApp();

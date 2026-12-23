@@ -1,8 +1,7 @@
 import Phaser from 'phaser';
 import {
+  MATERIALS,
   ART_TILE_SIZE,
-  GAME_VIEW_HEIGHT,
-  GAME_VIEW_WIDTH,
   MAX_UNCONFIRMED_STEPS,
   MOVE_COOLDOWN_MS,
   PLAYER_CLASSES,
@@ -41,6 +40,7 @@ import {
   type ThemePalette,
   type TileType,
 } from '@tbd/shared';
+import { VIEW_HEIGHT, VIEW_WIDTH } from './view';
 import { serverNow } from '../clock';
 import { getSavedQuality, type GraphicsQuality } from '../ui/quality';
 import { DecorLayer, SORT_ORDER, sortDepth } from './decorLayer';
@@ -253,8 +253,23 @@ export class OverworldScene extends Phaser.Scene {
     return Boolean(npc ?? node);
   }
 
-  public nodeGathered(regionId: string, nodeId: string, material: MaterialId, amount: number): void {
-    if (this.isSceneReady && this.renderedRegionId === regionId) this.nodes.gathered(nodeId, material, amount);
+  public nodeGathered(regionId: string, nodeId: string, playerId: string, material: MaterialId, amount: number): void {
+    if (!this.isSceneReady || this.renderedRegionId !== regionId) return;
+    this.nodes.gathered(nodeId);
+    const player = this.playerSprites.get(playerId)?.container;
+    if (player) this.showGathered(player.x, player.y, `+${amount} ${MATERIALS[material].emoji}`);
+  }
+
+  /** Phase 43: "+2 🌿" goes up from the player who gathered it. */
+  private showGathered(worldX: number, worldY: number, text: string): void {
+    const overlay = this.ensureLabelLayer();
+    if (!overlay) return;
+    const el = document.createElement('div');
+    el.className = 'map-gain';
+    el.textContent = text;
+    overlay.appendChild(el);
+    this.positionDomLabel(el, worldX, worldY - TILE_SIZE);
+    window.setTimeout(() => el.remove(), 1400);
   }
 
   /** Phase 39: where the players are on the page, to see who is under the quest tracker. */
@@ -263,8 +278,8 @@ export class OverworldScene extends Phaser.Scene {
     const rect = this.isSceneReady && cam ? this.game.canvas.getBoundingClientRect() : null;
     if (!rect) return [];
     return [...this.playerSprites.values()].map(({ container }) => ({
-      x: rect.left + ((container.x - cam.scrollX) / GAME_VIEW_WIDTH) * rect.width,
-      y: rect.top + ((container.y - cam.scrollY) / GAME_VIEW_HEIGHT) * rect.height,
+      x: rect.left + ((container.x - cam.scrollX) / VIEW_WIDTH) * rect.width,
+      y: rect.top + ((container.y - cam.scrollY) / VIEW_HEIGHT) * rect.height,
     }));
   }
 
@@ -321,6 +336,17 @@ export class OverworldScene extends Phaser.Scene {
         }
       }
     }
+  }
+
+  /** Phase 43: the view has another size: everything that depends on it is made again. */
+  public viewChanged(): void {
+    if (!this.isSceneReady) return;
+    this.syncDomOverlayBounds();
+    this.lastScrollX = Number.NaN;
+    this.redrawMap();
+    this.updateCameraBounds();
+    for (const [el, pos] of this.domAnchors) if (el.isConnected) this.positionDomLabel(el, pos.x, pos.y);
+    this.followMyPlayer(true);
   }
 
   public configure(
@@ -505,8 +531,8 @@ export class OverworldScene extends Phaser.Scene {
   /** Puts a label on a point of the map. */
   private positionDomLabel(el: HTMLElement, worldX: number, worldY: number): void {
     this.domAnchors.set(el, { x: worldX, y: worldY });
-    el.style.left = `${(worldX / GAME_VIEW_WIDTH) * 100}%`;
-    el.style.top = `${(worldY / GAME_VIEW_HEIGHT) * 100}%`;
+    el.style.left = `${(worldX / VIEW_WIDTH) * 100}%`;
+    el.style.top = `${(worldY / VIEW_HEIGHT) * 100}%`;
     this.hideFarLabel(el, worldX, worldY);
   }
 
@@ -515,7 +541,7 @@ export class OverworldScene extends Phaser.Scene {
     if (!cam) return;
     const sx = worldX - cam.scrollX;
     const sy = worldY - cam.scrollY;
-    const visibility = sx < -8 || sy < -8 || sx > GAME_VIEW_WIDTH + 8 || sy > GAME_VIEW_HEIGHT + 8 ? 'hidden' : '';
+    const visibility = sx < -8 || sy < -8 || sx > VIEW_WIDTH + 8 || sy > VIEW_HEIGHT + 8 ? 'hidden' : '';
     if (el.style.visibility !== visibility) el.style.visibility = visibility;
   }
 
@@ -525,7 +551,7 @@ export class OverworldScene extends Phaser.Scene {
     if (!cam || !this.domLabelLayer || (cam.scrollX === this.lastScrollX && cam.scrollY === this.lastScrollY)) return;
     this.lastScrollX = cam.scrollX;
     this.lastScrollY = cam.scrollY;
-    this.domLabelLayer.style.transform = `translate(${(-cam.scrollX / GAME_VIEW_WIDTH) * 100}%, ${(-cam.scrollY / GAME_VIEW_HEIGHT) * 100}%)`;
+    this.domLabelLayer.style.transform = `translate(${(-cam.scrollX / VIEW_WIDTH) * 100}%, ${(-cam.scrollY / VIEW_HEIGHT) * 100}%)`;
   }
 
   /** Hides the labels that left the screen (the ones removed from the page are forgotten). */
@@ -544,9 +570,9 @@ export class OverworldScene extends Phaser.Scene {
     if (!map || !cam) return;
     const mapW = map.width * TILE_SIZE;
     const mapH = map.height * TILE_SIZE;
-    const bw = Math.max(mapW, GAME_VIEW_WIDTH);
-    const bh = Math.max(mapH, GAME_VIEW_HEIGHT);
-    cam.setBounds(Math.min(0, (mapW - GAME_VIEW_WIDTH) / 2), Math.min(0, (mapH - GAME_VIEW_HEIGHT) / 2), bw, bh);
+    const bw = Math.max(mapW, VIEW_WIDTH);
+    const bh = Math.max(mapH, VIEW_HEIGHT);
+    cam.setBounds(Math.min(0, (mapW - VIEW_WIDTH) / 2), Math.min(0, (mapH - VIEW_HEIGHT) / 2), bw, bh);
   }
 
   /** Phase 17: glide only (no bounce, dust or camera lerp) when the system asks for less motion. */

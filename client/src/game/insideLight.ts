@@ -1,6 +1,7 @@
 // Phase 28: light inside a house: warm in the middle, dark in the corners, and a glow around every fire.
 import Phaser from 'phaser';
-import { GAME_VIEW_HEIGHT, GAME_VIEW_WIDTH, TILE_SIZE, type RegionMap } from '@tbd/shared';
+import { TILE_SIZE, type RegionMap } from '@tbd/shared';
+import { VIEW_HEIGHT, VIEW_WIDTH } from './view';
 import { firesOf, radialTexture } from './fires';
 
 /** Over everything that stands on the map. */
@@ -17,7 +18,7 @@ export function addInsideLight(scene: Phaser.Scene, map: RegionMap): Phaser.Game
   const out = [
     scene.add
       .image(w / 2, h / 2, dark)
-      .setDisplaySize(Math.max(w, GAME_VIEW_WIDTH), Math.max(h, GAME_VIEW_HEIGHT))
+      .setDisplaySize(Math.max(w, VIEW_WIDTH), Math.max(h, VIEW_HEIGHT))
       .setDepth(LIGHT_DEPTH),
   ];
   const glow = radialTexture(scene, 'inside-glow', [

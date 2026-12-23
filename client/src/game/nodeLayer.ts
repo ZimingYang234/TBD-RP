@@ -97,17 +97,10 @@ export class NodeLayer {
   }
 
   /** Somebody gathered it: it shakes and the material flies up. */
-  gathered(id: string, material: MaterialId, amount: number): void {
+  gathered(id: string): void {
     const s = this.sprites.get(id);
     if (!s) return;
     if (!this.calm()) this.scene.tweens.add({ targets: s.body, x: { from: -3, to: 3 }, duration: SHAKE_MS, yoyo: true, repeat: 2, onComplete: () => s.body.setX(0) });
-    const text = this.scene.add
-      .text(centre(s.def.x), centre(s.def.y) - TILE_SIZE * 0.4, `+${amount} ${MATERIALS[material].name}`, {
-        fontFamily: 'system-ui, sans-serif', fontSize: `${Math.round(TILE_SIZE * 0.32)}px`, fontStyle: 'bold', color: '#fef3c7', stroke: '#1a1206', strokeThickness: 5, resolution: 2,
-      })
-      .setOrigin(0.5, 1)
-      .setDepth(sortDepth(s.def.y + 2, SORT_ORDER.cover));
-    this.scene.tweens.add({ targets: text, y: text.y - (this.calm() ? 0 : TILE_SIZE * 0.8), alpha: { from: 1, to: 0 }, duration: FLOAT_MS, ease: 'Cubic.easeIn', onComplete: () => text.destroy() });
   }
 
   isFull(id: string): boolean {

@@ -1,7 +1,8 @@
 // Phase 34: the ground, its shadows and the decorations nobody can walk behind, drawn once in chunks of 16x16 squares.
 // The chunks near the camera come first (behind the "Cargando…" veil) and the others a little every frame.
 import type Phaser from 'phaser';
-import { ART_TILE_SIZE, DECOR_BY_ID, GAME_VIEW_HEIGHT, GAME_VIEW_WIDTH, THEME_PALETTES, TILE_SIZE, type RegionMap } from '@tbd/shared';
+import { ART_TILE_SIZE, DECOR_BY_ID, THEME_PALETTES, TILE_SIZE, type RegionMap } from '@tbd/shared';
+import { VIEW_HEIGHT, VIEW_WIDTH } from './view';
 import type { GraphicsQuality } from '../ui/quality';
 import { CHUNK_PX, CHUNK_SQUARES } from './chunkGrid';
 import type { DecorPlan, PlannedPart } from './decorPlan';
@@ -157,9 +158,9 @@ export class MapBaker {
 
   private isNear(c: Chunk, cam: Phaser.Cameras.Scene2D.Camera, margin: number): boolean {
     return (
-      c.x < cam.scrollX + GAME_VIEW_WIDTH + margin &&
+      c.x < cam.scrollX + VIEW_WIDTH + margin &&
       c.x + c.w > cam.scrollX - margin &&
-      c.y < cam.scrollY + GAME_VIEW_HEIGHT + margin &&
+      c.y < cam.scrollY + VIEW_HEIGHT + margin &&
       c.y + c.h > cam.scrollY - margin
     );
   }
@@ -178,9 +179,9 @@ export class MapBaker {
     const missing = job.chunks.filter((c) => !c.texture && c !== this.work?.chunk);
     if (!missing.length && !this.work) return;
     // The nearest to the middle of the screen first
-    const mx = cam.scrollX + GAME_VIEW_WIDTH / 2;
-    const my = cam.scrollY + GAME_VIEW_HEIGHT / 2;
-    const away = (c: Chunk): number => Math.max(Math.abs(c.x + c.w / 2 - mx) / GAME_VIEW_WIDTH, Math.abs(c.y + c.h / 2 - my) / GAME_VIEW_HEIGHT);
+    const mx = cam.scrollX + VIEW_WIDTH / 2;
+    const my = cam.scrollY + VIEW_HEIGHT / 2;
+    const away = (c: Chunk): number => Math.max(Math.abs(c.x + c.w / 2 - mx) / VIEW_WIDTH, Math.abs(c.y + c.h / 2 - my) / VIEW_HEIGHT);
     missing.sort((a, b) => away(a) - away(b));
     this.askPixels(job, missing);
     // A hole on the screen cannot wait (unless the old look of the map is still there)
