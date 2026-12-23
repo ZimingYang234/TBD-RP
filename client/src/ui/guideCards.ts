@@ -927,6 +927,7 @@ function addRules(
   rule(W, '❗', 'Misiones secundarias', [
     'Peticiones de aldeanos, cazas del tablón de la plaza y colecciones escondidas en cada mapa.',
     'Se ven en la segunda pestaña de Misiones y las comparte todo el grupo.',
+    'Con 📌 eliges hasta 4 para verlas sobre el mapa. L las muestra y las oculta.',
     'Lo escondido solo se ve cuando estás cerca.',
   ], [
     chip('📜', `${VILLAGER_REQUESTS.length}`, 'Peticiones'),

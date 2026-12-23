@@ -27,6 +27,7 @@ import {
   combatGroupUnlocked,
   GAME_TITLE,
   GM_BANNER_MS,
+  KEY_NAMES,
   LOCAL_BOSS_KEY_IDS,
   MAX_INVENTORY_SLOTS,
   PLAYER_CLASSES,
@@ -47,7 +48,6 @@ import {
   treeOf,
   STORY,
   STORY_DONE_MS,
-  mapLabel,
   storyNow,
   type StoryBeat,
 } from '@tbd/shared';
@@ -82,13 +82,14 @@ import { SlotModal } from './ui/slotModal';
 import { SubclassModal } from './ui/subclassModal';
 import { QuestBoardModal } from './ui/questBoardModal';
 import { QuestLogModal } from './ui/questLogModal';
+import { QuestTracker } from './ui/questTracker';
 import { ChapterCard } from './ui/chapterCard';
 import { LevelUpBanner } from './ui/levelUpBanner';
 import { Minimap } from './ui/minimap';
 import { DialogueBox, type DialogueAction } from './ui/dialogueBox';
 import { artHtml, characterHtml, itemHtml } from './ui/art';
 import { GmPanel, timeLeft } from './ui/gmPanel';
-import { ICON_BOSS_KEY, ICON_COIN, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './ui/icons';
+import { ICON_COIN, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './ui/icons';
 import { canLowerQuality, getSavedQuality, renderQualityControl, saveQuality, showLowQualityToast, type GraphicsQuality } from './ui/quality';
 import type { OverworldScene } from './game/OverworldScene';
 
@@ -120,34 +121,19 @@ function renderLogs(): void {
   logEl.scrollTop = logEl.scrollHeight;
 }
 
-/** Phase 31: chapter and next step of the main story. */
-function storyLine(room: PublicRoomState): string {
-  const now = room.story ? storyNow(room) : null;
-  if (!now) return '';
-  return `
-    <div class="quest-meta">Capítulo ${now.chapter.number} · ${escapeHtml(now.chapter.title)}</div>
-    <div class="quest-title story-line">⭐ ${escapeHtml(now.line)}</div>
-    ${now.locked ? '' : `<div class="quest-meta">📍 ${escapeHtml(mapLabel(now.map))}</div>`}`;
-}
-
-/** Phase 13: next step of the area key, for worlds whose key is not part of the main story. */
-function areaQuestLine(room: PublicRoomState): string {
-  const hub = areaHub(room.regionId);
-  const key = AREA_KEYS[hub];
-  if (!key || STORY.some((c) => c.steps.some((s) => s.objective.type === 'keys' && s.objective.hub === hub))) return '';
-  const have = new Set(room.keyPieces ?? []);
-  const got = key.pieces.filter((p) => have.has(p.id)).length;
-  const next = key.pieces.find((p) => !have.has(p.id));
-  const bossKey = BOSS_KEY_BY_REGION[hub]?.id;
-  if (!next && bossKey && (room.bossKeys ?? []).includes(bossKey)) return '';
-  const text = next
-    ? `🗝️ Fragmentos ${got}/${key.pieces.length}: ${next.step}`
-    : `🗝️ ${key.name} completa: entra al ${REGION_INFO[key.gateArea]?.name ?? 'Campamento'} y vence al jefe`;
-  return `<div class="quest-title area-quest-line">${escapeHtml(text)}</div>`;
-}
-
 /** Picture of a key (KEY_NAMES), or its emoji while it is not drawn. */
 const keyHtml = (id: string): string => artHtml({ type: 'items', id }, '🗝️');
+
+/** Phase 39: the row under the minimap: the boss keys (dark until we have them) and the monster keys of this world. */
+function keyRowHtml(room: PublicRoomState): string {
+  const boss = LOCAL_BOSS_KEY_IDS.map((id) => {
+    const owned = (room.bossKeys ?? []).includes(id);
+    return `<span class="${owned ? '' : 'missing'}" title="${escapeHtml(`${KEY_NAMES[id]}: ${owned ? 'la tenéis' : 'os falta'}`)}">${keyHtml(id)}</span>`;
+  });
+  const monster = room.monsterKeys?.[areaHub(room.regionId)] ?? 0;
+  if (monster) boss.push(`<span title="${escapeHtml(KEY_NAMES.monster_key)}">${keyHtml('monster_key')}<b>${monster}</b></span>`);
+  return boss.join('');
+}
 
 function showKeysModal(room: PublicRoomState): void {
   document.getElementById('keys-overlay')?.remove();
@@ -705,16 +691,27 @@ const slotModal = new SlotModal({
 const minimap = new Minimap({
   getRoom: () => currentRoom,
   getMyId: () => myPlayerId,
-  isBlocked: () => gameCovered() || subclassModal.isOpen() || document.getElementById('keys-overlay') !== null,
+  isBlocked: mapHidden,
+  onKeys: () => currentRoom && showKeysModal(currentRoom),
+  keysHtml: keyRowHtml,
   onBigMapToggle: () => {
     syncInputLock();
   },
 });
 
 // Phase 31: quest log (J key), chapter cards and scenes of the main story
-const questLogModal = new QuestLogModal(() => syncInputLock());
+const questTracker = new QuestTracker({
+  getRoom: () => currentRoom,
+  getMyId: () => myPlayerId,
+  isBlocked: () => mapHidden() || minimap.isBigMapOpen() || guideModal.isOpen(),
+  playerSpots: () => overworldScene?.playerSpots() ?? [],
+  onOpen: (id) => openQuestLog(id),
+  onObjectiveDone: (text) => storyQueue.push({ kind: 'objective', text }),
+});
+const questLogModal = new QuestLogModal(() => syncInputLock(), questTracker);
 const chapterCard = new ChapterCard(() => syncInputLock());
-const storyQueue: StoryBeat[] = [];
+/** `objective`: a part of a quest is done, seen by the tracker. */
+const storyQueue: Array<StoryBeat | { kind: 'objective'; text: string }> = [];
 /** The box on screen is a scene of the story. */
 let inScene = false;
 /** Until when the "step done" card has the screen for itself. */
@@ -729,16 +726,23 @@ function toggleQuestLog(): void {
     questLogModal.hide();
     return;
   }
+  openQuestLog();
+}
+
+function openQuestLog(questId?: string): void {
   if (!currentRoom || gameCovered() || minimap.isBigMapOpen()) return;
-  questLogModal.show(currentRoom);
+  questLogModal.show(currentRoom, questId);
   syncInputLock();
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() !== 'j' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if ((key !== 'j' && key !== 'l') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target as HTMLElement | null;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-  toggleQuestLog();
+  if (key === 'j') toggleQuestLog();
+  // Phase 39: L shows and hides the quests over the map
+  else if (currentRoom && !gameCovered()) questTracker.toggle();
 });
 
 /** A friend started a fight: what was left of the scene comes back after it. */
@@ -757,20 +761,27 @@ function resetStory(): void {
   document.querySelector('.story-done')?.remove();
 }
 
-/** "Step done" card: it never blocks the game. */
-function showStepDone(text: string, gains: string | undefined, side = false): void {
-  document.querySelector('.story-done')?.remove();
+/** A step of the story, or a whole quest, is done. */
+function showStepDone(text: string, gains = '', side = false): void {
   const next = currentRoom && !side ? storyNow(currentRoom) : null;
+  const chapter = side ? undefined : STORY.find((c) => c.steps.some((step) => text.startsWith(step.text)));
+  const over = side || (chapter !== undefined && chapter.id !== next?.chapter.id);
+  if (over) showQuestToast('¡Misión completada!', chapter ? `Capítulo ${chapter.number} · ${chapter.title}` : text, gains, '', true);
+  else showQuestToast('¡Objetivo completado!', text, gains, next ? `Siguiente: ${next.line}` : '');
+}
+
+/** Phase 39: big in the centre for a quest, smaller at the top for an objective. It never blocks the game. */
+function showQuestToast(title: string, text: string, gains = '', next = '', big = false): void {
+  document.querySelector('.story-done')?.remove();
   const el = document.createElement('div');
-  el.className = 'story-done';
+  el.className = `story-done${big ? ' big' : ''}`;
   el.setAttribute('role', 'status');
-  el.innerHTML = `
-    <div class="story-done-title">✓ ${escapeHtml(text)}</div>
-    ${gains ? `<div class="story-done-gains">${escapeHtml(gains)}</div>` : ''}
-    ${next ? `<div class="story-done-next">Siguiente: ${escapeHtml(next.line)}</div>` : ''}`;
+  const line = (cls: string, content: string): string => (content ? `<div class="${cls}">${escapeHtml(content)}</div>` : '');
+  el.innerHTML = line('story-done-title', title) + line('story-done-text', text) + line('story-done-gains', gains) + line('story-done-next', next);
   document.body.appendChild(el);
-  stepDoneUntil = Date.now() + STORY_DONE_MS / 2;
-  window.setTimeout(() => el.remove(), STORY_DONE_MS);
+  const ms = big || next ? STORY_DONE_MS : STORY_DONE_MS / 2;
+  stepDoneUntil = Date.now() + ms / 2;
+  window.setTimeout(() => el.remove(), ms);
 }
 
 // One thing at a time, and only when nothing else is on screen
@@ -783,6 +794,7 @@ window.setInterval(() => {
   const beat = storyQueue.shift()!;
   if (beat.kind === 'chapter') chapterCard.show(beat);
   else if (beat.kind === 'done') showStepDone(beat.text, myPlayerId ? beat.gains[myPlayerId] : undefined, beat.side);
+  else if (beat.kind === 'objective') showQuestToast('¡Objetivo completado!', beat.text);
   else {
     inScene = true;
     dialogueBox.show(beat.lines);
@@ -795,6 +807,11 @@ function maybeOfferSubclass(): void {
   const me = currentRoom.players.find((p) => p.id === myPlayerId);
   if (!me || (me.level ?? 1) < SUBCLASS_MIN_LEVEL || me.subclass) return;
   subclassModal.show(me.race ?? 'Human');
+}
+
+/** Nothing over the map makes sense now: the minimap and the quest tracker hide. */
+function mapHidden(): boolean {
+  return gameCovered() || subclassModal.isOpen() || document.getElementById('keys-overlay') !== null;
 }
 
 /** A fight, an event or a window that covers the game is open. */
@@ -861,6 +878,7 @@ function lowerQuality(): void {
 
 function destroyPhaser(): void {
   minimap.unmount();
+  questTracker.unmount();
   if (phaserGame) {
     phaserGame.destroy(true);
     phaserGame = null;
@@ -899,7 +917,6 @@ function renderGameShell(room: PublicRoomState): void {
         <div class="game-main">
           <div id="phaser-host" class="canvas-host"></div>
           <aside class="sidebar">
-            <div id="hud-quest-box" class="quest-box"></div>
             <button type="button" id="hud-quests-btn" class="btn btn-secondary" title="Misiones (J)">📜 Misiones</button>
             <h3>Grupo</h3>
             <div id="hud-party-cards" class="party-cards"></div>
@@ -937,12 +954,18 @@ function renderGameShell(room: PublicRoomState): void {
             <h3>Registro</h3>
             <div id="game-log" class="log-box"></div>
             <div class="controls-hint">
-              <strong>Clic</strong> en el mapa, <strong>WASD</strong> o <strong>Flechas</strong> para moverte. <strong>M</strong>: mapa.
+              <strong>Clic</strong> en el mapa, <strong>WASD</strong> o <strong>Flechas</strong> para moverte. <strong>M</strong>: mapa. <strong>L</strong>: misiones.
             </div>
           </aside>
         </div>
       </div>
     `;
+
+    // Phase 39: the rule of the map again (a phone has no tooltips)
+    document.querySelector('#hud-region-name')?.addEventListener('click', () => {
+      const map = currentRoom?.map;
+      if (map) overworldScene?.showRegionBanner(map.name, map.subtitle, map.modifierLabel);
+    });
 
     document.querySelector('#hud-gm-events')?.addEventListener('click', () => {
       if (currentRoom) addLog(gmEventsText(currentRoom).replace(/\n/g, ' ') || 'No hay eventos.');
@@ -1071,6 +1094,7 @@ function renderGameShell(room: PublicRoomState): void {
 
     const host = document.querySelector<HTMLElement>('#phaser-host')!;
     minimap.mount(host);
+    questTracker.mount(host);
     const initialQuality = getSavedQuality();
     if (!phaserLoading) {
       phaserLoading = true;
@@ -1125,7 +1149,7 @@ let lastHudSignature = '';
 
 function updateGameHud(room: PublicRoomState): void {
   const codeEl = document.querySelector('#hud-room-code');
-  const regionEl = document.querySelector('#hud-region-name');
+  const regionEl = document.querySelector<HTMLElement>('#hud-region-name');
   const netEl = document.querySelector('#hud-net-status');
   const partyEl = document.querySelector('#hud-party-cards');
   const hudSignature = [
@@ -1133,10 +1157,6 @@ function updateGameHud(room: PublicRoomState): void {
     room.regionId,
     room.phase,
     room.map.modifierLabel ?? '',
-    room.quest ? `${room.quest.progress}/${room.quest.target}` : '',
-    room.bossKeys?.length ?? 0,
-    room.keyPieces?.length ?? 0,
-    `${room.story?.done.length ?? -1}:${room.story?.fights ?? 0}`,
     ...room.players.map(
       (p) =>
         `${p.id}:${p.hp}:${p.maxHp}:${p.ac}:${p.attackMod}:${p.gold}:${p.xp}:${p.level}:${p.connected}:${p.catchupMult ?? 1}:${p.luckBonus ?? 0}:${p.skillPoints ?? 0}:${p.heat ?? 0}:${freeTalentPoints(p)}:${p.equippedWeaponId ?? ''}:${p.equippedArmorId ?? ''}:${p.equippedAmuletId ?? ''}:${Object.keys(p.inventory ?? {}).length}`
@@ -1151,6 +1171,7 @@ function updateGameHud(room: PublicRoomState): void {
 
   if (codeEl) codeEl.textContent = room.code;
   if (regionEl) {
+    regionEl.title = room.map.modifierLabel ?? '';
     // Phase 6: world level range and skulls
     regionEl.textContent =
       room.map.tier && room.map.minLv && room.map.maxLv
@@ -1186,33 +1207,6 @@ function updateGameHud(room: PublicRoomState): void {
     const pts = freeTalentPoints(room.players.find((p) => p.id === myPlayerId));
     talentsBtn.textContent = pts > 0 ? `Talentos (${pts} pt${pts === 1 ? '' : 's'})` : 'Talentos';
     talentsBtn.disabled = room.phase !== 'playing';
-  }
-
-  const questEl = document.querySelector<HTMLElement>('#hud-quest-box');
-  if (questEl) {
-    const keysCount = room.bossKeys?.length ?? 0;
-    const modHtml = room.map.modifierLabel
-      ? `<div class="quest-meta" style="color:#93c5fd;">Reino: ${escapeHtml(room.map.modifierLabel)}</div>`
-      : '';
-    const questHtml = room.quest
-      ? `
-        <div class="quest-title">Misión: ${escapeHtml(room.quest.title)}</div>
-        <div class="quest-meta">Progreso ${room.quest.progress}/${room.quest.target} combates • +${room.quest.rewardGold} monedas</div>
-      `
-      : '';
-    questEl.innerHTML = `
-      ${storyLine(room)}
-      ${areaQuestLine(room)}
-      ${questHtml}
-      <div class="quest-keys-row stat-row-inline">${ICON_BOSS_KEY} Llaves de jefe: <strong>${keysCount}/4</strong></div>
-      ${(room.boardTasks ?? [])
-        .map(
-          (task) =>
-            `<div class="quest-meta">Tablón hacia ${escapeHtml(task.destination)}: ${task.progress}/${task.target} ${task.kind === 'event' ? 'eventos' : 'combates'}</div>`
-        )
-        .join('')}
-      ${modHtml}
-    `;
   }
 
   const pvpBtn = document.querySelector<HTMLButtonElement>('#hud-pvp-btn');
@@ -1540,7 +1534,7 @@ socket.on('party_teleported', (payload) => {
     if (payload.room.map.id === 'nave-rota') {
       overworldScene.showRegionBanner('Nave Rota', 'soon...');
     } else {
-      overworldScene.showRegionBanner(payload.room.map.name, payload.room.map.subtitle);
+      overworldScene.showRegionBanner(payload.room.map.name, payload.room.map.subtitle, payload.room.map.modifierLabel);
     }
   }
   syncInputLock();

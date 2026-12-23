@@ -461,6 +461,7 @@ body:has(.dialogue-box) .map-npc-hint {
 }
 
 .map-banner-dom {
+  width: max-content;
   position: absolute;
   left: 50%;
   top: 14px;
@@ -776,7 +777,6 @@ body:has(.dialogue-box) .map-npc-hint {
   to { transform: translateY(110vh) rotate(540deg); opacity: 0.8; }
 }
 
-.icon-boss-key { color: #fbbf24; }
 .icon-uriel { color: #fde68a; }
 .icon-raphael { color: #a5f3fc; }
 .board-copy {
@@ -2377,19 +2377,6 @@ body:has(.dialogue-box) .map-npc-hint {
   text-transform: uppercase;
 }
 
-.quest-box {
-  background: rgba(242, 183, 73, 0.1);
-  border: 1px solid rgba(242, 183, 73, 0.35);
-  border-radius: 8px;
-  padding: 8px 10px;
-}
-
-.quest-title {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--accent-hover);
-}
-
 .quest-meta {
   font-size: 0.76rem;
   color: var(--muted);
@@ -2516,14 +2503,6 @@ body:has(.dialogue-box) .map-npc-hint {
   .log-box {
     font-size: 0.92rem;
   }
-}
-
-.quest-keys-row {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(242, 183, 73, 0.25);
-  font-size: 0.8rem;
-  color: #fde68a;
 }
 
 .minigame-modal-card {
@@ -4038,10 +4017,6 @@ body:has(.dialogue-box) .map-npc-hint {
 .cc-trapped .cc-sub-title {
   color: #fdba74;
 }
-.area-quest-line {
-  color: #fde68a;
-}
-
 /* ---------------------------------------------------------------------------
    Phase 14: Pokémon-style battle screen (full screen, scene, 4 buttons)
    --------------------------------------------------------------------------- */
@@ -5057,7 +5032,6 @@ body:has(.bt-prep) .hint-card { display: none; }
 
 /* Phase 31: main story, quest log and chapter card */
 #hud-quests-btn { width: 100%; }
-.story-line { margin: 2px 0; }
 .quest-log { width: min(620px, 94vw); max-height: 88vh; overflow-y: auto; }
 .quest-tabs { display: flex; gap: 8px; margin: 4px 0 14px; }
 .quest-tab {
@@ -5097,6 +5071,12 @@ body:has(.bt-prep) .hint-card { display: none; }
   background: rgba(23, 27, 38, 0.96); border: 2px solid var(--accent); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.55);
 }
 .story-done-title { font-weight: 800; color: #7ee0a8; }
+.story-done-text { font-weight: 700; margin-top: 2px; }
+.story-done.big { top: 34%; padding: 20px 34px; animation: quest-done-in 0.45s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.story-done.big .story-done-title { font-size: clamp(1.6rem, 6vw, 2.5rem); line-height: 1.1; color: var(--accent-hover); }
+.story-done.big .story-done-text { font-size: 1.1rem; margin-top: 6px; }
+.story-done.big .story-done-gains { color: #7ee0a8; margin-top: 6px; }
+@keyframes quest-done-in { from { opacity: 0; transform: translateX(-50%) scale(0.7); } }
 .story-done-gains { font-weight: 700; color: var(--accent-hover); margin-top: 3px; }
 .story-done-next { font-size: 0.88rem; color: var(--muted); margin-top: 3px; }
 .map-npc-label.quest { border-color: var(--accent); }
@@ -5220,3 +5200,59 @@ body:has(.bt-prep) .hint-card { display: none; }
 .ws-element-pic { width: 26px; font-size: 1.25rem; text-align: center; }
 .ws-element-pic .art-img { width: 26px; height: 26px; }
 .ws-gem { cursor: pointer; }
+
+/* Phase 39: quest tracker over the game and the key row under the minimap */
+.map-banner-rule:not(:empty) { max-width: 46em; margin-top: 4px; font-size: clamp(11px, 1vw, 13px); color: #93c5fd; }
+#hud-region-name { cursor: pointer; }
+.tracker {
+  position: absolute; right: 18px; top: 16px; z-index: 30; width: min(300px, 62%); max-height: calc(100% - 270px); overflow: hidden;
+  display: flex; flex-direction: column; gap: 9px; opacity: 0.92; pointer-events: none; transition: opacity 0.2s ease;
+}
+.tracker[hidden] { display: none; }
+.tracker.under { opacity: 0.25; }
+.tracker.away { opacity: 0; }
+.tracker-quest {
+  display: block; flex: none; align-self: flex-end; width: 100%; padding: 0; border: 0; background: none; color: #fff; font: inherit; font-size: 0.86rem; line-height: 1.28;
+  text-align: left; cursor: pointer; pointer-events: auto;
+  text-shadow: -1px -1px 0 #0b0d14, 1px -1px 0 #0b0d14, -1px 1px 0 #0b0d14, 1px 1px 0 #0b0d14, 0 0 4px #0b0d14, 0 2px 5px rgba(0, 0, 0, 0.8);
+}
+/* Whoever is under it can be reached with a tap */
+.tracker.under .tracker-quest, .tracker.away .tracker-quest { pointer-events: none; }
+.tracker-quest > span { display: block; }
+.tracker-name { color: var(--accent-hover); font-weight: 800; }
+.tracker-quest:hover .tracker-name { text-decoration: underline; }
+.tracker-quest:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tracker-quest > .tracker-line { display: flex; gap: 6px; font-weight: 600; }
+.tracker-place { padding-left: 1.4em; font-size: 0.78rem; color: #cbd5e8; }
+.tracker-count { display: inline-block; font-weight: 800; }
+.tracker-count.up { animation: tracker-up 0.9s ease; }
+.tracker-quest.done { color: #7ee0a8; animation: tracker-out 0.4s ease 2s both; }
+.tracker-quest.done .tracker-box { animation: tracker-check 0.45s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes tracker-up { 0% { transform: translateY(70%); opacity: 0; } 25% { transform: none; opacity: 1; color: #fff7c2; text-shadow: 0 0 10px var(--accent), 0 0 3px #0b0d14; } 100% { color: inherit; } }
+@keyframes tracker-check { from { transform: scale(2.4); opacity: 0; } }
+@keyframes tracker-out { to { opacity: 0; } }
+.minimap { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.key-row {
+  display: flex; align-items: center; gap: 5px; max-width: 180px; padding: 3px 7px; border: 0; border-radius: 8px; background: rgba(13, 16, 24, 0.78); color: var(--text);
+  font: inherit; font-size: 0.95rem; line-height: 1; cursor: pointer;
+}
+.key-row span { display: inline-flex; align-items: center; }
+.key-row .art-img { width: 24px; height: 24px; }
+.key-row .missing { filter: grayscale(1) brightness(0.75); opacity: 0.45; }
+.key-row b { font-size: 0.78rem; }
+.quest-log-actions { display: flex; gap: 8px; }
+.quest-pin { align-self: center; width: 40px; height: 40px; flex: none; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 8px; background: none; font-size: 1.05rem; cursor: pointer; filter: grayscale(1); opacity: 0.55; }
+.quest-pin.on { filter: none; opacity: 1; border-color: var(--accent); background: rgba(242, 183, 73, 0.14); }
+.quest-side.focus { outline: 2px solid var(--accent); }
+/* Small notices stay clear of the tracker */
+@media (min-width: 761px) {
+  .story-done:not(.big) { left: 35%; max-width: 32vw; }
+}
+@media (max-width: 760px) {
+  .tracker { right: 8px; top: 8px; gap: 5px; max-height: calc(100% - 110px); }
+  .tracker-quest { font-size: 0.74rem; }
+  .tracker-place { font-size: 0.68rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tracker-count.up, .tracker-quest.done .tracker-box, .story-done.big { animation: none; }
+}
