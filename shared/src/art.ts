@@ -538,6 +538,57 @@ const SHEET_LIST: ArtSheet[] = [
       'basalt', 'cracked_glow', 'ash', 'volcanic_wall', 'lava',
     ],
   },
+  {
+    id: 'npcs-6', type: 'npcs', cols: 3, rows: 3,
+    ids: [
+      'rosa_panadera', 'guardia_marta', 'lenador_ivan',
+      'minero_paco', 'lucia_prisionera', 'joaquin_prisionero',
+      'granjero_tomas', 'pablito', 'superviviente_solc',
+    ],
+  },
+  {
+    id: 'npcs-7', type: 'npcs', cols: 3, rows: 2,
+    ids: [
+      'herido_solc', 'herrero_bruno', 'sanadora_elena',
+      'tabernero_gus', 'maestra_ofelia', 'anciano_bartolome',
+    ],
+  },
+  {
+    id: 'tiles-7', type: 'tiles', cols: 3, rows: 3,
+    ids: [
+      'anvil', 'forge_furnace', 'tool_rack',
+      'quench_barrel', 'bed', 'herb_shelf',
+      'cauldron', 'potion_table', 'bar_counter',
+    ],
+  },
+  {
+    id: 'tiles-8', type: 'tiles', cols: 4, rows: 2,
+    ids: [
+      'tavern_table', 'stool', 'kegs', 'fireplace',
+      'bookshelf', 'desk_books', 'globe', 'rug',
+    ],
+  },
+  {
+    id: 'tiles-9', type: 'tiles', cols: 3, rows: 3,
+    ids: [
+      'brazier_lit', 'brazier_unlit', 'obsidian_spikes',
+      'obsidian_crystals', 'ember_vent', 'lava_rock',
+      'burned_banner', 'broken_statue', 'knight_skeleton',
+    ],
+  },
+  {
+    id: 'critters-2', type: 'critters', cols: 2, rows: 2,
+    ids: [
+      'fire_bat', 'ember_fly',
+      'lava_lizard', 'ash_crow',
+    ],
+  },
+  {
+    id: 'items-19', type: 'items', cols: 5, rows: 1,
+    ids: [
+      'slot_moneda', 'slot_espada', 'slot_pocion', 'slot_gema', 'slot_estrella',
+    ],
+  },
 ];
 
 /** Never reorder a sheet: the drawings already made follow this order. New things go to a new sheet. */
