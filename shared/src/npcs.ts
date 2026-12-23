@@ -25,6 +25,7 @@ export const NPC_PICS: Record<string, { name: string; emoji: string }> = {
   mercader: { name: 'Mercader', emoji: '🧑‍💼' },
   sir_aldric: { name: 'Sir Aldric', emoji: '🗡️' },
   tablon_caza: { name: 'Tablón de caza', emoji: '📋' },
+  garrick: { name: 'Garrick', emoji: '🪖' },
 };
 
 /** Emoji of a villager while its picture does not exist. */

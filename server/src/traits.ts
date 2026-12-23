@@ -25,6 +25,7 @@ import {
   type StatusKind,
 } from '@tbd/shared';
 import * as statuses from './statuses.js';
+import * as tells from './goblinTells.js';
 
 export interface TraitWorld {
   combat: CombatState;
@@ -67,9 +68,24 @@ function chance(p: number): boolean {
   return Math.random() < p;
 }
 
+/** Brasa Eterna: turns added to the Quemadura of this player. */
+function extraBurnTurns(p: PlayerState | null): number {
+  return p && has(p, 'brasa_eterna') ? TRAIT.eternalEmberTurns : 0;
+}
+
+/** Amuleto de Obsidiana: the burning ground does nothing. */
+export function groundProof(p: PlayerState): boolean {
+  return has(p, 'amuleto_obsidiana');
+}
+
+/** Capa Ignífuga: how fast the Calor goes up. */
+export function heatRate(p: PlayerState): number {
+  return has(p, 'capa_ignifuga') ? TRAIT.fireproofHeat : 1;
+}
+
 /** A burn/poison applied by this player (Corazón de Ceniza doubles their burns). */
 export function makeStatus(p: PlayerState | null, kind: StatusKind): CombatStatus {
-  const turns = p && kind === 'burn' && p.subclass === 'mage' ? RACE_TUNING.mageBurnTurns : STATUS_TURNS;
+  const turns = (p && kind === 'burn' && p.subclass === 'mage' ? RACE_TUNING.mageBurnTurns : STATUS_TURNS) + (kind === 'burn' ? extraBurnTurns(p) : 0);
   const status: CombatStatus = { kind, turns };
   if (p) status.sourceId = p.id;
   if (p && kind === 'burn' && has(p, 'amulet_ash_heart')) status.mult = TRAIT.ashBurnMult;
@@ -177,6 +193,8 @@ export interface AttackTarget {
   maxHp: number;
   isBoss: boolean;
   burning: boolean;
+  /** Phase 36: has an Escudo up (Guanteletes de Forja). */
+  shielded?: boolean;
   /** Phase 9: the enemy's intent targets an ally of the attacker (Caballero). */
   intentAlly?: boolean;
 }
@@ -211,6 +229,10 @@ export function onAttack(
   if (has(p, 'amulet_ember') && target?.burning) {
     bonus += TRAIT.emberBurningDmg;
     notes.push('Ascua Viva');
+  }
+  if (has(p, 'guanteletes_de_forja') && target?.shielded) {
+    bonus += TRAIT.gauntletShieldDmg;
+    notes.push('Guanteletes de Forja');
   }
   if (s.afterDefend) {
     s.afterDefend = 0;
@@ -296,7 +318,7 @@ export function onAttackLanded(
   const notes: string[] = [];
   const s = st(world, p.id);
   const pve = world.combat.mode === 'pve';
-  const living = pve ? world.combat.enemies.filter((e) => e.hp > 0) : [];
+  const living = pve ? tells.reachable(world.combat) : [];
 
   const inflict = (kind: StatusKind): void => {
     const status = makeStatus(p, kind);
@@ -356,7 +378,7 @@ export function onAttackLanded(
     }
   }
   if (action === 'special' && pve && setComplete(p, 'igneo')) {
-    for (const e of world.combat.enemies.filter((en) => en.hp > 0)) applyToEnemy(world, e, makeStatus(p, 'burn'));
+    for (const e of tells.reachable(world.combat)) applyToEnemy(world, e, makeStatus(p, 'burn'));
     notes.push('Set Ígneo: todos quemados');
   }
   return notes;

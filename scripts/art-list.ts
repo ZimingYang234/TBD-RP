@@ -14,6 +14,7 @@ import {
   DECOR_DEFS,
   GROUND_ART,
   ITEMS_BY_ID,
+  KEY_NAMES,
   NPC_PICS,
   PLAYER_CLASSES,
   PLAYER_CLASS_LIST,
@@ -63,6 +64,47 @@ const TYPE_TITLES: Record<ArtType, string> = {
   critters: 'Critters (small, facing left)',
 };
 
+/** Drawn before their phase: Phase 37 (materials and new recipes) and Phase 38 (gems) take them from here. */
+const RESERVED: Record<string, string> = {
+  bomba_ignea: 'Bomba ígnea',
+  mat_hierro: 'Mineral de hierro',
+  mat_cristal_azul: 'Cristal azul',
+  mat_cuero: 'Cuero de lobo',
+  mat_colmillo: 'Colmillo',
+  mat_retal: 'Retal de tela',
+  mat_polvora: 'Pólvora trasga',
+  mat_hierba: 'Hierba curativa',
+  mat_obsidiana: 'Obsidiana',
+  mat_escama: 'Escama ígnea',
+  mat_brasa: 'Brasa viva',
+  mat_aguijon: 'Aguijón de escorpión',
+  mat_flor_ceniza: 'Flor de ceniza',
+  mat_nucleo: 'Núcleo de magma',
+  mat_musgo: 'Musgo de bruma',
+  mat_piel_sapo: 'Piel de sapo',
+  mat_lodo: 'Lodo negro',
+  mat_escarcha: 'Mineral de escarcha',
+  mat_piel_yeti: 'Piel de yeti',
+  mat_cristal_hielo: 'Cristal de hielo',
+  mat_esencia: 'Esencia de capitán',
+  mat_polvo: 'Polvo de estrella',
+  gem_rubi: 'Rubí',
+  gem_zafiro: 'Zafiro',
+  gem_esmeralda: 'Esmeralda',
+  gem_topacio: 'Topacio',
+  gem_onix: 'Ónix',
+  gem_perla: 'Perla',
+  antidoto_bruma: 'Antídoto de Bruma',
+  bomba_lodo: 'Bomba de lodo',
+  coraza_sapo: 'Coraza de Sapo',
+  daga_lodo: 'Daga de Lodo',
+  te_montana: 'Té de montaña',
+  bomba_escarcha: 'Bomba de escarcha',
+  abrigo_yeti: 'Abrigo de Yeti',
+  pocion_sanadora: 'Poción sanadora',
+  bomba_racimo: 'Bomba de racimo',
+};
+
 const lists = Object.fromEntries(ART_TYPES.map((t) => [t, new Map<string, string>()])) as Record<ArtType, Map<string, string>>;
 /** The first name wins: several things can share one picture. */
 const add = (ref: ArtRef, name: string): void => {
@@ -95,6 +137,9 @@ for (const i of [...Object.values(ITEMS_BY_ID), ...SHOP_ITEMS]) add(itemArt(i.id
 for (const [id, i] of Object.entries(STORY_ITEMS)) add(itemArt(id), i.name);
 for (const s of Object.values(COLLECTIBLE_SETS)) add(itemArt(s.thing.art), s.thing.name);
 for (const q of VILLAGER_REQUESTS) if (q.goal.type === 'find') add(itemArt(q.goal.thing.art), q.goal.thing.name);
+
+for (const [id, name] of Object.entries(KEY_NAMES)) add(itemArt(id), name);
+for (const [id, name] of Object.entries(RESERVED)) add(itemArt(id), name);
 
 for (const c of PLAYER_CLASS_LIST) add(skillActionArt('special', { playerClass: c, race: 'Human' }), `${PLAYER_CLASSES[c].specialName} (${PLAYER_CLASSES[c].name})`);
 for (const r of RACE_LIST) add(skillActionArt('skill_race', { playerClass: 'Fighter', race: r }), `${RACE_SKILL[r].name} (${RACES[r].name})`);

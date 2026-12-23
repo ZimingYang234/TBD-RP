@@ -27,11 +27,15 @@ export function artSlug(name: string): string {
 
 const BOSS_NAMES = new Set(Object.values(REGION_BOSSES).map((b) => b.name));
 
+/** Pictures drawn under an older name. */
+const OLD_ART_IDS: Record<string, string> = { dragon_de_ceniza: 'dragon_menor_de_ceniza' };
+
 /** Enemy or boss by its name in the fight ("Lobo Huargo II" uses the same picture as "Lobo Huargo"). */
 export function enemyArt(name: string): ArtRef {
   if (name.startsWith(CELESTIAL_NAME_PREFIX)) return { type: 'bosses', id: CELESTIAL_ART_ID };
   const base = name.replace(/ (I|II|III|IV|V|VI|VII|VIII|IX|\d+)$/, '');
-  return { type: BOSS_NAMES.has(base) ? 'bosses' : 'enemies', id: artSlug(base) };
+  const id = artSlug(base);
+  return { type: BOSS_NAMES.has(base) ? 'bosses' : 'enemies', id: OLD_ART_IDS[id] ?? id };
 }
 
 /** Phase 26: Grimorio id of an enemy, captain or boss the group has met. */

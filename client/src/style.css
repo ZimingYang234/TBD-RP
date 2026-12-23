@@ -4206,6 +4206,8 @@ body:has(.dialogue-box) .map-npc-hint {
 .bt-ally { --pt: var(--pt-ally); flex-basis: 200px; }
 .bt-ally.bt-me { --pt: var(--pt-me); flex-basis: 235px; }
 .bt-unit.dead { opacity: 0.5; }
+/* Phase 36: under the ground, it cannot be hit */
+.bt-unit.bt-buried .bt-stage { opacity: 0.35; filter: grayscale(0.7); clip-path: inset(0 0 45% 0); }
 
 .bt-plate {
   width: 100%;

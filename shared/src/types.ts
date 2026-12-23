@@ -108,6 +108,8 @@ export interface ItemDef {
   trait?: string;
   /** Max HP lost in percent while equipped (Pacto de Sangre). */
   hpPenaltyPct?: number;
+  /** Phase 36: only drops in this world (hub id). */
+  world?: string;
 }
 
 export interface ChestDef {
@@ -554,6 +556,7 @@ export type BossMechanic =
   | 'armor'
   | 'wave'
   | 'mirror'
+  | 'dragon'
   | 'shifting';
 
 /** Per-boss mechanic state (server bookkeeping, also read by the UI). */
@@ -585,6 +588,8 @@ export interface CombatStatus {
   amount?: number;
   /** Phase 21: Congelado already gave its extra damage to one hit. */
   cracked?: boolean;
+  /** Phase 36: Débil from the Espíritu de Humo: Defender takes it off. */
+  smoke?: boolean;
   /** Phase 21: put on during the owner's own turn, so the end of that turn does not count. */
   fresh?: boolean;
 }
@@ -593,7 +598,8 @@ export interface CombatEnemy {
   id: string;
   name: string;
   isBoss?: boolean;
-  bossPhase?: 1 | 2;
+  /** 3 only for the bosses with three phases (Dragón de Ceniza). */
+  bossPhase?: 1 | 2 | 3;
   statuses?: CombatStatus[];
   hp: number;
   maxHp: number;
@@ -663,13 +669,17 @@ export type CombatGoal =
   | { kind: 'survive'; rounds: number };
 
 /** Phase 13: telegraphed enemy moves. */
-export type EnemyTellKind = 'steal' | 'howl' | 'aim' | 'cover' | 'bomb' | 'horn' | 'chant' | 'charge' | 'web' | 'lob' | 'bite' | 'shadow';
+export type EnemyTellKind =
+  | 'steal' | 'howl' | 'aim' | 'cover' | 'bomb' | 'horn' | 'chant' | 'charge' | 'web' | 'lob' | 'bite' | 'shadow'
+  // Phase 36: Solceniza
+  | 'swell' | 'magma' | 'blessing' | 'burrow' | 'smoke' | 'strike' | 'venom' | 'oath' | 'kindle' | 'gust';
 
 export interface EnemyTell {
   kind: EnemyTellKind;
   announcedRound: number;
   /** Round in which it happens (on the enemy's turn; cover lasts that whole round). */
   dueRound: number;
+  /** A player, or the ally of a Bendición. */
   targetId?: string | null;
   /** Steal: a player hit it after the warning. */
   hit?: boolean;
@@ -903,6 +913,9 @@ export interface RegionCombatState {
   /** Phase 35 Suelo Ardiente: spot on fire this round and the next one. */
   fire?: FireSpot | null;
   fireNext?: FireSpot | null;
+  /** Phase 36: the second spot, when the Dragón de Ceniza burns two. */
+  fire2?: FireSpot | null;
+  fireNext2?: FireSpot | null;
   /** Abismo de Cristal: damage stored in the crystals. */
   crystal?: number;
   /** Plano Astral: turn order is currently reversed. */

@@ -5,7 +5,6 @@ import {
   ADVICE_LOW_HP_PCT,
   BOSS_ARMOR_CUT,
   BOSS_AREA_MULT,
-  BOSS_PHASE2_DMG_MULT,
   CLASS_DAMAGE_MOD,
   CRIT_MULTIPLIER,
   DEFAULT_WEAPON_DICE,
@@ -57,6 +56,7 @@ import {
   type EnemyIntent,
   type MythicId,
   type PlayerState,
+  bossRage,
   type WeaknessKind,
   type CombatStatus,
   TREE_SKILLS_BY_ID,
@@ -159,7 +159,7 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
   for (const e of combat.enemies) {
     // Phase 21: whoever is Aturdido or Congelado will not attack (a boss in the middle of its turn still does)
     const midTurn = e.id === activeEnemyId;
-    if (e.hp <= 0 || alive.length === 0 || (losesTurn(e.statuses) && !midTurn)) {
+    if (e.hp <= 0 || alive.length === 0 || (losesTurn(e.statuses) && !midTurn) || tells.digging(combat, e)) {
       e.intent = null;
       continue;
     }
@@ -184,7 +184,7 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
       h.heavy = true;
       h.shield = false;
     }
-    const phaseMult = e.isBoss && e.bossPhase === 2 ? BOSS_PHASE2_DMG_MULT : 1;
+    const phaseMult = bossRage(e);
     const raw = e.dmg * (h.heavy ? HEAVY_MULT : 1) * phaseMult * (area ? BOSS_AREA_MULT : 1) * statuses.dealtMult(e.statuses);
     const intent: EnemyIntent = {
       targetId: area ? null : target?.id ?? null,
@@ -293,8 +293,8 @@ function targetsFor(combat: CombatState, players: PlayerState[], me: PlayerState
       .filter((p) => p.id !== me.id && p.hp > 0)
       .map((p) => ({ id: p.id, name: p.name, hp: p.hp, def: p.ac, defending: combat.defendingIds.includes(p.id) }));
   }
-  return combat.enemies
-    .filter((e) => e.hp > 0)
+  return tells
+    .reachable(combat)
     .map((e) => ({ id: e.id, name: e.name, hp: e.hp, def: e.ac, defending: false, enemy: e }));
 }
 
@@ -389,7 +389,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     let without = 0;
     let withDef = 0;
     for (const e of aimed) {
-      const phaseMult = e.isBoss && e.bossPhase === 2 ? BOSS_PHASE2_DMG_MULT : 1;
+      const phaseMult = bossRage(e);
       const raw =
         e.dmg * (e.intent?.heavy ? HEAVY_MULT : 1) * phaseMult * (e.intent?.area ? BOSS_AREA_MULT : 1) * statuses.dealtMult(e.statuses);
       without += estimateIncoming(combat, me, raw, false, players);
@@ -600,7 +600,7 @@ function buildAdvice(
       return { group: 'skills', action: 'skill_race', reason: `Provocar: protege a ${danger.intent?.targetName ?? 'tu aliado'} del golpe pesado` };
     }
   }
-  const heavyAtMe = combat.mode === 'pve' && combat.enemies.some((e) => e.hp > 0 && e.intent?.heavy && (e.intent.area || e.intent.targetId === me.id));
+  const heavyAtMe = combat.mode === 'pve' && combat.enemies.some((e) => e.hp > 0 && ((e.intent?.heavy && (e.intent.area || e.intent.targetId === me.id)) || tells.wantsDefence(e, me.id)));
   if (open('defend') && heavyAtMe) return { group: 'defend', action: 'defend', reason: 'Viene un golpe pesado' };
   if (open('team') && has('duo')) return { group: 'team', action: 'duo', reason: '¡La barra Dúo está llena!' };
   // Phase 9: Disparo Certero when a target has under 25% HP left
@@ -616,7 +616,7 @@ function buildAdvice(
     if (later.length >= 2) return { group: 'skills', action: 'skill_race', reason: 'Grito de Guerra: aún actúan 2 aliados' };
   }
   if (combat.mode === 'pve') {
-    const enemies = combat.enemies.filter((e) => e.hp > 0 && e.weakness);
+    const enemies = tells.reachable(combat).filter((e) => e.weakness);
     for (const e of enemies) {
       const w = e.weakness as WeaknessKind;
       if (w === 'attack' && open('attack')) return { group: 'attack', action: 'attack', targetId: e.id, reason: `Punto débil de ${e.name}` };
