@@ -532,6 +532,12 @@ const SHEET_LIST: ArtSheet[] = [
       'rayo', 'sombra', 'luz',
     ],
   },
+  {
+    id: 'ground-4', type: 'ground', cols: 5, rows: 1,
+    ids: [
+      'basalt', 'cracked_glow', 'ash', 'volcanic_wall', 'lava',
+    ],
+  },
 ];
 
 /** Never reorder a sheet: the drawings already made follow this order. New things go to a new sheet. */

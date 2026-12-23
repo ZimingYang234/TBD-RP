@@ -472,3 +472,15 @@ Dice text ("2d6+3") is messy. Weapons get a power number and every item shows it
 - Each Legendario also gets one signature extra that fits it. For example: Juicio Real also removes the target's Escudo; Meteorito's Quemadura lasts 3 turns; Último Bastión also removes negative statuses from the group; Premio Gordo on a win also refunds its cooldown once per fight.
 - Rule to check with a script: in every path, damage (or healing/shield) per cooldown turn must go Común < Raro/Épico < Legendario, with the Legendario at least 1.3x the tier before it. Print the table in the PR.
 - Then run the 2-player fight simulation at levels 5, 15 and 30 (as in Phase 24): no build may win fights alone, and fights must not get more than ~15% shorter on average. If they do, bring the +15% for non-Legendarios down first.
+
+## PHASE 41: VOLCANIC GROUND AND LAVA
+New ground for Solceniza (the user is drawing the pictures: art sheet `ground-4` = `basalt, cracked_glow, ash, volcanic_wall, lava`, 64x64 seamless, already in `ART_SHEETS`).
+**New ground chars** (map files, editor palette, `GROUND_CHARS`, baked map, minimap colours, code-drawn fallback colours):
+- `v` Basalto: black basalt rock floor, walkable.
+- `g` Grieta ardiente: cracked floor with an orange glow, walkable.
+- `a` Ceniza: grey ash ground, walkable.
+- `r` Roca volcánica: wall, not walkable (like `#`, drawn with `volcanic_wall`).
+- `j` Lava: walkable but hurts. Each step onto a lava square costs 5% max HP (never below 1 HP) and +10 Calor while in Solceniza. Floating red number and a 🔥 on the player. Patrols, critters and NPC wanderers never step on lava; click-to-move avoids lava when another path exists; the spawn, portals, triggers and secrets may not be on lava (editor check).
+**Lava animation:** a slow glow pulse and small bubbles popping on lava squares near the camera (part of the Phase 34 chunk culling, off on low quality and with `prefers-reduced-motion`). Cracked floor (`g`) glows faintly in sync.
+**Editor:** the 5 chars in the Casillas palette with their pictures; checks warn about lava under spawn/portals/triggers and about routes crossing lava. The map editor preview and the minimap draw lava bright orange.
+Do not change any map file: the user's Claude chat updates the Solceniza maps to use these after this phase.
