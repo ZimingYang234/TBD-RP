@@ -7,8 +7,8 @@ import {
   HUNTS,
   VILLAGER_REQUESTS,
   AREA_KEYS,
-  ATTACK_CRIT_MIN,
-  ATTACK_MISS_MAX,
+  ATTACK_CRIT_PCT,
+  ATTACK_MISS_PCT,
   BOSS_AREA_BY_HUB,
   BOSS_COOLDOWN_MS,
   BOSS_HP_MULT_BY_REGION,
@@ -74,6 +74,7 @@ import {
   GUIDE_REGION_ORDER,
   HEAVY_MULT,
   ITEMS_BY_ID,
+  isGear,
   ITEM_SETS,
   LEGENDARY_BY_REGION,
   LOADOUT_MAX,
@@ -193,7 +194,8 @@ import {
   type TreeSkill,
 } from '@tbd/shared';
 import { artHtml, itemHtml, skillHtml, statusHtml } from './art';
-import { escapeHtml, statsLine } from './itemText';
+import { escapeHtml } from './itemText';
+import { statBarsHtml } from './statBars';
 
 export type CardType = 'reglas' | 'enemigos' | 'jefes' | 'objetos' | 'habilidades' | 'estados' | 'razas' | 'mapas';
 
@@ -233,6 +235,8 @@ export interface GuideCard {
   /** Detail: at most MAX_LINES short lines. */
   lines: string[];
   chips: GuideChip[];
+  /** Phase 40: stat bars of a piece of equipment (HTML). */
+  bars?: string;
   /** Ids of related cards. */
   links: string[];
   /** Not found yet: silhouette and "???". Its texts say nothing about it. */
@@ -563,6 +567,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
     const set = d.set ? ITEM_SETS[d.set] : null;
     add({
       ...base,
+      ...(isGear(d) ? { bars: statBarsHtml(d, me) } : {}),
       name: d.name,
       line: sentences(text)[0],
       lines: [
@@ -571,7 +576,6 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       ],
       chips: [
         kindChip,
-        ...statsLine(d).split(' · ').filter(Boolean).map((t) => chip('📊', t, 'Estadística')),
         ...(shop ? [chip('🪙', `${shop.price} oro`, 'Precio'), chip('🎒', `máx. ${shop.maxOwned}`, 'Cuántos puedes llevar')] : []),
         ...(collectible.has(d.id) ? [chip('💰', `${sellPrice(d.rarity)} oro`, 'Precio al vender')] : []),
         ...(d.rarity === 'maldita' ? [chip('🔓', `${curseLiftCost(1)}+ oro`, 'Romper la maldición')] : []),
@@ -668,6 +672,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       lines: [
         first === last ? first : `Rango 1: ${first}`,
         ...(first === last ? [] : [`Rango ${s.ranks.length}: ${last}`]),
+        ...(s.extra ? [`✨ ${s.extra}`] : []),
         ...(s.exclusive ? ['⚔️ Exclusiva: solo puedes aprender una de las dos del árbol.'] : []),
       ],
       chips: [
@@ -808,8 +813,9 @@ function addRules(
     add({ type: 'reglas', id: `rule:${artSlug(name).replace(/_/g, '-')}`, group, name, pic: icon, color: '#f2b749', line: lines[0], lines, chips, ...more });
 
   const C = 'Combate';
-  rule(C, '⚔️', 'Atacar', [`Tira 2 dados: ${ATTACK_MISS_MAX} o menos falla, ${ATTACK_CRIT_MIN} o más es crítico.`], [
-    chip('🎲', '2d6', 'Tirada'),
+  rule(C, '⚔️', 'Atacar', ['Golpe con tu arma. Puede fallar o ser crítico.', 'Daño: Poder del arma + 0,7 por nivel + clase + 5% de tu Vida máxima. Ataque lo sube un 2% por punto.'], [
+    chip('💨', `${Math.round(ATTACK_MISS_PCT)}%`, 'Fallar'),
+    chip('🎯', `${Math.round(ATTACK_CRIT_PCT)}%`, 'Crítico'),
     chip('💥', `x${CRIT_MULTIPLIER}`, 'Daño del crítico'),
   ]);
   rule(C, '🛡️', 'Defender', ['Recibes menos daño hasta tu próximo turno.'], [
@@ -986,7 +992,7 @@ function addRules(
   rule(W, '🏘️', 'Aldeas y casas', ['Entra por la puerta iluminada: todo el grupo va contigo. Dentro no hay combates.', 'Acércate a un aldeano y pulsa E o espacio, o tócalo, para hablar.'], [
     chip('🔨', 'Herrero', 'Abre el Taller'),
     chip('💚', `Sanador: ${healerCost(1)}+ oro`, 'Cura toda tu Vida (sube con tu nivel)'),
-    chip('🍺', 'Tabernero', 'Rumores de la misión y dados'),
+    chip('🍺', 'Tabernero', 'Rumores de la misión y apuestas'),
     chip('♻️', 'Maestro', 'Reinicia tus talentos'),
     chip('🛒', 'Tienda', 'Compra y vende'),
   ]);
@@ -1042,7 +1048,7 @@ function addRules(
   rule(W, '💠', 'Elementos y gemas', [
     'En el Taller, infunde un elemento en un arma o una armadura. Cada objeto tiene uno; otro nuevo lo sustituye.',
     'Las gemas van en los huecos del objeto. Al sacar una, se rompe.',
-    'Al llegar a +3 y a +5, el objeto gana un rasgo ✦ al azar.',
+    'Con 3 y con 5 estrellas, el objeto gana un rasgo ✦ al azar.',
   ], [
     ...ELEMENT_LIST.map((e) => chip(e.emoji, e.name, `Arma: ${[...e.procs.map((p) => `${pct(p.chance)} de ${STATUS_DEFS[p.kind].name}`), ...(e.heal ? [`te cura el ${pct(e.heal)} del daño`] : [])].join(', ')}. Armadura: lo resiste. Gema: ${MATERIALS[e.gem].name}`)),
     chip('🕳️', RARITY_ORDER.filter((r) => ENCHANT.sockets[r]).map((r) => `${RARITY_LABELS[r]} ${ENCHANT.sockets[r]}`).join(' · '), 'Huecos para gemas'),
@@ -1070,7 +1076,7 @@ function addRules(
     chip('🔥', `${SLOT_FEVER_AFTER} sin premio`, 'Fever: salen más Monedas'),
     chip('🎟️', 'Ficha Dorada', 'Tirada gratis'),
   ]);
-  rule(W, '🍺', 'Taberna', ['Apuesta oro y tira 2 dados.'], [
+  rule(W, '🍺', 'Taberna', ['Apuesta oro y prueba tu suerte.'], [
     chip('🎲', `${TAVERN_WIN_MIN}-11: x${TAVERN_WIN_MULT}`, 'Premio'),
     chip('🎲', `12: x${TAVERN_JACKPOT_MULT}`, 'Premio gordo'),
     chip('⏳', `${TAVERN_MAX_PLAYS} cada ${minutes(TAVERN_WINDOW_MS)}`, 'Tiradas'),

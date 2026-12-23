@@ -21,7 +21,7 @@ import {
   isOpenGround,
   isTime,
   questBoardSpot,
-  titleForLevel,
+  titleOf,
   worldLevelLabel,
   type DayHalf,
   type Direction,
@@ -1906,7 +1906,7 @@ export class OverworldScene extends Phaser.Scene {
       bundle.container.setAlpha(player.connected ? 1 : 0.45);
       if (bundle.labelEl) {
         bundle.labelEl.textContent = player.connected ? player.name : `${player.name} (desc.)`;
-        const title = titleForLevel(player.level ?? 1);
+        const title = titleOf(player);
         if (title) {
           const titleEl = document.createElement('div');
           titleEl.className = 'player-title';

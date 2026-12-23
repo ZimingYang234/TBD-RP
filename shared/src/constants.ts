@@ -246,17 +246,20 @@ export const RARITY_COLORS: Record<ItemRarity, string> = {
 /** Bag size (distinct item stacks). */
 export const MAX_INVENTORY_SLOTS = 12;
 
+/** Phase 40: Poder of a weapon by rarity. */
+export const POWER_BY_RARITY: Record<ItemRarity, number> = { comun: 6, raro: 7, epico: 9, maldita: 9, legendario: 11, exclusivo: 9 };
+
 /** Base stats by rarity for gear; the trait is added on top. */
 export const GEAR_BASE: Record<
   ItemRarity,
-  { weaponDice: string; weaponAtk: number; armorDef: number; armorHp: number; amuletLuck: number }
+  { weaponAtk: number; armorDef: number; armorHp: number; amuletLuck: number }
 > = {
-  comun: { weaponDice: '1d10', weaponAtk: 1, armorDef: 2, armorHp: 4, amuletLuck: 1 },
-  raro: { weaponDice: '2d6', weaponAtk: 3, armorDef: 5, armorHp: 8, amuletLuck: 2 },
-  epico: { weaponDice: '2d8', weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
-  maldita: { weaponDice: '2d8', weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
-  legendario: { weaponDice: '3d6', weaponAtk: 8, armorDef: 12, armorHp: 22, amuletLuck: 6 },
-  exclusivo: { weaponDice: '2d8', weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
+  comun: { weaponAtk: 1, armorDef: 2, armorHp: 4, amuletLuck: 1 },
+  raro: { weaponAtk: 3, armorDef: 5, armorHp: 8, amuletLuck: 2 },
+  epico: { weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
+  maldita: { weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
+  legendario: { weaponAtk: 8, armorDef: 12, armorHp: 22, amuletLuck: 6 },
+  exclusivo: { weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
 };
 
 export const ITEM_SETS: Record<ItemSetId, { name: string; bonus: string }> = {
@@ -278,7 +281,7 @@ function gear(
   const base = GEAR_BASE[rarity];
   const def: ItemDef = { id, name, kind, rarity, trait, description: trait };
   if (kind === 'weapon') {
-    def.dice = base.weaponDice;
+    def.power = POWER_BY_RARITY[rarity];
     def.attackBonus = base.weaponAtk;
   } else if (kind === 'armor') {
     def.defenseBonus = base.armorDef;
@@ -378,6 +381,7 @@ function crafted(base: ItemDef): ItemDef {
     id: craftedId(base.id),
     name: `${base.name} ⚒`,
     crafted: true,
+    power: base.power ? Math.round(base.power * CRAFT.power * 10) / 10 : base.power,
     attackBonus: cut(base.attackBonus),
     defenseBonus: cut(base.defenseBonus),
     hpBonus: cut(base.hpBonus),
@@ -417,13 +421,15 @@ const ONLY_CRAFTED: ItemDef[] = [
   onlyCrafted('abrigo_yeti', 'Abrigo de yeti', 'armor', '+5 Defensa y +10 Vida máx.', { defenseBonus: 5, hpBonus: 10 }),
 ];
 
-/** Part of your max HP that every bomb adds to its dice. */
+/** Part of your max HP that every bomb adds to its Poder. */
 export const BOMB_MAXHP_PCT = 0.1;
+/** Poder of the Bomba arcana. */
+export const BOMB_POWER = 11;
 
 /** Phase 37: fighting items that only come from recipes. `target`: one enemy, all of them, or yourself. */
 export interface BattleItemDef {
   target: 'enemy' | 'all' | 'self';
-  dice?: string;
+  power?: number;
   /** Status for every enemy hit. */
   status?: StatusKind;
   /** Phase 38: statuses it takes off you, or off the whole group. */
@@ -435,13 +441,13 @@ export interface BattleItemDef {
   heal?: number;
 }
 export const BATTLE_ITEMS: Record<string, BattleItemDef> = {
-  bomba_ignea: { target: 'enemy', dice: '2d6+4', status: 'burn' },
-  bomba_racimo: { target: 'all', dice: '2d6+2' },
+  bomba_ignea: { target: 'enemy', power: 11, status: 'burn' },
+  bomba_racimo: { target: 'all', power: 9 },
   pocion_sanadora: { target: 'self', heal: 0.6 },
   antidoto_bruma: { target: 'self', cures: ['poison', 'weak'] },
   bomba_lodo: { target: 'all', status: 'slow', turns: 2 },
   te_montana: { target: 'self', heal: 0.2, cures: ['frozen'], curesGroup: true },
-  bomba_escarcha: { target: 'enemy', dice: '2d6', status: 'frozen' },
+  bomba_escarcha: { target: 'enemy', power: 7, status: 'frozen' },
 };
 
 export const ITEMS_BY_ID: Record<string, ItemDef> = {
@@ -458,7 +464,7 @@ export const ITEMS_BY_ID: Record<string, ItemDef> = {
     name: 'Bomba arcana',
     kind: 'consumable',
     rarity: 'raro',
-    description: 'Inflige 2d6+4 de daño directo en combate.',
+    description: 'Poder 11 más el 10% de tu Vida máx., directo a un enemigo.',
   },
   elixir: {
     id: 'elixir',
@@ -481,7 +487,7 @@ export const ITEMS_BY_ID: Record<string, ItemDef> = {
     name: 'Bomba ígnea',
     kind: 'consumable',
     rarity: 'raro',
-    description: 'Inflige 2d6+4 y Quemadura a un enemigo.',
+    description: 'Poder 11 más el 10% de tu Vida máx. y Quemadura a un enemigo.',
   },
   pocion_sanadora: {
     id: 'pocion_sanadora',
@@ -495,7 +501,7 @@ export const ITEMS_BY_ID: Record<string, ItemDef> = {
     name: 'Bomba de racimo',
     kind: 'consumable',
     rarity: 'epico',
-    description: 'Inflige 2d6+2 a todos los enemigos.',
+    description: 'Poder 9 más el 10% de tu Vida máx. a todos los enemigos.',
   },
   // Phase 38
   antidoto_bruma: {
@@ -524,7 +530,7 @@ export const ITEMS_BY_ID: Record<string, ItemDef> = {
     name: 'Bomba de escarcha',
     kind: 'consumable',
     rarity: 'raro',
-    description: 'Inflige 2d6 y Congelado a un enemigo.',
+    description: 'Poder 7 más el 10% de tu Vida máx. y Congelado a un enemigo.',
   },
   ...Object.fromEntries([...GEAR_LIST, ...CRAFTED_LIST, ...ONLY_CRAFTED].map((item) => [item.id, item])),
 };
@@ -703,7 +709,7 @@ export const SHOP_ITEMS: ShopItemDef[] = [
     category: 'consumable',
     price: 20,
     maxOwned: 3,
-    description: 'Inflige 2d6+4 de daño directo en combate.',
+    description: 'Poder 11 más el 10% de tu Vida máx., directo a un enemigo.',
   },
   {
     id: 'agua_fresca',
@@ -989,7 +995,7 @@ export const PLAYER_CLASS_LIST: PlayerClass[] = ['Fighter', 'Wizard', 'Rogue'];
 export const SAVE_VERSION = 2;
 export const SAVE_CODE_PREFIX = 'TBD2-';
 
-/** Attack roll: 2d6. Total <= MISS_MAX misses, total >= CRIT_MIN is a player crit. */
+/** Attack roll: 2d6, never shown. Total <= MISS_MAX misses, total >= CRIT_MIN is a player crit. */
 export const ATTACK_MISS_MAX = 3;
 export const ATTACK_CRIT_MIN = 11;
 export const CRIT_MULTIPLIER = 1.75;
@@ -1004,13 +1010,24 @@ export function damageReduction(def: number): number {
   return Math.min(DR_CAP, d / (d + DR_K));
 }
 
-/** Player damage. */
-export const DEFAULT_WEAPON_DICE = '1d8';
+/** Phase 40: chance in percent that the 2d6 of an attack misses, and that it crits. */
+const rollPct = (hits: (total: number) => boolean): number => {
+  let n = 0;
+  for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (hits(a + b)) n += 1;
+  return (n / 36) * 100;
+};
+export const ATTACK_MISS_PCT = rollPct((n) => n <= ATTACK_MISS_MAX);
+export const ATTACK_CRIT_PCT = rollPct((n) => n >= ATTACK_CRIT_MIN);
+
+/** Player damage. Poder without a weapon. */
+export const DEFAULT_WEAPON_POWER = 5;
 export const CLASS_DAMAGE_MOD: Record<PlayerClass, number> = { Fighter: 3, Wizard: 3, Rogue: 4 };
 export const DMG_MAXHP_PCT = 0.05;
 export const DMG_PER_ATK = 0.02;
-/** Every N levels adds 1d6 to player damage. */
-export const LEVEL_DICE_STEP = 5;
+/** Poder that every level adds. */
+export const POWER_PER_LEVEL = 0.7;
+/** Every hit goes up or down by this much. */
+export const DAMAGE_SPREAD = 0.1;
 
 /** Level 1 stats by race, and per-level growth. */
 export const RACE_BASE_STATS: Record<Race, { hp: number; def: number; atk: number }> = {

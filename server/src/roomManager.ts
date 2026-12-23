@@ -49,7 +49,6 @@ import {
   BOSS_WIN_HEAL_FLOOR,
   CLASS_DAMAGE_MOD,
   CRIT_MULTIPLIER,
-  DEFAULT_WEAPON_DICE,
   DEFEAT_HP_PCT,
   DEFEND_DAMAGE_MULT,
   DEF_LEVEL_STEP,
@@ -90,7 +89,8 @@ import {
   ENEMY_SPECIAL_LABELS,
   HP_PER_LEVEL,
   HUMAN_XP_MULT,
-  LEVEL_DICE_STEP,
+  hitBase,
+  BOMB_POWER,
   LUCK_CHANCE,
   LUCK_FAIL_HP_PCT,
   LUCK_PER_POINT,
@@ -124,6 +124,7 @@ import {
   clampSavedXp,
   milestoneChest,
   titleForLevel,
+  titlesFor,
   FORMATION_HEAL_EVERY,
   FORMATION_HEAL_PCT,
   FORMATION_ROLES,
@@ -358,7 +359,7 @@ import {
   type TreeAction,
 } from '@tbd/shared';
 import { generateEventForParty, pickNightEvent, type DmEvent } from './aiDm.js';
-import { rollD20, rollDiceExpression, rollDie } from './dice.js';
+import { damageSpread, rollD20, rollDie } from './dice.js';
 import * as traits from './traits.js';
 import * as regionTraits from './regionTraits.js';
 import * as guide from './combatGuide.js';
@@ -929,6 +930,8 @@ export class RoomManager {
               }
             }
           }
+          // Phase 40: old saves had weapon dice
+          delete (p as { damageDice?: unknown }).damageDice;
           return {
             ...p,
             regionId: room.regionId,
@@ -1137,7 +1140,6 @@ export class RoomManager {
       maxHp,
       ac,
       attackMod: base.atk,
-      damageDice: DEFAULT_WEAPON_DICE,
       critBonus: 0,
       gold: STARTING_GOLD,
       xp: 0,
@@ -2533,7 +2535,6 @@ export class RoomManager {
       if (level === player.level) unlocks.push(`Botón ${COMBAT_GROUP_NAMES[group as CombatGroup]} en combate`);
     }
     if (player.level === SUBCLASS_MIN_LEVEL && !player.subclass) unlocks.push('Ya puedes elegir subclase');
-    if (player.level % LEVEL_DICE_STEP === 0) unlocks.push('+1d6 al daño de tus golpes');
 
     const rarity = milestoneChest(player.level);
     const milestone = rarity ? this.grantMilestoneChest(player, rarity, room) : null;
@@ -4096,13 +4097,14 @@ export class RoomManager {
     let roll: DiceRollBreakdown;
     /** Phase 23: extra spirit hits asked by a talent. */
     let spiritCalls = 0;
+    /** Phase 40: the Legendario just used does not start its cooldown. */
+    let refunded = false;
 
     if (action === 'attack') {
       const target = resolveTarget();
       if ('error' in target) return target;
 
-      const dice: [number, number] = [rollDie(6), rollDie(6)];
-      const diceTotal = dice[0] + dice[1];
+      const diceTotal = rollDie(6) + rollDie(6);
       // Phase 9: Explorador, the first Atacar of each fight is a guaranteed crit
       const scoutCrit = traits.explorerCrit(world, player);
       const miss = !scoutCrit && diceTotal <= ATTACK_MISS_MAX;
@@ -4140,17 +4142,12 @@ export class RoomManager {
           targetName: target.name,
           actionType: 'attack',
           headline,
-          dice,
-          attackTotal: diceTotal,
           targetAc: target.def,
           hit: true,
           critical,
           fumble: false,
-          damageDice: dmg.expr,
-          damageRolls: dmg.rolls,
-          damageMod: dmg.flat,
           damageTotal: total,
-          summary: `${headline} — ${player.name} golpea a ${target.name} (2d6: ${dice[0]}+${dice[1]}=${diceTotal}).`,
+          summary: `${headline} — ${player.name} golpea a ${target.name}.`,
         };
       } else {
         const missChoices = [
@@ -4176,13 +4173,11 @@ export class RoomManager {
           targetName: target.name,
           actionType: 'attack',
           headline: chosen.headline,
-          dice,
-          attackTotal: diceTotal,
           targetAc: target.def,
           hit: false,
           critical: false,
           fumble: true,
-          summary: `${chosen.summary} (2d6: ${dice[0]}+${dice[1]}=${diceTotal})`,
+          summary: `${chosen.summary}`,
         };
       }
     } else if (action === 'luck') {
@@ -4213,9 +4208,6 @@ export class RoomManager {
           hit: true,
           critical: streakMult >= 5,
           fumble: false,
-          damageDice: dmg.expr,
-          damageRolls: dmg.rolls,
-          damageMod: dmg.flat,
           damageTotal: totalDmg,
           summary: `¡Suerte! ${player.name} acierta ${streak + 1} seguida${streak + 1 === 1 ? '' : 's'} y golpea a ${target.name} con ${totalDmg} de daño (x${streakMult}).`,
         };
@@ -4270,9 +4262,6 @@ export class RoomManager {
             actionType: 'special',
             headline,
             hit: true,
-            damageDice: dmg.expr,
-            damageRolls: dmg.rolls,
-            damageMod: dmg.flat,
             damageTotal: total,
             summary: `${headline} — ${player.name} sacude el suelo bajo ${target.name}.`,
           };
@@ -4297,9 +4286,6 @@ export class RoomManager {
             actionType: 'special',
             headline,
             hit: true,
-            damageDice: dmg.expr,
-            damageRolls: dmg.rolls,
-            damageMod: dmg.flat,
             damageTotal: sum,
             summary: `${headline} — ${player.name} golpea la tierra e impacta a todos los enemigos.`,
           };
@@ -4324,9 +4310,6 @@ export class RoomManager {
           headline,
           hit: true,
           critical: true,
-          damageDice: dmg.expr,
-          damageRolls: dmg.rolls,
-          damageMod: dmg.flat,
           damageTotal: total,
           summary: isWizard
             ? `${headline} — ${player.name} incinera a ${target.name}.`
@@ -4351,9 +4334,6 @@ export class RoomManager {
           actionType: 'skill_safe',
           headline,
           hit: true,
-          damageDice: dmg.expr,
-          damageRolls: dmg.rolls,
-          damageMod: dmg.flat,
           damageTotal: total,
           summary: `${headline} — ${player.name} impacta con precisión total a ${target.name}.`,
         };
@@ -4404,9 +4384,6 @@ export class RoomManager {
           headline,
           hit: true,
           critical: true,
-          damageDice: dmg.expr,
-          damageRolls: dmg.rolls,
-          damageMod: dmg.flat,
           damageTotal: total,
           summary: `${headline} — ${player.name} atraviesa la defensa de ${target.name}.`,
         };
@@ -4435,9 +4412,6 @@ export class RoomManager {
           headline,
           hit: true,
           critical: false,
-          damageDice: dmg.expr,
-          damageRolls: dmg.rolls,
-          damageMod: dmg.flat,
           damageTotal: total,
           summary: `${headline} — ${player.name} apunta al punto débil de ${target.name}.`,
         };
@@ -4509,21 +4483,36 @@ export class RoomManager {
             { hp: t.info.hp, maxHp: t.info.maxHp, statuses: statuses.listOf(combat, t.id), aimsAlly: Boolean(t.info.intentAlly), ...user },
             won
           );
+          if (treeSkill.breakShield) statuses.remove(combat, t.id, 'shield');
           sum += t.applyDamage(hitFor(dmg.raw * tb.mult * mult, t, treeSkill.pierce));
           const alive = (t.enemy ?? t.rival)?.hp ?? 0;
-          if (alive <= 0) continue;
+          if (alive <= 0) {
+            if (treeSkill.refund === 'kill') refunded = traits.useOnce(world, player, `refund:${treeSkill.id}`);
+            continue;
+          }
           for (const kind of treeSkill.inflict ?? []) {
             const control = kind === 'stun' || kind === 'frozen';
             if (control && Math.random() >= treeSkills.controlChance(rank, Boolean(t.enemy?.isBoss) || Boolean(t.rival))) continue;
             const status = traits.makeStatus(player, kind);
             if (control) status.turns = 1;
-            else if (rank.turns && kind !== 'burn') status.turns = rank.turns;
+            else if (kind === 'burn') status.turns = Math.max(status.turns, treeSkill.burnTurns ?? 0);
+            else if (rank.turns) status.turns = rank.turns;
             if (statuses.apply(combat, t.id, status)) inflicted.add(kind);
           }
         }
         for (const kind of inflicted) parts.push(`+${STATUS_DEFS[kind].name}`);
         landed('tree', sum, foes[0].enemy ?? null, foes[0].rival ?? null);
+        if (won && treeSkill.refund === 'win') refunded = traits.useOnce(world, player, `refund:${treeSkill.id}`);
         if (won && treeSkill.streak) combat.luckStreakByPlayer[player.id] = (combat.luckStreakByPlayer[player.id] ?? 0) + 1;
+      }
+
+      // Phase 40: signature extra of a Legendario, 1 turn on the enemy hit or on all of them
+      if (treeSkill.curse) {
+        const cursed = foes.length === 1 && treeSkill.target === 'enemy' ? foes : allTargets();
+        for (const kind of treeSkill.curse) {
+          const hit = cursed.filter((t) => ((t.enemy ?? t.rival)?.hp ?? 0) > 0 && statuses.apply(combat, t.id, { kind, turns: 1 }));
+          if (hit.length > 0) parts.push(`+${STATUS_DEFS[kind].name}`);
+        }
       }
 
       // Phase 24: the user pays with HP, then heals from the damage dealt
@@ -4590,6 +4579,10 @@ export class RoomManager {
         traits.useTaunt(world, player);
         if (coop) guide.refreshIntents(combat, room.players, null);
         if (coop && room.players.length > 1) parts.push(`todos atacan a ${player.name}`);
+      }
+      if (refunded) {
+        parts.push('recargada');
+        extras.push(`${treeSkill.name} vuelve a estar lista`);
       }
       if (foes.length > 0 && extras.length > 0) traits.feed(world, extras.join(' · '));
       if (rank.duo && room.players.length > 1 && coop) {
@@ -4665,9 +4658,9 @@ export class RoomManager {
       }
       player.inventory.bomb = owned - 1;
       if (player.inventory.bomb <= 0) delete player.inventory.bomb;
-      const dmg = rollDiceExpression('2d6+4');
+      const power = BOMB_POWER * damageSpread();
       const lifePart = Math.max(1, Math.round(player.maxHp * BOMB_MAXHP_PCT));
-      const bombTotal = target.applyDamage(hitFor(dmg.total + lifePart, target));
+      const bombTotal = target.applyDamage(hitFor(power + lifePart, target));
       const headline = `¡Explosión arcana! ${bombTotal} de daño`;
       roll = {
         actorId: player.id,
@@ -4680,9 +4673,6 @@ export class RoomManager {
         hit: true,
         critical: false,
         fumble: false,
-        damageDice: '2d6+4',
-        damageRolls: dmg.rolls,
-        damageMod: dmg.modifier + lifePart,
         damageTotal: bombTotal,
         summary: `¡Explosión arcana! ${player.name} lanza una bomba a ${target.name} e inflige ${bombTotal} de daño.`,
       };
@@ -4698,13 +4688,13 @@ export class RoomManager {
       else player.inventory[itemId] = owned - 1;
       const name = ITEMS_BY_ID[itemId].name;
       const common = { actorId: player.id, actorName: player.name, actorKind: 'player' as const, hit: true };
-      if (item.dice) {
+      if (item.power) {
         const foes = Array.isArray(aim) ? aim : aim ? [aim] : [];
-        const dmg = rollDiceExpression(item.dice);
+        const power = item.power * damageSpread();
         const lifePart = Math.max(1, Math.round(player.maxHp * BOMB_MAXHP_PCT));
         let total = 0;
         for (const t of foes) {
-          total += t.applyDamage(hitFor(dmg.total + lifePart, t));
+          total += t.applyDamage(hitFor(power + lifePart, t));
           if (!item.status) continue;
           if (t.enemy && t.enemy.hp > 0) statuses.apply(combat, t.enemy.id, traits.hitStatus(player, item.status, item.turns));
           else if (t.rival && t.rival.hp > 0) statuses.apply(combat, t.rival.id, traits.hitStatus(player, item.status, item.turns));
@@ -4719,9 +4709,6 @@ export class RoomManager {
           headline,
           critical: false,
           fumble: false,
-          damageDice: item.dice,
-          damageRolls: dmg.rolls,
-          damageMod: dmg.modifier + lifePart,
           damageTotal: total,
           summary: `${player.name} lanza ${name}${one ? ` a ${one.name}` : ' contra todos'} e inflige ${total} de daño${extra}.`,
         };
@@ -4820,9 +4807,6 @@ export class RoomManager {
         headline,
         hit: true,
         critical,
-        damageDice: dmg.expr,
-        damageRolls: dmg.rolls,
-        damageMod: dmg.flat,
         damageTotal: total,
         summary,
       };
@@ -4858,9 +4842,6 @@ export class RoomManager {
         headline,
         hit: true,
         critical: false,
-        damageDice: dmg.expr,
-        damageRolls: dmg.rolls,
-        damageMod: dmg.flat,
         damageTotal: total,
         summary: `${headline} — ${player.name}, ${p1.name} y ${p2.name} atacan juntos a ${target.name}.`,
       };
@@ -4943,7 +4924,7 @@ export class RoomManager {
     // Cooldowns: the used skill starts its cooldown, then this own turn counts down every skill.
     // An action taken through a Relevo is not the player's own turn, so nothing counts down.
     const nextCooldowns: Record<string, number> = { ...myCooldowns };
-    if (cooldownKey) {
+    if (cooldownKey && !refunded) {
       const baseCd = treeSkill
         ? treeSkill.cooldown
         : cooldownKey === 'skill_race'
@@ -5287,32 +5268,9 @@ export class RoomManager {
     return heatDefense(player.ac, player.heat);
   }
 
-  private weaponDice(player: PlayerState): string {
-    const weapon = player.equippedWeaponId ? ITEMS_BY_ID[player.equippedWeaponId] : undefined;
-    return weapon?.dice ?? DEFAULT_WEAPON_DICE;
-  }
-
-  /**
-   * One player-damage roll before the target's defense:
-   * (weaponDice + floor(level/5)d6 + classMod + 5% maxHP) * (1 + ATK*0.02) * (1 + bonuses)
-   */
-  private rollPlayerDamage(
-    player: PlayerState,
-    bonuses: number
-  ): { raw: number; rolls: number[]; flat: number; expr: string } {
-    const weapon = rollDiceExpression(this.weaponDice(player));
-    const levelDice = Math.floor((player.level ?? 1) / LEVEL_DICE_STEP);
-    const extra: number[] = [];
-    for (let i = 0; i < levelDice; i++) extra.push(rollDie(6));
-    const classMod = CLASS_DAMAGE_MOD[player.playerClass] ?? 3;
-    const lifePart = Math.round(player.maxHp * DMG_MAXHP_PCT);
-    const flat = weapon.modifier + classMod + lifePart;
-    const base =
-      weapon.rolls.reduce((a, n) => a + n, 0) + extra.reduce((a, n) => a + n, 0) + flat;
-    const atkMult = Math.max(0, 1 + (player.attackMod ?? 0) * DMG_PER_ATK);
-    const raw = Math.max(1, base * atkMult * Math.max(0, 1 + bonuses));
-    const expr = `${this.weaponDice(player)}${levelDice > 0 ? `+${levelDice}d6` : ''}`;
-    return { raw, rolls: [...weapon.rolls, ...extra], flat, expr };
+  /** Phase 40: one hit before the target's defense: hitBase (shared, Poder) * (1 + bonuses) * a random ±10%. */
+  private rollPlayerDamage(player: PlayerState, bonuses: number): { raw: number } {
+    return { raw: Math.max(1, hitBase(player) * Math.max(0, 1 + bonuses) * damageSpread()) };
   }
 
   private countDownCooldowns(cooldowns: Record<string, number>): Record<string, number> {
@@ -6005,8 +5963,7 @@ export class RoomManager {
     const shieldMove = plan.heavy && enemy.special === 'shield';
     const heavyMult = plan.heavy && !shieldMove ? HEAVY_MULT : 1;
     const heavyNote = plan.heavy && !shieldMove ? ' ¡Golpe pesado!' : '';
-    const dice: [number, number] = [rollDie(6), rollDie(6)];
-    const diceTotal = dice[0] + dice[1];
+    const diceTotal = rollDie(6) + rollDie(6);
     // Breath and wave are signature moves: they never miss
     const miss = !plan.special && !tellNoMiss && diceTotal <= ATTACK_MISS_MAX;
     const spread = (): number => ENEMY_HIT_MIN + Math.random() * (ENEMY_HIT_MAX - ENEMY_HIT_MIN);
@@ -6055,14 +6012,12 @@ export class RoomManager {
         targetName: 'todo el grupo',
         actionType: 'attack',
         headline,
-        dice,
-        attackTotal: diceTotal,
         hit: !miss,
         critical: plan.heavy,
         fumble: miss,
         damageTotal: totalDealt,
         summary: miss
-          ? `${enemy.name} desata su furia contra todo el grupo, pero falla (2d6: ${diceTotal}).`
+          ? `${enemy.name} desata su furia contra todo el grupo, pero falla.`
           : `${moveName} ${enemy.name} golpea a todo el grupo (${totalDealt} de daño en total${plan.special === 'wave' ? '' : ' y Quemadura'}).${extraNote}`,
       };
     } else {
@@ -6138,8 +6093,6 @@ export class RoomManager {
           targetName: target.name,
           actionType: 'attack',
           headline,
-          dice,
-          attackTotal: diceTotal,
           targetAc: targetDef,
           hit: true,
           critical: plan.heavy,
@@ -6171,13 +6124,11 @@ export class RoomManager {
           targetName: target.name,
           actionType: 'attack',
           headline: chosen.headline,
-          dice,
-          attackTotal: diceTotal,
           targetAc: targetDef,
           hit: false,
           critical: false,
           fumble: true,
-          summary: `${chosen.summary} (2d6: ${dice[0]}+${dice[1]}=${diceTotal})${hitNotes.length > 0 ? ` (${hitNotes.join(', ')})` : ''}`,
+          summary: `${chosen.summary}${hitNotes.length > 0 ? ` (${hitNotes.join(', ')})` : ''}`,
         };
       }
     }
@@ -7554,9 +7505,6 @@ export class RoomManager {
     if (def2) player.ac += sign * def2;
     if (luck) player.luckBonus = roundLuck((player.luckBonus ?? 0) + sign * luck);
     if (def.critBonus) player.critBonus = Math.max(0, (player.critBonus ?? 0) + sign * def.critBonus);
-    if (def.kind === 'weapon') {
-      player.damageDice = sign > 0 ? def.dice ?? DEFAULT_WEAPON_DICE : DEFAULT_WEAPON_DICE;
-    }
     if (def.hpPenaltyPct && sign < 0) {
       player.maxHp += player.hpPenalty ?? 0;
       player.hpPenalty = 0;
@@ -7758,9 +7706,9 @@ export class RoomManager {
 
     player.itemUpgrades = player.itemUpgrades ?? {};
     const level = player.itemUpgrades[itemId] ?? 0;
-    if (level >= FORGE_MAX_LEVEL) return { error: `${def.name} ya está a +${FORGE_MAX_LEVEL}.` };
+    if (level >= FORGE_MAX_LEVEL) return { error: `${def.name} ya está al nivel máximo.` };
     const cap = forgeCap(room.visitedRegions);
-    if (level >= cap) return { error: `Aquí el Taller llega a +${cap}. Visita mundos más difíciles para mejorar más.` };
+    if (level >= cap) return { error: `Aquí el Taller llega al nivel ${cap}. Visita mundos más difíciles para mejorar más.` };
     const next = level + 1;
     const cost = forgeCostFor(def.rarity, next, player.subclass);
     const bruno = player.brunoUpgrades ?? 0;
@@ -7776,7 +7724,7 @@ export class RoomManager {
     const pct = forgeSuccessFor(level, player.subclass, bruno, dust);
     this.scheduleSave();
     if (Math.random() * 100 >= pct) {
-      return { room, ok: false, itemId, text: `La mejora falla (${pct}%). Pierdes ${cost} monedas y los materiales. ${def.name} sigue a +${level}.` };
+      return { room, ok: false, itemId, text: `La mejora falla (${pct}%). Pierdes ${cost} monedas y los materiales. ${def.name} se queda igual.` };
     }
     player.itemUpgrades[itemId] = next;
     player.brunoUpgrades = bruno + 1;
@@ -7788,7 +7736,7 @@ export class RoomManager {
     let added: string[] = [];
     this.changeMods(player, itemId, () => (added = crafting.rollTraits(player, itemId)));
     const gift = added.map((t) => ` ✦ ${GEAR_TRAITS_BY_ID[t].text.replace(/\.$/, '')}.`).join('');
-    return { room, ok: true, itemId, text: `¡${def.name} sube a +${next}!${gift}`, notice: `⚒️ ${player.name} mejoró ${def.name} a +${next}.` };
+    return { room, ok: true, itemId, text: `¡${def.name} sube a nivel ${next}!${gift}`, notice: `⚒️ ${player.name} mejoró ${def.name} a nivel ${next}.` };
   }
 
   /** Phase 38: an item of the player at the workshop, worn or in the bag. */
@@ -9023,6 +8971,21 @@ export class RoomManager {
     return room && player ? { room, player } : { error: 'Personaje no encontrado.' };
   }
 
+  private cleanTitle(level: number, title: unknown): string | undefined {
+    return typeof title === 'string' && titlesFor(level).includes(title) ? title : undefined;
+  }
+
+  /** Phase 40: the title shown under the name, one of those already earned. */
+  public setTitle(socketId: string, title: string): { room: InternalRoom } | { error: string } {
+    const bound = this.playerOf(socketId);
+    if ('error' in bound) return bound;
+    const chosen = this.cleanTitle(bound.player.level ?? 1, title);
+    if (!chosen) return { error: 'Todavía no tienes ese título.' };
+    bound.player.title = chosen;
+    this.scheduleSave();
+    return { room: bound.room };
+  }
+
   public learnTalent(socketId: string, skillId: string): { room: InternalRoom; notice: string } | { error: string } {
     const bound = this.playerOf(socketId);
     if ('error' in bound) return bound;
@@ -9271,6 +9234,7 @@ export class RoomManager {
       tl: player.talents ?? {},
       scr: player.scrolls ?? [],
       ld: player.loadout ?? [],
+      ti: player.title ?? '',
       lk: player.luckBonus ?? 0,
       cb: player.critBonus ?? 0,
       inv: player.inventory ?? {},
@@ -9371,6 +9335,8 @@ export class RoomManager {
       player.loadout = Array.isArray(parsed.ld)
         ? (parsed.ld as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, LOADOUT_MAX)
         : [];
+      // Phase 40: the title chosen (old codes: the newest one)
+      player.title = this.cleanTitle(player.level, parsed.ti);
       player.luckBonus = Math.max(0, Number(parsed.lk) || 0);
       player.critBonus = Math.max(0, Number(parsed.cb) || 0);
       player.inventory = {};
@@ -9404,8 +9370,6 @@ export class RoomManager {
       player.legendaryClaimed = Array.isArray(parsed.lc)
         ? (parsed.lc as unknown[]).filter((x): x is string => typeof x === 'string')
         : [];
-      const weaponDef = player.equippedWeaponId ? ITEMS_BY_ID[player.equippedWeaponId] : undefined;
-      player.damageDice = weaponDef?.dice ?? DEFAULT_WEAPON_DICE;
       player.maxHp = Math.max(1, Number(parsed.mhp) || player.maxHp);
       player.hp = Math.max(1, Math.min(player.maxHp, Number(parsed.hp) || player.maxHp));
       player.ac = Number.isFinite(Number(parsed.ac)) ? Number(parsed.ac) : player.ac;
@@ -9470,7 +9434,6 @@ export class RoomManager {
     player.hp = base.hp;
     player.ac = base.def;
     player.attackMod = base.atk;
-    player.damageDice = DEFAULT_WEAPON_DICE;
     player.critBonus = 0;
     player.level = 1;
     player.xp = 0;
@@ -9478,6 +9441,7 @@ export class RoomManager {
     player.skillPoints = race === 'Human' ? 2 : 1;
     player.unlockedSkills = [];
     player.talents = {};
+    player.title = undefined;
     player.scrolls = [];
     player.loadout = [];
     player.luckBonus = race === 'Elf' ? ELF_LUCK_BONUS : 0;

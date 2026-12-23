@@ -19,7 +19,8 @@ import {
 } from '@tbd/shared';
 import { characterHtml, itemHtml, materialHtml } from './art';
 import { elementHtml, gearBoxHtml, modsHtml } from './itemMods';
-import { SLOT_LABELS, equippedIn, escapeHtml, setProgress, slotIcon, statsLine } from './itemText';
+import { SLOT_LABELS, equippedIn, escapeHtml, setProgress, slotIcon } from './itemText';
+import { starsHtml, statBarsHtml } from './statBars';
 
 export interface InventoryModalCallbacks {
   onEquip: (itemId: string, confirmCursed: boolean) => void;
@@ -106,12 +107,12 @@ export class InventoryModal {
         <div class="equip-box${def?.rarity === 'exclusivo' ? ' rarity-exclusivo' : ''}" style="${def ? `border-color:${color}88` : ''}">
           <div class="field-label stat-row-inline">${slotIcon(slot)} ${SLOT_LABELS[slot]}</div>
           <div class="equip-value" style="color:${color}">
-            ${def ? `${itemHtml(def.id, 'art-equip')} ${escapeHtml(def.name)}${lvl > 0 ? ` +${lvl}` : ''}${me.itemMods?.[def.id]?.element ? ` ${elementHtml(me.itemMods[def.id].element!)}` : ''}` : 'Ninguno'}
+            ${def ? `${itemHtml(def.id, 'art-equip')} ${escapeHtml(def.name)}${lvl > 0 ? ` ${starsHtml(lvl)}` : ''}${me.itemMods?.[def.id]?.element ? ` ${elementHtml(me.itemMods[def.id].element!)}` : ''}` : 'Ninguno'}
           </div>
           ${
             def
               ? `<div class="item-rarity-line" style="color:${color}">${RARITY_LABELS[def.rarity]}</div>
-                 <div class="item-stats-line">${escapeHtml(statsLine(def, lvl, me.subclass))}</div>
+                 ${statBarsHtml(def, me)}
                  ${def.trait ? `<div class="shop-item-desc">${escapeHtml(def.trait)}</div>` : ''}${modsHtml(def, me.itemMods?.[def.id])}`
               : ''
           }
@@ -166,11 +167,11 @@ export class InventoryModal {
           ${gearBoxHtml(itemId, me.itemMods?.[itemId])}
           <div class="inv-slot-info">
             <div class="shop-item-head">
-              <strong style="color:${rarityColor}">${escapeHtml(name)}${lvl > 0 ? ` +${lvl}` : ''}</strong>
+              <strong style="color:${rarityColor}">${escapeHtml(name)}${lvl > 0 ? ` ${starsHtml(lvl)}` : ''}</strong>
               <span class="shop-cat-pill" style="color:${rarityColor}; border-color:${rarityColor}55">${RARITY_LABELS[rarity]}${setName}</span>
               <span class="shop-owned-pill">×${qty}</span>
             </div>
-            ${gear && def ? `<div class="item-stats-line">${escapeHtml(statsLine(def, lvl, me.subclass))}</div>` : ''}
+            ${gear && def ? statBarsHtml(def, me) : ''}
             <div class="shop-item-desc">${escapeHtml(def?.trait ?? def?.description ?? '')}</div>
             ${gear && def ? modsHtml(def, me.itemMods?.[itemId]) : ''}
             ${

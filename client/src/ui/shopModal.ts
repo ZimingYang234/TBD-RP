@@ -19,7 +19,8 @@ import {
 import { ICON_COIN, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './icons';
 import { artHtml, itemBoxHtml } from './art';
 import { gearBoxHtml, modsHtml } from './itemMods';
-import { escapeHtml, statsLine } from './itemText';
+import { escapeHtml } from './itemText';
+import { starsHtml, statBarsHtml } from './statBars';
 
 export interface ShopModalCallbacks {
   onBuy: (itemId: string) => void;
@@ -255,11 +256,11 @@ export class ShopModal {
             ${gearBoxHtml(id, me.itemMods?.[id])}
             <div class="shop-item-info">
               <div class="shop-item-head">
-                <strong style="color:${color}">${escapeHtml(def.name)}${lvl > 0 ? ` +${lvl}` : ''}</strong>
+                <strong style="color:${color}">${escapeHtml(def.name)}${lvl > 0 ? ` ${starsHtml(lvl)}` : ''}</strong>
                 <span class="shop-cat-pill" style="color:${color}; border-color:${color}55">${RARITY_LABELS[def.rarity]}</span>
                 <span class="shop-owned-pill">×${qty}</span>
               </div>
-              <div class="item-stats-line">${escapeHtml(statsLine(def, lvl))}</div>
+              ${statBarsHtml(def, me)}
               <div class="shop-item-desc">${escapeHtml(def.trait ?? '')}</div>
               ${modsHtml(def, me.itemMods?.[id])}
             </div>
