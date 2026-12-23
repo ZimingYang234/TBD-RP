@@ -466,3 +466,9 @@ Dice text ("2d6+3") is messy. Weapons get a power number and every item shows it
 - Talents (open the tree, points left) and the 4 loadout skills.
 - Collection progress and titles (choose the title shown under your name).
 - Your stats and buttons that are in the sidebar now (combat, boss, inventory and similar) move here. The sidebar keeps only the party cards.
+**Talent balance (in `shared/src/skills.ts`):** Legendarios are worse than the skills before them (about 2.0-2.3x damage on a 7-8 turn cooldown vs 1.5-1.7x every 4 turns for a Raro).
+- Every talent: damage, heal and shield numbers +15%.
+- Legendarios: cooldown 5 (was 7-8). Single-target damage 2.6x / 2.85x / 3.1x by rank; hits on all enemies 1.2x / 1.35x / 1.5x; heals and shields x1.5 of today's numbers; status chances +15 points; status turns +1.
+- Each Legendario also gets one signature extra that fits it. For example: Juicio Real also removes the target's Escudo; Meteorito's Quemadura lasts 3 turns; Último Bastión also removes negative statuses from the group; Premio Gordo on a win also refunds its cooldown once per fight.
+- Rule to check with a script: in every path, damage (or healing/shield) per cooldown turn must go Común < Raro/Épico < Legendario, with the Legendario at least 1.3x the tier before it. Print the table in the PR.
+- Then run the 2-player fight simulation at levels 5, 15 and 30 (as in Phase 24): no build may win fights alone, and fights must not get more than ~15% shorter on average. If they do, bring the +15% for non-Legendarios down first.
