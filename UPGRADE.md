@@ -493,3 +493,27 @@ Sheets already in `ART_SHEETS` (the user is drawing them); use exactly these ids
 - **Volcano critters** (`critters-2`): fire_bat (flies, Solceniza floors), ember_fly (glows at night or underground, replaces fireflies there), lava_lizard (runs on basalt/ash), ash_crow (hops on ash). Per-map critter sets: Solceniza floors use these instead of birds/rabbits/butterflies.
 - **Slot symbols** (`items-19`): slot_moneda, slot_espada, slot_pocion, slot_gema, slot_estrella replace the emoji on the reels and in the prize table.
 - **Scenes** (new art type `scenes`, wide 16:9 PNG, not cut from sheets): `scenes/chapter_1.png` (Capítulo 1), `scenes/chapter_2.png` (Capítulo 2), `scenes/title.png` (lobby). Shown behind the chapter cards (dimmed, title on top) and as the lobby background (with a dark gradient so the menu stays readable); pixelated scaling. Add an "Escena" upload to the editor's Arte tab: pick one of the 3 names, upload any 16:9 image, it is scaled to 960x540 with nearest-neighbour (no magenta removal) and saved to GitHub like the other art.
+
+## PHASE 43: CLEAN SCREEN (no sidebar, message feed, party frames, help screen)
+Do this after Phase 40-42 are on `main`.
+**Remove:**
+- The "Combate PvE" and "Jefe" buttons, for everyone. Fights only start from the map: patrols, fight squares, captains, boss squares and the GM panel.
+- The "Registro" box in the Q menu, with no history anywhere.
+- The whole sidebar. The game view takes the freed width.
+**Message feed (bottom-left, over the game).**
+- Server log entries get a `kind`: `loot` (items, gold, materials, chests, secrets), `reward` (level up, milestone, quest finished), `party` (friend joins/leaves, gifts, someone falls in a fight or is revived), `warn` (locked portal, Calor high, inventory full, not enough gold and similar refusals), or `info`.
+- **Only loot, reward, party and warn are shown.** `info` is dropped and not sent: welcome text, movement hints, quest steps (the tracker shows them), gathering lines, step and walking info and anything else that is only flavour.
+- Max 3 lines; each stays 8 s then fades.
+- Messages of the same kind within 1.5 s are grouped into one line, for example "+3 Hierro · +1 Colmillo · +12 oro".
+- Each line has an icon and a colour by kind: loot gold, warn red, party blue, reward purple. Dark outline or shadow, no box. Clicks go through.
+- Hidden during fights; the combat screen keeps its own log.
+- Gathering shows a small popup over the player instead ("+2 🌿" floats up and fades).
+**Party frames (top-left, over the game).**
+- One small frame per player: portrait, name, HP bar, level with a thin EXP bar, and an online/offline dot. Your own frame is first and highlighted.
+- Clicking a friend's frame opens a small menu: **Duelo PvP** (moved here from the Q menu, same rules as before) and **Regalar objeto** (the existing gift menu, pre-selecting that friend).
+- Hidden during fights.
+**Help screen (H, and a "?" button in the HUD bar).** If H is already used, pick another free key and say so. One screen with:
+- Every key: WASD/arrows/click to move, E interact, Q Personaje, M map, J quests, L quest tracker, G Grimorio, H help, Esc close, and in fights 1-4, Esc back and the confirm tap.
+- The map symbols legend (move the "Mapa y teclas" box out of the Q menu into here).
+- 5-6 short lines of how to play: explore, fights and dodging, quests, Calor in Solceniza, crafting with Bruno.
+Esc or H closes it. The Q menu keeps the "Código de premio" box. Mention H in the tutorial's last step.
