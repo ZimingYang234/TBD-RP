@@ -6,7 +6,7 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 The `ground` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
-`[x]` = the file exists. Done: 283/369.
+`[x]` = the file exists. Done: 283/384.
 
 ## Sheets
 
@@ -70,6 +70,8 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **items-18** (3 columns x 3 rows): antidoto_bruma, bomba_lodo, coraza_sapo, daga_lodo, te_montana, bomba_escarcha, abrigo_yeti, pocion_sanadora, bomba_racimo
 - **enemies-7** (3 columns x 2 rows): diablillo_de_brasa, golem_de_magma, sacerdotisa_de_la_llama, gusano_de_lava, espiritu_de_humo, caballero_calcinado
 - **npcs-5** (1 columns x 1 rows): garrick
+- **nodes-1** (3 columns x 3 rows): vein_hierro, vein_cristal_azul, vein_obsidiana, vein_escarcha, vein_empty, plant_hierba, plant_flor_ceniza, plant_musgo, plant_empty
+- **elements-1** (3 columns x 2 rows): fuego, hielo, veneno, rayo, sombra, luz
 
 ## Characters (class_race)
 
@@ -171,6 +173,10 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [ ] `items/bomba_ignea.png` — Bomba ígnea — round black bomb with a live ember inside glowing through its cracks
 - [ ] `items/pocion_sanadora.png` — Poción de la Sanadora — large flask of bright pink healing potion with a leaf
 - [ ] `items/bomba_racimo.png` — Bomba de racimo — cluster of four small bombs tied together with one fuse
+- [ ] `items/antidoto_bruma.png` — Antídoto de bruma — small flask of misty blue-green antidote
+- [ ] `items/bomba_lodo.png` — Bomba de lodo — round clay bomb dripping black mud
+- [ ] `items/te_montana.png` — Té de montaña — steaming wooden mug of herbal mountain tea
+- [ ] `items/bomba_escarcha.png` — Bomba de escarcha — round frosted bomb with ice crystals growing on it
 - [x] `items/weapon_rusty.png` — Espada Oxidada — old rusty iron sword
 - [x] `items/weapon_club.png` — Garrote — heavy wooden club with nails
 - [x] `items/weapon_chipped.png` — Daga Mellada — small chipped dagger with a cloth grip
@@ -222,6 +228,9 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [ ] `items/guanteletes_de_forja.png` — Guanteletes de Forja — pair of heavy iron forge gauntlets with glowing orange knuckles
 - [ ] `items/amuleto_obsidiana.png` — Amuleto de Obsidiana — black obsidian teardrop pendant with a sharp glassy shine on an iron chain
 - [ ] `items/brasa_eterna.png` — Brasa Eterna — small ember that never goes out inside a round bronze cage pendant
+- [ ] `items/coraza_sapo.png` — Coraza de sapo ⚒ — green warty toad skin chest armor
+- [ ] `items/daga_lodo.png` — Daga de lodo ⚒ — curved dagger with a blade covered in black mud
+- [ ] `items/abrigo_yeti.png` — Abrigo de yeti ⚒ — thick white yeti fur coat with a leather belt
 - [x] `items/sanctum_key.png` — Llave del Eclipse — black key with an engraved eclipse ring
 - [ ] `items/mat_hierro.png` — Mineral de hierro — chunk of grey iron ore with rusty orange spots
 - [ ] `items/mat_cristal_azul.png` — Cristal azul — cluster of bright blue crystals
@@ -245,6 +254,12 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [ ] `items/mat_esencia.png` — Esencia de capitán — small bottle with a swirling golden captain essence
 - [ ] `items/mat_polvo.png` — Polvo de estrella — little open pouch of glittering star dust
 - [ ] `items/escama_del_dragon.png` — Escama de dragón — large ash-grey dragon scale with a glowing orange oak tree mark in its centre
+- [ ] `items/gem_rubi.png` — Rubí — cut red ruby gem
+- [ ] `items/gem_zafiro.png` — Zafiro — cut deep blue sapphire gem
+- [ ] `items/gem_esmeralda.png` — Esmeralda — cut green emerald gem
+- [ ] `items/gem_topacio.png` — Topacio — cut yellow topaz gem
+- [ ] `items/gem_onix.png` — Ónix — cut black onyx gem with a violet shine
+- [ ] `items/gem_perla.png` — Perla — round white pearl with a soft glow
 - [ ] `items/black_knight_seal.png` — Sello del Caballero Negro — round black iron seal engraved with an oak tree split in two, faint red glow
 - [ ] `items/collect_clover.png` — Trébol de la suerte — four-leaf clover with a soft golden glow
 - [ ] `items/collect_acorn.png` — Bellota dorada — shiny golden acorn with its cap
@@ -260,19 +275,6 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [ ] `items/camp_key_piece.png` — Fragmento de la Llave del Campamento — broken piece of an old rusty goblin key
 - [ ] `items/camp_key.png` — Llave del Campamento — old rusty goblin key put together from three pieces, with teeth marks
 - [ ] `items/floor_key.png` — Llave del piso — charred iron key with glowing red edges and a crown seal
-- [ ] `items/gem_rubi.png` — Rubí — cut red ruby gem
-- [ ] `items/gem_zafiro.png` — Zafiro — cut deep blue sapphire gem
-- [ ] `items/gem_esmeralda.png` — Esmeralda — cut green emerald gem
-- [ ] `items/gem_topacio.png` — Topacio — cut yellow topaz gem
-- [ ] `items/gem_onix.png` — Ónix — cut black onyx gem with a violet shine
-- [ ] `items/gem_perla.png` — Perla — round white pearl with a soft glow
-- [ ] `items/antidoto_bruma.png` — Antídoto de Bruma — small flask of misty blue-green antidote
-- [ ] `items/bomba_lodo.png` — Bomba de lodo — round clay bomb dripping black mud
-- [ ] `items/coraza_sapo.png` — Coraza de Sapo — green warty toad skin chest armor
-- [ ] `items/daga_lodo.png` — Daga de Lodo — curved dagger with a blade covered in black mud
-- [ ] `items/te_montana.png` — Té de montaña — steaming wooden mug of herbal mountain tea
-- [ ] `items/bomba_escarcha.png` — Bomba de escarcha — round frosted bomb with ice crystals growing on it
-- [ ] `items/abrigo_yeti.png` — Abrigo de Yeti — thick white yeti fur coat with a leather belt
 
 ## Skills
 
@@ -472,3 +474,24 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [ ] `critters/bird.png` — Pájaro — small blue and white songbird standing, side view facing left
 - [ ] `critters/butterfly.png` — Mariposa — orange butterfly with open wings, side view facing left
 - [ ] `critters/rabbit.png` — Conejo — small brown wild rabbit sitting, side view facing left
+
+## Gathering nodes (veins in a rock wall and plants)
+
+- [ ] `nodes/vein_hierro.png` — Veta de hierro — rust-brown iron ore chunks stuck in a grey rock wall, front view
+- [ ] `nodes/vein_cristal_azul.png` — Veta de cristal azul — glowing blue crystals growing out of a grey rock wall, front view
+- [ ] `nodes/vein_obsidiana.png` — Veta de obsidiana — shiny black obsidian shards stuck in a dark reddish rock wall, front view
+- [ ] `nodes/vein_escarcha.png` — Veta de escarcha — pale icy blue ore chunks covered in frost in a grey rock wall, front view
+- [ ] `nodes/plant_hierba.png` — Hierba curativa — green healing herb bush with small white flowers
+- [ ] `nodes/plant_flor_ceniza.png` — Flor de ceniza — ash grey plant with one bright orange-red flower
+- [ ] `nodes/plant_musgo.png` — Musgo de bruma — clump of teal glowing moss on a small stone
+- [ ] `nodes/vein_empty.png` — Veta vacía — broken grey rock wall with a few small holes and rubble, no ore, front view
+- [ ] `nodes/plant_empty.png` — Planta recogida — small cut green stems with no leaves or flowers
+
+## Elements (small icons on items)
+
+- [ ] `elements/fuego.png` — Fuego — round icon with an orange flame
+- [ ] `elements/hielo.png` — Hielo — round icon with a light blue snowflake
+- [ ] `elements/veneno.png` — Veneno — round icon with a green poison drop
+- [ ] `elements/rayo.png` — Rayo — round icon with a yellow lightning bolt
+- [ ] `elements/sombra.png` — Sombra — round icon with a purple crescent moon and dark smoke
+- [ ] `elements/luz.png` — Luz — round icon with a pale gold sun

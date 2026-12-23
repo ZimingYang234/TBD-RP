@@ -18,6 +18,7 @@ import {
 } from '@tbd/shared';
 import { ICON_COIN, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './icons';
 import { artHtml, itemBoxHtml } from './art';
+import { gearBoxHtml, modsHtml } from './itemMods';
 import { escapeHtml, statsLine } from './itemText';
 
 export interface ShopModalCallbacks {
@@ -251,7 +252,7 @@ export class ShopModal {
         const lvl = me.itemUpgrades?.[id] ?? 0;
         return `
           <div class="shop-item-row" style="border-left: 3px solid ${color}">
-            ${itemBoxHtml(id)}
+            ${gearBoxHtml(id, me.itemMods?.[id])}
             <div class="shop-item-info">
               <div class="shop-item-head">
                 <strong style="color:${color}">${escapeHtml(def.name)}${lvl > 0 ? ` +${lvl}` : ''}</strong>
@@ -260,6 +261,7 @@ export class ShopModal {
               </div>
               <div class="item-stats-line">${escapeHtml(statsLine(def, lvl))}</div>
               <div class="shop-item-desc">${escapeHtml(def.trait ?? '')}</div>
+              ${modsHtml(def, me.itemMods?.[id])}
             </div>
             <button type="button" class="btn sell-btn" data-item-id="${id}">Vender (${sellPrice(def.rarity)})</button>
           </div>`;

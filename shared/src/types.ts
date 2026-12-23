@@ -1,5 +1,5 @@
 import type { ArtRef } from './art.js';
-import type { CraftGain, Materials } from './crafting.js';
+import type { CraftGain, ElementId, GemId, ItemMods, MapNodeDef, MaterialId, Materials } from './crafting.js';
 import type { PublicSide } from './sidequests.js';
 import type { StoryBeat, StoryState } from './story.js';
 import type { DayHalf, WeatherId } from './living.js';
@@ -356,6 +356,8 @@ export interface RegionMap {
   decor?: DecorPiece[];
   /** Phase 28: villagers of this map. */
   npcs?: MapNpcDef[];
+  /** Phase 38: veins and plants to gather. */
+  nodes?: MapNodeDef[];
   /** Phase 30: the weather changes between these (none: always clear). */
   weather?: WeatherId[];
   /** Phase 35: patrols cannot enter these rectangles. */
@@ -456,6 +458,8 @@ export interface PlayerState {
   equippedAmuletId: string | null;
   /** Forge level (+1..+5) per item id. */
   itemUpgrades?: Record<string, number>;
+  /** Phase 38: element, gems and traits per item id. */
+  itemMods?: Record<string, ItemMods>;
   /** Equipped maldita items whose curse was paid off. */
   cursesLifted?: string[];
   /** Max HP currently removed by Pacto de Sangre. */
@@ -836,6 +840,8 @@ export interface SupportState {
 }
 
 export interface CombatState {
+  /** Phase 38: statuses that last 1 turn less on each player (armor elements). Set when the fight starts. */
+  resists?: Record<string, StatusKind[]>;
   id: string;
   mode: 'pve' | 'pvp';
   isBoss?: boolean;
@@ -1106,6 +1112,8 @@ export interface PublicRoomState {
   gmBoss?: GmBossMarker | null;
   /** Phase 28: where the villagers of the current map are. */
   npcs?: NpcSpot[];
+  /** Phase 38: nodes of this map already gathered, and when each one is back (server time). */
+  nodesBackAt?: Record<string, number>;
   /** Phase 29: visible enemies of the current map. */
   patrols?: PatrolSpot[];
   /** Phase 31: main story progress. `xp` = EXP of the current step, before each player's multipliers. */
@@ -1228,6 +1236,8 @@ export interface ServerToClientEvents {
   gift_received: (payload: GiftReceivedPayload) => void;
   /** Phase 37: what happened at the workshop, only for who used it. */
   workshop_result: (payload: { ok: boolean; text: string; itemId?: string }) => void;
+  /** Phase 38: somebody gathered a vein or a plant (for the animation). */
+  node_gathered: (payload: { regionId: string; nodeId: string; playerId: string; material: MaterialId; amount: number }) => void;
   combat_ended: (payload: CombatEndedPayload) => void;
   /** Phase 20: only to the player who levelled up. */
   level_up: (payload: LevelUpPayload) => void;
@@ -1327,6 +1337,11 @@ export interface ClientToServerEvents {
   craft_item: (payload: { mats: Materials }) => void;
   upgrade_item: (payload: { itemId: string; dust?: number }) => void;
   salvage_item: (payload: { itemId: string }) => void;
+  /** Phase 38 */
+  infuse_item: (payload: { itemId: string; element: ElementId }) => void;
+  socket_gem: (payload: { itemId: string; gem: GemId }) => void;
+  remove_gem: (payload: { itemId: string; index: number }) => void;
+  gather_node: (payload: { nodeId: string }) => void;
   buy_recipe: (payload: { recipeId: string }) => void;
   sell_item: (payload: { itemId: string }) => void;
   lift_curse: (payload: { slot: EquipSlot }) => void;

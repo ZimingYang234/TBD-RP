@@ -34,6 +34,7 @@ import {
   type PlayerClass,
   type PublicPlayerState,
   type PublicRoomState,
+  type MaterialId,
   type RegionMap,
   type ThemePalette,
   type TileType,
@@ -49,6 +50,7 @@ import { LivingMap } from './livingMap';
 import { MapAtlases, type MapAtlas } from './mapAtlas';
 import { MapBaker } from './mapBaker';
 import { NpcLayer, type NpcHost } from './npcLayer';
+import { NodeLayer } from './nodeLayer';
 import { QuestLayer } from './questLayer';
 import { PatrolLayer } from './patrolLayer';
 import { findPath, type Step } from './pathfinding';
@@ -139,7 +141,11 @@ export class OverworldScene extends Phaser.Scene {
   /** Phase 29: visible enemies. */
   private readonly patrols = new PatrolLayer(this, this.layerHost);
   /** Phase 32: lost things and collectibles. */
-  private readonly questThings = new QuestLayer(this, () => this.quality === 'low' || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
+  private readonly questThings = new QuestLayer(this, () => this.isCalm());
+  /** Phase 38: veins and plants, and the one my player is walking to. */
+  private readonly nodes = new NodeLayer(this, this.layerHost, () => this.isCalm());
+  private gatherTo: string | null = null;
+  private onGather: ((nodeId: string) => void) | null = null;
   /** Phase 30: day and night, weather, critters, water. */
   private readonly living = new LivingMap(this);
   /** Phase 30: signs that are only there by day or by night. */
@@ -227,11 +233,27 @@ export class OverworldScene extends Phaser.Scene {
     this.onTalk = onTalk;
   }
 
-  /** Phase 28: E or space. Returns false when no villager is in reach. */
-  public talkToNearest(): boolean {
-    const id = this.inputBlocked ? null : this.npcs.nearest();
-    if (id) this.onTalk?.(id);
-    return id !== null;
+  /** Phase 38: who sends "gather this" to the server. */
+  public setGatherHandler(onGather: (nodeId: string) => void): void {
+    this.onGather = onGather;
+  }
+
+  /** Phase 28: E or space: the villager in reach, or (Phase 38) the vein or plant. False when there is none. */
+  public interactNearest(): boolean {
+    if (this.inputBlocked) return false;
+    const npc = this.npcs.nearest();
+    const node = npc ? null : this.nodes.nearest();
+    if (npc) this.onTalk?.(npc);
+    else if (node) this.onGather?.(node);
+    return Boolean(npc ?? node);
+  }
+
+  public nodeGathered(regionId: string, nodeId: string, material: MaterialId, amount: number): void {
+    if (this.isSceneReady && this.renderedRegionId === regionId) this.nodes.gathered(nodeId, material, amount);
+  }
+
+  private isCalm(): boolean {
+    return this.quality === 'low' || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   }
 
   public moveNpcs(regionId: string, spots: NpcSpot[]): void {
@@ -305,6 +327,7 @@ export class OverworldScene extends Phaser.Scene {
       this.npcs.sync(room);
       this.patrols.sync(room.patrols ?? []);
       this.questThings.sync(room);
+      this.nodes.sync(room);
       this.syncBlueCreature(room.blueCreature ?? null);
       this.syncGmObjects(room.gmChests ?? [], room.gmBoss ?? null);
       this.spawnQuestBoards(room.map);
@@ -694,11 +717,24 @@ export class OverworldScene extends Phaser.Scene {
         }
         return;
       }
+      // Phase 38: tap a vein or a plant to gather it, walking there first
+      const node = this.nodes.at(tx, ty);
+      if (node) {
+        this.clearClickTarget();
+        if (this.nodes.isNear(node)) this.onGather?.(node);
+        else {
+          this.clickRetries = 0;
+          this.planClickPath({ x: tx, y: ty });
+          if (this.clickTarget) this.gatherTo = node;
+        }
+        return;
+      }
       // Phase 29: on a phone the first tap says who the enemy is, the second one walks there
       if (pointer.wasTouch && this.patrols.tap(pointer.worldX, pointer.worldY, this.time.now)) return;
       if (!this.isWalkableTile(tx, ty)) return;
 
       this.talkTo = null;
+      this.gatherTo = null;
       this.clickRetries = 0;
       this.planClickPath({ x: tx, y: ty });
     });
@@ -774,6 +810,7 @@ export class OverworldScene extends Phaser.Scene {
       this.npcs.sync(this.room);
       this.patrols.sync(this.room.patrols ?? []);
       this.questThings.sync(this.room);
+      this.nodes.sync(this.room);
       this.syncBlueCreature(this.room.blueCreature ?? null);
       this.syncGmObjects(this.room.gmChests ?? [], this.room.gmBoss ?? null);
       this.showRegionBanner(this.room.map.name, this.room.map.subtitle);
@@ -794,6 +831,7 @@ export class OverworldScene extends Phaser.Scene {
       this.tickBossTimers();
       this.showPatrolNames(time);
       this.showTimedSigns();
+      this.nodes.refresh();
     }
     if (this.veil || this.inputBlocked || !this.room || this.room.phase !== 'playing' || !this.onMoveRequest) {
       return;
@@ -806,6 +844,12 @@ export class OverworldScene extends Phaser.Scene {
       const id = this.talkTo;
       this.clearClickTarget();
       this.onTalk?.(id);
+      return;
+    }
+    if (this.gatherTo && this.nodes.isNear(this.gatherTo) && this.predictedSteps.length === 0) {
+      const id = this.gatherTo;
+      this.clearClickTarget();
+      if (this.nodes.isFull(id)) this.onGather?.(id);
       return;
     }
     if (time - this.lastMoveSentAt < MOVE_COOLDOWN_MS || this.mustWaitForServer()) return;
@@ -853,6 +897,7 @@ export class OverworldScene extends Phaser.Scene {
 
   private clearClickTarget(): void {
     this.talkTo = null;
+    this.gatherTo = null;
     this.clickTarget = null;
     this.clickPath = [];
     this.clickMarker?.setVisible(false);
@@ -964,6 +1009,7 @@ export class OverworldScene extends Phaser.Scene {
     this.npcs.clear();
     this.patrols.clear();
     this.questThings.clear();
+    this.nodes.clear();
     for (const el of this.domPortalEls) {
       el.remove();
     }
@@ -1192,6 +1238,7 @@ export class OverworldScene extends Phaser.Scene {
     this.npcs.sync(this.room);
     this.patrols.sync(this.room.patrols ?? []);
     this.questThings.sync(this.room);
+    this.nodes.sync(this.room);
     this.updateCameraBounds();
     this.refreshDomLabels();
   }
@@ -1878,6 +1925,7 @@ export class OverworldScene extends Phaser.Scene {
     if (playerId === this.myPlayerId) {
       this.npcs.setMe(bundle.tileX, bundle.tileY);
       this.questThings.setMe(bundle.tileX, bundle.tileY);
+      this.nodes.setMe(bundle.tileX, bundle.tileY);
       this.preloadNextMap(bundle.tileX, bundle.tileY);
     }
     bundle.container.setDepth(sortDepth(bundle.tileY, playerId === this.myPlayerId ? SORT_ORDER.me : SORT_ORDER.friend));

@@ -4,6 +4,8 @@
  */
 import {
   CRAFT,
+  ELEMENTS,
+  ENCHANT,
   DEFEND_DAMAGE_MULT,
   DODGE_PERFECT_PCT,
   ELF_DODGE_PCT,
@@ -18,10 +20,16 @@ import {
   ITEMS_BY_ID,
   STATUS_TURNS,
   TALENT,
+  STATUS_DEFS,
+  STATUS_TUNING,
   TRAIT,
+  armorElements,
+  modStats,
+  weaponElements,
   type CombatEnemy,
   type CombatState,
   type CombatStatus,
+  type GearStat,
   type ItemSetId,
   type PlayerState,
   type StatusKind,
@@ -60,6 +68,22 @@ function has(p: PlayerState, itemId: string): boolean {
   return power(p, itemId) > 0;
 }
 
+/** Phase 38: one number of the traits (✦) and amulet gems of everything the player wears. */
+export function gearStat(p: PlayerState, stat: GearStat): number {
+  return equippedIds(p).reduce((sum, id) => sum + (modStats(ITEMS_BY_ID[id]?.kind ?? '', p.itemMods?.[id])[stat] ?? 0), 0);
+}
+
+function armorResists(p: PlayerState): ReturnType<typeof armorElements> {
+  return p.equippedArmorId ? armorElements(p.itemMods?.[p.equippedArmorId]) : [];
+}
+
+/** Phase 38: statuses that last less on each player, for combat.resists. */
+export function resistsOf(players: PlayerState[]): Record<string, StatusKind[]> {
+  return Object.fromEntries(
+    players.map((p) => [p.id, [...new Set([...armorResists(p).flatMap((e) => ELEMENTS[e].resists), ...(has(p, 'coraza_sapo') ? (['poison'] as const) : [])])]])
+  );
+}
+
 /** Pieces of a set the player wears (0-3). */
 export function setPieces(p: PlayerState, set: ItemSetId): number {
   return equippedIds(p).filter((id) => ITEMS_BY_ID[id]?.set === set).length;
@@ -91,7 +115,7 @@ export function groundProof(p: PlayerState): boolean {
 
 /** Capa Ignífuga: how fast the Calor goes up. */
 export function heatRate(p: PlayerState): number {
-  return 1 - (1 - TRAIT.fireproofHeat) * power(p, 'capa_ignifuga');
+  return (1 - (1 - TRAIT.fireproofHeat) * power(p, 'capa_ignifuga')) * (armorResists(p).includes('fuego') ? ENCHANT.fireHeat : 1);
 }
 
 /** A burn/poison applied by this player (Corazón de Ceniza doubles their burns). */
@@ -101,6 +125,12 @@ export function makeStatus(p: PlayerState | null, kind: StatusKind): CombatStatu
   if (p) status.sourceId = p.id;
   if (p && kind === 'burn' && has(p, 'amulet_ash_heart')) status.mult = TRAIT.ashBurnMult;
   return status;
+}
+
+/** Phase 38: a status put by a hit, with its usual turns. */
+export function hitStatus(p: PlayerState, kind: StatusKind, turns?: number): CombatStatus {
+  if (kind === 'burn' || kind === 'poison') return makeStatus(p, kind);
+  return { kind, sourceId: p.id, turns: turns ?? (kind === 'slow' ? STATUS_TUNING.slowTurns : kind === 'weak' ? STATUS_TUNING.weakTurns : 1) };
 }
 
 function applyToEnemy(world: TraitWorld, enemy: CombatEnemy, status: CombatStatus): void {
@@ -115,9 +145,14 @@ function applyToPlayer(world: TraitWorld, target: PlayerState, status: CombatSta
 // Passive numbers used outside combat hooks
 // ---------------------------------------------------------------------------
 
-/** Gold multiplier (Bolsa Rota). */
+/** Gold multiplier (Bolsa Rota, traits and gems). */
 export function goldMult(p: PlayerState): number {
-  return 1 + TRAIT.pursesGold * power(p, 'amulet_purse');
+  return 1 + TRAIT.pursesGold * power(p, 'amulet_purse') + gearStat(p, 'gold');
+}
+
+/** Phase 38: every heal of this player (traits and gems). onHeal already counts it. */
+export function healMult(p: PlayerState): number {
+  return 1 + gearStat(p, 'heal');
 }
 
 /** Potion heal (Frasco Eterno). */
@@ -170,7 +205,7 @@ export function onHeal(world: TraitWorld, p: PlayerState, amount: number, share 
   // Phase 4: Maldito elites halve healing
   const cursed = (world.combat?.playerStatuses?.[p.id] ?? []).some((s) => s.kind === 'cursed');
   const before = p.hp;
-  p.hp = Math.min(p.maxHp, p.hp + Math.max(cursed ? 1 : 0, Math.round(amount * (cursed ? ELITE_CURSE_HEAL_MULT : 1))));
+  p.hp = Math.min(p.maxHp, p.hp + Math.max(cursed ? 1 : 0, Math.round(amount * healMult(p) * (cursed ? ELITE_CURSE_HEAL_MULT : 1))));
   const gained = p.hp - before;
   if (share && has(p, 'amulet_bond') && gained > 0) {
     const part = Math.max(1, Math.round(gained * TRAIT.bondShare * power(p, 'amulet_bond')));
@@ -204,6 +239,8 @@ export interface AttackTarget {
   hp: number;
   maxHp: number;
   isBoss: boolean;
+  /** Phase 38: elite, mini boss or captain. */
+  elite?: boolean;
   burning: boolean;
   /** Phase 36: has an Escudo up (Guanteletes de Forja). */
   shielded?: boolean;
@@ -232,7 +269,12 @@ export function onAttack(
   bonus += rb.bonus;
   notes.push(...rb.notes);
 
-  bonus += TRAIT.rustyDmg * power(p, 'weapon_rusty');
+  // Phase 38: traits of upgraded items
+  if (target?.elite) bonus += gearStat(p, 'elite');
+  if (target?.isBoss) bonus += gearStat(p, 'boss');
+  if (target && target.hp < target.maxHp * ENCHANT.finishBelow) bonus += gearStat(p, 'finish');
+
+  bonus += TRAIT.rustyDmg * power(p, 'weapon_rusty') + TRAIT.mudDmg * power(p, 'daga_lodo');
   if (has(p, 'weapon_club') && target && target.hp >= target.maxHp) {
     bonus += TRAIT.clubFullHpDmg * power(p, 'weapon_club');
     notes.push('Garrote');
@@ -338,6 +380,12 @@ export function onAttackLanded(
     else if (rival && rival.hp > 0 && (kind === 'burn' || kind === 'poison')) applyToPlayer(world, rival, status);
   };
 
+  /** Phase 38: any status, on enemies and rivals. */
+  const inflictAny = (kind: StatusKind, note: string): void => {
+    const target = enemy && enemy.hp > 0 ? enemy : !enemy && rival && rival.hp > 0 ? rival : null;
+    if (target && statuses.apply(world.combat, target.id, hitStatus(p, kind))) notes.push(note);
+  };
+
   if (chance(TRAIT.chippedPoison * power(p, 'weapon_chipped'))) {
     inflict('poison');
     notes.push('+Veneno');
@@ -353,6 +401,23 @@ export function onAttackLanded(
   if (has(p, 'weapon_bloody') && damage > 0) {
     const g = onHeal(world, p, Math.max(1, Math.round(damage * TRAIT.bloodySteal * power(p, 'weapon_bloody'))));
     if (g > 0) notes.push(`Robo de vida +${g}`);
+  }
+  if (chance(TRAIT.mudWeak * power(p, 'daga_lodo'))) inflictAny('weak', '+Débil');
+  // Phase 38: element and gems of the weapon, and life steal of a trait
+  const steal = gearStat(p, 'steal');
+  if (steal > 0 && damage > 0) {
+    const g = onHeal(world, p, Math.max(1, Math.round(damage * steal)));
+    if (g > 0) notes.push(`✦ Robo de vida +${g}`);
+  }
+  for (const el of p.equippedWeaponId && damage > 0 ? weaponElements(p.itemMods?.[p.equippedWeaponId]) : []) {
+    for (const proc of el.procs) {
+      const control = enemy?.isBoss && (proc.kind === 'stun' || proc.kind === 'frozen') ? ENCHANT.bossControl : 1;
+      if (chance(proc.chance * control)) inflictAny(proc.kind, `${ELEMENTS[el.element].emoji} ${STATUS_DEFS[proc.kind].name}`);
+    }
+    if (el.heal > 0) {
+      const g = onHeal(world, p, Math.max(1, Math.round(damage * el.heal)));
+      if (g > 0) notes.push(`${ELEMENTS[el.element].emoji} Luz +${g}`);
+    }
   }
   if (has(p, 'weapon_sister')) s.sisterReady = power(p, 'weapon_sister');
   // Phase 9: Berserker heals 10% of the damage dealt while under 30% HP
@@ -464,6 +529,8 @@ export function onHitTaken(
     dmg *= 1 - cut;
     notes.push(`Escudo de Madera -${Math.round(cut * 100)}%`);
   }
+  if (firstHit) dmg *= 1 - gearStat(victim, 'first');
+  dmg *= 1 - gearStat(victim, 'cut');
   if (has(victim, 'armor_damned')) dmg *= 1 - TRAIT.damnedCut;
   if (s.whistleGuard) {
     const cut = TRAIT.whistleCut * s.whistleGuard;
@@ -528,6 +595,13 @@ export function onHitTaken(
       if (attacker.enemy) attacker.enemy.hp = Math.max(0, attacker.enemy.hp - back);
       else if (attacker.player) attacker.player.hp = Math.max(1, attacker.player.hp - back);
       notes.push(`Espinas ${back}`);
+    }
+    const spikes = gearStat(victim, 'thorns');
+    if (spikes > 0) {
+      const back = Math.max(1, Math.round(dmg * spikes));
+      if (attacker.enemy) attacker.enemy.hp = Math.max(0, attacker.enemy.hp - back);
+      else if (attacker.player) attacker.player.hp = Math.max(1, attacker.player.hp - back);
+      notes.push(`✦ Espinas ${back}`);
     }
     // Phase 9: Provocar solo, return 30% of the damage taken. Phase 24: talents that give damage back (the best one counts)
     const soloTaunt = Boolean(taunter && taunter.id === victim.id && world.players.length === 1 && attacker.enemy);

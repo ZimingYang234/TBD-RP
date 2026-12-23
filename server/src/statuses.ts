@@ -4,6 +4,7 @@ import {
   STATUS_DEFS,
   STATUS_DOT_PCT,
   STATUS_TUNING,
+  ENCHANT,
   losesTurn,
   type CombatEnemy,
   type CombatState,
@@ -57,8 +58,14 @@ export function apply(combat: CombatState, id: string, status: CombatStatus): bo
   if (status.kind === 'stun' || status.kind === 'frozen') {
     if ((combat.lostTurnIds ?? []).includes(id) || losesTurn(cur)) return false;
   }
+  let turns = Math.max(1, Math.min(def.maxTurns, status.turns));
+  // Phase 38: 1 turn less for who resists it. Aturdido and Congelado only last 1, so those are avoided by chance
+  if (combat.resists?.[id]?.includes(status.kind)) {
+    if (status.kind === 'stun' || status.kind === 'frozen' ? Math.random() < ENCHANT.resistLostTurn : turns === 1) return false;
+    turns = Math.max(1, turns - 1);
+  }
   const old = cur.find((s) => s.kind === status.kind);
-  const next: CombatStatus = { ...status, turns: Math.max(1, Math.min(def.maxTurns, status.turns)) };
+  const next: CombatStatus = { ...status, turns };
   // A new Escudo never lowers the one already up
   if (status.kind === 'shield' && old) next.amount = Math.max(old.amount ?? 0, status.amount ?? 0);
   if (def.counts === 'end' && combat.turnOrder[combat.turnIndex]?.id === id) next.fresh = true;

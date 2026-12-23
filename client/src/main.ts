@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import {
+  MATERIALS,
   BOSS_ARENA_DEFAULT_HP,
   BOSS_KEY_BY_REGION,
   DUNGEON_FLOORS,
@@ -260,7 +261,7 @@ window.addEventListener('keydown', (e) => {
   guideModal.toggle(currentRoom, myPlayerId);
 });
 
-// Phase 28: E or space talks to the villager next to me
+// Phase 28: E or space talks to the villager next to me (Phase 38: or gathers)
 window.addEventListener('keydown', (e) => {
   if ((e.key.toLowerCase() !== 'e' && e.key !== ' ') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target as HTMLElement | null;
@@ -269,7 +270,7 @@ window.addEventListener('keydown', (e) => {
   // Space also presses the focused button: leave it alone inside the Grimorio
   if (e.key === ' ' && guideModal.isOpen()) return;
   // ...and do not press the last HUD button clicked when it talks to a villager
-  if (overworldScene?.talkToNearest()) e.preventDefault();
+  if (overworldScene?.interactNearest()) e.preventDefault();
 });
 
 // Phase 19: secret game master panel (Ctrl+Shift+G, or 5 quick taps on the room code)
@@ -472,6 +473,15 @@ const workshopModal = new WorkshopModal({
   },
   onBuyRecipe: (recipeId) => {
     socket.emit('buy_recipe', { recipeId });
+  },
+  onInfuse: (itemId, element) => {
+    socket.emit('infuse_item', { itemId, element });
+  },
+  onSocketGem: (itemId, gem) => {
+    socket.emit('socket_gem', { itemId, gem });
+  },
+  onRemoveGem: (itemId, index) => {
+    socket.emit('remove_gem', { itemId, index });
   },
   onLiftCurse: (slot) => {
     socket.emit('lift_curse', { slot });
@@ -1072,6 +1082,7 @@ function renderGameShell(room: PublicRoomState): void {
         overworldScene = created.scene;
         overworldScene.setSlowHandler(lowerQuality);
         overworldScene.setTalkHandler((npcId) => socket.emit('talk_npc', { npcId }));
+        overworldScene.setGatherHandler((nodeId) => socket.emit('gather_node', { nodeId }));
         if (myPlayerId) {
           overworldScene.configure(currentRoom, myPlayerId, requestMove);
         }
@@ -1780,6 +1791,11 @@ function showGiftCard(gift: GiftReceivedPayload): void {
     el.remove();
   });
 }
+
+socket.on('node_gathered', ({ regionId, nodeId, playerId, material, amount }) => {
+  overworldScene?.nodeGathered(regionId, nodeId, material, amount);
+  if (playerId === myPlayerId) addLog(`${MATERIALS[material].emoji} Recoges ${amount} ${MATERIALS[material].name}.`);
+});
 
 socket.on('workshop_result', (result) => {
   workshopModal.setResult(result);

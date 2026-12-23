@@ -42,6 +42,7 @@ import {
   WEAKNESS_DMG_BONUS,
   WEAKNESS_KINDS,
   WEAKNESS_LABELS,
+  STATUS_DEFS,
   STATUS_TUNING,
   combatGroupUnlocked,
   damageReduction,
@@ -413,7 +414,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
   // Objetos
   const potionsLeft = (combat.potionsLeftByPlayer[me.id] ?? 0) + (me.inventory?.potion ?? 0);
   if (potionsLeft > 0) {
-    const heal = Math.min(me.maxHp - me.hp, traits.potionAmount(me, potionHeal(me.maxHp)));
+    const heal = Math.min(me.maxHp - me.hp, Math.round(traits.potionAmount(me, potionHeal(me.maxHp)) * traits.healMult(me)));
     put('potion', '_', { short: `Cura ~${Math.max(0, heal)}`, detail: `Bebes una poción: recuperas el 30% de tu vida. Te quedan ${potionsLeft}.` });
   }
   if ((me.inventory?.bomb ?? 0) > 0) {
@@ -437,7 +438,10 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
         put(act, '_', { short: `~${total} entre todos`, detail: text });
       } else for (const t of targets) put(act, t.id, dmgPreview(estimateHit(ctx, raw, t, act).dmg, t, false, text));
     } else if (item.heal) {
-      put(act, '_', { short: `Cura ~${Math.max(0, Math.min(me.maxHp - me.hp, traits.potionAmount(me, Math.round(me.maxHp * item.heal))))}`, detail: text });
+      put(act, '_', { short: `Cura ~${Math.max(0, Math.min(me.maxHp - me.hp, Math.round(traits.potionAmount(me, Math.round(me.maxHp * item.heal)) * traits.healMult(me))))}`, detail: text });
+    } else {
+      const cures = item.cures?.map((k) => STATUS_DEFS[k].name).join(' y ');
+      put(act, '_', { short: cures ? `Quita ${cures}` : `${STATUS_DEFS[item.status!].name} a todos`, detail: text });
     }
   }
 

@@ -3,10 +3,15 @@
  * roomManager checks who can do it and where; the numbers are in shared/src/crafting.ts.
  */
 import {
+  BOSS_GEM,
   BOSS_MATERIAL,
+  CAPTAIN_GEM,
   CAPTAIN_MATERIAL,
   CRAFT,
+  ENCHANT,
+  ENEMY_GEM,
   ENEMY_MATERIALS,
+  GEAR_TRAITS,
   EXCLUSIVE_BY_REGION,
   ITEMS_BY_ID,
   LEGENDARY_BY_REGION,
@@ -15,15 +20,18 @@ import {
   OTHER_ENEMY_MATERIAL,
   RECIPES,
   RECIPES_BY_ID,
+  NODE_AMOUNT,
   SALVAGE_BASIC,
   SALVAGE_COUNT,
   areaHub,
   baseItemId,
   enemyArt,
   materialEntries,
+  traitCount,
   worldMaterials,
   type CombatEnemy,
   type CraftGain,
+  type GemId,
   type ItemRarity,
   type MaterialId,
   type Materials,
@@ -31,6 +39,7 @@ import {
   type Recipe,
   type RecipeSource,
 } from '@tbd/shared';
+import { gearStat } from './traits.js';
 
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
 const between = ([min, max]: readonly number[]): number => min + Math.floor(Math.random() * (max - min + 1));
@@ -81,21 +90,30 @@ function ofWorld(hub: string, rarities?: ItemRarity[]): MaterialId[] {
   return good.length ? good : mine;
 }
 
+const GEMS = MATERIAL_LIST.flatMap((m) => (m.gem ? [m.id as GemId] : []));
+
+function maybeGem(p: PlayerState, gain: CraftGain, gem: GemId, chance: number): void {
+  if (Math.random() < chance) give(p, gain, gem);
+}
+
 /** Materials and blueprints of a won fight, for one player. */
 export function fightGain(p: PlayerState, fight: { enemies: CombatEnemy[]; region: string; captainOf?: string; boss?: boolean }): CraftGain {
   const gain = emptyGain();
   const hub = areaHub(fight.region);
+  const luck = 1 + gearStat(p, 'mats');
   for (const e of fight.enemies) {
     if (e.summoned || e.captainOf || e.isBoss) continue;
     const id = enemyArt(e.name).id;
     const own = ENEMY_MATERIALS[id] ?? [OTHER_ENEMY_MATERIAL];
     let got: MaterialId | null = null;
     for (const [mat, chance] of own) {
-      if (Math.random() >= chance) continue;
+      if (Math.random() >= chance * luck) continue;
       give(p, gain, mat);
       got = mat;
     }
     if (e.elite || e.miniBoss) give(p, gain, got ?? own[0][0]);
+    const gem = ENEMY_GEM[id];
+    if (gem) maybeGem(p, gain, gem[0], gem[1] * luck);
     if (Math.random() < CRAFT.enemyPlan) learnFrom(p, gain, (s) => s.type === 'enemy' && s.enemy === id);
   }
   if (fight.captainOf) {
@@ -105,6 +123,7 @@ export function fightGain(p: PlayerState, fight: { enemies: CombatEnemy[]; regio
     if (own) give(p, gain, own);
     for (let i = own ? 1 : 0; i < n; i++) give(p, gain, pick(ofWorld(hub)));
     give(p, gain, 'esencia', between(CRAFT.captainEssence));
+    maybeGem(p, gain, CAPTAIN_GEM[map] ?? pick(GEMS), CAPTAIN_GEM[map] ? ENCHANT.captainGem : ENCHANT.otherCaptainGem);
     // Every blueprint of this captain is known: one more material
     if (!learnFrom(p, gain, (s) => s.type === 'captain' && s.map === map)) give(p, gain, pick(ofWorld(hub)));
   }
@@ -113,6 +132,8 @@ export function fightGain(p: PlayerState, fight: { enemies: CombatEnemy[]; regio
     if (own) give(p, gain, own);
     for (let i = own ? 1 : 0; i < CRAFT.bossMats; i++) give(p, gain, pick(ofWorld(hub, RARE)));
     give(p, gain, 'polvo', CRAFT.bossDust);
+    const [gem, chance] = BOSS_GEM[hub] ?? [pick(GEMS), ENCHANT.captainGem];
+    maybeGem(p, gain, gem, chance);
   }
   return gain;
 }
@@ -129,6 +150,7 @@ export function chestGain(p: PlayerState, map: string, rarity: ItemRarity): Craf
 export function secretGain(p: PlayerState, map: string): CraftGain {
   const gain = emptyGain();
   for (let i = 0; i < CRAFT.secretMats; i++) give(p, gain, pick(ofWorld(areaHub(map))));
+  maybeGem(p, gain, 'gem_perla', ENCHANT.secretGem);
   return gain;
 }
 
@@ -137,6 +159,7 @@ export function jackpotGain(p: PlayerState, hub: string): CraftGain {
   const gain = emptyGain();
   for (let i = 0; i < CRAFT.jackpotMats; i++) give(p, gain, pick(ofWorld(hub, ['raro'])));
   give(p, gain, 'polvo', CRAFT.jackpotDust);
+  maybeGem(p, gain, 'gem_perla', ENCHANT.jackpotGem);
   return gain;
 }
 
@@ -171,7 +194,32 @@ export function salvage(p: PlayerState, itemId: string, hub: string): CraftGain 
   }
   for (; n > 0; n--) give(p, gain, pick(SALVAGE_BASIC[def.kind] ?? ['hierro']));
   if (def.rarity === 'legendario') give(p, gain, 'polvo');
+  maybeGem(p, gain, def.rarity === 'legendario' ? 'gem_perla' : pick(GEMS), ENCHANT.salvageGem[def.rarity] ?? 0);
   return gain;
+}
+
+/** Phase 38: one vein or plant. */
+export function gather(p: PlayerState, kind: MaterialId): number {
+  const n = between(NODE_AMOUNT);
+  give(p, emptyGain(), kind, n);
+  return n;
+}
+
+/** Phase 38: gives an item the traits (✦) its upgrade level must have. Returns the new ones. */
+export function rollTraits(p: PlayerState, itemId: string): string[] {
+  const def = ITEMS_BY_ID[itemId];
+  const mine = p.itemMods?.[itemId]?.traits ?? [];
+  const added: string[] = [];
+  while (def && mine.length + added.length < traitCount(p.itemUpgrades?.[itemId] ?? 0)) {
+    const left = GEAR_TRAITS.filter((t) => t.kind === def.kind && !mine.includes(t.id) && !added.includes(t.id));
+    if (left.length === 0) break;
+    added.push(pick(left).id);
+  }
+  if (added.length) {
+    p.itemMods = p.itemMods ?? {};
+    p.itemMods[itemId] = { ...p.itemMods[itemId], traits: [...mine, ...added] };
+  }
+  return added;
 }
 
 /** "⛏️ 2 Mineral de hierro, 📘 Plano: Garrote" for a line of text. */

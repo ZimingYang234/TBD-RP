@@ -5202,3 +5202,21 @@ body:has(.bt-prep) .hint-card { display: none; }
   .ws-table { order: -1; }
   .ws-slot { min-height: 96px; }
 }
+
+/* Phase 38: elements, gems and traits */
+.mod-line { display: flex; align-items: center; gap: 4px; margin-top: 3px; font-size: 0.78rem; line-height: 1.25; color: #dbe4f5; }
+.mod-line .art-img { width: 18px; height: 18px; }
+.mod-trait { color: #fcd34d; }
+.el-box { position: relative; display: inline-flex; }
+.el-badge { position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--el); background: #0b0e17; font-size: 0.68rem; line-height: 1; }
+.el-badge .art-img { width: 14px; height: 14px; }
+.ws-tabs { display: flex; gap: 6px; }
+.ws-tabs .btn { flex: 1 1 auto; padding-inline: 6px; white-space: nowrap; }
+.ws-elements { display: grid; gap: 5px; }
+.ws-element { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border); border-left: 3px solid var(--el); background: var(--panel-alt); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ws-element:not(:disabled):hover, .ws-element.active, .ws-cell.active, .ws-gem.active { border-color: var(--accent); }
+.ws-element.has { cursor: default; background: color-mix(in srgb, var(--el) 14%, var(--panel-alt)); }
+.ws-element strong { color: var(--el); }
+.ws-element-pic { width: 26px; font-size: 1.25rem; text-align: center; }
+.ws-element-pic .art-img { width: 26px; height: 26px; }
+.ws-gem { cursor: pointer; }

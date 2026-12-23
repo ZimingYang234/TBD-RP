@@ -24,6 +24,9 @@ import {
   STORY_NPCS,
   COLLECTIBLE_SETS,
   MAX_COLLECTIBLES,
+  MAX_NODES,
+  NODE_KINDS,
+  MATERIALS,
   NPC_ROLES,
   SIDE_NPCS,
   WEATHERS,
@@ -1392,6 +1395,7 @@ const MAP_CONTENT: Record<string, MapContent> = {};
     region.secrets = content.secrets;
     if (content.decor.length) region.decor = content.decor;
     else delete region.decor;
+    if (content.nodes.length) region.nodes = content.nodes;
     if (content.weather.length) region.weather = content.weather;
     if (content.safeZones.length) region.safeZones = content.safeZones;
     if (content.npcs.length) region.npcs = content.npcs.map(({ lines: _lines, ...npc }) => npc);
@@ -1469,6 +1473,7 @@ export function editorSnapshot() {
         npcs: c.npcs,
         patrols: c.patrols,
         collectibles: c.collectibles,
+        nodes: c.nodes,
         weather: c.weather,
         safeZones: c.safeZones,
         fromFile: c.fromFile,
@@ -1498,10 +1503,11 @@ export function editorSnapshot() {
     keyPieces: Object.values(AREA_KEYS).flatMap((k) => k.pieces.map((p) => ({ id: p.id, area: p.area }))),
     chestRarities: CHEST_RARITIES,
     switchTiles: SWITCH_TILES,
-    limits: { maxRoaming: MAX_ROAMING, maxElitePct: MAX_ELITE_PCT, maxDecor: MAX_DECOR, maxNpcs: MAX_NPCS, maxPatrols: MAX_PATROLS, maxPatrolRoute: MAX_PATROL_ROUTE, maxSafeZones: MAX_SAFE_ZONES, maxCollectibles: MAX_COLLECTIBLES, interiorMin: INTERIOR_MIN_SIDE, interiorMax: INTERIOR_MAX_SIDE },
+    limits: { maxRoaming: MAX_ROAMING, maxElitePct: MAX_ELITE_PCT, maxDecor: MAX_DECOR, maxNpcs: MAX_NPCS, maxPatrols: MAX_PATROLS, maxPatrolRoute: MAX_PATROL_ROUTE, maxSafeZones: MAX_SAFE_ZONES, maxCollectibles: MAX_COLLECTIBLES, maxNodes: MAX_NODES, interiorMin: INTERIOR_MIN_SIDE, interiorMax: INTERIOR_MAX_SIDE },
     enemyEmojis: Object.fromEntries([...ENEMY_TEMPLATES.keys()].map((n) => [n, enemyEmoji(n)])),
     npcRoles: NPC_ROLES,
     collectibleSets: Object.fromEntries(Object.entries(COLLECTIBLE_SETS).map(([id, s]) => [id, { name: s.name, emoji: s.thing.emoji }])),
+    nodeKinds: Object.fromEntries(Object.entries(NODE_KINDS).map(([id, k]) => [id, { name: k.name, ore: k.ore, emoji: MATERIALS[id].emoji }])),
     weathers: WEATHERS,
     npcPics: NPC_PICS,
     interiorSize: { w: INTERIOR_WIDTH, h: INTERIOR_HEIGHT },
