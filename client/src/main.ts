@@ -1227,6 +1227,9 @@ function renderApp(): void {
     return;
   }
 
+  // The map engine is big: it downloads while the group waits, so the game opens at once
+  if (currentRoom) void import('./game/phaserGame').catch(() => undefined);
+
   eventModal.clearOutcome();
   eventModal.hide();
   combatModal.clearOutcome();

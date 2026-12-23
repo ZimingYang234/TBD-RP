@@ -143,7 +143,7 @@ export class NodeLayer {
       if (!s.body.active || (s.full === true) !== full) return;
       const size = TILE_SIZE * (hasOwn ? NODE_SIZE : MATERIAL_SIZE);
       if (img) {
-        const key = `node-${ref.id}`;
+        const key = `art-${ref.type}-${ref.id}`;
         if (!this.scene.textures.exists(key)) this.scene.textures.addImage(key, img);
         s.body.add(this.scene.add.image(0, 0, key).setScale(size / ART_SIZE).setAlpha(full || hasOwn ? 1 : EMPTY_ALPHA));
       } else {

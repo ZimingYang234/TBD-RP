@@ -1,7 +1,7 @@
 // Phase 28: villagers of the map (picture or emoji, name on top).
 import Phaser from 'phaser';
 import { ART_SIZE, TILE_SIZE, isNextTo, markedNpcs, npcEmoji, sideMarks, type MapNpcDef, type NpcSpot, type PublicRoomState } from '@tbd/shared';
-import { artUrl, hasArt } from '../ui/art';
+import { withTexture } from './pictures';
 import { SORT_ORDER, sortDepth } from './decorLayer';
 
 /** They walk slowly: one square takes this long. */
@@ -145,25 +145,11 @@ export class NpcLayer {
 
   /** The PNG takes the place of the emoji when there is one. */
   private loadPicture(def: MapNpcDef, body: Phaser.GameObjects.Container): void {
-    if (!hasArt({ type: 'npcs', id: def.pic })) return;
-    const key = `npc-${def.pic}`;
-    const show = (): void => {
+    withTexture(this.scene, { type: 'npcs', id: def.pic }, (key) => {
       if (!body.active) return;
       body.removeAll(true);
       body.add(this.scene.add.image(0, TILE_SIZE * 0.45, key).setOrigin(0.5, 1).setScale((TILE_SIZE * NPC_SIZE) / ART_SIZE));
-    };
-    if (this.scene.textures.exists(key)) {
-      show();
-      return;
-    }
-    const img = new Image();
-    img.onload = () => {
-      // The game may have been closed while the picture was loading
-      if (!this.scene.textures || !img.naturalWidth) return;
-      if (!this.scene.textures.exists(key)) this.scene.textures.addImage(key, img);
-      show();
-    };
-    img.src = artUrl('npcs', def.pic);
+    });
   }
 
   private placeLabel(s: NpcSprite): void {

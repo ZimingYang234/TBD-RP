@@ -104,6 +104,8 @@ app.get('/editor/api/maps', editorAuth, (_req, res) => {
 
 const clientDistPath = path.resolve(__dirname, '../../client/dist');
 if (fs.existsSync(clientDistPath)) {
+  // The name of these files changes with each build: the browser never has to ask for them again
+  app.use('/assets', express.static(path.join(clientDistPath, 'assets'), { immutable: true, maxAge: '1y' }));
   app.use(express.static(clientDistPath));
   // Phase 25: a missing picture is a 404, not the game page (the client then shows the emoji)
   app.use('/art', (_req, res) => {
@@ -125,6 +127,8 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(server, {
   allowUpgrades: true,
   pingTimeout: 45_000,
   pingInterval: 20_000,
+  // A whole room is about 60 KB of text, sent at each turn of a fight: big messages travel compressed
+  perMessageDeflate: { threshold: 4096, serverNoContextTakeover: true, clientNoContextTakeover: true },
 });
 
 const roomManager = new RoomManager(DATA_DIR);
