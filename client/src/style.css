@@ -2583,7 +2583,7 @@ body:has(.dialogue-box) .map-npc-hint {
 
 /* ---- Phase 2: items ---- */
 .equip-grid.equip-grid-3 {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 @media (max-width: 640px) {
   .equip-grid.equip-grid-3 {
@@ -5154,7 +5154,7 @@ body:has(.bt-prep) .hint-card { display: none; }
 .ws-step { display: inline-flex; gap: 4px; margin-top: auto; }
 .ws-step .btn-sm { min-width: 28px; padding: 3px 7px; }
 .ws-preview { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--rar); }
-.ws-preview strong { color: var(--rar); }
+.ws-preview > div > strong { color: var(--rar); }
 .ws-next { display: flex; flex-direction: column; gap: 2px; font-size: 0.86rem; color: var(--muted); }
 .ws-next strong { color: var(--text); }
 .ws-dust { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 0.82rem; }
@@ -5326,8 +5326,9 @@ body:has(.bt-prep) .hint-card { display: none; }
 .cm-box .log-box { height: 150px; flex: none; background: var(--panel); }
 .cm-note, .cm-keys { margin: 6px 0 0; font-size: 0.78rem; line-height: 1.4; color: var(--muted); }
 .cm-stats .stat-bars { gap: 10px; }
-.cm-stats .sb-row { grid-template-columns: 1fr auto; gap: 3px 8px; font-size: 0.84rem; }
-.cm-stats .sb-bar { grid-row: 2; grid-column: 1 / -1; height: 9px; }
+.cm-stats .sb-row, .equip-box .sb-row { grid-template-columns: 1fr auto; gap: 3px 8px; }
+.cm-stats .sb-row { font-size: 0.84rem; }
+.cm-stats .sb-bar, .equip-box .sb-bar { grid-row: 2; grid-column: 1 / -1; height: 9px; }
 .cm-sets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .cm-doll { display: grid; grid-template-columns: 1fr minmax(130px, 1.1fr) 1fr; gap: 10px; align-items: center; }
 .cm-portrait { display: grid; place-items: center; font-size: 5rem; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.6)); }
@@ -5348,7 +5349,7 @@ body:has(.bt-prep) .hint-card { display: none; }
 .cm-picker { display: grid; gap: 7px; margin-top: 12px; max-height: 330px; overflow-y: auto; }
 .cm-option { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-left: 3px solid var(--rar); border-radius: 8px; background: var(--panel-alt); }
 .cm-option-text { flex: 1; min-width: 0; font-size: 0.85rem; }
-.cm-option-text strong { color: var(--rar); }
+.cm-option-text > strong { color: var(--rar); }
 .cm-option .art-img.art-fill { width: 40px; height: 40px; }
 .cm-wide { width: 100%; }
 .cm-skills { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
