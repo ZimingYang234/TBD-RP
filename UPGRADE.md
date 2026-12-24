@@ -517,3 +517,13 @@ Do this after Phase 40-42 are on `main`.
 - The map symbols legend (move the "Mapa y teclas" box out of the Q menu into here).
 - 5-6 short lines of how to play: explore, fights and dodging, quests, Calor in Solceniza, crafting with Bruno.
 Esc or H closes it. The Q menu keeps the "Código de premio" box. Mention H in the tutorial's last step.
+
+## BRANCH RULE UNTIL LAUNCH
+Until the user launches the big update, every phase is done on the branch `gran-actualizacion` and pushed there, never to `main` (main is the live game at Phase 34). Prompt form: `git fetch origin && git checkout gran-actualizacion && git pull origin gran-actualizacion. Read RULES and PHASE N in UPGRADE.md. Do Phase N only, push to gran-actualizacion.`
+
+## PHASE 44: ACTUALIZACIONES MENU
+Tell the players what changed.
+- **Data:** `client/public/updates/` holds one JSON per update (`v2.0.json` is already there, written by the user's Claude chat: version, title, date, banner, sections Nuevo / Cambios / Arreglos with an emoji and one line per item) plus its banner picture. An `index.json` lists the versions, newest first (create it with `["2.0"]`). New updates are just a new JSON + banner + one line in the index.
+- **Menu:** an "Actualizaciones" button in the lobby and in the HUD bar (next to "?"). It opens a modal with the newest update first: the banner on top, "v2.0 · La Gran Actualización · <date>", then the 3 sections with the emoji and text per line; older updates below, collapsed.
+- **NUEVO badge:** the button shows a red "NUEVO" badge while the newest version is not read (`localStorage` key with the last read version); opening the menu marks it read.
+- On launch day the `date` of v2.0 becomes the real date (the user's Claude chat does it).
