@@ -527,3 +527,29 @@ Tell the players what changed.
 - **Menu:** an "Actualizaciones" button in the lobby and in the HUD bar (next to "?"). It opens a modal with the newest update first: the banner on top, "v2.0 · La Gran Actualización · <date>", then the 3 sections with the emoji and text per line; older updates below, collapsed.
 - **NUEVO badge:** the button shows a red "NUEVO" badge while the newest version is not read (`localStorage` key with the last read version); opening the menu marks it read.
 - On launch day the `date` of v2.0 becomes the real date (the user's Claude chat does it).
+
+## PHASE 45: VOLCANIC BLENDING, ALDRIC IN VALDERROBLE, VISIBLE WORLD RULES, LOADOUT IN Q
+**1. Volcanic ground blends like Valderroble.**
+- Basalt, ash, cracked glow and stone get the same soft edges and blending between different ground types that grass/path/dirt have in Valderroble (`ground.ts` / baked chunks). No hard square borders.
+- `volcanic_wall` (`r`) gets the same 3D treatment as Valderroble's walls: a darker front face on the side facing the floor, a top rim, and a shadow on the floor below.
+- Lava gets a glowing orange rim where it meets rock or floor, a soft glow onto the neighbouring squares, and smooth rounded edges. Bridges over lava get a dark edge.
+- Check it on the 6 Solceniza maps that are already on this branch.
+
+**2. Sir Aldric appears in Valderroble** (Chapter 1 ending, story data):
+- After Gruk is beaten, the first time the group returns to the Aldea plaza, a short scene plays. Sir Aldric (NPC picture `sir_aldric`, a dark armoured sprite on the map) walks in from the north road, the music or ambience drops, and he says 3-4 lines in the dialogue box. For example: he thanks Gruk for "his service", says the old oak's seal is his by right, and warns the group not to follow him to Solceniza. Then he vanishes in black smoke.
+- The elder reacts with one line ("Ese emblema... era nuestro campeón").
+- Plays once per room (saved). Players can't move during the scene; tap or Enter advances. Then the Chapter 2 teaser and the Solceniza portal unlock as now.
+
+**3. Claro Secreto stays hard but says so:** its portal label and its banner on entering show "⚠ Zona peligrosa · Nivel 15-26". Its map name in the minimap is red.
+
+**4. World rules you can see** (Trampas Trasgas, Suelo Ardiente, every `regionTraits` rule):
+- **Entering a world:** a banner with the world name and its rule in one line (icon from `traits/`), 3 s.
+- **Fight start:** a card with the rule's icon, name and one line, for 2 s.
+- **During the fight:** the rule's icon stays in a corner; tap or hover shows the line, then "Ver más" for the details.
+- **When it triggers:** a short flash and a floating text in the rule's colour, for example "🪤 ¡Trampa! −10% vida" or "🔥 ¡Suelo Ardiente! Quemadura".
+- **Minimap and big map:** the rule's icon next to the map name, tap for the line.
+- Every rule needs `short` (one line, max 70 chars) and `details` (max 3 lines) in its data.
+
+**5. Skills in the Q menu.**
+- The Q menu's loadout section becomes editable: tap a slot to choose from all learned skills (tree, scrolls, class special, race skill), max 4. Same rules as the pre-fight screen.
+- The pre-fight loadout screen starts with the Q-menu selection. If its timer runs out, it uses exactly the skills equipped in the Q menu (not a random or empty set).
