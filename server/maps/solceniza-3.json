@@ -1,0 +1,734 @@
+{
+ "rows": [
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvggrrvavrrrrrrrvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvggvgggvaaavvvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvjjjjggggaaaaajjjjvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvjjjjggvggvaaajjjjvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvjjjjagggaaaaajjjjvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvaaaaagvAaavvvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvvavaaavvaavvavvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvvaaaaavvvvvvvvaavvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvaaaavvvvvvvvaaavvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvvvvvvvvvvvvvvvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvvvvvvvvvvvvvvvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvvrvvvvvvvvaavvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvrvrrrvvvvrrrvrvrvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrvvavavvvvvvvvvvvvvvvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrvvaavvvvvvvvvvvvvvvvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvvavvgvvvvvvvvvvvvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvvvvgggvvvvvvvvvvvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvvvggvggvvvvvvvvvvvvvvvrrrrrrrrrrrrrrrrrrrvrrrrvrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvvvvgggvvvvvvvvvvvvvvvvrrrrrrrrrrrrrrrvvvvvvvrvvrr",
+  "rrrrrvrvvvvrrrrrrrrrrrrrrrrrvvvvvvvgvvvvvvvvvvvvvvvvvrrrrrrrrrrrrraavvvvvvvvvrrr",
+  "rrrraavvvvvvvrrrrrrrrrrrrrrrvvvvvvvviiiiiiiiivvvvvvvvrrrrrrrrrrrrraavvvvvvvvvrrr",
+  "rrraaavvvvvvvrrrrrrrrrrrrrrrvvvvvvvviiiiiiiiivvvvvvvvrrrrrrrrrrrrrvvvvvvvvvvvrrr",
+  "rrraaavvvvvvvrrrrrrrrrrrrrrrvvvvvvvviiiiiiiiiaaavvvvvrrrrrrrrrrrrrrvvvvvvvvvvrrr",
+  "rrraaaaavvvvvvvvvvvvvvvvvvvvvvvvvvvviiiiiiiiiavavvvvvvvaavvvjjjvvvvvvvvvavvvvrrr",
+  "rrraaPaaavvvvvvaavvvvvvvvvvvvvvvvvvviiiiFiiiiaaavvvvvaaaaaCvbbbvvvvvvvaaavPvvrrr",
+  "rrrrvvaaaavvvvavavvvvvvvvvvvvvvvvvvviiiiiiiiiaavvvvvvvvvvvvvjjjvvvvvvvvaavvvvrrr",
+  "rrrrvvvaaavvavaaavvvvrrrrrrrvvvvvvvviiiiiiiiiavvvvvvvrrrrrrrrrrrrrrrvvvvvvvvvrrr",
+  "rrrrvvvvvvvgggvvvvvvvvrrrrrrvvvvvvvaiiiiiiiiiaavvvvvvrrrrrrrrrrrrrrrvvvvvvvvvvrr",
+  "rrrrrvvvvvggaggvvvvvvvrrrrrrvvvvvvvaiiiiiiiiiavvvvvvvrrrrrrrrrrrrrrrvvvvvvvvvvrr",
+  "rrrrvrrrrrrrrrrrrrrvvvrrrrrrvvvvvvvaaavvvvaavaavvvvvvrrrrrrrrrrrrrravvvvaavavrrr",
+  "rrrrrrrrrrrrrrrrrrrvvvrrrrrrvvvvvvvvvvvvvvvvvgvvvvvvvrrrrrrrrrrrrrarvvvvaaaaarrr",
+  "rrrrrrrrrrrrrrrrrrrvvvrrrrrrvvvvvvPvvvvvvvvvgggvvvvvvrrrrrrrrrrrrrrrrvrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrvvvrrrrrrvvvvvvvvvvvvvvvggvggvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrvvvrrrrrrvvvvvvvvvvvvvvvvgggvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrvvvrrrrrrvvvvvvvvvvvvvvvvvgvvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrvvvrrrrrrvvvvvvvvvvvvvvvvvvvvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrvCvrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrvvvvrrrrrvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrvvvvvvjjjjvvvvvvvvvvvvvvvvvvvvarrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrvvvvvvjjjjvvvvvvvvvvvvvvvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrvvvvvjjjjvvvvvvvvvvvvvvvvvvvvarrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvEvvvvvvvvvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvaaagavvvvvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvvagggvvvvvvvHvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvggaggvvvvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvaraggvrvvvvvvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvrrgrrrrvrvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+ ],
+ "spawn": {
+  "x": 8,
+  "y": 30
+ },
+ "portals": [
+  {
+   "x": 5,
+   "y": 30,
+   "label": "Piso 2",
+   "targetRegionId": "solceniza-2",
+   "targetX": 40,
+   "targetY": 30,
+   "stairs": "up"
+  },
+  {
+   "x": 74,
+   "y": 30,
+   "label": "Piso 4",
+   "targetRegionId": "solceniza-4",
+   "targetX": 42,
+   "targetY": 54,
+   "stairs": "down"
+  },
+  {
+   "x": 34,
+   "y": 37,
+   "label": "Volver a la entrada",
+   "targetRegionId": "solceniza",
+   "targetX": 11,
+   "targetY": 49,
+   "shortcut": true
+  }
+ ],
+ "chests": [
+  {
+   "x": 46,
+   "y": 54,
+   "rarity": "raro"
+  }
+ ],
+ "triggers": [
+  {
+   "id": "aviso-brand",
+   "x": 40,
+   "y": 17,
+   "visible": "none",
+   "once": true,
+   "actions": [
+    {
+     "type": "text",
+     "lines": [
+      {
+       "text": "Una voz ronca retumba: \"¿Quién baja a mi forja de huesos?\"",
+       "emoji": "🔥"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "decor": [
+  {
+   "id": "tent",
+   "x": 30,
+   "y": 22
+  },
+  {
+   "id": "tent",
+   "x": 30,
+   "y": 28
+  },
+  {
+   "id": "tent",
+   "x": 48,
+   "y": 32
+  },
+  {
+   "id": "tent",
+   "x": 49,
+   "y": 22
+  },
+  {
+   "id": "campfire",
+   "x": 35,
+   "y": 23
+  },
+  {
+   "id": "campfire",
+   "x": 45,
+   "y": 38
+  },
+  {
+   "id": "cooking_pot",
+   "x": 36,
+   "y": 38
+  },
+  {
+   "id": "weapon_rack",
+   "x": 46,
+   "y": 27
+  },
+  {
+   "id": "barrels",
+   "x": 29,
+   "y": 39
+  },
+  {
+   "id": "crates",
+   "x": 51,
+   "y": 39
+  },
+  {
+   "id": "lamp_post",
+   "x": 28,
+   "y": 19
+  },
+  {
+   "id": "lamp_post",
+   "x": 52,
+   "y": 19
+  },
+  {
+   "id": "lamp_post",
+   "x": 28,
+   "y": 41
+  },
+  {
+   "id": "lamp_post",
+   "x": 52,
+   "y": 41
+  },
+  {
+   "id": "rock_big",
+   "x": 11,
+   "y": 32
+  },
+  {
+   "id": "rock_small",
+   "x": 5,
+   "y": 29
+  },
+  {
+   "id": "rock_big",
+   "x": 8,
+   "y": 34
+  },
+  {
+   "id": "dead_bush",
+   "x": 5,
+   "y": 33
+  },
+  {
+   "id": "dead_bush",
+   "x": 8,
+   "y": 29
+  },
+  {
+   "id": "bone_pile",
+   "x": 5,
+   "y": 26
+  },
+  {
+   "id": "dead_bush",
+   "x": 7,
+   "y": 27
+  },
+  {
+   "id": "bone_pile",
+   "x": 12,
+   "y": 27
+  },
+  {
+   "id": "skull_pole",
+   "x": 13,
+   "y": 30
+  },
+  {
+   "id": "campfire",
+   "x": 12,
+   "y": 34
+  },
+  {
+   "id": "wall_torch",
+   "x": 3,
+   "y": 27
+  },
+  {
+   "id": "wall_torch",
+   "x": 4,
+   "y": 33
+  },
+  {
+   "id": "wall_torch",
+   "x": 4,
+   "y": 31
+  },
+  {
+   "id": "wall_torch",
+   "x": 6,
+   "y": 26
+  },
+  {
+   "id": "rock_small",
+   "x": 43,
+   "y": 4
+  },
+  {
+   "id": "bone_pile",
+   "x": 39,
+   "y": 14
+  },
+  {
+   "id": "dead_bush",
+   "x": 48,
+   "y": 9
+  },
+  {
+   "id": "rock_big",
+   "x": 50,
+   "y": 13
+  },
+  {
+   "id": "rock_small",
+   "x": 50,
+   "y": 8
+  },
+  {
+   "id": "rock_small",
+   "x": 42,
+   "y": 7
+  },
+  {
+   "id": "bone_pile",
+   "x": 40,
+   "y": 12
+  },
+  {
+   "id": "skull_pole",
+   "x": 44,
+   "y": 12
+  },
+  {
+   "id": "campfire",
+   "x": 35,
+   "y": 4
+  },
+  {
+   "id": "campfire",
+   "x": 38,
+   "y": 6
+  },
+  {
+   "id": "wall_torch",
+   "x": 34,
+   "y": 14
+  },
+  {
+   "id": "wall_torch",
+   "x": 34,
+   "y": 3
+  },
+  {
+   "id": "wall_torch",
+   "x": 49,
+   "y": 3
+  },
+  {
+   "id": "wall_torch",
+   "x": 30,
+   "y": 4
+  },
+  {
+   "id": "rock_small",
+   "x": 73,
+   "y": 35
+  },
+  {
+   "id": "rock_big",
+   "x": 70,
+   "y": 25
+  },
+  {
+   "id": "bone_pile",
+   "x": 69,
+   "y": 27
+  },
+  {
+   "id": "dead_bush",
+   "x": 75,
+   "y": 28
+  },
+  {
+   "id": "rock_small",
+   "x": 71,
+   "y": 33
+  },
+  {
+   "id": "bone_pile",
+   "x": 71,
+   "y": 31
+  },
+  {
+   "id": "dead_bush",
+   "x": 73,
+   "y": 31
+  },
+  {
+   "id": "skull_pole",
+   "x": 72,
+   "y": 23
+  },
+  {
+   "id": "bone_pile",
+   "x": 76,
+   "y": 25
+  },
+  {
+   "id": "skull_pole",
+   "x": 66,
+   "y": 29
+  },
+  {
+   "id": "wall_torch",
+   "x": 67,
+   "y": 25
+  },
+  {
+   "id": "wall_torch",
+   "x": 70,
+   "y": 24
+  },
+  {
+   "id": "wall_torch",
+   "x": 69,
+   "y": 37
+  },
+  {
+   "id": "wall_torch",
+   "x": 66,
+   "y": 26
+  },
+  {
+   "id": "bone_pile",
+   "x": 39,
+   "y": 54
+  },
+  {
+   "id": "bone_pile",
+   "x": 45,
+   "y": 52
+  },
+  {
+   "id": "rock_small",
+   "x": 34,
+   "y": 57
+  },
+  {
+   "id": "bone_pile",
+   "x": 32,
+   "y": 55
+  },
+  {
+   "id": "rock_small",
+   "x": 41,
+   "y": 51
+  },
+  {
+   "id": "rock_small",
+   "x": 43,
+   "y": 54
+  },
+  {
+   "id": "rock_small",
+   "x": 38,
+   "y": 49
+  },
+  {
+   "id": "skull_pole",
+   "x": 38,
+   "y": 52
+  },
+  {
+   "id": "skull_pole",
+   "x": 46,
+   "y": 49
+  },
+  {
+   "id": "campfire",
+   "x": 37,
+   "y": 55
+  },
+  {
+   "id": "wall_torch",
+   "x": 36,
+   "y": 56
+  },
+  {
+   "id": "wall_torch",
+   "x": 34,
+   "y": 56
+  },
+  {
+   "id": "wall_torch",
+   "x": 39,
+   "y": 56
+  },
+  {
+   "id": "wall_torch",
+   "x": 44,
+   "y": 57
+  }
+ ],
+ "npcs": [
+  {
+   "id": "mercader-solceniza",
+   "name": "Mercader superviviente",
+   "pic": "mercader",
+   "x": 32,
+   "y": 24,
+   "lines": [
+    {
+     "text": "Aquí el agua vale más que el oro. Llevaos Agua fresca antes de seguir bajando."
+    }
+   ],
+   "role": "tienda"
+  },
+  {
+   "id": "garrick",
+   "name": "Garrick",
+   "pic": "garrick",
+   "x": 47,
+   "y": 24,
+   "lines": [
+    {
+     "text": "Cuarenta años con esta armadura. Ya no brilla, pero aún para una brasa."
+    },
+    {
+     "text": "¿Aldric? Era el mejor de nosotros."
+    }
+   ],
+   "emoji": "🪖"
+  },
+  {
+   "id": "superviviente-1",
+   "name": "Superviviente",
+   "pic": "aldeana",
+   "x": 33,
+   "y": 38,
+   "lines": [
+    {
+     "text": "Bajamos huyendo del fuego... y el fuego nos siguió."
+    },
+    {
+     "text": "Junto a la fuente se respira mejor."
+    }
+   ],
+   "area": {
+    "x": 30,
+    "y": 36,
+    "w": 21,
+    "h": 5
+   },
+   "emoji": "👩"
+  },
+  {
+   "id": "superviviente-2",
+   "name": "Herido",
+   "pic": "aldeano",
+   "x": 49,
+   "y": 37,
+   "lines": [
+    {
+     "text": "El capitán Brand... era uno de los nuestros. Ahora solo es ceniza y rabia."
+    }
+   ],
+   "emoji": "🤕"
+  }
+ ],
+ "patrols": [
+  {
+   "id": "pasillo-este",
+   "enemies": [
+    "Caballero Calcinado"
+   ],
+   "route": [
+    [
+     54,
+     30
+    ],
+    [
+     55,
+     30
+    ],
+    [
+     56,
+     30
+    ],
+    [
+     57,
+     30
+    ],
+    [
+     58,
+     30
+    ],
+    [
+     59,
+     30
+    ],
+    [
+     60,
+     30
+    ],
+    [
+     61,
+     30
+    ],
+    [
+     62,
+     30
+    ],
+    [
+     63,
+     30
+    ],
+    [
+     64,
+     30
+    ]
+   ]
+  },
+  {
+   "id": "galeria-sur",
+   "enemies": [
+    "Gusano de Lava",
+    "Diablillo de Brasa"
+   ],
+   "route": [
+    [
+     33,
+     50
+    ],
+    [
+     34,
+     50
+    ],
+    [
+     35,
+     50
+    ],
+    [
+     36,
+     50
+    ],
+    [
+     37,
+     50
+    ],
+    [
+     38,
+     50
+    ],
+    [
+     39,
+     50
+    ],
+    [
+     40,
+     50
+    ],
+    [
+     41,
+     50
+    ],
+    [
+     42,
+     50
+    ],
+    [
+     43,
+     50
+    ],
+    [
+     44,
+     50
+    ],
+    [
+     45,
+     50
+    ],
+    [
+     46,
+     50
+    ],
+    [
+     47,
+     50
+    ]
+   ]
+  },
+  {
+   "id": "pasillo-oeste",
+   "enemies": [
+    "Escorpión de Ceniza",
+    "Espíritu de Humo"
+   ],
+   "route": [
+    [
+     20,
+     36
+    ],
+    [
+     20,
+     37
+    ],
+    [
+     20,
+     38
+    ],
+    [
+     20,
+     39
+    ],
+    [
+     20,
+     40
+    ],
+    [
+     20,
+     41
+    ],
+    [
+     20,
+     42
+    ],
+    [
+     20,
+     43
+    ],
+    [
+     20,
+     44
+    ],
+    [
+     20,
+     45
+    ],
+    [
+     20,
+     46
+    ],
+    [
+     20,
+     47
+    ],
+    [
+     20,
+     48
+    ]
+   ]
+  }
+ ],
+ "safeZones": [
+  {
+   "x": 28,
+   "y": 19,
+   "w": 25,
+   "h": 23
+  }
+ ]
+}

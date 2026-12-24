@@ -1,0 +1,1386 @@
+{
+ "rows": [
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrvrrrrrrvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrvvvvrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrriiiiirrr",
+  "rrrraPvvvvvvvvvvvvvvvvvvvvvvvvjjjvvvvvvvvvvvvvvvvvvvvvvaaaaaaavvvvvvvvvviiiiirrr",
+  "rrrrggvvvvvvvvaaavvvvvvvvvvvvvbbbvvvvvvvCvvvvvvvvvvvvvvaaaaaaavavvvvvvvviiiiirrr",
+  "rrrravvgvvvvvvaaavvvvvvvvvvvvvjjjvvvvvvvvvvvvvvvvvvvvvaaaaavavaavvvvvvvviiiiirrr",
+  "rrrriiiggvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrriiiiirrr",
+  "rrrriiivgvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrravvrrrr",
+  "rrrrvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrravvrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrr",
+  "rrrrrrvvvvvvvvvvvvvvvvvaaavvvvvvvvjjjvvvvvvvvvvvvvvvvvvvvvvvvvvrrrrrrrrrrvvvrrrr",
+  "rrrrravvvvvvvvvvvvvvvvvavavvvvvvvvbbbvvvCvvvvvvvvavvvvvvvvvvvvvvrrrrrrrrrvvvrrrr",
+  "rrrrravvvvvvvvvvvvvvvvvvvvvvvvvaaajjjvvvvvvvvvvavvvvvvvvvvvvvvvvrrrrrrrrrvvvrrrr",
+  "rrrrravvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrjbjrrrr",
+  "rrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrravvrrrrrrrrrjbjrrrr",
+  "rrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrjbjrrrr",
+  "rrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrvvvrrrr",
+  "rrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvvvvvvvvrvvvvrrrr",
+  "rrrrrvvvrrrrrrrrrrrrrrrrrrvvrrrrrrvrrrrrvvrrarrrrrrrrrvvrrrrrvvvvgggvgggvvvvrrrr",
+  "rrrrrvvvrrrrrrrrrrrrrrrrvrvvvvvvvrvvrvvvjaajjjjvvvvaaaaarrrrrvvvggvgvgvggvvvrrrr",
+  "rrrrrvvvrrrrrrrrrrvvvvvvvvvvvvvvvvvvvvvvjjjjjjjvvvvaaaaavrrrrvvvvgggvgggvvvvrrrr",
+  "rrrrrvvvrrrrrrrrrvvvvvvvvvvvvvvvvvvvvvvvvaaaagavvvvaaaaavrrrrvvvavgvvvvvvvvvrrrr",
+  "rrrrrvvvrrrrrrrrrvvvvaavvvvavaaaavvvvvvvvaaagggvvvvaaaaavrrrrvvvvavvHvvvvvvvrrrr",
+  "rrrrrvvvrrrrrrrrrvvvrrrrrvvaavaaavvvvvvvvaaggaggaaaaaaaarrrrrvvvaaavvvvvvvvvrrrr",
+  "rrrrrvvvrrrrrrrrrvvvrrrrrvvaaaaaavvvvvvvvvvvgggaaavvvvvvrrrrrvvvvvgvvvvgvvvvrrrr",
+  "rrrrrvvvrrrrrrrrrvvvrrrrravaavvavvvvvvvvAvvvvgaaaaavvvvvrrrrrvaaagggaagggvCvrrrr",
+  "rrrrraaarrrrrrrrrvvvrrrrravaaaagvvvvvvvvvvvvvvavaaavvvvvvrrrrvvaggvgaggvggvvrrrr",
+  "rrrrraaarrrrrrrrrvvvrrrrrvvvvvgggvvvvvvvvvvvvvaaaaavvvvvvrrrrvaarrgrrrvggvvvrrrr",
+  "rrrrravarrrrrrrrrvvvrrrrvvjjjjjvggvvvvvvvvvvvvvvjjjjjvvvvrrrrvvvrrrrrrrrrvvvrrrr",
+  "rrrrraaarrrrrrrrrvvarrrrvvjjjvjggvvvvvvvvvvvvvvvjvjjjvvvvrrrrjjjrrrrrrrrrvvvrrrr",
+  "rrrrrvEarrrrrrrrrvvarrrrvvjPbjjgvvvvvvvvvvvvvvvvjjjjbvPvrrrrrjjjrrrrrrrrrvvvrrrr",
+  "rrrrrvvarrrrrrrrrvvarrrrvvjjjjjvvvvvvvvvvvvvrvvvjjjjjvvvrrrrrjjjrrrrrrrrrvvvrrrr",
+  "rrrrrvvarrrrrrrrrvvarrrrrvvrvrrvvrrrvvvvrrrrrrrvvvvvvvvrrrrrrvvvrrrrrrrrrvvvrrrr",
+  "rrrrrvvvrrrrrrrrrvvarrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrvvvrrrr",
+  "rrrrrvvvrrrrrrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrvvvrrrr",
+  "rrrrrjjjrrrrrrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrvvvrrrr",
+  "rrrrrjjjrrrrrrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrvvvrrrr",
+  "rrrrrjjjrrrrrrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrvvvrrrr",
+  "rrrrrvvvrrrrrrrrrvvvvvvvvvvvvvvvvaaaaavvvvvvvvvvvvvvvvvvaaavvvvvrrrrrrrrrvvvrrrr",
+  "rrrrrvvvrrrrrrrrrvvvvvvvvvvvvvvvvaaavavvvvvvvvvvvvvvvvvvavavvvvvrrrrrrrrravvrrrr",
+  "rrrrrvvvrrrrrrrrrrvvvvvvvvvvvvvvvaavaavvvvvvvvvvvvvvvvvvvvvvvvvrrrrrrrrrravvrrrr",
+  "rrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrravvrrrr",
+  "rrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrraavrrrr",
+  "rrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrraaarrrr",
+  "rrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvaarrrr",
+  "rrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrr",
+  "rrrrrvvvrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrr",
+  "rrrriiiiirrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrvvvrrrr",
+  "rrrriiiiivvvaaaaaavvvvvvvvvvvvvvvvaavvvvvvaajjjvvvvvvvaavaavvvvvvvvvvvvvvvvvrrrr",
+  "rrrriiiiivvvaaaaavvvvvvvvvvvvvvvvvaaavvvCvvvbbbvvvvvvvvvvvvvvvvvvaaavvvvvvvvrrrr",
+  "rrrriiiiivvvaavaavvvvvvvvvvvvvvvvvvaavvvvvvvjjjvvvvvvvvvvvvvvvvvvaavvvvvvvvrrrrr",
+  "rrrriiiiirrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+ ],
+ "spawn": {
+  "x": 9,
+  "y": 6
+ },
+ "portals": [
+  {
+   "x": 5,
+   "y": 5,
+   "label": "Piso 4",
+   "targetRegionId": "solceniza-4",
+   "targetX": 40,
+   "targetY": 32,
+   "stairs": "up"
+  },
+  {
+   "x": 54,
+   "y": 35,
+   "label": "Cámara del Dragón",
+   "targetRegionId": "solceniza-dragon",
+   "targetX": 20,
+   "targetY": 25,
+   "stairs": "down"
+  },
+  {
+   "x": 27,
+   "y": 35,
+   "label": "Volver a la entrada",
+   "targetRegionId": "solceniza",
+   "targetX": 13,
+   "targetY": 49,
+   "shortcut": true
+  }
+ ],
+ "secrets": [
+  {
+   "id": "solc5-huevos",
+   "x": 70,
+   "y": 30,
+   "item": "potion"
+  }
+ ],
+ "chests": [
+  {
+   "x": 68,
+   "y": 27,
+   "rarity": "epico"
+  }
+ ],
+ "triggers": [
+  {
+   "id": "aviso-nido",
+   "x": 23,
+   "y": 26,
+   "visible": "none",
+   "once": true,
+   "actions": [
+    {
+     "type": "text",
+     "lines": [
+      {
+       "text": "Huevos que brillan como brasas. Algo enorme respira en la oscuridad.",
+       "emoji": "🦎"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "decor": [
+  {
+   "id": "campfire",
+   "x": 66,
+   "y": 24
+  },
+  {
+   "id": "campfire",
+   "x": 70,
+   "y": 24
+  },
+  {
+   "id": "campfire",
+   "x": 66,
+   "y": 31
+  },
+  {
+   "id": "campfire",
+   "x": 71,
+   "y": 31
+  },
+  {
+   "id": "bone_pile",
+   "x": 48,
+   "y": 25
+  },
+  {
+   "id": "rock_small",
+   "x": 30,
+   "y": 27
+  },
+  {
+   "id": "rock_big",
+   "x": 41,
+   "y": 24
+  },
+  {
+   "id": "dead_bush",
+   "x": 25,
+   "y": 36
+  },
+  {
+   "id": "rock_big",
+   "x": 35,
+   "y": 33
+  },
+  {
+   "id": "rock_small",
+   "x": 29,
+   "y": 34
+  },
+  {
+   "id": "bone_pile",
+   "x": 51,
+   "y": 26
+  },
+  {
+   "id": "rock_small",
+   "x": 46,
+   "y": 30
+  },
+  {
+   "id": "bone_pile",
+   "x": 43,
+   "y": 26
+  },
+  {
+   "id": "dead_bush",
+   "x": 53,
+   "y": 30
+  },
+  {
+   "id": "campfire",
+   "x": 31,
+   "y": 33
+  },
+  {
+   "id": "campfire",
+   "x": 45,
+   "y": 28
+  },
+  {
+   "id": "bone_pile",
+   "x": 49,
+   "y": 34
+  },
+  {
+   "id": "bone_pile",
+   "x": 42,
+   "y": 36
+  },
+  {
+   "id": "bone_pile",
+   "x": 32,
+   "y": 37
+  },
+  {
+   "id": "wall_torch",
+   "x": 36,
+   "y": 37
+  },
+  {
+   "id": "wall_torch",
+   "x": 25,
+   "y": 25
+  },
+  {
+   "id": "wall_torch",
+   "x": 25,
+   "y": 28
+  },
+  {
+   "id": "wall_torch",
+   "x": 45,
+   "y": 36
+  },
+  {
+   "id": "wall_torch",
+   "x": 56,
+   "y": 27
+  },
+  {
+   "id": "wall_torch",
+   "x": 56,
+   "y": 32
+  },
+  {
+   "id": "rock_small",
+   "x": 9,
+   "y": 9
+  },
+  {
+   "id": "rock_small",
+   "x": 9,
+   "y": 7
+  },
+  {
+   "id": "dead_bush",
+   "x": 4,
+   "y": 3
+  },
+  {
+   "id": "dead_bush",
+   "x": 6,
+   "y": 7
+  },
+  {
+   "id": "rock_big",
+   "x": 6,
+   "y": 5
+  },
+  {
+   "id": "bone_pile",
+   "x": 11,
+   "y": 5
+  },
+  {
+   "id": "dead_bush",
+   "x": 4,
+   "y": 7
+  },
+  {
+   "id": "dead_bush",
+   "x": 9,
+   "y": 4
+  },
+  {
+   "id": "bone_pile",
+   "x": 11,
+   "y": 8
+  },
+  {
+   "id": "rock_small",
+   "x": 4,
+   "y": 10
+  },
+  {
+   "id": "campfire",
+   "x": 4,
+   "y": 5
+  },
+  {
+   "id": "bone_pile",
+   "x": 11,
+   "y": 3
+  },
+  {
+   "id": "campfire",
+   "x": 7,
+   "y": 9
+  },
+  {
+   "id": "wall_torch",
+   "x": 10,
+   "y": 9
+  },
+  {
+   "id": "wall_torch",
+   "x": 7,
+   "y": 4
+  },
+  {
+   "id": "wall_torch",
+   "x": 4,
+   "y": 4
+  },
+  {
+   "id": "wall_torch",
+   "x": 8,
+   "y": 5
+  },
+  {
+   "id": "wall_torch",
+   "x": 10,
+   "y": 4
+  },
+  {
+   "id": "wall_torch",
+   "x": 5,
+   "y": 4
+  },
+  {
+   "id": "dead_bush",
+   "x": 72,
+   "y": 27
+  },
+  {
+   "id": "rock_small",
+   "x": 66,
+   "y": 28
+  },
+  {
+   "id": "rock_small",
+   "x": 65,
+   "y": 26
+  },
+  {
+   "id": "rock_small",
+   "x": 68,
+   "y": 29
+  },
+  {
+   "id": "rock_small",
+   "x": 68,
+   "y": 24
+  },
+  {
+   "id": "rock_big",
+   "x": 69,
+   "y": 26
+  },
+  {
+   "id": "rock_small",
+   "x": 64,
+   "y": 29
+  },
+  {
+   "id": "bone_pile",
+   "x": 72,
+   "y": 22
+  },
+  {
+   "id": "rock_small",
+   "x": 64,
+   "y": 23
+  },
+  {
+   "id": "rock_small",
+   "x": 68,
+   "y": 22
+  },
+  {
+   "id": "skull_pole",
+   "x": 68,
+   "y": 31
+  },
+  {
+   "id": "skull_pole",
+   "x": 72,
+   "y": 25
+  },
+  {
+   "id": "skull_pole",
+   "x": 70,
+   "y": 22
+  },
+  {
+   "id": "bone_pile",
+   "x": 70,
+   "y": 28
+  },
+  {
+   "id": "skull_pole",
+   "x": 72,
+   "y": 29
+  },
+  {
+   "id": "wall_torch",
+   "x": 65,
+   "y": 22
+  },
+  {
+   "id": "wall_torch",
+   "x": 66,
+   "y": 22
+  },
+  {
+   "id": "wall_torch",
+   "x": 64,
+   "y": 22
+  },
+  {
+   "id": "wall_torch",
+   "x": 69,
+   "y": 22
+  },
+  {
+   "id": "wall_torch",
+   "x": 70,
+   "y": 32
+  },
+  {
+   "id": "wall_torch",
+   "x": 67,
+   "y": 22
+  }
+ ],
+ "npcs": [],
+ "patrols": [
+  {
+   "id": "espiral-1",
+   "enemies": [
+    "Salamandra Ígnea",
+    "Salamandra Ígnea"
+   ],
+   "route": [
+    [
+     14,
+     6
+    ],
+    [
+     15,
+     6
+    ],
+    [
+     16,
+     6
+    ],
+    [
+     17,
+     6
+    ],
+    [
+     18,
+     6
+    ],
+    [
+     19,
+     6
+    ],
+    [
+     20,
+     6
+    ],
+    [
+     21,
+     6
+    ],
+    [
+     22,
+     6
+    ],
+    [
+     23,
+     6
+    ],
+    [
+     24,
+     6
+    ],
+    [
+     25,
+     6
+    ],
+    [
+     26,
+     6
+    ],
+    [
+     27,
+     6
+    ],
+    [
+     28,
+     6
+    ],
+    [
+     29,
+     6
+    ],
+    [
+     30,
+     6
+    ],
+    [
+     31,
+     6
+    ],
+    [
+     32,
+     6
+    ],
+    [
+     33,
+     6
+    ],
+    [
+     34,
+     6
+    ],
+    [
+     35,
+     6
+    ],
+    [
+     36,
+     6
+    ],
+    [
+     37,
+     6
+    ],
+    [
+     38,
+     6
+    ],
+    [
+     39,
+     6
+    ],
+    [
+     40,
+     6
+    ],
+    [
+     41,
+     6
+    ],
+    [
+     42,
+     6
+    ],
+    [
+     43,
+     6
+    ],
+    [
+     44,
+     6
+    ],
+    [
+     45,
+     6
+    ],
+    [
+     46,
+     6
+    ],
+    [
+     47,
+     6
+    ],
+    [
+     48,
+     6
+    ],
+    [
+     49,
+     6
+    ],
+    [
+     50,
+     6
+    ],
+    [
+     51,
+     6
+    ],
+    [
+     52,
+     6
+    ],
+    [
+     53,
+     6
+    ],
+    [
+     54,
+     6
+    ],
+    [
+     55,
+     6
+    ],
+    [
+     56,
+     6
+    ],
+    [
+     57,
+     6
+    ],
+    [
+     58,
+     6
+    ],
+    [
+     59,
+     6
+    ],
+    [
+     60,
+     6
+    ],
+    [
+     61,
+     6
+    ],
+    [
+     62,
+     6
+    ],
+    [
+     63,
+     6
+    ],
+    [
+     64,
+     6
+    ],
+    [
+     65,
+     6
+    ],
+    [
+     66,
+     6
+    ],
+    [
+     67,
+     6
+    ],
+    [
+     68,
+     6
+    ],
+    [
+     69,
+     6
+    ],
+    [
+     70,
+     6
+    ],
+    [
+     71,
+     6
+    ],
+    [
+     72,
+     6
+    ]
+   ]
+  },
+  {
+   "id": "espiral-2",
+   "enemies": [
+    "Gólem de Magma",
+    "Sacerdotisa de la Llama"
+   ],
+   "route": [
+    [
+     74,
+     8
+    ],
+    [
+     74,
+     9
+    ],
+    [
+     74,
+     10
+    ],
+    [
+     74,
+     11
+    ],
+    [
+     74,
+     12
+    ],
+    [
+     74,
+     13
+    ],
+    [
+     74,
+     14
+    ],
+    [
+     74,
+     15
+    ],
+    [
+     74,
+     16
+    ],
+    [
+     74,
+     17
+    ],
+    [
+     74,
+     18
+    ],
+    [
+     74,
+     19
+    ],
+    [
+     74,
+     20
+    ],
+    [
+     74,
+     21
+    ],
+    [
+     74,
+     22
+    ],
+    [
+     74,
+     23
+    ],
+    [
+     74,
+     24
+    ],
+    [
+     74,
+     25
+    ],
+    [
+     74,
+     26
+    ],
+    [
+     74,
+     27
+    ],
+    [
+     74,
+     28
+    ],
+    [
+     74,
+     29
+    ],
+    [
+     74,
+     30
+    ],
+    [
+     74,
+     31
+    ],
+    [
+     74,
+     32
+    ],
+    [
+     74,
+     33
+    ],
+    [
+     74,
+     34
+    ],
+    [
+     74,
+     35
+    ],
+    [
+     74,
+     36
+    ],
+    [
+     74,
+     37
+    ],
+    [
+     74,
+     38
+    ],
+    [
+     74,
+     39
+    ],
+    [
+     74,
+     40
+    ],
+    [
+     74,
+     41
+    ],
+    [
+     74,
+     42
+    ],
+    [
+     74,
+     43
+    ],
+    [
+     74,
+     44
+    ],
+    [
+     74,
+     45
+    ],
+    [
+     74,
+     46
+    ],
+    [
+     74,
+     47
+    ],
+    [
+     74,
+     48
+    ],
+    [
+     74,
+     49
+    ],
+    [
+     74,
+     50
+    ],
+    [
+     74,
+     51
+    ],
+    [
+     74,
+     52
+    ]
+   ]
+  },
+  {
+   "id": "espiral-3",
+   "enemies": [
+    "Caballero Calcinado",
+    "Diablillo de Brasa"
+   ],
+   "route": [
+    [
+     72,
+     54
+    ],
+    [
+     71,
+     54
+    ],
+    [
+     70,
+     54
+    ],
+    [
+     69,
+     54
+    ],
+    [
+     68,
+     54
+    ],
+    [
+     67,
+     54
+    ],
+    [
+     66,
+     54
+    ],
+    [
+     65,
+     54
+    ],
+    [
+     64,
+     54
+    ],
+    [
+     63,
+     54
+    ],
+    [
+     62,
+     54
+    ],
+    [
+     61,
+     54
+    ],
+    [
+     60,
+     54
+    ],
+    [
+     59,
+     54
+    ],
+    [
+     58,
+     54
+    ],
+    [
+     57,
+     54
+    ],
+    [
+     56,
+     54
+    ],
+    [
+     55,
+     54
+    ],
+    [
+     54,
+     54
+    ],
+    [
+     53,
+     54
+    ],
+    [
+     52,
+     54
+    ],
+    [
+     51,
+     54
+    ],
+    [
+     50,
+     54
+    ],
+    [
+     49,
+     54
+    ],
+    [
+     48,
+     54
+    ],
+    [
+     47,
+     54
+    ],
+    [
+     46,
+     54
+    ],
+    [
+     45,
+     54
+    ],
+    [
+     44,
+     54
+    ],
+    [
+     43,
+     54
+    ],
+    [
+     42,
+     54
+    ],
+    [
+     41,
+     54
+    ],
+    [
+     40,
+     54
+    ],
+    [
+     39,
+     54
+    ],
+    [
+     38,
+     54
+    ],
+    [
+     37,
+     54
+    ],
+    [
+     36,
+     54
+    ],
+    [
+     35,
+     54
+    ],
+    [
+     34,
+     54
+    ],
+    [
+     33,
+     54
+    ],
+    [
+     32,
+     54
+    ],
+    [
+     31,
+     54
+    ],
+    [
+     30,
+     54
+    ],
+    [
+     29,
+     54
+    ],
+    [
+     28,
+     54
+    ],
+    [
+     27,
+     54
+    ],
+    [
+     26,
+     54
+    ],
+    [
+     25,
+     54
+    ],
+    [
+     24,
+     54
+    ],
+    [
+     23,
+     54
+    ],
+    [
+     22,
+     54
+    ],
+    [
+     21,
+     54
+    ],
+    [
+     20,
+     54
+    ],
+    [
+     19,
+     54
+    ],
+    [
+     18,
+     54
+    ],
+    [
+     17,
+     54
+    ],
+    [
+     16,
+     54
+    ],
+    [
+     15,
+     54
+    ],
+    [
+     14,
+     54
+    ],
+    [
+     13,
+     54
+    ],
+    [
+     12,
+     54
+    ],
+    [
+     11,
+     54
+    ],
+    [
+     10,
+     54
+    ],
+    [
+     9,
+     54
+    ],
+    [
+     8,
+     54
+    ]
+   ]
+  },
+  {
+   "id": "espiral-4",
+   "enemies": [
+    "Gusano de Lava",
+    "Espíritu de Humo"
+   ],
+   "route": [
+    [
+     8,
+     16
+    ],
+    [
+     9,
+     16
+    ],
+    [
+     10,
+     16
+    ],
+    [
+     11,
+     16
+    ],
+    [
+     12,
+     16
+    ],
+    [
+     13,
+     16
+    ],
+    [
+     14,
+     16
+    ],
+    [
+     15,
+     16
+    ],
+    [
+     16,
+     16
+    ],
+    [
+     17,
+     16
+    ],
+    [
+     18,
+     16
+    ],
+    [
+     19,
+     16
+    ],
+    [
+     20,
+     16
+    ],
+    [
+     21,
+     16
+    ],
+    [
+     22,
+     16
+    ],
+    [
+     23,
+     16
+    ],
+    [
+     24,
+     16
+    ],
+    [
+     25,
+     16
+    ],
+    [
+     26,
+     16
+    ],
+    [
+     27,
+     16
+    ],
+    [
+     28,
+     16
+    ],
+    [
+     29,
+     16
+    ],
+    [
+     30,
+     16
+    ],
+    [
+     31,
+     16
+    ],
+    [
+     32,
+     16
+    ],
+    [
+     33,
+     16
+    ],
+    [
+     34,
+     16
+    ],
+    [
+     35,
+     16
+    ],
+    [
+     36,
+     16
+    ],
+    [
+     37,
+     16
+    ],
+    [
+     38,
+     16
+    ],
+    [
+     39,
+     16
+    ],
+    [
+     40,
+     16
+    ],
+    [
+     41,
+     16
+    ],
+    [
+     42,
+     16
+    ],
+    [
+     43,
+     16
+    ],
+    [
+     44,
+     16
+    ],
+    [
+     45,
+     16
+    ],
+    [
+     46,
+     16
+    ],
+    [
+     47,
+     16
+    ],
+    [
+     48,
+     16
+    ],
+    [
+     49,
+     16
+    ],
+    [
+     50,
+     16
+    ],
+    [
+     51,
+     16
+    ],
+    [
+     52,
+     16
+    ],
+    [
+     53,
+     16
+    ],
+    [
+     54,
+     16
+    ],
+    [
+     55,
+     16
+    ],
+    [
+     56,
+     16
+    ],
+    [
+     57,
+     16
+    ],
+    [
+     58,
+     16
+    ],
+    [
+     59,
+     16
+    ],
+    [
+     60,
+     16
+    ]
+   ]
+  }
+ ]
+}
