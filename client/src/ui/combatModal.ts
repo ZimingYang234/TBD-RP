@@ -54,7 +54,6 @@ import {
   enemyArt,
   skillActionArt,
   statusArt,
-  traitArt,
   type StatusKind,
   type TreeAction,
   type ActionPreview,
@@ -76,6 +75,7 @@ import { craftGainHtml } from './itemText';
 import { statBarsHtml } from './statBars';
 import { artHtml, characterHtml, itemBoxHtml, itemHtml, materialHtml, preloadArt, statusHtml } from './art';
 import { actionEffect, dazeInner, floatNumber, lostTurnEffect, fxReduced, lunge, shakePortrait, showBanner, type ActionFx, type FloatKind } from './combatFx';
+import { CombatRule } from './regionRule';
 
 /** Phase 7: the 4 big + 2 small buttons (same place and color every turn). */
 const GROUP_INFO: Record<CombatGroup, { label: string; icon: string; tip: string }> = {
@@ -159,6 +159,7 @@ export class CombatModal {
   private selectedTargetId: string | null = null;
   /** Shield badge: breakdown open. */
   private drOpen = false;
+  private readonly rule = new CombatRule();
   private lastAnimatedSignature: string | null = null;
   private diceTimer: number | null = null;
   private dodgeTimer: number | null = null;
@@ -561,11 +562,11 @@ export class CombatModal {
             <button type="button" id="cc-info-btn" class="btn btn-sm btn-secondary cc-info-btn" title="Grimorio (G)" aria-label="Abrir el Grimorio">i</button>
           </div>
         </div>
-        ${this.renderRegionBanner(combat)}
         ${this.renderGoalBanner(combat)}
         ${this.renderSupportBanner(combat)}
 
         <div class="bt-scene">
+          ${this.renderRule(combat)}
           <div class="bt-foes" data-count="${isPvp ? room.players.length - 1 : combat.enemies.length}">${foesHtml}</div>
           <div class="bt-party" data-count="${isPvp ? 1 : room.players.length}">${partyHtml}</div>
           ${feedback ? `<div class="bt-feedback ${feedbackCls}">${this.escapeHtml(feedback)}</div>` : ''}
@@ -584,6 +585,8 @@ export class CombatModal {
     this.lastCombatRoom = room;
     this.bindPrep(overlay, combat);
     this.playHitFx(room, combat);
+    this.rule.bind(overlay);
+    this.rule.play(combat.id, combat.round, combat.region, (id) => this.unitCard(id), overlay.querySelector('.bt-scene'));
 
     overlay.querySelector<HTMLButtonElement>('.bt-dr-badge')?.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -2178,7 +2181,8 @@ export class CombatModal {
     </div>`;
   }
 
-  private renderRegionBanner(combat: CombatState): string {
+  /** Phase 45: the rule of the zone, in a corner of the scene. */
+  private renderRule(combat: CombatState): string {
     const r = combat.region;
     if (!r) return '';
     const live: string[] = [];
@@ -2195,8 +2199,7 @@ export class CombatModal {
     }
     if (r.id === 'plano-astral' && r.reversed) live.push('Orden invertido');
     if (r.trap) live.push(`🪤 Trampa en ${TRAP_LABELS[r.trap]}`);
-    const liveHtml = live.length > 0 ? ` <span class="region-banner-live">${this.escapeHtml(live.join(' • '))}</span>` : '';
-    return `<div class="region-banner ${combat.round === 1 ? 'region-banner-new' : ''}">${artHtml(traitArt(r.id), '')} <strong>${this.escapeHtml(r.name)}:</strong> ${this.escapeHtml(r.desc)}${liveHtml}</div>`;
+    return this.rule.html(r, live);
   }
 
   /** Phase 33: what this fight asks for, and how it goes. */

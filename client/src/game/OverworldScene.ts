@@ -24,6 +24,8 @@ import {
   questBoardSpot,
   titleOf,
   worldLevelLabel,
+  dangerLabel,
+  type Cutscene,
   type DayHalf,
   type Direction,
   type GmBossMarker,
@@ -56,11 +58,13 @@ import { NodeLayer } from './nodeLayer';
 import { QuestLayer } from './questLayer';
 import { PatrolLayer } from './patrolLayer';
 import { findPath, type Step } from './pathfinding';
+import { SceneActor } from './sceneActor';
+import { mapBanner } from '../ui/regionRule';
 import { noteMapLoad } from './perfOverlay';
 
 /** Name of the map on arrival; longer when it has a rule to read. */
 const BANNER_MS = 2200;
-const BANNER_RULE_MS = 5000;
+const BANNER_RULE_MS = 3000;
 const CANVAS_FONT_FAMILY = "'Segoe UI', Roboto, system-ui, sans-serif";
 /** Phase 16: fixed-pixel drawings were made for 64 px squares; they scale with the square size. */
 const ART_SCALE = TILE_SIZE / ART_TILE_SIZE;
@@ -157,6 +161,10 @@ export class OverworldScene extends Phaser.Scene {
   private timedSigns: Array<{ when: DayHalf; parts: Array<Phaser.GameObjects.Ellipse | Phaser.GameObjects.Text> }> = [];
   private mouseOnMap = false;
   private talkTo: string | null = null;
+  /** Phase 45: map whose banner waits for the veil. */
+  private bannerAfterVeil: RegionMap | null = null;
+  /** Phase 45: who the cutscene is about, while it plays. */
+  private actor: SceneActor | null = null;
   private onTalk: ((npcId: string) => void) | null = null;
   /** Phase 13: soft glow on hidden secret spots next to my player. */
   private secretGlows = new Map<string, Phaser.GameObjects.Arc>();
@@ -222,7 +230,8 @@ export class OverworldScene extends Phaser.Scene {
     this.inputBlocked = blocked;
     if (blocked) {
       this.clearClickTarget();
-      if (this.isSceneReady) this.tweens.pauseAll();
+      // Phase 45: a cutscene moves while nobody can
+      if (this.isSceneReady && !this.actor) this.tweens.pauseAll();
     } else if (this.isSceneReady) {
       this.tweens.resumeAll();
     }
@@ -231,6 +240,30 @@ export class OverworldScene extends Phaser.Scene {
     const pauseCanvas = document.hidden || (blocked && this.room?.phase !== 'playing');
     if (pauseCanvas) this.game.loop.sleep();
     else this.game.loop.wake();
+  }
+
+  /** Phase 45: a cutscene on the map. False when it is another map: then only its words are shown. */
+  public startScene(scene: Cutscene, onArrived: () => void): boolean {
+    if (!this.isSceneReady || this.renderedRegionId !== scene.map || this.veil) return false;
+    this.endScene();
+    this.actor = new SceneActor(this, this.ensureDomOverlay(), scene.actor, this.isCalm());
+    this.tweens.resumeAll();
+    this.actor.walkIn(onArrived);
+    return true;
+  }
+
+  public vanishActor(onGone: () => void): void {
+    if (this.actor) this.actor.vanish(onGone);
+    else onGone();
+  }
+
+  public endScene(): void {
+    if (!this.actor) return;
+    this.actor.destroy();
+    this.actor = null;
+    this.followedContainer = null;
+    this.cameras.main.panEffect.reset();
+    this.followMyPlayer(false);
   }
 
   /** Phase 28: who sends "talk to this villager" to the server. */
@@ -303,11 +336,13 @@ export class OverworldScene extends Phaser.Scene {
   /** Phase 6: portal label with the destination's level range, skulls and Pase de Riesgo state. */
   private portalLabelText(portal: PortalDef): string {
     const lock = this.portalLock(portal);
-    if (lock) return `🔒 ${portal.label} · ${lock}`;
+    if (lock) return `🔒 ${portal.label} · ${dangerLabel(portal.targetRegionId) ?? lock}`;
     let text = portal.label;
     if (portal.targetTier && portal.targetMinLv && portal.targetMaxLv) {
       text += ` · ${worldLevelLabel(portal.targetMinLv, portal.targetMaxLv, portal.targetTier)}`;
     }
+    const danger = dangerLabel(portal.targetRegionId);
+    if (danger) text = `${portal.label} · ${danger}`;
     if (portal.minLevel && (this.room?.riskPasses ?? []).includes(portal.targetRegionId)) {
       text += ' · Pase abierto';
     }
@@ -446,7 +481,18 @@ export class OverworldScene extends Phaser.Scene {
     window.setTimeout(() => burn.remove(), 900);
   }
 
-  public showRegionBanner(title: string, subtitle: string, rule = ''): void {
+  /** Phase 45: the name of the map with its rule, or its warning. */
+  public showMapBanner(map: RegionMap): void {
+    // The time to read it starts when the map can be seen
+    if (this.veil) {
+      this.bannerAfterVeil = map;
+      return;
+    }
+    const { title, subtitle, danger, ruleHtml } = mapBanner(map);
+    this.showRegionBanner(title, subtitle, ruleHtml, danger);
+  }
+
+  public showRegionBanner(title: string, subtitle: string, ruleHtml = '', danger = false): void {
     if (!this.isSceneReady) return;
     const overlay = this.ensureDomOverlay();
     if (!overlay) return;
@@ -458,9 +504,9 @@ export class OverworldScene extends Phaser.Scene {
     this.domBannerEl?.remove();
 
     const banner = document.createElement('div');
-    banner.className = 'map-banner-dom';
+    banner.className = `map-banner-dom${danger ? ' danger' : ''}`;
     banner.innerHTML = `<div class="map-banner-title"></div><div class="map-banner-sub"></div><div class="map-banner-rule"></div>`;
-    banner.querySelector('.map-banner-rule')!.textContent = rule;
+    banner.querySelector('.map-banner-rule')!.innerHTML = ruleHtml;
     banner.querySelector('.map-banner-title')!.textContent = title;
     banner.querySelector('.map-banner-sub')!.textContent = subtitle;
     overlay.appendChild(banner);
@@ -478,7 +524,7 @@ export class OverworldScene extends Phaser.Scene {
           this.domBannerEl = null;
         }
       }, 280);
-    }, rule ? BANNER_RULE_MS : BANNER_MS);
+    }, ruleHtml || danger ? BANNER_RULE_MS : BANNER_MS);
   }
 
   private ensureDomOverlay(): HTMLDivElement | null {
@@ -869,7 +915,7 @@ export class OverworldScene extends Phaser.Scene {
       this.nodes.sync(this.room);
       this.syncBlueCreature(this.room.blueCreature ?? null);
       this.syncGmObjects(this.room.gmChests ?? [], this.room.gmBoss ?? null);
-      this.showRegionBanner(this.room.map.name, this.room.map.subtitle, this.room.map.modifierLabel);
+      this.showMapBanner(this.room.map);
     }
   }
 
@@ -1128,6 +1174,9 @@ export class OverworldScene extends Phaser.Scene {
       return;
     }
     this.veil = null;
+    const { bannerAfterVeil } = this;
+    this.bannerAfterVeil = null;
+    if (bannerAfterVeil && bannerAfterVeil.id === this.renderedRegionId) this.showMapBanner(bannerAfterVeil);
     veil.el?.classList.add('fade-out');
     window.setTimeout(() => veil.el?.remove(), VEIL_FADE_MS);
     this.fpsCheck.start();

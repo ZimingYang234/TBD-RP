@@ -352,6 +352,8 @@ import {
   TREE_SKILLS_BY_ID,
   cleanScrolls,
   cleanTalents,
+  CUTSCENES,
+  CUTSCENE_MAX_MS,
   defaultLoadout,
   isTreeAction,
   learnedActions,
@@ -962,6 +964,7 @@ export class RoomManager {
             unlockedSkills: Array.isArray(p.unlockedSkills) ? [...p.unlockedSkills] : [],
             talents: cleanTalents(p, p.talents),
             scrolls: cleanScrolls(p.scrolls),
+            loadoutKnown: Array.isArray(p.loadoutKnown) ? p.loadoutKnown.filter((x) => typeof x === 'string') : undefined,
             loadout: Array.isArray(p.loadout) ? p.loadout.filter((x) => typeof x === 'string').slice(0, LOADOUT_MAX) : [],
             luckBonus: typeof p.luckBonus === 'number' && Number.isFinite(p.luckBonus) ? Math.max(0, p.luckBonus) : 0,
             inventory: cleanInv,
@@ -1064,6 +1067,7 @@ export class RoomManager {
             started: Array.isArray(started) ? started.filter((x) => typeof x === 'string') : [],
             done: cleanStoryIds(room.story.done),
             fights: Math.max(0, Math.floor(Number(fights) || 0)),
+            seen: Array.isArray(room.story.seen) ? room.story.seen.filter((x) => typeof x === 'string') : [],
           };
         }
         if (room.side) room.side = cleanSide(room.side);
@@ -1815,6 +1819,8 @@ export class RoomManager {
     if (!player) return null;
 
     player.connected = false;
+    // Whoever comes back has no scene on screen: nobody waits for them
+    this.cutscenes.get(room.code)?.waiting.delete(player.id);
     this.ensureConnectedHost(room);
     const resolvedOutcome = this.maybeAutoResolveAfterPlayerExit(room);
     this.scheduleSave();
@@ -2185,6 +2191,7 @@ export class RoomManager {
     if (!player) return null;
 
     const now = Date.now();
+    if (this.inCutscene(room)) return null;
     // A step made on the map the group has just left
     if (fromRegionId && fromRegionId !== room.regionId) return null;
 
@@ -2217,6 +2224,7 @@ export class RoomManager {
     this.exploreAround(room);
     this.heatStep(room, player, currentMap);
     this.lavaStep(room, player, currentMap);
+    this.startCutscene(room);
 
     const portal = findPortalAt(currentMap, nextX, nextY);
     if (portal) {
@@ -4020,11 +4028,13 @@ export class RoomManager {
         player.hp -= lost;
         this.pushLog(combat, `🪤 ${player.name} cae en la Trampa Trasga (${TRAP_LABELS[trap]}): -${lost} PV.`);
         traitNotes.push(`🪤 Trampa -${lost} PV`);
+        regionTraits.proc(combat, `🪤 ¡Trampa! −${Math.round(TRAP_HP_PCT * 100)}% vida`, player.id);
       }
     }
 
     // Phase 5: map rules on this player's damage (Ventisca repeat penalty, Sol, Mareas)
     const frostPenalty = regionTraits.repeatPenalty(combat, player.id, action);
+    if (frostPenalty > 0) regionTraits.proc(combat, `❄️ ¡Viento Helado! −${Math.round(frostPenalty * 100)}% de daño`, player.id);
     const regionNote = regionTraits.globalDamageNote(combat);
     const hitCtx = {
       weakBonus: 0,
@@ -5043,6 +5053,7 @@ export class RoomManager {
         statuses.apply(combat, player.id, { kind: 'burn', turns: STATUS_TURNS });
         this.pushLog(combat, `🔥 ${player.name} ataca dentro del fuego: Quemadura (${STATUS_TURNS}).`);
         traitNotes.push('🔥 Te quemas');
+        regionTraits.proc(combat, '🔥 ¡Suelo Ardiente! Quemadura', player.id);
       }
     }
 
@@ -8511,6 +8522,7 @@ export class RoomManager {
     const found = this.npcFor(socketId, npcId, 1);
     if ('error' in found) return found;
     const { room, player, npc, spot } = found;
+    if (this.inCutscene(room)) return { error: 'Espera a que termine la escena.' };
     spot.waitUntil = Date.now() + NPC_WAIT_TALK_MS;
     const emoji = npcEmoji(npc);
     const now = storyNow(room);
@@ -8785,6 +8797,47 @@ export class RoomManager {
     }
   }
 
+  /** Phase 45: rooms watching a cutscene: until when at most, and who has not finished it. */
+  private readonly cutscenes = new Map<string, { until: number; waiting: Set<string> }>();
+
+  /** Somebody of the group steps on the zone of a cutscene of the current step. */
+  private startCutscene(room: InternalRoom): void {
+    const story = room.story;
+    const step = storyNow(room)?.step.id;
+    const scene = CUTSCENES.find((s) => s.step === step && s.map === room.regionId && !story?.seen?.includes(s.id));
+    if (!scene || !story) return;
+    const { x, y, w, h } = scene.zone;
+    if (!room.players.some((p) => p.connected && p.x >= x && p.x < x + w && p.y >= y && p.y < y + h)) return;
+    story.seen = [...(story.seen ?? []), scene.id];
+    this.cutscenes.set(room.code, { until: Date.now() + CUTSCENE_MAX_MS, waiting: new Set(room.players.filter((p) => p.connected).map((p) => p.id)) });
+    this.pushBeat(room, { kind: 'cutscene', id: scene.id });
+    this.scheduleSave();
+  }
+
+  /** Nobody moves while someone of the group still watches. */
+  private inCutscene(room: InternalRoom): boolean {
+    const scene = this.cutscenes.get(room.code);
+    return Boolean(scene && Date.now() < scene.until && room.players.some((p) => p.connected && scene.waiting.has(p.id)));
+  }
+
+  /** True when the player can move again right away: nobody is left watching. */
+  public cutsceneSeen(socketId: string): boolean {
+    const bound = this.playerOf(socketId);
+    if ('error' in bound) return true;
+    this.cutscenes.get(bound.room.code)?.waiting.delete(bound.player.id);
+    return !this.inCutscene(bound.room);
+  }
+
+  /** Rooms whose cutscene has just ended for everybody. */
+  public drainCutscenes(): string[] {
+    const over = [...this.cutscenes.keys()].filter((code) => {
+      const room = this.rooms.get(code);
+      return !room || !this.inCutscene(room);
+    });
+    for (const code of over) this.cutscenes.delete(code);
+    return over;
+  }
+
   /** A won fight for a step that asks for some of them. */
   private noteStoryFight(room: InternalRoom): void {
     const o = storyNow(room)?.step.objective;
@@ -8794,7 +8847,10 @@ export class RoomManager {
   /** Checks the story of every room that is exploring. Returns what has to be shown now. */
   public tickStory(): Array<{ code: string; beats: StoryBeat[] }> {
     for (const room of this.rooms.values()) {
-      if (room.phase === 'playing' && room.players.some((p) => p.connected)) this.advanceStory(room);
+      if (room.phase === 'playing' && room.players.some((p) => p.connected)) {
+        this.advanceStory(room);
+        this.startCutscene(room);
+      }
     }
     const out = [...this.storyBeats].map(([code, beats]) => ({ code, beats }));
     this.storyBeats.clear();
@@ -9017,20 +9073,26 @@ export class RoomManager {
     if ('error' in bound) return bound;
     const { room, player } = bound;
     const combat = room.combat;
-    if (!combat?.prep || combat.prep.readyIds.includes(player.id)) return { error: 'Ya no se pueden cambiar las habilidades.' };
-    const known = learnedActions(player, combat.mode === 'pvp');
+    if (room.phase === 'combat' && (!combat?.prep || combat.prep.readyIds.includes(player.id))) return { error: 'Ya no se pueden cambiar las habilidades.' };
+    const pvp = combat?.mode === 'pvp';
+    const known = learnedActions(player, pvp);
     const picked = [...new Set(skills)].filter((a) => known.includes(a)).slice(0, LOADOUT_MAX);
     if (picked.length === 0) return { error: 'Elige al menos una habilidad.' };
+    // A duel does not have every skill: what is chosen for it is only for it
+    if (!pvp) {
+      player.loadout = picked;
+      player.loadoutKnown = known;
+    }
+    this.scheduleSave();
+    if (!combat?.prep) return { room };
     combat.loadouts = { ...(combat.loadouts ?? {}), [player.id]: picked };
-    player.loadout = picked;
     combat.prep.readyIds = [...combat.prep.readyIds, player.id];
     const ready = combat.prep.readyIds;
     if (room.players.every((p) => ready.includes(p.id) || !p.connected)) combat.prep = null;
-    this.scheduleSave();
     return { room };
   }
 
-  /** Time is up: whoever did not press Listo plays with the last loadout. */
+  /** Time is up: whoever did not press Listo plays with exactly the skills equipped in the Q menu. */
   public endPrep(roomCode: string, combatId: string): InternalRoom | null {
     const room = this.rooms.get(roomCode);
     if (!room?.combat?.prep || room.combat.id !== combatId) return null;
@@ -9190,6 +9252,7 @@ export class RoomManager {
       tl: player.talents ?? {},
       scr: player.scrolls ?? [],
       ld: player.loadout ?? [],
+      ...(player.loadoutKnown ? { ldk: player.loadoutKnown } : {}),
       ti: player.title ?? '',
       lk: roundLuck((player.luckBonus ?? 0) - (boost?.luck ?? 0)),
       cb: player.critBonus ?? 0,
@@ -9292,6 +9355,7 @@ export class RoomManager {
       player.loadout = Array.isArray(parsed.ld)
         ? (parsed.ld as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, LOADOUT_MAX)
         : [];
+      player.loadoutKnown = Array.isArray(parsed.ldk) ? (parsed.ldk as unknown[]).filter((x): x is string => typeof x === 'string') : undefined;
       // Phase 40: the title chosen (old codes: the newest one)
       player.title = this.cleanTitle(player.level, parsed.ti);
       player.luckBonus = Math.max(0, Number(parsed.lk) || 0);
@@ -9402,6 +9466,7 @@ export class RoomManager {
     player.title = undefined;
     player.scrolls = [];
     player.loadout = [];
+    player.loadoutKnown = undefined;
     player.luckBonus = race === 'Elf' ? ELF_LUCK_BONUS : 0;
     player.inventory = {};
     player.shopUpgrades = {};

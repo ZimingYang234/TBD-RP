@@ -1,5 +1,8 @@
 import {
+  DANGER_REGIONS,
   DUNGEON_FLOORS,
+  REGION_INFO,
+  REGION_TRAITS,
   MINIMAP_REDRAW_MS,
   MINIMAP_ZOOMS,
   PLAYER_CLASSES,
@@ -14,7 +17,9 @@ import {
   type TileType,
 } from '@tbd/shared';
 import { objective, type Point } from '../questTargets';
+import { escapeHtml } from './itemText';
 import { getSavedQuality } from './quality';
+import { ruleIconHtml } from './regionRule';
 
 /**
  * Phase 24B: corner minimap and full-screen map, with the fog of war of the room.
@@ -240,6 +245,8 @@ export class Minimap {
   private mask = new Uint8Array(0);
   private readonly base = document.createElement('canvas');
   private marks: Mark[] = [];
+  /** The line of the rule is open under the name of the map. */
+  private ruleOpen = false;
   private target: Point | null = null;
   private readonly icons = new Map<string, HTMLCanvasElement>();
   private readonly calm = window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null;
@@ -261,7 +268,7 @@ export class Minimap {
     el.innerHTML = `
       <button type="button" class="minimap-open" data-mm="expand" title="Mostrar minimapa" aria-label="Mostrar minimapa">🗺️</button>
       <div class="minimap-box">
-        <div class="minimap-floor" hidden></div>
+        <div class="minimap-floor"></div>
         <canvas class="minimap-canvas" data-mm="big" title="Abrir mapa (M)"></canvas>
         <div class="minimap-bar">
           <button type="button" data-mm="out" title="Alejar" aria-label="Alejar">−</button>
@@ -274,7 +281,8 @@ export class Minimap {
     `;
     el.addEventListener('click', (e) => {
       const action = (e.target as HTMLElement).closest<HTMLElement>('[data-mm]')?.dataset.mm;
-      if (action === 'in') this.zoom = Math.max(0, this.zoom - 1);
+      if (action === 'rule') this.ruleOpen = !this.ruleOpen;
+      else if (action === 'in') this.zoom = Math.max(0, this.zoom - 1);
       else if (action === 'out') this.zoom = Math.min(WHOLE_MAP, this.zoom + 1);
       else if (action === 'big') this.openBig();
       else if (action === 'keys') this.opts.onKeys();
@@ -382,7 +390,8 @@ export class Minimap {
     }
     el.addEventListener('click', (e) => {
       const action = (e.target as HTMLElement).closest<HTMLElement>('[data-mm]')?.dataset.mm;
-      if (action === 'in') this.bigZoom = Math.max(0, this.bigZoom - 1);
+      if (action === 'rule') this.ruleOpen = !this.ruleOpen;
+      else if (action === 'in') this.bigZoom = Math.max(0, this.bigZoom - 1);
       else if (action === 'out') this.bigZoom = Math.min(WHOLE_MAP, this.bigZoom + 1);
       else if (action === 'close') this.closeBig();
       this.tick();
@@ -418,13 +427,11 @@ export class Minimap {
       this.el.querySelector('.key-row')!.innerHTML = keys;
     }
 
-    const floor = DUNGEON_FLOORS[room.regionId]?.label ?? '';
-    const floorEl = this.el.querySelector<HTMLElement>('.minimap-floor')!;
-    floorEl.hidden = !floor;
-    if (floorEl.textContent !== floor) floorEl.textContent = floor;
+    const short = DUNGEON_FLOORS[room.regionId]?.label ?? REGION_INFO[room.regionId]?.short ?? room.map.name;
+    this.writeName(this.el.querySelector('.minimap-floor')!, room.regionId, short);
 
     if (this.bigEl && this.bigCanvas) {
-      this.bigEl.querySelector('.bigmap-title')!.textContent = room.map.name;
+      this.writeName(this.bigEl.querySelector('.bigmap-title')!, room.regionId, room.map.name);
       this.setZoomButtons(this.bigEl, this.bigZoom);
       const view = this.bigCanvas.parentElement!;
       const seen = MINIMAP_ZOOMS[this.bigZoom] ?? { w: room.map.width, h: room.map.height };
@@ -434,6 +441,20 @@ export class Minimap {
       this.setZoomButtons(this.el, this.zoom);
       this.draw(this.canvas, room, this.zoom, this.canvas.clientWidth, this.canvas.clientHeight, getSavedQuality() !== 'low');
     }
+  }
+
+  /** Phase 45: name of the map (red when it is dangerous) and the icon of its rule: a tap shows it in one line. */
+  private writeName(el: HTMLElement, regionId: string, name: string): void {
+    const trait = REGION_TRAITS[regionId];
+    const key = `${regionId}|${name}|${trait && this.ruleOpen ? 1 : 0}`;
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.classList.toggle('danger', DANGER_REGIONS.has(regionId));
+    const icon = trait
+      ? `<button type="button" class="map-rule-btn rule-pic" data-mm="rule" aria-expanded="${this.ruleOpen}" title="${escapeHtml(trait.short)}" aria-label="${escapeHtml(`${trait.name}: ${trait.short}`)}">${ruleIconHtml(regionId)}</button>`
+      : '';
+    const line = trait && this.ruleOpen ? `<span class="map-rule-line"><b style="color:${trait.color}">${escapeHtml(trait.name)}.</b> ${escapeHtml(trait.short)}</span>` : '';
+    el.innerHTML = `<span class="map-name">${escapeHtml(name)}</span>${icon}${line}`;
   }
 
   private setZoomButtons(root: HTMLElement, zoom: number): void {

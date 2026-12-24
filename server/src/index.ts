@@ -285,6 +285,7 @@ function sendStory(): void {
 // Phase 8: room messages ("¡X ha alcanzado al grupo!")
 setInterval(() => {
   sendStory();
+  for (const code of roomManager.drainCutscenes()) io.to(code).emit('scene_over');
   for (const { code, ...entry } of roomManager.drainRoomNotices()) tell(code, entry);
   // Phase 21B: an old save was rebalanced (told once, when the player can read it)
   for (const n of roomManager.drainRebalanceNotices()) {
@@ -1025,6 +1026,12 @@ io.on('connection', (socket) => {
     }
     io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
     scheduleEnemyTurnIfNeeded(result.room.code);
+  });
+
+  // Phase 45: the cutscene is over for this player
+  socket.on('scene_done', () => {
+    if (roomManager.cutsceneSeen(socket.id)) socket.emit('scene_over');
+    for (const code of roomManager.drainCutscenes()) io.to(code).emit('scene_over');
   });
 
   socket.on('unlock_skill', (payload) => {

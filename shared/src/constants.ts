@@ -1443,59 +1443,111 @@ export const BOSS_MECHANIC_BY_REGION: Record<string, BossMechanic> = {
 // Phase 5: map rules (one per region, logic in server/src/regionTraits.ts)
 // ---------------------------------------------------------------------------
 
-export const REGION_TRAITS: Record<string, { name: string; desc: string }> = {
-  'valderroble-bosque': {
-    name: 'Trampas Trasgas',
-    desc: 'Cada ronda los trasgos esconden una trampa 🪤 en una acción (Atacar, Habilidad, Suerte o Especial). Usarla funciona, pero cuesta un 10% de tu vida máxima.',
-  },
-  'valderroble-mina': {
-    name: 'Trampas Trasgas',
-    desc: 'Cada ronda los trasgos esconden una trampa 🪤 en una acción (Atacar, Habilidad, Suerte o Especial). Usarla funciona, pero cuesta un 10% de tu vida máxima.',
-  },
-  'valderroble-campamento': {
-    name: 'Trampas Trasgas',
-    desc: 'Cada ronda los trasgos esconden una trampa 🪤 en una acción (Atacar, Habilidad, Suerte o Especial). Usarla funciona, pero cuesta un 10% de tu vida máxima.',
-  },
+export interface RegionTrait {
+  name: string;
+  /** The whole rule, for the Grimorio. */
+  desc: string;
+  emoji: string;
+  /** Colour of its flash and of the text when it triggers. */
+  color: string;
+  /** Phase 45: the rule in one line (max 70 characters). */
+  short: string;
+  /** Phase 45: what "Ver más" says (max 3 lines). */
+  details: string[];
+}
+
+const TRAPS: RegionTrait = {
+  name: 'Trampas Trasgas',
+  desc: 'Cada ronda los trasgos esconden una trampa 🪤 en una acción (Atacar, Habilidad, Suerte o Especial). Usarla funciona, pero cuesta un 10% de tu vida máxima.',
+  emoji: '🪤',
+  color: '#f0b44c',
+  short: 'Cada ronda una acción tiene trampa: usarla cuesta un 10% de vida.',
+  details: ['La acción con 🪤 cambia cada ronda y está marcada en su botón.', 'Usarla funciona igual, pero pierdes un 10% de tu vida máxima.', 'La trampa nunca te deja sin vida.'],
+};
+
+const BURNING_GROUND: RegionTrait = {
+  name: 'Suelo Ardiente',
+  desc: 'Cada ronda arde el sitio de un enemigo 🔥. Atacarlo de cerca te quema 2 turnos; a distancia, no. Ahí la Quemadura le hace +20%. Si queda uno solo, arde él.',
+  emoji: '🔥',
+  color: '#ff8a3d',
+  short: 'Cada ronda arde un enemigo: atacarlo de cerca te quema.',
+  details: ['El sitio que arderá se marca una ronda antes.', 'Atacar de cerca te quema 2 turnos. A distancia, no.', 'En el fuego la Quemadura hace +20%. Si queda un solo enemigo, arde él.'],
+};
+
+export const REGION_TRAITS: Record<string, RegionTrait> = {
+  'valderroble-bosque': TRAPS,
+  'valderroble-mina': TRAPS,
+  'valderroble-campamento': TRAPS,
   // Phase 35: every floor of Solceniza
-  ...Object.fromEntries(
-    ['solceniza', 'solceniza-2', 'solceniza-3', 'solceniza-4', 'solceniza-5'].map((id) => [
-      id,
-      {
-        name: 'Suelo Ardiente',
-        desc: 'Cada ronda arde el sitio de un enemigo 🔥. Atacarlo de cerca te quema 2 turnos; a distancia, no. Ahí la Quemadura le hace +20%. Si queda uno solo, arde él.',
-      },
-    ])
-  ),
+  ...Object.fromEntries(['solceniza', 'solceniza-2', 'solceniza-3', 'solceniza-4', 'solceniza-5'].map((id) => [id, BURNING_GROUND])),
   // Phase 36: the dragon decides where it burns
   'solceniza-dragon': {
-    name: 'Suelo Ardiente',
+    ...BURNING_GROUND,
     desc: 'Aquí manda el dragón. Del 60% al 30% de su vida arden 2 de los 3 sitios cada ronda 🔥. Él está en el centro: si arde, atacarlo de cerca te quema 2 turnos.',
+    short: 'El dragón hace arder el suelo: si arde el centro, no te acerques.',
+    details: ['Del 60% al 30% de su vida arden 2 de los 3 sitios cada ronda.', 'Él está en el centro: si arde, atacarlo de cerca te quema 2 turnos.', 'Si el centro no arde, es el momento de atacar.'],
   },
   ventisca: {
     name: 'Viento Helado',
     desc: 'Si repites la misma acción dos veces seguidas, la segunda hace -30% de daño.',
+    emoji: '❄️',
+    color: '#8fd8ff',
+    short: 'Repetir la misma acción hace -30% de daño.',
+    details: ['Cuenta la última acción de cada jugador.', 'Cambia de acción en cada turno para hacer todo el daño.'],
   },
   'plano-astral': {
     name: 'Inversión Astral',
     desc: 'Cada 3 rondas el orden de turnos se invierte.',
+    emoji: '✨',
+    color: '#c9a4ff',
+    short: 'Cada 3 rondas el orden de turnos se invierte.',
+    details: ['El último pasa a ser el primero.', 'Mira el orden de turnos arriba antes de gastar tus habilidades.'],
   },
   'pantano-bruma': {
     name: 'Bruma Tóxica',
     desc: 'El veneno se acumula hasta 3 veces, en jugadores y enemigos.',
+    emoji: '☠️',
+    color: '#a5e06a',
+    short: 'El veneno se acumula hasta 3 veces, también en ti.',
+    details: ['Cada veneno nuevo suma su daño al anterior, hasta 3.', 'Vale para jugadores y enemigos.'],
   },
   'ruinas-olvido': {
     name: 'Ecos de las Ruinas',
     desc: 'Cada enemigo normal revive una vez con 25% de vida, salvo si lo mata un ataque Dúo o una habilidad.',
+    emoji: '💀',
+    color: '#d6cfe0',
+    short: 'Los enemigos normales reviven una vez con 25% de vida.',
+    details: ['Si los mata un Dúo o una habilidad, no reviven.', 'Los jefes no reviven.'],
   },
   'archipielago-coral': {
     name: 'Mareas',
     desc: 'Rondas impares: +15% de daño para todos. Rondas pares: -15% de daño recibido para todos.',
+    emoji: '🌊',
+    color: '#5cc8f2',
+    short: 'Rondas impares: +15% de daño para todos. Pares: -15%.',
+    details: ['Vale para el grupo y para los enemigos.', 'Guarda tus mejores golpes para las rondas impares.'],
   },
   'abismo-cristal': {
     name: 'Cristales del Abismo',
     desc: 'Los cristales guardan el 15% de todo el daño; cada 3 rondas explotan y lo reparten entre todos (máx. 10% de la vida de cada uno).',
+    emoji: '💎',
+    color: '#8ff0e4',
+    short: 'Los cristales guardan daño y explotan cada 3 rondas.',
+    details: ['Guardan el 15% de todo el daño que se hace.', 'Cada 3 rondas lo reparten entre todos: máximo un 10% de tu vida.', 'La explosión nunca te deja sin vida.'],
   },
 };
+
+/** Phase 45: a cutscene never holds the group longer than this. */
+export const CUTSCENE_MAX_MS = 60_000;
+
+/** Phase 45: maps far harder than the ones around them. Their portal, banner and name on the minimap warn about it. */
+export const DANGER_REGIONS: ReadonlySet<string> = new Set(['santuario-roble']);
+
+/** "⚠ Zona peligrosa · Nivel 15-26", or null for any other map. */
+export function dangerLabel(regionId: string): string | null {
+  const lv = WORLD_LEVELS[regionId];
+  return DANGER_REGIONS.has(regionId) && lv ? `⚠ Zona peligrosa · ${worldLevelLabel(lv.minLv, lv.maxLv)}` : null;
+}
 
 /** Phase 13 Trampas Trasgas: using the trapped action costs this much max HP (never kills). */
 export const TRAP_HP_PCT = 0.1;

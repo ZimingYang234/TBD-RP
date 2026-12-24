@@ -167,9 +167,8 @@ export const STORY: StoryChapter[] = [
           elder('Nuestra gente ha vuelto a casa. No sé cómo... Espera. Ese sello...'),
           elder('Conozco ese roble. Era el escudo de Sir Aldric, el campeón de Valderroble.'),
           elder('Hace veinte años juró proteger lo que duerme bajo el roble. Una noche se marchó, y lo dimos por muerto.'),
-          aldric('No morí, viejo. Abrí los ojos.'),
-          aldric('Gruk era solo el primero. Volveré a por lo que hay bajo ese árbol, con todos los ejércitos del mundo.'),
-          elder('La voz sale del sello... Partió hacia Solceniza, a las forjas. Hay que seguirlo.'),
+          elder('Y hoy vuelve de negro, a por ese mismo sello. Os ha avisado para que no lo sigáis: por algo será.'),
+          elder('Partió hacia Solceniza, a las forjas. Hay que seguirlo.'),
         ],
       },
       {
@@ -310,6 +309,8 @@ export interface StoryState {
   done: string[];
   /** Fights won for the current step (objective "fight"). */
   fights: number;
+  /** Phase 45: cutscenes already played (ids of CUTSCENES). */
+  seen?: string[];
 }
 
 export interface StoryNow {
@@ -411,8 +412,41 @@ export function markedNpcs(room: StoryRoom & { regionId: string }): string[] {
 export type StoryBeat =
   | { kind: 'chapter'; number: number; title: string; teaser: string }
   | { kind: 'scene'; lines: DialogueLine[] }
+  /** Phase 45: a scene played on the map (id of CUTSCENES). */
+  | { kind: 'cutscene'; id: string }
   /** What each player got (playerId -> text). `side`: not a step of the main story. */
   | { kind: 'done'; text: string; gains: Record<string, string>; side?: boolean };
+
+/** Phase 45: somebody walks in, talks and vanishes in black smoke, while the group stands still. */
+export interface Cutscene {
+  id: string;
+  /** It plays while this is the current step of the story, once per room. */
+  step: string;
+  map: string;
+  /** Squares where a player starts it. */
+  zone: { x: number; y: number; w: number; h: number };
+  actor: { pic: string; name: string; from: { x: number; y: number }; to: { x: number; y: number } };
+  lines: DialogueLine[];
+  /** Said when the actor is gone. */
+  after: DialogueLine[];
+}
+
+export const CUTSCENES: Cutscene[] = [
+  {
+    id: 'aldric-aldea',
+    step: 'cap1-sello',
+    map: 'valderroble',
+    zone: { x: 30, y: 23, w: 21, h: 14 },
+    actor: { pic: 'sir_aldric', name: 'Caballero Negro', from: { x: 40, y: 13 }, to: { x: 40, y: 21 } },
+    lines: [
+      aldric('Así que habéis acabado con Gruk. Agradecedle sus servicios: ya no los necesito.'),
+      aldric('Ese sello que lleváis es mío. El del roble viejo también. Me pertenece por derecho.'),
+      aldric('Me voy a Solceniza, a por el segundo. No me sigáis.'),
+      aldric('Quien me siga arderá con ella.'),
+    ],
+    after: [elder('Ese emblema... era nuestro campeón.')],
+  },
+];
 
 /** Phase 35: the first chapter is finished but for its last step, the trip to Solceniza: the way there opens. */
 export function chapter1Done(room: { story?: Pick<StoryState, 'done'> }): boolean {

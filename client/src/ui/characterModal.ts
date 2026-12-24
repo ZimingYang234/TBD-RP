@@ -13,28 +13,27 @@ import {
   RARITY_COLORS,
   RARITY_LABELS,
   SUBCLASSES,
-  TREE_SKILLS_BY_ID,
   critPct,
   curseLiftCost,
   damageReduction,
   defaultLoadout,
+  learnedActions,
+  skillActionArt,
   heatDefense,
   hitBase,
   hitRange,
-  isTreeAction,
   itemStats,
   skillActionInfo,
   talentPointsLeft,
   titleOf,
   titlesFor,
-  treeActionId,
   treeOf,
   xpForNextLevel,
   type EquipSlot,
   type PublicPlayerState,
   type PublicRoomState,
 } from '@tbd/shared';
-import { characterHtml, itemBoxHtml, skillHtml } from './art';
+import { artHtml, characterHtml, itemBoxHtml } from './art';
 import { elementHtml } from './itemMods';
 import { SLOT_LABELS, decimal, equippedIn, escapeHtml, setProgress, slotIcon } from './itemText';
 import { STAT_INFO, barHtml, starsHtml, statBarsHtml } from './statBars';
@@ -45,6 +44,8 @@ export interface CharacterModalCallbacks {
   onAction: (action: MenuAction) => void;
   onEquip: (itemId: string, confirmCursed: boolean) => void;
   onUnequip: (slot: EquipSlot) => void;
+  /** Phase 45: the skills for the fights, in order. */
+  onLoadout: (skills: string[]) => void;
   onTitle: (title: string) => void;
   onRedeem: (code: string) => void;
   /** The window was just built: fill in the buttons. */
@@ -64,6 +65,8 @@ export class CharacterModal {
   /** Maldita waiting for the second click. */
   private confirming: string | null = null;
   private html = '';
+  /** Slot of the loadout being changed. */
+  private skillSlot: number | null = null;
 
   constructor(private readonly cb: CharacterModalCallbacks) {}
 
@@ -79,6 +82,7 @@ export class CharacterModal {
   public show(room: PublicRoomState, myPlayerId: string | null): void {
     if (this.el) return;
     this.slot = null;
+    this.skillSlot = null;
     this.confirming = null;
     this.html = '';
     const el = document.createElement('div');
@@ -249,10 +253,11 @@ export class CharacterModal {
     const loadout = defaultLoadout(me);
     const skills = Array.from({ length: LOADOUT_MAX }, (_, i) => {
       const action = loadout[i];
-      if (!action) return '<div class="cm-skill empty"><span>Vacío</span></div>';
+      const on = this.skillSlot === i;
+      const slot = `data-skill-slot="${i}" aria-expanded="${on}"`;
+      if (!action) return `<button type="button" class="cm-skill empty${on ? ' active' : ''}" ${slot}><span>+ Elegir</span></button>`;
       const info = skillActionInfo(action, me);
-      const pic = isTreeAction(action) ? skillHtml(TREE_SKILLS_BY_ID[treeActionId(action)]) : info.icon;
-      return `<div class="cm-skill" style="--rar:${info.rarity ? RARITY_COLORS[info.rarity] : 'var(--border)'}" title="${escapeHtml(`${info.text} Recarga ${info.cooldown} turnos.`)}"><span class="cm-skill-pic">${pic}</span><span>${escapeHtml(info.name)}</span></div>`;
+      return `<button type="button" class="cm-skill${on ? ' active' : ''}" ${slot} style="--rar:${info.rarity ? RARITY_COLORS[info.rarity] : 'var(--border)'}" title="${escapeHtml(`${info.text} Recarga ${info.cooldown} turnos.`)}"><span class="cm-skill-pic">${this.skillPic(action, me)}</span><span>${escapeHtml(info.name)}</span></button>`;
     }).join('');
     const found = new Set(me.discovered ?? []);
     const have = COLLECTION_ITEM_IDS.filter((id) => found.has(id)).length;
@@ -262,8 +267,9 @@ export class CharacterModal {
     return `
       <h3>Talentos</h3>
       <button type="button" class="btn btn-special-outline cm-wide" data-act="talents">Abrir el árbol${points > 0 ? ` · ${points} ${points === 1 ? 'punto' : 'puntos'}` : ''}</button>
+      <h3>Habilidades de combate</h3>
       <div class="cm-skills">${skills}</div>
-      <p class="cm-note">Tus habilidades en combate. Se cambian al empezar cada pelea.</p>
+      ${this.skillSlot === null ? '<p class="cm-note">Toca un hueco para cambiar la habilidad. Cada pelea empieza con estas.</p>' : this.skillPickerHtml(me, loadout, this.skillSlot)}
       <h3>Colección <small>${have}/${COLLECTION_ITEM_IDS.length}</small></h3>
       <div class="gb-bar"><span style="width:${(have / COLLECTION_ITEM_IDS.length) * 100}%"></span></div>
       <p class="cm-note">${next ? `Próximo premio al ${next.pct}%: ${next.gold} monedas.` : '¡Todos los premios conseguidos!'}</p>
@@ -272,6 +278,46 @@ export class CharacterModal {
         .map((t) => `<button type="button" class="cm-title${t === now ? ' active' : ''}" data-title="${escapeHtml(t)}" aria-pressed="${t === now}">${escapeHtml(t)}</button>`)
         .join('')}</div>
       ${titles.length < PLAYER_TITLES.length ? `<p class="cm-note">Próximo título: nivel ${(titles.length + 1) * MILESTONE_STEP}.</p>` : ''}`;
+  }
+
+  private skillPic(action: string, me: PublicPlayerState): string {
+    return artHtml(skillActionArt(action, me), skillActionInfo(action, me).icon, 'art-node');
+  }
+
+  /** Phase 45: every learned skill, for one slot. One that is in another slot changes places. */
+  private skillPickerHtml(me: PublicPlayerState, loadout: string[], slot: number): string {
+    const now = loadout[slot];
+    const cards = learnedActions(me).map((action) => {
+      const info = skillActionInfo(action, me);
+      const at = loadout.indexOf(action);
+      const btn = action === now
+        ? `<button type="button" class="btn btn-secondary btn-sm" data-skill="" ${loadout.length > 1 ? '' : 'disabled title="Lleva al menos una habilidad."'}>Quitar</button>`
+        : `<button type="button" class="btn btn-sm" data-skill="${escapeHtml(action)}">${at >= 0 && now ? 'Cambiar' : at >= 0 ? 'Mover' : 'Elegir'}</button>`;
+      return `<div class="cm-option${action === now ? ' worn' : ''}" style="--rar:${info.rarity ? RARITY_COLORS[info.rarity] : 'var(--text)'}">
+        <span class="cm-skill-pic">${this.skillPic(action, me)}</span>
+        <div class="cm-option-text"><strong>${escapeHtml(info.name)}</strong>${at >= 0 && action !== now ? ' <small>(ya elegida)</small>' : ''}<div>${escapeHtml(info.text)} Recarga ${info.cooldown}.</div></div>
+        ${btn}
+      </div>`;
+    });
+    return `<div class="cm-picker cm-skill-picker">${cards.join('') || '<p class="cm-note">Todavía no has aprendido ninguna habilidad.</p>'}</div>`;
+  }
+
+  private pickSkill(me: PublicPlayerState, action: string): void {
+    const slot = this.skillSlot;
+    if (slot === null) return;
+    const list = defaultLoadout(me);
+    if (!action) list.splice(slot, 1);
+    else {
+      const at = list.indexOf(action);
+      const old = list[slot];
+      if (at >= 0 && old) list[at] = old;
+      else if (at >= 0) list.splice(at, 1);
+      if (old) list[slot] = action;
+      else list.push(action);
+    }
+    this.skillSlot = null;
+    this.cb.onLoadout(list);
+    this.redraw();
   }
 
   // ---------------------------------------------------------------- actions
@@ -295,7 +341,15 @@ export class CharacterModal {
     if (!btn || btn.disabled) return;
     const d = btn.dataset;
     if (d.act) this.cb.onAction(d.act as MenuAction);
-    else if (d.title) this.cb.onTitle(d.title);
+    else if (d.skillSlot) {
+      const slot = Number(d.skillSlot);
+      this.skillSlot = this.skillSlot === slot ? null : slot;
+      this.redraw();
+      this.el?.querySelector<HTMLElement>(`[data-skill-slot="${slot}"]`)?.focus({ preventScroll: true });
+    } else if (d.skill !== undefined) {
+      const me = this.room?.players.find((p) => p.id === this.myId);
+      if (me) this.pickSkill(me, d.skill);
+    } else if (d.title) this.cb.onTitle(d.title);
     else if (btn.id === 'hud-code-btn') this.redeem();
     else if (d.slot) {
       this.slot = this.slot === d.slot ? null : (d.slot as EquipSlot);

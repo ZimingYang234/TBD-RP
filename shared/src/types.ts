@@ -505,6 +505,8 @@ export interface PlayerState {
   scrolls?: string[];
   /** Phase 22: last loadout (combat actions, max 4). */
   loadout?: string[];
+  /** Phase 45: skills learned when the loadout was chosen. Only newer ones fill an empty slot by themselves. */
+  loadoutKnown?: string[];
   /** Phase 40: title chosen (none = the newest one). */
   title?: string;
   /** Phase 11: collection reward steps already paid (0-4). */
@@ -940,6 +942,8 @@ export interface RegionCombatState {
   crystal?: number;
   /** Plano Astral: turn order is currently reversed. */
   reversed?: boolean;
+  /** Phase 45: times the rule triggered: the client shows the ones after the last `n` it saw. `id`: on whom. */
+  procs?: Array<{ n: number; text: string; id?: string }>;
   /** Ventisca: last action of each player. */
   lastAction?: Record<string, string>;
 }
@@ -1226,6 +1230,8 @@ export interface ServerToClientEvents {
   npc_dialogue: (payload: NpcDialoguePayload) => void;
   /** Phase 31: chapter cards, scenes and finished steps, to show in order. */
   story_beats: (payload: { beats: StoryBeat[] }) => void;
+  /** Phase 45: everybody finished the cutscene: the group can move again. */
+  scene_over: () => void;
   blue_creature_moved: (creature: BlueCreatureState | null) => void;
   party_teleported: (payload: PartyTeleportedPayload) => void;
   event_started: (payload: { room: PublicRoomState }) => void;
@@ -1367,6 +1373,8 @@ export interface ClientToServerEvents {
   set_title: (payload: { title: string }) => void;
   respec_talents: () => void;
   set_loadout: (payload: { skills: string[] }) => void;
+  /** Phase 45: my player saw the whole cutscene. */
+  scene_done: () => void;
   choose_subclass: (payload: { subclassId: SubclassId }) => void;
   accept_board_task: (payload: { portalKey: string; kind: 'combat' | 'event' }) => void;
   buy_risk_pass: (payload: { portalX: number; portalY: number }) => void;

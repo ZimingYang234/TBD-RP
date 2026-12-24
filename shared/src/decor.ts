@@ -238,9 +238,9 @@ export const GROUND_ART = {
   bridge: { name: 'Puente', turns: false },
   stairs: { name: 'Escaleras', turns: false },
   cool_rock: { name: 'Roca fría', turns: true },
-  basalt: { name: 'Basalto', turns: true },
-  cracked_glow: { name: 'Grieta ardiente', turns: true },
-  ash: { name: 'Ceniza', turns: true },
+  basalt: { name: 'Basalto', turns: false },
+  cracked_glow: { name: 'Grieta ardiente', turns: false },
+  ash: { name: 'Ceniza', turns: false },
   volcanic_wall: { name: 'Roca volcánica', turns: false },
   lava: { name: 'Lava', turns: false },
 } satisfies Partial<Record<TileType, { name: string; turns: boolean }>>;

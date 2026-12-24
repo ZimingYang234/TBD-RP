@@ -36,6 +36,9 @@ import {
   talentPointsLeft,
   treeOf,
   STORY,
+  CUTSCENES,
+  CUTSCENE_MAX_MS,
+  type Cutscene,
   STORY_DONE_MS,
   storyNow,
   type StoryBeat,
@@ -506,6 +509,9 @@ const characterModal = new CharacterModal({
   onUnequip: (slot) => {
     socket.emit('unequip_item', { slot });
   },
+  onLoadout: (skills) => {
+    socket.emit('set_loadout', { skills });
+  },
   onTitle: (title) => {
     socket.emit('set_title', { title });
   },
@@ -599,6 +605,7 @@ const secretPortalModal = new SecretPortalModal(() => {
 // Phase 18: signs, NPCs and map triggers
 const dialogueBox = new DialogueBox(() => {
   inScene = false;
+  nextCutscenePart();
   syncInputLock();
 });
 
@@ -733,11 +740,15 @@ const chapterCard = new ChapterCard(() => syncInputLock());
 const storyQueue: Array<StoryBeat | { kind: 'objective'; text: string }> = [];
 /** The box on screen is a scene of the story. */
 let inScene = false;
+/** Phase 45: the cutscene on screen. `part`: walking in, talking, vanishing or the last words. */
+let cutscene: { scene: Cutscene; part: 'walk' | 'talk' | 'vanish' | 'after' } | null = null;
+/** My cutscene is over, but not everybody's: until then the server refuses to move anyone. */
+let waitingScene = false;
 /** Until when the "step done" card has the screen for itself. */
 let stepDoneUntil = 0;
 
 function storyBusy(): boolean {
-  return storyQueue.length > 0 || inScene || chapterCard.isOpen() || Date.now() < stepDoneUntil;
+  return storyQueue.length > 0 || inScene || inCutscene() || chapterCard.isOpen() || Date.now() < stepDoneUntil;
 }
 
 function toggleQuestLog(): void {
@@ -766,8 +777,66 @@ window.addEventListener('keydown', (e) => {
   else if (currentRoom && !gameCovered()) questTracker.toggle();
 });
 
+function inCutscene(): boolean {
+  return cutscene !== null || waitingScene;
+}
+
+/** Phase 45: somebody comes into the map, talks and goes away. The group stands still until everybody has seen it. */
+function startCutscene(id: string): void {
+  const scene = CUTSCENES.find((s) => s.id === id);
+  if (!scene) return;
+  cutscene = { scene, part: 'walk' };
+  const talk = (): void => {
+    if (!cutscene || cutscene.scene !== scene) return;
+    cutscene.part = 'talk';
+    dialogueBox.show(scene.lines);
+    syncInputLock();
+  };
+  if (!overworldScene?.startScene(scene, talk)) talk();
+}
+
+/** The dialogue box closed: what comes after it in the cutscene. */
+function nextCutscenePart(): void {
+  if (!cutscene) return;
+  const { scene, part } = cutscene;
+  if (part === 'talk') {
+    cutscene.part = 'vanish';
+    const last = (): void => {
+      if (!cutscene || cutscene.scene !== scene) return;
+      cutscene.part = 'after';
+      dialogueBox.show(scene.after);
+      syncInputLock();
+    };
+    if (overworldScene) overworldScene.vanishActor(last);
+    else last();
+  } else if (part === 'after') endCutscene();
+}
+
+function endCutscene(): void {
+  if (!cutscene) return;
+  cutscene = null;
+  overworldScene?.endScene();
+  waitingScene = true;
+  socket.emit('scene_done');
+  // The server lets the group go by itself, even if its word gets lost
+  window.setTimeout(() => releaseScene(), CUTSCENE_MAX_MS);
+  syncInputLock();
+}
+
+function releaseScene(): void {
+  waitingScene = false;
+  syncInputLock();
+}
+
 /** A friend started a fight: what was left of the scene comes back after it. */
 function pauseStory(): void {
+  if (cutscene) {
+    const { scene, part } = cutscene;
+    const left = part === 'after' ? dialogueBox.rest() : [...(part === 'walk' ? scene.lines : part === 'talk' ? dialogueBox.rest() : []), ...scene.after];
+    endCutscene();
+    dialogueBox.hide();
+    storyQueue.unshift({ kind: 'scene', lines: left });
+  }
   chapterCard.hide();
   questLogModal.hide();
   if (!inScene || !dialogueBox.isOpen()) return;
@@ -778,7 +847,11 @@ function pauseStory(): void {
 function resetStory(): void {
   storyQueue.length = 0;
   chapterCard.hide();
-  if (inScene) dialogueBox.hide();
+  const onScreen = inScene || cutscene !== null;
+  cutscene = null;
+  waitingScene = false;
+  overworldScene?.endScene();
+  if (onScreen) dialogueBox.hide();
   document.querySelector('.story-done')?.remove();
 }
 
@@ -815,6 +888,7 @@ window.setInterval(() => {
   const beat = storyQueue.shift()!;
   if (beat.kind === 'chapter') chapterCard.show(beat);
   else if (beat.kind === 'done') showStepDone(beat.text, myPlayerId ? beat.gains[myPlayerId] : undefined, beat.side);
+  else if (beat.kind === 'cutscene') startCutscene(beat.id);
   else if (beat.kind === 'objective') showQuestToast('¡Objetivo completado!', beat.text);
   else {
     inScene = true;
@@ -861,6 +935,7 @@ function gameCovered(): boolean {
     questLogModal.isOpen() ||
     chapterCard.isOpen() ||
     dialogueBox.isOpen() ||
+    inCutscene() ||
     gmPanel.isOpen() ||
     helpModal.isOpen() ||
     currentRoom?.phase !== 'playing'
@@ -950,7 +1025,7 @@ function renderGameShell(room: PublicRoomState): void {
     // Phase 39: the rule of the map again (a phone has no tooltips)
     document.querySelector('#hud-region-name')?.addEventListener('click', () => {
       const map = currentRoom?.map;
-      if (map) overworldScene?.showRegionBanner(map.name, map.subtitle, map.modifierLabel);
+      if (map) overworldScene?.showMapBanner(map);
     });
 
     document.querySelector('#hud-gm-events')?.addEventListener('click', () => {
@@ -1391,6 +1466,7 @@ socket.on('npc_dialogue', (payload) => {
   syncInputLock();
 });
 
+socket.on('scene_over', releaseScene);
 socket.on('story_beats', ({ beats }) => {
   storyQueue.push(...beats);
 });
@@ -1403,7 +1479,7 @@ socket.on('party_teleported', (payload) => {
     if (payload.room.map.id === 'nave-rota') {
       overworldScene.showRegionBanner('Nave Rota', 'soon...');
     } else {
-      overworldScene.showRegionBanner(payload.room.map.name, payload.room.map.subtitle, payload.room.map.modifierLabel);
+      overworldScene.showMapBanner(payload.room.map);
     }
   }
   syncInputLock();

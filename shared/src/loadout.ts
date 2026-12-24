@@ -43,11 +43,12 @@ export function learnedActions(p: Owner, pvp = false): string[] {
   return ['special', ...(pvp ? [] : ['skill_race']), ...old, ...learned];
 }
 
-/** Last loadout, without what is no longer learned, filled up to 4 when there is room. */
+/** The skills equipped in the Q menu, without what is no longer learned. A free slot takes what was learned after choosing them. */
 export function defaultLoadout(p: Owner, pvp = false): string[] {
   const all = learnedActions(p, pvp);
   const last = (p.loadout ?? []).filter((a) => all.includes(a));
-  return [...last, ...all.filter((a) => !last.includes(a))].slice(0, LOADOUT_MAX);
+  const leftOut = last.length > 0 ? (p.loadoutKnown ?? []) : [];
+  return [...last, ...all.filter((a) => !last.includes(a) && !leftOut.includes(a))].slice(0, LOADOUT_MAX);
 }
 
 export function skillActionInfo(action: string, p: Owner): SkillActionInfo {

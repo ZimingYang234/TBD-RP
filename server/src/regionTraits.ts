@@ -43,6 +43,14 @@ export function hasTraps(id: string | null | undefined): boolean {
   return Boolean(id && REGION_TRAITS[id]?.name === 'Trampas Trasgas');
 }
 
+/** Phase 45: the rule triggers: the client flashes it. Only the last ones are kept. */
+export function proc(combat: CombatState | null | undefined, text: string, id?: string): void {
+  const region = combat?.region;
+  if (!region) return;
+  const list = region.procs ?? [];
+  region.procs = [...list, { n: (list.at(-1)?.n ?? 0) + 1, text, ...(id ? { id } : {}) }].slice(-6);
+}
+
 function setTrap(state: RegionCombatState, log?: (msg: string) => void): void {
   state.trap = TRAP_KINDS[Math.floor(Math.random() * TRAP_KINDS.length)];
   log?.(`🪤 Trampa Trasga en ${TRAP_LABELS[state.trap]} esta ronda: usarla cuesta un 10% de tu vida máxima.`);
@@ -147,6 +155,7 @@ export function onRoundStart(world: RegionWorld): void {
       const [last] = alive;
       last.statuses = addStatus(combat, last.statuses, { kind: 'burn', turns: STATUS_TURNS });
       world.log(`🔥 El suelo arde bajo ${last.name}: Quemadura (${STATUS_TURNS}).`);
+      proc(combat, '🔥 ¡Suelo Ardiente! Quemadura', last.id);
     } else if (state.fire) {
       const burning = alive.find((e) => spotOf(combat, e) === state.fire);
       world.log(`🔥 Arde el suelo: ${FIRE_SPOT_LABELS[state.fire]}${burning ? ` (${burning.name}). Atacarlo de cerca quema.` : '.'}`);
@@ -157,7 +166,10 @@ export function onRoundStart(world: RegionWorld): void {
     combat.turnOrder.reverse();
     state.reversed = !state.reversed;
     world.log('✨ ¡Inversión Astral! El orden de turnos se invierte.');
+    proc(combat, '✨ ¡Inversión Astral! Turnos al revés');
   }
+
+  if (state.id === 'archipielago-coral') proc(combat, round % 2 === 1 ? `🌊 ¡Marea alta! +${Math.round(REGION_TIDE_PCT * 100)}% de daño` : `🌊 ¡Marea baja! -${Math.round(REGION_TIDE_PCT * 100)}% de daño`);
 
   if (state.id === 'abismo-cristal' && round % REGION_CRYSTAL_EVERY === 0) {
     const stored = state.crystal ?? 0;
@@ -177,6 +189,7 @@ export function onRoundStart(world: RegionWorld): void {
       total += dmg;
     }
     world.log(`💎 ¡Los cristales explotan! ${total} de daño repartido entre todos.`);
+    proc(combat, `💎 ¡Los cristales explotan! ${total} de daño`);
   }
 }
 
@@ -226,6 +239,7 @@ export function addStatus(
   const rest = cur.filter((s) => s.kind !== status.kind);
   if (status.kind === 'poison' && old && regionId(combat) === 'pantano-bruma') {
     const stacks = Math.min(REGION_POISON_MAX_STACKS, (old.stacks ?? 1) + (status.stacks ?? 1));
+    proc(combat, `☠️ ¡Bruma Tóxica! Veneno x${stacks}`);
     return [...rest, { ...status, turns: Math.max(old.turns, status.turns), stacks }];
   }
   return [...rest, status];
@@ -245,6 +259,7 @@ export function tryRevive(world: { combat: CombatState; log: (m: string) => void
   enemy.revived = true;
   enemy.hp = Math.max(1, Math.round(enemy.maxHp * REGION_RUINS_REVIVE_PCT));
   enemy.statuses = [];
+  proc(world.combat, `💀 ¡${enemy.name} revive!`, enemy.id);
   world.log(`💀 ¡${enemy.name} se levanta de las ruinas con ${enemy.hp} PV! (Remátalo con un Dúo o una habilidad)`);
   return true;
 }

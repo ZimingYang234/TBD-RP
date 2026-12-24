@@ -3,7 +3,7 @@ import { getSavedQuality } from './quality';
 
 /** Phase 12: combat effects. Numbers live in a fixed layer on document.body so renderCombat() can rebuild freely. */
 
-export type FloatKind = 'hit' | 'crit' | 'miss' | 'heal' | 'gold-loss' | 'gold-gain' | 'status';
+export type FloatKind = 'hit' | 'crit' | 'miss' | 'heal' | 'gold-loss' | 'gold-gain' | 'status' | 'rule';
 
 const LAYER_ID = 'combat-fx-layer';
 
@@ -41,6 +41,9 @@ export function floatNumber(target: Element | null, text: string, kind: FloatKin
   el.style.top = `${rect.top + Math.min(rect.height / 2, 40) - stack * 26}px`;
   el.style.animationDuration = `${FX_FLOAT_MS}ms`;
   layer().appendChild(el);
+  // A long text stays inside the screen
+  const half = el.offsetWidth / 2 + 8;
+  el.style.left = `${Math.max(half, Math.min(window.innerWidth - half, rect.left + rect.width / 2))}px`;
   window.setTimeout(() => el.remove(), FX_FLOAT_MS + 100);
 }
 
