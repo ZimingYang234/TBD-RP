@@ -10,7 +10,6 @@ export const ICON_LUCK = `<svg class="ui-icon icon-luck" viewBox="0 0 24 24" fil
 
 export const ICON_POTION = `<svg class="ui-icon icon-potion" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4"/><path d="M12 2v4l5.5 7.5A4 4 0 0 1 14.2 20H9.8a4 4 0 0 1-3.3-6.5L12 6"/></svg>`;
 
-export const ICON_BOSS_KEY = `<svg class="ui-icon icon-boss-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="4"/><path d="M11 11.2 20 20"/><path d="M16.5 16.5 19 14"/><path d="M14.2 18.8 16.5 16.5"/></svg>`;
 
 export const ICON_ECLIPSE_KEY = `<svg class="ui-icon icon-eclipse-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4a7 7 0 1 0 6 10 5.5 5.5 0 0 1-6-10z"/><path d="M14 13.5 20 19"/><path d="M17 16.5h3"/><path d="M18.2 19.2v-3"/></svg>`;
 

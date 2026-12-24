@@ -11,9 +11,13 @@ export interface PathGrid {
   walkable: (x: number, y: number) => boolean;
   /** Squares that do something when stepped on (portals, fights...): only crossed when there is no other way. */
   avoid: (x: number, y: number) => boolean;
+  /** Phase 41: lava: only crossed when there is no other way at all. */
+  burns: (x: number, y: number) => boolean;
 }
 
 const AVOID_COST = 40;
+/** More than any way around. */
+const BURN_COST = 1e6;
 /** Tiny: between ways of the same length, the one closest to a straight line wins. */
 const LINE_COST = 1e-4;
 
@@ -66,7 +70,8 @@ export function findPath(grid: PathGrid, from: Step, to: Step): Step[] {
     const i = pop()[1];
     if (done[i]) continue;
     done[i] = 1;
-    if (distance(i) < distance(best)) best = i;
+    // Nobody burns just to stand a little closer to a square that cannot be reached
+    if (i === goal || (cost[i] < BURN_COST && distance(i) < distance(best))) best = i;
     if (i === goal) break;
     const x = i % width;
     const y = Math.floor(i / width);
@@ -77,7 +82,7 @@ export function findPath(grid: PathGrid, from: Step, to: Step): Step[] {
       const n = ny * width + nx;
       if (done[n]) continue;
       const offLine = Math.abs((nx - from.x) * (to.y - from.y) - (ny - from.y) * (to.x - from.x)) / (width + height);
-      const next = cost[i] + 1 + offLine * LINE_COST + (n !== goal && grid.avoid(nx, ny) ? AVOID_COST : 0);
+      const next = cost[i] + 1 + offLine * LINE_COST + (n === goal ? 0 : grid.burns(nx, ny) ? BURN_COST : grid.avoid(nx, ny) ? AVOID_COST : 0);
       if (next >= cost[n]) continue;
       cost[n] = next;
       prev[n] = i;

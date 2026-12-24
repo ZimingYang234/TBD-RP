@@ -1,9 +1,10 @@
-// Phase 30: everything that makes the map feel alive: day and night, weather, critters and moving water.
+// Phase 30: everything that makes the map feel alive: day and night, weather, critters, moving water and lava.
 import type Phaser from 'phaser';
 import type { RegionMap } from '@tbd/shared';
 import { serverNow } from '../clock';
 import type { GraphicsQuality } from '../ui/quality';
 import { CritterLayer } from './critterLayer';
+import { LavaLayer } from './lavaLayer';
 import type { MapAtlas } from './mapAtlas';
 import { SkyLayer } from './skyLayer';
 import { WaterLayer } from './waterLayer';
@@ -12,18 +13,20 @@ import { WeatherLayer } from './weatherLayer';
 export class LivingMap {
   private readonly sky: SkyLayer;
   private readonly water: WaterLayer;
+  private readonly lava: LavaLayer;
   private readonly weather: WeatherLayer;
   private readonly critters: CritterLayer;
 
   constructor(scene: Phaser.Scene) {
     this.sky = new SkyLayer(scene);
     this.water = new WaterLayer(scene);
+    this.lava = new LavaLayer(scene);
     this.weather = new WeatherLayer(scene);
     this.critters = new CritterLayer(scene);
   }
 
   clear(): void {
-    for (const layer of [this.sky, this.water, this.weather, this.critters]) layer.clear();
+    for (const layer of [this.sky, this.water, this.lava, this.weather, this.critters]) layer.clear();
   }
 
   /** `calm`: the system asks for less motion. Low quality is calm too: only day and night stay. */
@@ -31,6 +34,7 @@ export class LivingMap {
     const q = calm ? 'low' : quality;
     this.sky.build(map, serverNow(), q !== 'low');
     this.water.build(map, q);
+    this.lava.build(map, q);
     this.weather.build(map, q, serverNow());
     this.critters.build(map, q, atlas);
   }
@@ -41,6 +45,7 @@ export class LivingMap {
     this.sky.update(time, now, cam, players);
     if (paused) return;
     this.water.update(time, cam);
+    this.lava.update(time, cam);
     this.weather.update(time, delta, now, cam);
     this.critters.update(time, delta, now, cam, players);
   }

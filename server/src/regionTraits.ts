@@ -10,15 +10,19 @@ import {
   REGION_FROST_REPEAT_PENALTY,
   REGION_POISON_MAX_STACKS,
   REGION_RUINS_REVIVE_PCT,
-  REGION_SUN_MAX,
-  REGION_SUN_PER_ROUND,
   REGION_TIDE_PCT,
   REGION_TRAITS,
   TRAP_KINDS,
   TRAP_LABELS,
+  FIRE_SPOTS,
+  FIRE_SPOT_LABELS,
+  REGION_FIRE_BURN_BONUS,
+  STATUS_TURNS,
+  fireSpotOf,
   type CombatEnemy,
   type CombatState,
   type CombatStatus,
+  type FireSpot,
   type PlayerState,
   type RegionCombatState,
 } from '@tbd/shared';
@@ -42,6 +46,62 @@ export function hasTraps(id: string | null | undefined): boolean {
 function setTrap(state: RegionCombatState, log?: (msg: string) => void): void {
   state.trap = TRAP_KINDS[Math.floor(Math.random() * TRAP_KINDS.length)];
   log?.(`🪤 Trampa Trasga en ${TRAP_LABELS[state.trap]} esta ronda: usarla cuesta un 10% de tu vida máxima.`);
+}
+
+/** Phase 35: maps with the Suelo Ardiente rule. */
+export function hasFire(id: string | null | undefined): boolean {
+  return Boolean(id && REGION_TRAITS[id]?.name === 'Suelo Ardiente');
+}
+
+const spotOf = (combat: CombatState, enemy: CombatEnemy): FireSpot => fireSpotOf(combat.enemies.indexOf(enemy), combat.enemies.length);
+
+/** Phase 36: the Dragón de Ceniza, who decides where it burns. */
+function dragonOf(combat: CombatState): CombatEnemy | undefined {
+  return combat.enemies.find((e) => e.mechanic === 'dragon' && e.hp > 0);
+}
+
+/** Two of the three places, for the second phase of the dragon. */
+export function markDragonFire(combat: CombatState): void {
+  if (!combat.region) return;
+  const safe = FIRE_SPOTS[Math.floor(Math.random() * FIRE_SPOTS.length)];
+  [combat.region.fireNext, combat.region.fireNext2] = FIRE_SPOTS.filter((s) => s !== safe);
+}
+
+/** Round start in the fight against the dragon: the fire is only there in its second phase. */
+function dragonRound(world: RegionWorld, state: RegionCombatState, dragon: CombatEnemy): void {
+  const on = dragon.bossPhase === 2;
+  state.fire = on ? (state.fireNext ?? null) : null;
+  state.fire2 = on ? (state.fireNext2 ?? null) : null;
+  if (on) markDragonFire(world.combat);
+  else state.fireNext = state.fireNext2 = null;
+  if (!state.fire || !state.fire2) return;
+  const centre = inFire(world.combat, dragon);
+  world.log(`🔥 Arde el suelo: ${FIRE_SPOT_LABELS[state.fire]} y ${FIRE_SPOT_LABELS[state.fire2]}. ${centre ? `Atacar de cerca a ${dragon.name} quema.` : `${dragon.name} está fuera del fuego: ¡es el momento!`}`);
+}
+
+/** The place that burns next round, where an enemy still stands. */
+function nextFire(combat: CombatState): FireSpot | null {
+  const alive = combat.enemies.filter((e) => e.hp > 0);
+  return alive.length > 1 ? spotOf(combat, alive[Math.floor(Math.random() * alive.length)]) : null;
+}
+
+/** First fire of a fight: it is marked now and burns in round 2. */
+export function lightFire(combat: CombatState): void {
+  if (dragonOf(combat)) return;
+  if (combat.region && hasFire(combat.region.id) && combat.mode === 'pve') combat.region.fireNext = nextFire(combat);
+}
+
+/** This enemy stands in the fire now (the last one is burned by it instead). */
+export function inFire(combat: CombatState | null | undefined, enemy: CombatEnemy): boolean {
+  const region = combat?.region;
+  if (!combat || !region?.fire) return false;
+  if (enemy.mechanic !== 'dragon' && combat.enemies.filter((e) => e.hp > 0 || e === enemy).length <= 1) return false;
+  return [region.fire, region.fire2].includes(spotOf(combat, enemy));
+}
+
+/** Quemadura hurts more in the fire. */
+export function burnMult(combat: CombatState, enemy: CombatEnemy | undefined): number {
+  return enemy && inFire(combat, enemy) ? 1 + REGION_FIRE_BURN_BONUS : 1;
 }
 
 export function initRegion(regionId: string): RegionCombatState | null {
@@ -77,6 +137,22 @@ export function onRoundStart(world: RegionWorld): void {
 
   if (hasTraps(state.id)) setTrap(state, world.log);
 
+  const dragon = dragonOf(combat);
+  if (dragon) dragonRound(world, state, dragon);
+  else if (hasFire(state.id) && combat.mode === 'pve') {
+    const alive = combat.enemies.filter((e) => e.hp > 0);
+    state.fire = alive.length > 1 ? (state.fireNext ?? null) : null;
+    state.fireNext = nextFire(combat);
+    if (alive.length === 1) {
+      const [last] = alive;
+      last.statuses = addStatus(combat, last.statuses, { kind: 'burn', turns: STATUS_TURNS });
+      world.log(`🔥 El suelo arde bajo ${last.name}: Quemadura (${STATUS_TURNS}).`);
+    } else if (state.fire) {
+      const burning = alive.find((e) => spotOf(combat, e) === state.fire);
+      world.log(`🔥 Arde el suelo: ${FIRE_SPOT_LABELS[state.fire]}${burning ? ` (${burning.name}). Atacarlo de cerca quema.` : '.'}`);
+    }
+  }
+
   if (state.id === 'plano-astral' && round > 1 && (round - 1) % REGION_ASTRAL_EVERY === 0) {
     combat.turnOrder.reverse();
     state.reversed = !state.reversed;
@@ -104,11 +180,10 @@ export function onRoundStart(world: RegionWorld): void {
   }
 }
 
-/** Damage multiplier for every hit this round (Solceniza, Archipiélago). */
+/** Damage multiplier for every hit this round (Archipiélago). */
 export function globalDamageMult(combat: CombatState | null | undefined): number {
   const id = regionId(combat);
   if (!combat || !id) return 1;
-  if (id === 'solceniza') return 1 + Math.min(REGION_SUN_MAX, REGION_SUN_PER_ROUND * combat.round);
   if (id === 'archipielago-coral') return combat.round % 2 === 1 ? 1 + REGION_TIDE_PCT : 1 - REGION_TIDE_PCT;
   return 1;
 }
@@ -118,11 +193,7 @@ export function globalDamageNote(combat: CombatState | null | undefined): string
   const m = globalDamageMult(combat);
   if (m === 1) return null;
   const pct = Math.round((m - 1) * 100);
-  return regionId(combat) === 'archipielago-coral'
-    ? pct > 0
-      ? `Marea +${pct}%`
-      : `Marea ${pct}%`
-    : `Sol +${pct}%`;
+  return pct > 0 ? `Marea +${pct}%` : `Marea ${pct}%`;
 }
 
 /** Ventisca: penalty when a player repeats the same action. Does not record it. */

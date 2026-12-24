@@ -1,6 +1,9 @@
 // Phase 25: pictures (pixel art) with the emoji or icon as fallback until the PNG exists.
 import {
   ITEMS_BY_ID,
+  MATERIALS,
+  materialItemId,
+  materialOfItem,
   PLAYER_EMOJI,
   STATUS_DEFS,
   TREE_SKILLS_BY_ID,
@@ -81,10 +84,12 @@ export function skillHtml(s: TreeSkill, cls = ''): string {
 }
 
 function itemFallback(itemId: string): string {
+  const mat = materialOfItem(itemId);
+  if (mat) return mat.emoji;
   const def = ITEMS_BY_ID[itemId];
   if (def?.kind === 'weapon' || def?.kind === 'armor' || def?.kind === 'amulet') return slotIcon(def.kind);
-  if (itemId === 'potion' || itemId === 'elixir') return ICON_POTION;
-  if (itemId === 'bomb') return '💣';
+  if (itemId === 'potion' || itemId === 'elixir' || itemId === 'pocion_sanadora') return ICON_POTION;
+  if (itemId === 'bomb' || itemId.startsWith('bomba_')) return '💣';
   if (itemId === 'sanctum_key') return ICON_ECLIPSE_KEY;
   return TREE_SKILLS_BY_ID[itemId] ? '📜' : '🎁';
 }
@@ -92,6 +97,11 @@ function itemFallback(itemId: string): string {
 /** Small, inside a line of text. */
 export function itemHtml(itemId: string, cls = ''): string {
   return artHtml(itemArt(itemId), itemFallback(itemId), cls);
+}
+
+/** Phase 37: a material, by its id ("hierro"). */
+export function materialHtml(id: string, cls = ''): string {
+  return `<span class="mat-pic ${cls}">${artHtml(itemArt(materialItemId(id)), MATERIALS[id]?.emoji ?? '🎁')}</span>`;
 }
 
 /** Picture box at the start of a bag, shop or loot card. */

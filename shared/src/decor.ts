@@ -158,7 +158,29 @@ export const GROUND_CHARS: Record<string, TileType> = {
   w: 'wood_floor',
   b: 'bridge',
   z: 'stairs',
+  i: 'cool_rock',
+  // Phase 41: volcanic ground
+  v: 'basalt',
+  g: 'cracked_glow',
+  a: 'ash',
+  r: 'volcanic_wall',
+  j: 'lava',
 };
+
+/** Solid rock: nobody walks or sees through it. */
+export function isRock(tile: TileType | undefined): boolean {
+  return tile === 'wall' || tile === 'volcanic_wall';
+}
+
+/** Squares nobody can step on (what stands on them is in `decorBlocked`). */
+export function isSolid(tile: TileType | undefined): boolean {
+  return isRock(tile) || tile === 'water';
+}
+
+/** The same for the characters of a map file (the map editor uses them too). */
+export const ROCK_CHARS = '#r';
+export const SOLID_CHARS = `${ROCK_CHARS}~`;
+export const LAVA_CHAR = 'j';
 
 /** Phase 27B: ground types that can have a picture (art type "ground"). `turns`: each square turns or flips it, to hide the repetition. */
 export const GROUND_ART = {
@@ -175,11 +197,21 @@ export const GROUND_ART = {
   wall: { name: 'Muro', turns: false },
   bridge: { name: 'Puente', turns: false },
   stairs: { name: 'Escaleras', turns: false },
+  cool_rock: { name: 'Roca fría', turns: true },
+  basalt: { name: 'Basalto', turns: true },
+  cracked_glow: { name: 'Grieta ardiente', turns: true },
+  ash: { name: 'Ceniza', turns: true },
+  volcanic_wall: { name: 'Roca volcánica', turns: false },
+  lava: { name: 'Lava', turns: false },
 } satisfies Partial<Record<TileType, { name: string; turns: boolean }>>;
 export type GroundArtId = keyof typeof GROUND_ART;
 
-/** Plain ground with nothing on it: monsters, treasure and small finds can be here. */
-const OPEN_GROUND: ReadonlySet<TileType> = new Set<TileType>(['grass', 'path', ...Object.values(GROUND_CHARS)]);
+/** Plain ground with nothing on it: monsters, treasure and small finds can be here. Never lava. */
+const OPEN_GROUND: ReadonlySet<TileType> = new Set<TileType>([
+  'grass',
+  'path',
+  ...Object.values(GROUND_CHARS).filter((tile) => tile !== 'lava' && !isSolid(tile)),
+]);
 
 export function isOpenGround(tile: TileType | undefined): boolean {
   return tile !== undefined && OPEN_GROUND.has(tile);

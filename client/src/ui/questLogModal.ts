@@ -18,6 +18,7 @@ import {
 } from '@tbd/shared';
 import { artHtml } from './art';
 import { escapeHtml } from './itemText';
+import { MAIN_QUEST, isPinned, togglePin } from './questList';
 
 type Tab = 'main' | 'side';
 
@@ -27,13 +28,23 @@ export class QuestLogModal {
   private tab: Tab = 'main';
   private html = '';
 
-  constructor(private readonly onClosed: () => void) {}
+  /** Phase 39: the quest pressed on the tracker, to scroll to it once. */
+  private focus: string | null = null;
+
+  constructor(
+    private readonly onClosed: () => void,
+    private readonly tracker: { isHidden: () => boolean; toggle: () => void }
+  ) {}
 
   public isOpen(): boolean {
     return this.el !== null;
   }
 
-  public show(room: PublicRoomState): void {
+  public show(room: PublicRoomState, focus?: string): void {
+    if (focus) {
+      this.tab = focus === MAIN_QUEST ? 'main' : 'side';
+      this.focus = focus;
+    }
     if (!this.el) {
       const el = document.createElement('div');
       el.id = 'quest-log-overlay';
@@ -44,6 +55,10 @@ export class QuestLogModal {
           this.hide();
           return;
         }
+        const pin = target.closest<HTMLElement>('[data-pin]')?.dataset.pin;
+        if (pin && this.room) togglePin(this.room, pin);
+        if (target.closest('[data-tracker]')) this.tracker.toggle();
+        if (this.room) this.render(this.room);
         const tab = target.closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab | undefined;
         if (tab && this.room) {
           this.tab = tab;
@@ -81,7 +96,10 @@ export class QuestLogModal {
       <div class="modal-card quest-log" role="dialog" aria-modal="true" aria-label="Misiones">
         <div class="modal-header">
           <h2 class="modal-title">📜 Misiones</h2>
-          <button type="button" class="btn btn-secondary" data-close>Cerrar</button>
+          <div class="quest-log-actions">
+            <button type="button" class="btn btn-secondary" data-tracker title="Misiones sobre el mapa (L)">${this.tracker.isHidden() ? 'Mostrar en el mapa' : 'Ocultar del mapa'}</button>
+            <button type="button" class="btn btn-secondary" data-close>Cerrar</button>
+          </div>
         </div>
         <div class="quest-tabs" role="tablist">${tab('main', 'Principal')}${tab('side', 'Secundarias')}</div>
         ${this.tab === 'main' ? this.mainHtml(room) : this.sideHtml(room)}
@@ -93,6 +111,10 @@ export class QuestLogModal {
     this.el.innerHTML = html;
     const card = this.el.querySelector('.quest-log');
     if (card) card.scrollTop = scroll;
+    const row = this.focus ? this.el.querySelector(`[data-quest="${CSS.escape(this.focus)}"]`) : null;
+    this.focus = null;
+    row?.scrollIntoView({ block: 'center' });
+    row?.classList.add('focus');
   }
 
   private mainHtml(room: PublicRoomState): string {
@@ -140,7 +162,7 @@ export class QuestLogModal {
       // The text says where the enemies and the item are
       const place = ready || goal.type === 'talk' ? requestEnd(q).map : goal.type === 'find' ? goal.map : null;
       const count = goal.type === 'kill' ? `${now}/${total} · ` : '';
-      return this.row(ready ? '❗' : '📜', q.title, `${count}${requestLine(q, room)}`, now / total, `${place ? `📍 ${mapLabel(place)} · ` : ''}🪙 ${rewardText(q.reward)}`);
+      return this.row(ready ? '❗' : '📜', q.title, `${count}${requestLine(q, room)}`, now / total, `${place ? `📍 ${mapLabel(place)} · ` : ''}🪙 ${rewardText(q.reward)}`, q.id);
     });
     // Where somebody still has something to ask
     const asking = new Map<string, number>();
@@ -150,7 +172,7 @@ export class QuestLogModal {
     const hunts = HUNTS.filter((h) => side.active[h.id] !== undefined || side.done.includes(h.id)).map((h) => {
       const done = side.done.includes(h.id);
       const icon = artHtml(enemyArt(h.name), h.emoji, 'art-lg');
-      return this.row(icon, h.name, done ? '✓ Cazado' : h.poster.replace('SE BUSCA: ', ''), done ? 1 : 0, done ? '' : `🪙 ${rewardText(h.reward)} · 📜 Pergamino`);
+      return this.row(icon, h.name, done ? '✓ Cazado' : h.poster.replace('SE BUSCA: ', ''), done ? 1 : 0, done ? '' : `🪙 ${rewardText(h.reward)} · 📜 Pergamino`, done ? undefined : h.id);
     });
     if (!hunts.length) hunts.push('<div class="quest-left">Lee el 📋 Tablón de caza en la plaza de la aldea.</div>');
 
@@ -158,16 +180,16 @@ export class QuestLogModal {
       const set = COLLECTIBLE_SETS[map];
       const done = side.done.includes(set.id);
       const icon = artHtml(itemArt(set.thing.art), set.thing.emoji, 'art-lg');
-      return this.row(icon, `${set.name} ${n.found}/${n.total}`, `${mapLabel(map)}. ${done ? '✓ Colección completa' : set.hint}`, n.found / n.total, done ? '' : `🪙 ${rewardText(set.reward)}`);
+      return this.row(icon, `${set.name} ${n.found}/${n.total}`, `${mapLabel(map)}. ${done ? '✓ Colección completa' : set.hint}`, n.found / n.total, done ? '' : `🪙 ${rewardText(set.reward)}`, done ? undefined : set.id);
     });
 
     const doneCount = VILLAGER_REQUESTS.filter((q) => side.done.includes(q.id)).length;
     const rows: string[] = [];
     if (room.quest) {
-      rows.push(this.row('⚔️', room.quest.title, `${room.quest.progress}/${room.quest.target} combates · 🪙 ${room.quest.rewardGold} oro`, room.quest.progress / room.quest.target));
+      rows.push(this.row('⚔️', room.quest.title, `${room.quest.progress}/${room.quest.target} combates · 🪙 ${room.quest.rewardGold} oro`, room.quest.progress / room.quest.target, '', 'hud'));
     }
     for (const t of room.boardTasks ?? []) {
-      rows.push(this.row('🪧', `Tablón hacia ${t.destination}`, `${t.progress}/${t.target} ${t.kind === 'event' ? 'eventos' : 'combates'}`, t.progress / t.target));
+      rows.push(this.row('🪧', `Tablón hacia ${t.destination}`, `${t.progress}/${t.target} ${t.kind === 'event' ? 'eventos' : 'combates'}`, t.progress / t.target, '', `board:${t.portalKey}`));
     }
     const part = (title: string, list: string[]): string => (list.length ? `<h3 class="quest-part">${title}</h3>${list.join('')}` : '');
     return [
@@ -179,9 +201,10 @@ export class QuestLogModal {
   }
 
   /** `icon` is HTML. */
-  private row(icon: string, title: string, sub: string, part: number, extra = ''): string {
+  private row(icon: string, title: string, sub: string, part: number, extra = '', id?: string): string {
+    const on = id !== undefined && this.room !== null && isPinned(this.room, id);
     return `
-      <div class="quest-side">
+      <div class="quest-side"${id ? ` data-quest="${escapeHtml(id)}"` : ''}>
         <div class="quest-side-icon">${icon}</div>
         <div class="quest-side-body">
           <strong>${escapeHtml(title)}</strong>
@@ -189,6 +212,7 @@ export class QuestLogModal {
           ${extra ? `<div class="quest-meta">${escapeHtml(extra)}</div>` : ''}
           <div class="quest-bar"><div style="width:${Math.round(Math.max(0, Math.min(1, part)) * 100)}%"></div></div>
         </div>
+        ${id ? `<button type="button" class="quest-pin${on ? ' on' : ''}" data-pin="${escapeHtml(id)}" aria-pressed="${on}" title="${on ? 'Quitar del mapa' : 'Fijar en el mapa'}" aria-label="${on ? 'Quitar del mapa' : 'Fijar en el mapa'}">📌</button>` : ''}
       </div>`;
   }
 }

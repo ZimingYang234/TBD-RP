@@ -12,8 +12,13 @@ import {
   ART_TYPES,
   CELESTIAL_ART_ID,
   DECOR_DEFS,
+  ELEMENT_LIST,
   GROUND_ART,
   ITEMS_BY_ID,
+  MATERIAL_LIST,
+  materialItemId,
+  KEY_NAMES,
+  NODE_KINDS,
   NPC_PICS,
   PLAYER_CLASSES,
   PLAYER_CLASS_LIST,
@@ -61,6 +66,8 @@ const TYPE_TITLES: Record<ArtType, string> = {
   tiles: 'Tiles (map decorations)',
   ground: 'Ground (fills the whole square, no transparent background)',
   critters: 'Critters (small, facing left)',
+  nodes: 'Gathering nodes (veins in a rock wall and plants)',
+  elements: 'Elements (small icons on items)',
 };
 
 const lists = Object.fromEntries(ART_TYPES.map((t) => [t, new Map<string, string>()])) as Record<ArtType, Map<string, string>>;
@@ -92,9 +99,12 @@ for (const b of Object.values(REGION_BOSSES)) add(enemyArt(b.name), b.name);
 add({ type: 'bosses', id: CELESTIAL_ART_ID }, 'Criatura Celeste');
 
 for (const i of [...Object.values(ITEMS_BY_ID), ...SHOP_ITEMS]) add(itemArt(i.id), i.name);
+for (const m of MATERIAL_LIST) add(itemArt(materialItemId(m.id)), m.name);
 for (const [id, i] of Object.entries(STORY_ITEMS)) add(itemArt(id), i.name);
 for (const s of Object.values(COLLECTIBLE_SETS)) add(itemArt(s.thing.art), s.thing.name);
 for (const q of VILLAGER_REQUESTS) if (q.goal.type === 'find') add(itemArt(q.goal.thing.art), q.goal.thing.name);
+
+for (const [id, name] of Object.entries(KEY_NAMES)) add(itemArt(id), name);
 
 for (const c of PLAYER_CLASS_LIST) add(skillActionArt('special', { playerClass: c, race: 'Human' }), `${PLAYER_CLASSES[c].specialName} (${PLAYER_CLASSES[c].name})`);
 for (const r of RACE_LIST) add(skillActionArt('skill_race', { playerClass: 'Fighter', race: r }), `${RACE_SKILL[r].name} (${RACES[r].name})`);
@@ -103,9 +113,15 @@ for (const s of TREE_SKILLS) add(skillArt(s.id), `${s.name}${s.subclass ? ` (${S
 
 for (const k of Object.keys(STATUS_DEFS) as StatusKind[]) add(statusArt(k), STATUS_DEFS[k].name);
 for (const id of Object.keys(REGION_TRAITS)) add(traitArt(id), REGION_TRAITS[id].name);
+// Its rule is gone, but the sheet already drawn keeps its place
+add({ type: 'traits', id: 'sol_abrasador' }, 'Sol Abrasador (sin uso)');
 
 for (const d of DECOR_DEFS) add({ type: 'tiles', id: d.id }, d.name);
 for (const [id, g] of Object.entries(GROUND_ART)) add({ type: 'ground', id }, g.name);
+for (const n of Object.values(NODE_KINDS)) add({ type: 'nodes', id: n.art }, n.name);
+add({ type: 'nodes', id: 'vein_empty' }, 'Veta vacía');
+add({ type: 'nodes', id: 'plant_empty' }, 'Planta recogida');
+for (const e of ELEMENT_LIST) add({ type: 'elements', id: e.id }, e.name);
 for (const [id, c] of Object.entries(CRITTER_ART)) add({ type: 'critters', id }, c.name);
 
 const missing: string[] = [];

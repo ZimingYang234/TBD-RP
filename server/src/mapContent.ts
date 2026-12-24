@@ -8,8 +8,13 @@ import {
   COLLECTIBLE_SETS,
   DECOR_BY_ID,
   GROUND_CHARS,
+  LAVA_CHAR,
+  ROCK_CHARS,
+  SOLID_CHARS,
   ITEMS_BY_ID,
   MAX_COLLECTIBLES,
+  MAX_NODES,
+  NODE_KINDS,
   MAX_DECOR,
   MAX_NPCS,
   MAX_PATROLS,
@@ -26,7 +31,10 @@ import {
   type DialogueLine,
   type EnemyTemplateDef,
   type ItemRarity,
+  type MapArea,
   type MapCollectibleDef,
+  type MapNodeDef,
+  type NodeKind,
   type MapNpcDef,
   type MapSecretDef,
   type WeatherId,
@@ -51,6 +59,8 @@ export interface MapTrigger {
   once: boolean;
   /** Phase 30: only works by day or by night. */
   when?: DayHalf;
+  /** Phase 35: pressing all of these on a map opens its stairs down. */
+  opensStairs?: boolean;
   actions: TriggerAction[];
 }
 
@@ -91,8 +101,12 @@ export interface MapContent {
   patrols: MapPatrol[];
   /** Phase 32: squares of the set of this map (COLLECTIBLE_SETS). */
   collectibles: MapCollectibleDef[];
+  /** Phase 38: veins and plants to gather. */
+  nodes: MapNodeDef[];
   /** Phase 30: the weather changes between these. */
   weather: WeatherId[];
+  /** Phase 35: rectangles where patrols cannot go. */
+  safeZones: MapArea[];
   /** Which sections came from the map file (for the editor). */
   fromFile: string[];
 }
@@ -102,6 +116,7 @@ export const CHEST_RARITIES: ItemRarity[] = ['comun', 'raro', 'epico', 'legendar
 export const SWITCH_TILES = ['#', '.', ',', '~', 'X', ...Object.keys(GROUND_CHARS)];
 export const MAX_ROAMING = 12;
 export const MAX_ELITE_PCT = 50;
+export const MAX_SAFE_ZONES = 10;
 
 /** Every normal enemy by name (all regions; captains and bosses are not in these lists). */
 export const ENEMY_TEMPLATES: Map<string, EnemyTemplateDef> = (() => {
@@ -149,7 +164,9 @@ interface Grid {
   h: number;
 }
 const walkable = (g: Grid, x: number, y: number): boolean =>
-  x >= 0 && y >= 0 && x < g.w && y < g.h && g.rows[y][x] !== '#' && g.rows[y][x] !== '~';
+  x >= 0 && y >= 0 && x < g.w && y < g.h && !SOLID_CHARS.includes(g.rows[y][x]);
+/** Phase 41: where the map can put things and people: not in lava. */
+const usable = (g: Grid, x: number, y: number): boolean => walkable(g, x, y) && g.rows[y][x] !== LAVA_CHAR;
 
 function parseTileEvents(raw: unknown, g: Grid, regionId: string): Record<string, DmEvent> {
   if (!isObj(raw)) throw new Error('must be an object { "x,y": event }');
@@ -177,7 +194,7 @@ function parseSecrets(raw: unknown, g: Grid, regionId: string, usedIds: Set<stri
     if (!/^[a-z0-9:_-]+$/i.test(id)) throw new Error(`secret id "${id}" has bad characters`);
     if (ids.has(id) || usedIds.has(id)) throw new Error(`secret id "${id}" is repeated`);
     ids.add(id);
-    if (!isInt(s.x, 0, g.w - 1) || !isInt(s.y, 0, g.h - 1) || !walkable(g, s.x, s.y)) {
+    if (!isInt(s.x, 0, g.w - 1) || !isInt(s.y, 0, g.h - 1) || !usable(g, s.x, s.y)) {
       throw new Error(`secret "${id}" must be on a walkable square`);
     }
     const spot: MapSecretDef = { id, x: s.x, y: s.y };
@@ -305,7 +322,7 @@ function parseTriggers(raw: unknown, g: Grid, regionId: string, noFights: boolea
     if (!isObj(t)) throw new Error('each trigger must be an object');
     const id = str(t.id, 40, 'trigger id')!;
     if (out.some((o) => o.id === id)) throw new Error(`trigger id "${id}" is repeated`);
-    if (!isInt(t.x, 0, g.w - 1) || !isInt(t.y, 0, g.h - 1) || !walkable(g, t.x, t.y)) {
+    if (!isInt(t.x, 0, g.w - 1) || !isInt(t.y, 0, g.h - 1) || !usable(g, t.x, t.y)) {
       throw new Error(`trigger "${id}" must be on a walkable square`);
     }
     if (g.rows[t.y][t.x] === 'P') throw new Error(`trigger "${id}" cannot be on a portal`);
@@ -328,9 +345,24 @@ function parseTriggers(raw: unknown, g: Grid, regionId: string, noFights: boolea
       if (t.when !== 'day' && t.when !== 'night') throw new Error(`trigger "${id}": when must be day or night`);
       trigger.when = t.when;
     }
+    if (t.opensStairs === true) trigger.opensStairs = true;
     out.push(trigger);
   }
   return out;
+}
+
+function parseArea(a: unknown, g: Grid, where: string): MapArea {
+  if (!isObj(a) || !isInt(a.x, 0, g.w - 1) || !isInt(a.y, 0, g.h - 1) || !isInt(a.w, 1, g.w - a.x) || !isInt(a.h, 1, g.h - a.y)) {
+    throw new Error(`${where}: its area must be inside the map`);
+  }
+  return { x: a.x, y: a.y, w: a.w, h: a.h };
+}
+
+/** Phase 35: places without patrols. */
+function parseSafeZones(raw: unknown, g: Grid): MapArea[] {
+  if (!Array.isArray(raw)) throw new Error('must be a list');
+  if (raw.length > MAX_SAFE_ZONES) throw new Error(`too many (max ${MAX_SAFE_ZONES})`);
+  return raw.map((a, i) => parseArea(a, g, `safe zone ${i + 1}`));
 }
 
 /** Phase 28: villagers. */
@@ -343,7 +375,7 @@ function parseNpcs(raw: unknown, g: Grid): MapNpc[] {
     const id = str(n.id, 40, 'villager id')!;
     const where = `villager "${id}"`;
     if (out.some((o) => o.id === id)) throw new Error(`${where} is repeated`);
-    if (!isInt(n.x, 0, g.w - 1) || !isInt(n.y, 0, g.h - 1) || !walkable(g, n.x, n.y) || g.rows[n.y][n.x] === 'P') {
+    if (!isInt(n.x, 0, g.w - 1) || !isInt(n.y, 0, g.h - 1) || !usable(g, n.x, n.y) || g.rows[n.y][n.x] === 'P') {
       throw new Error(`${where} must be on a walkable square that is not a portal`);
     }
     if (out.some((o) => o.x === n.x && o.y === n.y)) throw new Error(`two villagers at ${n.x},${n.y}`);
@@ -357,12 +389,9 @@ function parseNpcs(raw: unknown, g: Grid): MapNpc[] {
       npc.role = n.role as MapNpc['role'];
     }
     if (n.area !== undefined) {
-      const a = n.area;
-      if (!isObj(a) || !isInt(a.x, 0, g.w - 1) || !isInt(a.y, 0, g.h - 1) || !isInt(a.w, 1, g.w - a.x) || !isInt(a.h, 1, g.h - a.y)) {
-        throw new Error(`${where}: its area must be inside the map`);
-      }
+      const a = parseArea(n.area, g, where);
       if (n.x < a.x || n.y < a.y || n.x >= a.x + a.w || n.y >= a.y + a.h) throw new Error(`${where} must start inside its area`);
-      npc.area = { x: a.x, y: a.y, w: a.w, h: a.h };
+      npc.area = a;
     }
     out.push(npc);
   }
@@ -407,10 +436,32 @@ function parseCollectibles(raw: unknown, g: Grid, regionId: string): MapCollecti
     if (!isObj(c)) throw new Error('each one must be an object');
     const id = str(c.id, 20, 'id')!;
     if (!/^[a-z0-9_-]+$/i.test(id) || out.some((o) => o.id === id)) throw new Error(`bad or repeated id "${id}"`);
-    if (!isInt(c.x, 0, g.w - 1) || !isInt(c.y, 0, g.h - 1) || !walkable(g, c.x, c.y) || g.rows[c.y][c.x] === 'P') {
+    if (!isInt(c.x, 0, g.w - 1) || !isInt(c.y, 0, g.h - 1) || !usable(g, c.x, c.y) || g.rows[c.y][c.x] === 'P') {
       throw new Error(`"${id}" must be on a walkable square that is not a portal`);
     }
     out.push({ id, x: c.x, y: c.y });
+  }
+  return out;
+}
+
+/** Phase 38: a vein goes in a wall next to the floor, a plant on a square where one can walk. */
+function parseNodes(raw: unknown, g: Grid): MapNodeDef[] {
+  if (!Array.isArray(raw)) throw new Error('must be a list');
+  if (raw.length > MAX_NODES) throw new Error(`too many (max ${MAX_NODES})`);
+  const out: MapNodeDef[] = [];
+  for (const n of raw) {
+    if (!isObj(n)) throw new Error('each one must be an object');
+    const id = str(n.id, 20, 'id')!;
+    if (!/^[a-z0-9_-]+$/i.test(id) || out.some((o) => o.id === id)) throw new Error(`bad or repeated id "${id}"`);
+    if (typeof n.kind !== 'string' || !Object.hasOwn(NODE_KINDS, n.kind)) throw new Error(`"${id}": unknown kind`);
+    const kind = n.kind as NodeKind;
+    const { x, y } = n;
+    if (!isInt(x, 0, g.w - 1) || !isInt(y, 0, g.h - 1) || out.some((o) => o.x === x && o.y === y)) throw new Error(`"${id}" needs its own square inside the map`);
+    const beside = [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => usable(g, x + dx, y + dy));
+    if (NODE_KINDS[kind].ore ? !ROCK_CHARS.includes(g.rows[y][x]) || !beside : !usable(g, x, y) || g.rows[y][x] === 'P') {
+      throw new Error(`"${id}" must be ${NODE_KINDS[kind].ore ? 'in a wall next to the floor' : 'on a walkable square that is not a portal'}`);
+    }
+    out.push({ id, kind, x, y });
   }
   return out;
 }
@@ -455,19 +506,23 @@ export function readMapContent(
   codeChests: ChestDef[],
   usedSecretIds: Set<string>,
   /** Phase 28: inside a house: no fights, no patrols (Phase 30: and no weather). */
-  noFights = false
+  noFights = false,
+  /** Phase 35: what the code puts on the map when the file has no such section. */
+  code: Partial<Pick<MapContent, 'triggers' | 'npcs' | 'safeZones'>> = {}
 ): MapContent {
   const g: Grid = { rows, w: rows[0]?.length ?? 0, h: rows.length };
   const content: MapContent = {
     tileEvents: {},
     secrets: codeSecrets(regionId),
     chests: codeChests,
-    triggers: [],
+    triggers: code.triggers ?? [],
     decor: [],
-    npcs: [],
+    npcs: [...(code.npcs ?? [])],
     patrols: [],
     collectibles: COLLECTIBLE_SETS[regionId]?.spots ?? [],
+    nodes: [],
     weather: [],
+    safeZones: code.safeZones ?? [],
     fromFile: [],
   };
   const section = <T>(key: string, parse: (raw: unknown) => T, apply: (v: T) => void): void => {
@@ -488,7 +543,9 @@ export function readMapContent(
   section('npcs', (r) => parseNpcs(r, g), (v) => (content.npcs = v));
   if (!noFights) section('patrols', (r) => parsePatrols(r, g), (v) => (content.patrols = v));
   if (!noFights) section('collectibles', (r) => parseCollectibles(r, g, regionId), (v) => (content.collectibles = v));
+  section('nodes', (r) => parseNodes(r, g), (v) => (content.nodes = v));
   if (!noFights) section('weather', parseWeather, (v) => (content.weather = v));
+  if (!noFights) section('safeZones', (r) => parseSafeZones(r, g), (v) => (content.safeZones = v));
   for (const s of content.secrets) usedSecretIds.add(s.id);
   return content;
 }

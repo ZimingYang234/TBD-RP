@@ -1,4 +1,5 @@
 // Phase 25: which picture each thing of the game uses. Files live in client/public/art/<type>/<id>.png (64x64).
+import { baseItemId } from './crafting.js';
 import { CELESTIAL_NAME_PREFIX, DISCOVER_ENEMY_PREFIX, ITEMS_BY_ID, REGION_BOSSES, REGION_TRAITS } from './constants.js';
 import { DECOR_BY_ID } from './decor.js';
 import { isTreeAction, treeActionId } from './loadout.js';
@@ -27,11 +28,15 @@ export function artSlug(name: string): string {
 
 const BOSS_NAMES = new Set(Object.values(REGION_BOSSES).map((b) => b.name));
 
+/** Pictures drawn under an older name. */
+const OLD_ART_IDS: Record<string, string> = { dragon_de_ceniza: 'dragon_menor_de_ceniza' };
+
 /** Enemy or boss by its name in the fight ("Lobo Huargo II" uses the same picture as "Lobo Huargo"). */
 export function enemyArt(name: string): ArtRef {
   if (name.startsWith(CELESTIAL_NAME_PREFIX)) return { type: 'bosses', id: CELESTIAL_ART_ID };
   const base = name.replace(/ (I|II|III|IV|V|VI|VII|VIII|IX|\d+)$/, '');
-  return { type: BOSS_NAMES.has(base) ? 'bosses' : 'enemies', id: artSlug(base) };
+  const id = artSlug(base);
+  return { type: BOSS_NAMES.has(base) ? 'bosses' : 'enemies', id: OLD_ART_IDS[id] ?? id };
 }
 
 /** Phase 26: Grimorio id of an enemy, captain or boss the group has met. */
@@ -49,7 +54,9 @@ export function npcArt(speaker: string): ArtRef {
 }
 
 export function itemArt(itemId: string): ArtRef {
-  return { type: 'items', id: itemId };
+  // Phase 37: a crafted item uses the picture of the one enemies drop. Phase 38: gems have no "mat_"
+  if (itemId.startsWith('mat_gem_')) return { type: 'items', id: itemId.slice('mat_'.length) };
+  return { type: 'items', id: itemId === 'mat_escama_dragon' ? 'escama_del_dragon' : baseItemId(itemId) };
 }
 
 export function statusArt(kind: StatusKind): ArtRef {
@@ -87,34 +94,10 @@ export interface ArtSheet {
   sizes?: Record<string, number>;
 }
 
-/** Sizes of the decorations of later phases, which are not in DECOR_BY_ID yet. */
-const LATER_TILE_SIZES: Record<string, number> = {
-  forge_furnace: 128,
-  tool_rack: 128,
-  bed: 128,
-  herb_shelf: 128,
-  cauldron: 128,
-  potion_table: 128,
-  bar_counter: 192,
-  tavern_table: 128,
-  kegs: 128,
-  fireplace: 128,
-  bookshelf: 128,
-  desk_books: 128,
-  globe: 128,
-  rug: 192,
-  brazier_lit: 128,
-  brazier_unlit: 128,
-  obsidian_spikes: 128,
-  obsidian_crystals: 128,
-  burned_banner: 192,
-  broken_statue: 128,
-};
-
 /** Big decorations are saved bigger so they stay sharp: 64 px per drawn square, max 256. */
 export function tileArtSize(id: string): number {
   const d = DECOR_BY_ID[id];
-  if (!d) return LATER_TILE_SIZES[id] ?? ART_SIZE;
+  if (!d) return ART_SIZE;
   return Math.min(256, ART_SIZE * Math.ceil(Math.max(d.dw, d.dh)));
 }
 
@@ -446,7 +429,6 @@ const SHEET_LIST: ArtSheet[] = [
       'trasgo_lanzabombas', 'murcielago_vampiro', 'caballero_hueco',
     ],
   },
-  // Pictures of later phases, not in the game yet: the editor can already receive them
   {
     id: 'enemies-6', type: 'enemies', cols: 3, rows: 1,
     ids: [
