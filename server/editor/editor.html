@@ -110,12 +110,15 @@
   .art-err { color: #fca5a5; font-size: 0.78rem; }
   #artSheetView { max-width: 100%; width: 320px; border-radius: 6px; display: none; }
   @media (max-width: 1100px) { main { grid-template-columns: 1fr; } #schedulePane, #artPane { grid-column: 1 !important; } }
+  .branch-pick { font-size: 0.85rem; color: #9fb3c8; display: inline-flex; gap: 6px; align-items: center; }
+  .branch-pick.update select { border-color: #f6ad55; color: #fbd38d; }
 </style>
 </head>
 <body>
 <header>
   <h1>🗺️ Editor de mapas</h1>
   <select id="regionSel" aria-label="Mapa"></select>
+  <label class="branch-pick" title="Dónde se guardan los cambios">Guardar en: <select id="branchSel"><option value="main">🟢 Juego actual</option><option value="gran-actualizacion">🚀 Gran actualización</option></select></label>
   <span id="regionTags"></span>
   <span style="flex:1"></span>
   <button id="undoBtn" title="Deshacer (Ctrl+Z)">↩ Deshacer</button>
@@ -286,7 +289,16 @@
 (() => {
   'use strict';
   const REPO = 'ZimingYang234/TBD-RP';
-  const BRANCH = 'main';
+  // Where saves go: the live game (main) or the big update branch. Remembered in this browser.
+  const BRANCHES = { main: 'Juego actual', 'gran-actualizacion': 'Gran actualización' };
+  const BRANCH_KEY = 'tbd_editor_branch';
+  function whereMsg() {
+    return branch() === 'main' ? ' Render lo publicará en el juego actual en 3-5 minutos.' : ' Guardado en la Gran actualización (el juego actual no cambia).';
+  }
+  function branch() {
+    try { const v = localStorage.getItem(BRANCH_KEY); if (v && BRANCHES[v]) return v; } catch {}
+    return 'main';
+  }
   const TOKEN_KEY = 'tbd_editor_gh_token';
 
   const TILE = {
@@ -2150,7 +2162,7 @@
   function token() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; } }
   /** A map (or the schedule) file. */
   function gh(method, id, body) {
-    return ghApi(method, `contents/server/maps/${id}.json` + (method === 'GET' ? `?ref=${BRANCH}` : ''), body);
+    return ghApi(method, `contents/server/maps/${id}.json` + (method === 'GET' ? `?ref=${branch()}` : ''), body);
   }
   async function ghApi(method, path, body) {
     const t = token();
@@ -2181,7 +2193,7 @@
         await commitFiles(group.map((g) => ({ path: `server/maps/${g}.json`, base64: b64(mapJson(g)) })), `Map editor: update ${group.join(', ')}`, (msg) => status(esc(msg)));
       } else {
         const existing = await gh('GET', id);
-        await gh('PUT', id, { message: `Map editor: update ${id}`, content: b64(mapJson(id)), branch: BRANCH, ...(existing ? { sha: existing.sha } : {}) });
+        await gh('PUT', id, { message: `Map editor: update ${id}`, content: b64(mapJson(id)), branch: branch(), ...(existing ? { sha: existing.sha } : {}) });
       }
       for (const g of group) {
         const d = draft(g);
@@ -2189,7 +2201,7 @@
         Object.assign(region(g), { edited: true, isNew: false, rows: d.rows.map((r) => r.join('')), content: clone(d.content), portals: clone(d.portals), spawn: { ...d.spawn } });
       }
       fillRegionSelect();
-      status(`✅ Guardado${group.length > 1 ? ` (${group.map((g) => esc(region(g).name)).join(', ')})` : ''}. Render lo publicará en 3-5 minutos.`, true);
+      status(`✅ Guardado${group.length > 1 ? ` (${group.map((g) => esc(region(g).name)).join(', ')})` : ''}. ${whereMsg()}`, true);
     } catch (err) {
       status('⛔ ' + esc(err.message), false);
     }
@@ -2204,8 +2216,8 @@
     try {
       const existing = await gh('GET', id);
       if (!existing) { status('Este mapa ya usa el del código.'); return; }
-      await gh('DELETE', id, { message: `Map editor: restore ${id}`, sha: existing.sha, branch: BRANCH });
-      status(room ? '✅ Sala borrada. Borra también el portal de su puerta.' : '✅ Borrado. En 3-5 minutos el juego vuelve al mapa original. Recarga el editor después.', true);
+      await gh('DELETE', id, { message: `Map editor: restore ${id}`, sha: existing.sha, branch: branch() });
+      status(room ? '✅ Sala borrada. Borra también el portal de su puerta.' : '✅ Borrado.' + whereMsg(), true);
     } catch (err) {
       status('⛔ ' + esc(err.message), false);
     }
@@ -2218,6 +2230,16 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
+  (function initBranchPick() {
+    const sel = document.getElementById('branchSel');
+    const paint = () => sel.parentElement.classList.toggle('update', branch() !== 'main');
+    sel.value = branch(); paint();
+    sel.addEventListener('change', () => {
+      try { localStorage.setItem(BRANCH_KEY, sel.value); } catch {}
+      paint();
+      status('Ahora se guarda en: ' + BRANCHES[branch()] + (branch() === 'main' ? ' (tus amigos lo verán en 3-5 min).' : ' (no cambia el juego actual).'), true);
+    });
+  })();
   function refreshTokenState() { $('tokenState').textContent = token() ? 'Token guardado ✓' : 'Sin token'; }
   $('tokenSave').addEventListener('click', () => {
     const v = $('tokenInput').value.trim();
@@ -2371,9 +2393,9 @@
     st.textContent = 'Guardando…'; st.style.color = '#cbd5e1';
     try {
       const existing = await gh('GET', 'schedule');
-      await gh('PUT', 'schedule', { message: 'Editor: update timed events', content: b64(schedJson()), branch: BRANCH, ...(existing ? { sha: existing.sha } : {}) });
+      await gh('PUT', 'schedule', { message: 'Editor: update timed events', content: b64(schedJson()), branch: branch(), ...(existing ? { sha: existing.sha } : {}) });
       schedDirty = false;
-      st.textContent = '✅ Guardado. Render lo publicará en 3-5 minutos.'; st.style.color = '#86efac';
+      st.textContent = '✅ Guardado.' + whereMsg(); st.style.color = '#86efac';
     } catch (err) {
       st.textContent = '⛔ ' + err.message; st.style.color = '#fca5a5';
     }
@@ -2820,14 +2842,14 @@
     }
     say('Guardando…');
     for (let attempt = 1; ; attempt++) {
-      const ref = await ghApi('GET', `git/ref/heads/${BRANCH}`);
+      const ref = await ghApi('GET', `git/ref/heads/${branch()}`);
       if (!ref) throw new Error('El token no tiene permiso en TBD-RP.');
       const head = await ghApi('GET', `git/commits/${ref.object.sha}`);
       const tree = await ghApi('POST', 'git/trees', { base_tree: head.tree.sha, tree: blobs });
       if (tree.sha === head.tree.sha) return false;
       const commit = await ghApi('POST', 'git/commits', { message, tree: tree.sha, parents: [ref.object.sha] });
       try {
-        await ghApi('PATCH', `git/refs/heads/${BRANCH}`, { sha: commit.sha });
+        await ghApi('PATCH', `git/refs/heads/${branch()}`, { sha: commit.sha });
         return true;
       } catch (err) {
         // Someone saved in between: build the commit again on top of it
@@ -2846,7 +2868,7 @@
       const changed = await commitFiles(files.map((f) => ({ path: f.path, base64: f.url.split(',')[1] })), `Editor: update art ${sheet.id} (${files.length})`, artStatus);
       files.forEach((f) => { f.c.saved = true; artSaved[`${sheet.type}/${f.c.id}`] = f.url; });
       if (sheet.type === 'ground') await loadGroundPics();
-      artStatus(changed ? `✅ ${files.length} imágenes guardadas. Render las publicará en 3-5 minutos.` : 'Estas imágenes ya estaban guardadas.', true);
+      artStatus(changed ? `✅ ${files.length} imágenes guardadas.${whereMsg()}` : 'Estas imágenes ya estaban guardadas.', true);
     } catch (err) {
       artStatus('⛔ ' + err.message + ' No se ha guardado ninguna imagen.', false);
     }
