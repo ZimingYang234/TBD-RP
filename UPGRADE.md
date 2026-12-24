@@ -393,7 +393,7 @@ Solceniza becomes a fire dungeon: **5 floors + the dragon's chamber**, connected
 **Heat meter (world mechanic, Solceniza only).** Each player has Calor 0-100 shown as a bar under the HP in the HUD while in Solceniza. +1 every 4 steps on floor 1, every 3 on floors 2-3, every 2 on floors 4-5 and the dragon chamber. Cools: −2 per second standing on a cool square (new ground char `i` "Roca fría", blue-grey, drawable in the editor) or within 2 squares of a spring; Agua fresca −40; leaving Solceniza resets it. Effects: ≥50 "Acalorado": −10% Defensa in fights; ≥80 "Sofocado": starts every fight with Quemadura (2 turns); 100: lose 2% max HP per step (never below 1) until it drops. Shown with colour, icon and a one-line warning at each threshold. Shared rules in constants.
 **Fight rule: Suelo Ardiente** (map rule of all Solceniza maps, replaces the old one): each round one enemy position (left, centre or right) is marked 🔥 one round ahead in the intent area. Attacking the enemy standing there gives the attacker Quemadura (2 turns), unless the attack is a spell/ranged skill (flag `ranged` on skills). Enemies standing in the fire take +20% damage from Quemadura ticks. If only one enemy is left, the fire hits it instead (it takes Quemadura).
 **Editor support:** the new char `i`, `stairs` and `opensStairs` fields in the portal/trigger forms, `safeZone` rectangles, and a "Piso" label on Solceniza maps.
-**Access:** Solceniza stays in `DISABLED_REGIONS` until the user removes it. When it is enabled, a portal "→ Solceniza" appears at the south end of the Aldea road (40,56), unlocked when Chapter 1 is complete.
+**Access:** Solceniza is enabled on `gran-actualizacion` (no longer in `DISABLED_REGIONS`). A portal "→ Solceniza" appears at the south end of the Aldea road (40,56), unlocked when Chapter 1 is complete.
 
 ## PHASE 36: SOLCENIZA CONTENT AND CHAPTER 2
 **Art ids already reserved (sheets exist in `ART_SHEETS`, the user is drawing them): use exactly these ids** — Phase 36: enemies `diablillo_de_brasa, golem_de_magma, sacerdotisa_de_la_llama, gusano_de_lava, espiritu_de_humo, caballero_calcinado`; NPC `garrick`; items `capa_ignifuga, guanteletes_de_forja, amuleto_obsidiana, brasa_eterna, scroll_muro_fuego, scroll_lluvia_ceniza, escama_del_dragon, bomba_ignea`. Phase 37: materials `mat_<id>` with the ids of CRAFTING.md (`mat_hierro`, `mat_cristal_azul`, ... `mat_polvo`); new crafted items `antidoto_bruma, bomba_lodo, coraza_sapo, daga_lodo, te_montana, bomba_escarcha, abrigo_yeti, pocion_sanadora, bomba_racimo`. Phase 38: gems `gem_rubi, gem_zafiro, gem_esmeralda, gem_topacio, gem_onix, gem_perla`. Keys (show these pictures wherever keys appear): `key_valderroble, key_solceniza, key_ventisca, key_astral, monster_key, camp_key_piece, camp_key, floor_key`.
@@ -517,3 +517,39 @@ Do this after Phase 40-42 are on `main`.
 - The map symbols legend (move the "Mapa y teclas" box out of the Q menu into here).
 - 5-6 short lines of how to play: explore, fights and dodging, quests, Calor in Solceniza, crafting with Bruno.
 Esc or H closes it. The Q menu keeps the "Código de premio" box. Mention H in the tutorial's last step.
+
+## BRANCH RULE UNTIL LAUNCH
+Until the user launches the big update, every phase is done on the branch `gran-actualizacion` and pushed there, never to `main` (main is the live game at Phase 34). Prompt form: `git fetch origin && git checkout gran-actualizacion && git pull origin gran-actualizacion. Read RULES and PHASE N in UPGRADE.md. Do Phase N only, push to gran-actualizacion.`
+
+## PHASE 44: ACTUALIZACIONES MENU
+Tell the players what changed.
+- **Data:** `client/public/updates/` holds one JSON per update (`v2.0.json` is already there, written by the user's Claude chat: version, title, date, banner, sections Nuevo / Cambios / Arreglos with an emoji and one line per item) plus its banner picture. An `index.json` lists the versions, newest first (create it with `["2.0"]`). New updates are just a new JSON + banner + one line in the index.
+- **Menu:** an "Actualizaciones" button in the lobby and in the HUD bar (next to "?"). It opens a modal with the newest update first: the banner on top, "v2.0 · La Gran Actualización · <date>", then the 3 sections with the emoji and text per line; older updates below, collapsed.
+- **NUEVO badge:** the button shows a red "NUEVO" badge while the newest version is not read (`localStorage` key with the last read version); opening the menu marks it read.
+- On launch day the `date` of v2.0 becomes the real date (the user's Claude chat does it).
+
+## PHASE 45: VOLCANIC BLENDING, ALDRIC IN VALDERROBLE, VISIBLE WORLD RULES, LOADOUT IN Q
+**1. Volcanic ground blends like Valderroble.**
+- Basalt, ash, cracked glow and stone get the same soft edges and blending between different ground types that grass/path/dirt have in Valderroble (`ground.ts` / baked chunks). No hard square borders.
+- `volcanic_wall` (`r`) gets the same 3D treatment as Valderroble's walls: a darker front face on the side facing the floor, a top rim, and a shadow on the floor below.
+- Lava gets a glowing orange rim where it meets rock or floor, a soft glow onto the neighbouring squares, and smooth rounded edges. Bridges over lava get a dark edge.
+- Check it on the 6 Solceniza maps that are already on this branch.
+
+**2. Sir Aldric appears in Valderroble** (Chapter 1 ending, story data):
+- After Gruk is beaten, the first time the group returns to the Aldea plaza, a short scene plays. Sir Aldric (NPC picture `sir_aldric`, a dark armoured sprite on the map) walks in from the north road, the music or ambience drops, and he says 3-4 lines in the dialogue box. For example: he thanks Gruk for "his service", says the old oak's seal is his by right, and warns the group not to follow him to Solceniza. Then he vanishes in black smoke.
+- The elder reacts with one line ("Ese emblema... era nuestro campeón").
+- Plays once per room (saved). Players can't move during the scene; tap or Enter advances. Then the Chapter 2 teaser and the Solceniza portal unlock as now.
+
+**3. Claro Secreto stays hard but says so:** its portal label and its banner on entering show "⚠ Zona peligrosa · Nivel 15-26". Its map name in the minimap is red.
+
+**4. World rules you can see** (Trampas Trasgas, Suelo Ardiente, every `regionTraits` rule):
+- **Entering a world:** a banner with the world name and its rule in one line (icon from `traits/`), 3 s.
+- **Fight start:** a card with the rule's icon, name and one line, for 2 s.
+- **During the fight:** the rule's icon stays in a corner; tap or hover shows the line, then "Ver más" for the details.
+- **When it triggers:** a short flash and a floating text in the rule's colour, for example "🪤 ¡Trampa! −10% vida" or "🔥 ¡Suelo Ardiente! Quemadura".
+- **Minimap and big map:** the rule's icon next to the map name, tap for the line.
+- Every rule needs `short` (one line, max 70 chars) and `details` (max 3 lines) in its data.
+
+**5. Skills in the Q menu.**
+- The Q menu's loadout section becomes editable: tap a slot to choose from all learned skills (tree, scrolls, class special, race skill), max 4. Same rules as the pre-fight screen.
+- The pre-fight loadout screen starts with the Q-menu selection. If its timer runs out, it uses exactly the skills equipped in the Q menu (not a random or empty set).

@@ -1,6 +1,7 @@
 // Phase 30: ripples on the water squares of the screen (the water itself is baked in the map).
 import Phaser from 'phaser';
-import { GAME_VIEW_HEIGHT, GAME_VIEW_WIDTH, THEME_PALETTES, TILE_SIZE, hash2D, type RegionMap } from '@tbd/shared';
+import { THEME_PALETTES, TILE_SIZE, hash2D, type RegionMap } from '@tbd/shared';
+import { VIEW_HEIGHT, VIEW_WIDTH } from './view';
 import type { GraphicsQuality } from '../ui/quality';
 
 /** Over the baked ground, under its shadows. */
@@ -78,8 +79,8 @@ export class WaterLayer {
   private place(map: RegionMap, x0: number, y0: number): void {
     this.shown = [];
     let used = 0;
-    for (let y = Math.max(0, y0); y <= Math.min(map.height - 1, y0 + GAME_VIEW_HEIGHT / TILE_SIZE + 1); y++) {
-      for (let x = Math.max(0, x0); x <= Math.min(map.width - 1, x0 + GAME_VIEW_WIDTH / TILE_SIZE + 1); x++) {
+    for (let y = Math.max(0, y0); y <= Math.min(map.height - 1, y0 + VIEW_HEIGHT / TILE_SIZE + 1); y++) {
+      for (let x = Math.max(0, x0); x <= Math.min(map.width - 1, x0 + VIEW_WIDTH / TILE_SIZE + 1); x++) {
         if (map.tiles[y][x] !== 'water') continue;
         const rnd = hash2D(x * 3 + 1, y * 5 + 2);
         if (rnd > this.share) continue;

@@ -82,7 +82,7 @@ export class TutorialModal {
       { id: 'special', text: `Es débil a ${WEAKNESS_LABELS.skill}. Usa tu especial: ${special}.`, target: 'special' },
       { id: 'luck', text: 'Suerte es 50/50 y multiplica. Pulsa Suerte dos veces seguidas.', target: 'luck' },
       { id: 'potion', text: 'Tienes poca vida. Pulsa Poción para curarte.', target: 'potion' },
-      { id: 'done', text: '¡Listo! Pulsa G cuando quieras para abrir el Grimorio.', target: 'finish' },
+      { id: 'done', text: '¡Listo! Pulsa H para ver todas las teclas y G para abrir el Grimorio.', target: 'finish' },
     ];
   }
 
@@ -157,7 +157,7 @@ export class TutorialModal {
       case 'attack': {
         const dmg = this.baseDamage();
         this.hitDummy(dmg);
-        this.feedback = `Atacar: ${dmg} de daño. 2d6: con 3 o menos fallas, con 11+ es crítico.`;
+        this.feedback = `Atacar: ${dmg} de daño. 8% de fallar · 8% de crítico.`;
         break;
       }
       case 'intent':

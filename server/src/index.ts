@@ -19,17 +19,23 @@ import {
   GM_ANNOUNCE_MAX,
   GM_ELITE_PCT_MAX,
   ART_SHEETS,
+  SCENE_ART,
+  SCENE_HEIGHT,
+  SCENE_WIDTH,
   GM_INVASION_MAX,
   GM_TREASURE_MAX,
   GM_MAX_TRIES,
   GM_TRY_WINDOW_MS,
   type SubclassId,
   type ClientToServerEvents,
+  type CraftGain,
   type EventOutcomePayload,
+  type LogEntry,
   type ServerToClientEvents,
 } from '@tbd/shared';
 import { RoomManager } from './roomManager.js';
 import { editorSnapshot } from './worldMap.js';
+import { gainList } from './crafting.js';
 import { loadSchedule } from './gmSchedule.js';
 import type { DmEvent } from './aiDm.js';
 
@@ -89,6 +95,8 @@ app.get('/editor/api/maps', editorAuth, (_req, res) => {
     ...editorSnapshot(),
     // Phase 25B: sheets of the "Arte" tab
     artSheets: ART_SHEETS,
+    scenes: SCENE_ART,
+    sceneSize: { w: SCENE_WIDTH, h: SCENE_HEIGHT },
     schedule: loadSchedule(),
     scheduleLimits: { invasionMax: GM_INVASION_MAX, elitePctMax: GM_ELITE_PCT_MAX, treasureMax: GM_TREASURE_MAX },
   });
@@ -96,6 +104,8 @@ app.get('/editor/api/maps', editorAuth, (_req, res) => {
 
 const clientDistPath = path.resolve(__dirname, '../../client/dist');
 if (fs.existsSync(clientDistPath)) {
+  // The name of these files changes with each build: the browser never has to ask for them again
+  app.use('/assets', express.static(path.join(clientDistPath, 'assets'), { immutable: true, maxAge: '1y' }));
   app.use(express.static(clientDistPath));
   // Phase 25: a missing picture is a 404, not the game page (the client then shows the emoji)
   app.use('/art', (_req, res) => {
@@ -117,6 +127,8 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(server, {
   allowUpgrades: true,
   pingTimeout: 45_000,
   pingInterval: 20_000,
+  // A whole room is about 60 KB of text, sent at each turn of a fight: big messages travel compressed
+  perMessageDeflate: { threshold: 4096, serverNoContextTakeover: true, clientNoContextTakeover: true },
 });
 
 const roomManager = new RoomManager(DATA_DIR);
@@ -170,7 +182,6 @@ function scheduleEnemyTurnIfNeeded(roomCode: string, chained = false): void {
 
     if (outcome.type === 'ended') {
       io.to(roomCode).emit('combat_ended', outcome.outcome);
-      io.to(roomCode).emit('system_notice', { message: outcome.outcome.summary });
       return;
     }
 
@@ -184,12 +195,34 @@ function scheduleEnemyTurnIfNeeded(roomCode: string, chained = false): void {
   enemyTurnTimers.set(roomCode, timer);
 }
 
+/** Phase 43: the feed of the players. What is only flavour (`info`) stays here. */
+function tell(roomCode: string, ...entries: LogEntry[]): void {
+  for (const { kind, message, playerId, others } of entries) {
+    if (kind === 'info') continue;
+    if (!playerId) {
+      io.to(roomCode).emit('system_notice', { kind, message });
+      continue;
+    }
+    for (const id of io.sockets.adapter.rooms.get(roomCode) ?? []) {
+      const text = roomManager.getBinding(id)?.playerId === playerId ? message : others;
+      if (text) io.to(id).emit('system_notice', { kind, message: text });
+    }
+  }
+}
+
+/** Phase 43: a chest, for who opened it and for the rest. */
+function tellChest(roomCode: string, chest: { playerId: string; playerName: string; gold: number; xp: number; itemName?: string; inventoryFull?: boolean; craft?: CraftGain }): void {
+  const { playerId, itemName } = chest;
+  const gains = [`+${chest.gold} oro`, `+${chest.xp} EXP`, ...(itemName && !chest.inventoryFull ? [`+1 ${itemName}`] : []), ...(chest.craft ? gainList(chest.craft) : [])];
+  tell(roomCode, { kind: 'loot', playerId, message: gains.join(' · '), others: `${chest.playerName} abre un cofre` });
+  if (itemName && chest.inventoryFull) tell(roomCode, { kind: 'warn', playerId, message: `Mochila llena: no cabe ${itemName}` });
+}
+
 /** Phase 29: a visible enemy and a player met. */
-function startPatrolFight(roomCode: string, patrolId: string, message: (leader: string) => string): void {
+function startPatrolFight(roomCode: string, patrolId: string): void {
   const fight = roomManager.startPatrolFight(roomCode, patrolId);
   if (!fight) return;
   io.to(roomCode).emit('combat_started', { room: roomManager.toPublicRoom(fight.room) });
-  io.to(roomCode).emit('system_notice', { message: message(fight.leader) });
   scheduleEnemyTurnIfNeeded(roomCode);
 }
 
@@ -212,7 +245,6 @@ function emitStepResult(result: StepResult): void {
       enemyTurnTimers.delete(roomCode);
     }
     io.to(roomCode).emit('combat_ended', result.outcome);
-    io.to(roomCode).emit('system_notice', { message: result.outcome.summary });
     return;
   }
   const publicRoom = roomManager.toPublicRoom(result.room);
@@ -235,6 +267,11 @@ function emitToPlayer<E extends keyof import('@tbd/shared').ServerToClientEvents
   }
 }
 
+/** Phase 35: Calor of the players whose number changed. */
+function sendHeat(): void {
+  for (const { code, players } of roomManager.drainHeat()) io.to(code).emit('heat_changed', players);
+}
+
 /** Phase 31: chapter cards, scenes and finished steps of the main story. */
 function sendStory(): void {
   for (const { code, beats } of roomManager.tickStory()) {
@@ -248,9 +285,8 @@ function sendStory(): void {
 // Phase 8: room messages ("¡X ha alcanzado al grupo!")
 setInterval(() => {
   sendStory();
-  for (const n of roomManager.drainRoomNotices()) {
-    io.to(n.code).emit('system_notice', { message: n.message });
-  }
+  for (const code of roomManager.drainCutscenes()) io.to(code).emit('scene_over');
+  for (const { code, ...entry } of roomManager.drainRoomNotices()) tell(code, entry);
   // Phase 21B: an old save was rebalanced (told once, when the player can read it)
   for (const n of roomManager.drainRebalanceNotices()) {
     emitToPlayer(n.code, n.playerId, 'map_dialogue', { x: 0, y: 0, lines: [{ speaker: 'Rebalanceo', emoji: '⚖️', text: n.text }] });
@@ -260,8 +296,11 @@ setInterval(() => {
     emitToPlayer(up.code, up.playerId, 'level_up', up.payload);
     const { toLevel, title, milestones } = up.payload;
     const chest = milestones.map((m) => ` Cofre de nivel ${m.level}: +${m.gold} oro${m.itemName ? ` y ${m.itemName}${m.soldFor ? ` (mochila llena: vendido por ${m.soldFor})` : ''}` : ''}.`).join('');
-    io.to(up.code).emit('system_notice', {
-      message: `¡${up.playerName} sube a nivel ${toLevel}!${title ? ` Nuevo título: ${title}.` : ''}${chest}`,
+    tell(up.code, {
+      kind: 'reward',
+      playerId: up.playerId,
+      message: `¡Subes a nivel ${toLevel}!${title ? ` Nuevo título: ${title}.` : ''}${chest}`,
+      others: `¡${up.playerName} sube a nivel ${toLevel}!`,
     });
   }
 }, 500);
@@ -289,9 +328,8 @@ roomManager.onSlotAutoPaid = (roomCode, playerId, payload) => {
 
 function emitEventResolved(roomCode: string, outcome: EventOutcomePayload): void {
   io.to(roomCode).emit('event_resolved', outcome);
-  io.to(roomCode).emit('system_notice', {
-    message: `Evento resuelto (${outcome.eventTitle}): "${outcome.winningChoiceLabel}" — ${outcome.effects.summary}.`,
-  });
+  const gold = outcome.effects.goldDelta ?? 0;
+  if (gold) tell(roomCode, { kind: gold > 0 ? 'loot' : 'warn', message: gold > 0 ? `+${gold} oro` : `Perdéis ${-gold} oro` });
 }
 
 async function triggerAndBroadcastEvent(params: {
@@ -304,9 +342,6 @@ async function triggerAndBroadcastEvent(params: {
   fixedEvent?: DmEvent;
 }): Promise<void> {
   try {
-    io.to(params.roomCode).emit('system_notice', {
-      message: 'El Dungeon Master está narrando el encuentro...',
-    });
     const triggered = await roomManager.triggerEventForRoom(params);
     if (!triggered) return;
 
@@ -314,9 +349,6 @@ async function triggerAndBroadcastEvent(params: {
     if (!publicRoom.activeEvent) return;
 
     io.to(publicRoom.code).emit('event_started', { room: publicRoom });
-    io.to(publicRoom.code).emit('system_notice', {
-      message: `${params.triggeredByName} activó un evento: "${publicRoom.activeEvent.title}".`,
-    });
   } catch (err) {
     console.error('[server] Failed to trigger room event:', err);
   }
@@ -361,11 +393,7 @@ io.on('connection', (socket) => {
       playerToken: player.token,
     });
     socket.to(room.code).emit('room_state', roomManager.toPublicRoom(room));
-    socket.to(room.code).emit('system_notice', {
-      message: reconnected
-        ? `${player.name} se ha reconectado al grupo.`
-        : `${player.name} (${classNameEs}) se unió al grupo.`,
-    });
+    tell(room.code, { kind: 'party', playerId: player.id, message: '', others: reconnected ? `${player.name} vuelve al grupo` : `${player.name} (${classNameEs}) se une al grupo` });
   });
 
   socket.on('reconnect_room', (payload) => {
@@ -383,9 +411,7 @@ io.on('connection', (socket) => {
       playerToken: player.token,
     });
     socket.to(room.code).emit('room_state', roomManager.toPublicRoom(room));
-    socket.to(room.code).emit('system_notice', {
-      message: `${player.name} se ha reconectado.`,
-    });
+    tell(room.code, { kind: 'party', playerId: player.id, message: '', others: `${player.name} vuelve al grupo` });
     scheduleEnemyTurnIfNeeded(room.code);
   });
 
@@ -399,9 +425,6 @@ io.on('connection', (socket) => {
     const { room } = result;
     const publicRoom = roomManager.toPublicRoom(room);
     io.to(room.code).emit('room_state', publicRoom);
-    io.to(room.code).emit('system_notice', {
-      message: `¡Comienza la aventura en ${publicRoom.map.name}! Muévete con WASD o las flechas.`,
-    });
     // Pre-warm AI DM cache in background so the next event opens instantly
     void import('./aiDm.js').then(({ generateEventForParty }) =>
       generateEventForParty({
@@ -424,6 +447,8 @@ io.on('connection', (socket) => {
     if (typeof payload.seq === 'number') socket.emit('move_ack', { seq: payload.seq, at: roomManager.positionOf(socket.id) });
     if (!outcome) return;
 
+    sendHeat();
+
     // Phase 28: a villager is in the way: move_ack already said where the player still is
     if (outcome.type === 'npc_blocked') return;
 
@@ -435,6 +460,7 @@ io.on('connection', (socket) => {
         y: outcome.tileY,
         message: outcome.bubble,
       });
+      tell(outcome.room.code, { kind: 'warn', playerId: id, message: outcome.message });
       return;
     }
 
@@ -446,13 +472,6 @@ io.on('connection', (socket) => {
         toRegionName: outcome.toRegionName,
         triggeredByName: outcome.triggeredByName,
       });
-      io.to(outcome.room.code).emit('system_notice', {
-        message: outcome.entered
-          ? `${outcome.triggeredByName} abrió la puerta: el grupo entra en ${outcome.toRegionName}.`
-          : outcome.left
-            ? `El grupo sale a ${outcome.toRegionName}.`
-            : `${outcome.triggeredByName} activó un portal: el grupo viajó a ${outcome.toRegionName}.`,
-      });
       return;
     }
 
@@ -463,12 +482,11 @@ io.on('connection', (socket) => {
       regionId: outcome.player.regionId,
     });
 
-    if (outcome.mapNotice || outcome.stateChanged) {
+    if (outcome.log.length || outcome.bubble || outcome.stateChanged) {
       io.to(outcome.room.code).emit('room_state', roomManager.toPublicRoom(outcome.room));
     }
-    if (outcome.mapNotice) {
-      io.to(outcome.room.code).emit('system_notice', { message: outcome.mapNotice });
-    }
+    tell(outcome.room.code, ...outcome.log);
+    if (outcome.bubble) socket.emit('portal_hint', { x: outcome.tileX, y: outcome.tileY, message: outcome.bubble });
     // Phase 18: signs, NPCs and trigger texts talk to the player who stepped on them
     if (outcome.dialogue?.length) {
       socket.emit('map_dialogue', { x: outcome.tileX, y: outcome.tileY, lines: outcome.dialogue });
@@ -480,14 +498,7 @@ io.on('connection', (socket) => {
         ...outcome.openedChest,
         room: publicRoom,
       });
-      const itemPart = outcome.openedChest.itemName
-        ? outcome.openedChest.inventoryFull
-          ? ` (Mochila 5/5 llena: no pudo guardar ${outcome.openedChest.itemName})`
-          : ` y obtuvo ${outcome.openedChest.itemName}`
-        : '';
-      io.to(publicRoom.code).emit('system_notice', {
-        message: `${outcome.openedChest.playerName} abrió un cofre (${outcome.openedChest.rarity}): +${outcome.openedChest.gold} monedas, +${outcome.openedChest.xp} EXP${itemPart}.`,
-      });
+      tellChest(publicRoom.code, outcome.openedChest);
     }
 
     if (outcome.triggerEvent) {
@@ -500,7 +511,7 @@ io.on('connection', (socket) => {
         fixedEvent: outcome.triggerEvent,
       });
     } else if (outcome.patrolId) {
-      startPatrolFight(outcome.room.code, outcome.patrolId, (leader) => `¡${outcome.player.name} se topó con ${leader}! Comienza el combate.`);
+      startPatrolFight(outcome.room.code, outcome.patrolId);
     } else if (outcome.gmFight) {
       // Phase 19: an invasion monster or the boss assault marker
       const combatRoom = roomManager.startCombatForRoom(
@@ -515,11 +526,6 @@ io.on('connection', (socket) => {
       if (combatRoom) {
         const publicRoom = roomManager.toPublicRoom(combatRoom);
         io.to(publicRoom.code).emit('combat_started', { room: publicRoom });
-        io.to(publicRoom.code).emit('system_notice', {
-          message: outcome.gmFight.bossRegion
-            ? `¡ASALTO DE JEFE! ${outcome.player.name} desafía a ${publicRoom.combat?.enemies[0]?.name ?? 'el Jefe'}.`
-            : `¡${outcome.player.name} se topó con la invasión! Comienza el combate.`,
-        });
         scheduleEnemyTurnIfNeeded(publicRoom.code);
       }
     } else if (outcome.triggerFight) {
@@ -534,9 +540,6 @@ io.on('connection', (socket) => {
       if (combatRoom) {
         const publicRoom = roomManager.toPublicRoom(combatRoom);
         io.to(publicRoom.code).emit('combat_started', { room: publicRoom });
-        io.to(publicRoom.code).emit('system_notice', {
-          message: `¡${outcome.player.name} cayó en una emboscada! Comienza el combate por turnos.`,
-        });
         scheduleEnemyTurnIfNeeded(publicRoom.code);
       }
     } else if (outcome.steppedOnEventTile) {
@@ -559,11 +562,6 @@ io.on('connection', (socket) => {
       if (combatRoom) {
         const publicRoom = roomManager.toPublicRoom(combatRoom);
         io.to(publicRoom.code).emit('combat_started', { room: publicRoom });
-        io.to(publicRoom.code).emit('system_notice', {
-          message: outcome.hitBlueCreature
-            ? `¡${outcome.player.name} atrapó a ? (Criatura Celeste)!`
-            : `¡${outcome.player.name} encontró enemigos! Comienza el combate por turnos.`,
-        });
         scheduleEnemyTurnIfNeeded(publicRoom.code);
       }
     } else if (outcome.steppedOnSecretQuestionTile) {
@@ -599,36 +597,6 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('start_combat_encounter', () => {
-    const result = roomManager.startCombatBySocket(socket.id);
-    if ('error' in result) {
-      socket.emit('room_error', { message: result.error });
-      return;
-    }
-
-    const publicRoom = roomManager.toPublicRoom(result.room);
-    io.to(publicRoom.code).emit('combat_started', { room: publicRoom });
-    io.to(publicRoom.code).emit('system_notice', {
-      message: '¡El grupo ha entrado en combate! Tirando iniciativa...',
-    });
-    scheduleEnemyTurnIfNeeded(publicRoom.code);
-  });
-
-  socket.on('start_boss_fight', () => {
-    const result = roomManager.startBossFightBySocket(socket.id);
-    if ('error' in result) {
-      socket.emit('room_error', { message: result.error });
-      return;
-    }
-
-    const publicRoom = roomManager.toPublicRoom(result.room);
-    io.to(publicRoom.code).emit('combat_started', { room: publicRoom });
-    io.to(publicRoom.code).emit('system_notice', {
-      message: `¡DESAFÍO DE JEFE! Aparece ${publicRoom.combat?.enemies[0]?.name ?? 'el Jefe'}.`,
-    });
-    scheduleEnemyTurnIfNeeded(publicRoom.code);
-  });
-
   socket.on('start_pvp_duel', () => {
     const result = roomManager.startPvpDuel(socket.id);
     if ('error' in result) {
@@ -638,16 +606,13 @@ io.on('connection', (socket) => {
 
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('combat_started', { room: publicRoom });
-    io.to(publicRoom.code).emit('system_notice', {
-      message: '¡Duelo PvP iniciado! Tirando iniciativa...',
-    });
     schedulePrepEnd(publicRoom.code);
   });
 
   socket.on('combat_action', (payload) => {
     if (
       !payload ||
-      (!/^tree:\w+$/.test(String(payload.action)) && ![
+      (!/^(tree|item):\w+$/.test(String(payload.action)) && ![
         'attack',
         'luck',
         'special',
@@ -685,7 +650,6 @@ io.on('connection', (socket) => {
         enemyTurnTimers.delete(roomCode);
       }
       io.to(roomCode).emit('combat_ended', result.outcome);
-      io.to(roomCode).emit('system_notice', { message: result.outcome.summary });
       return;
     }
 
@@ -736,7 +700,6 @@ io.on('connection', (socket) => {
       return;
     }
     io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
-    io.to(result.room.code).emit('system_notice', { message: result.notice });
   });
 
   socket.on('skip_combat_turn', () => {
@@ -748,7 +711,6 @@ io.on('connection', (socket) => {
 
     if (result.type === 'ended') {
       io.to(result.outcome.room.code).emit('combat_ended', result.outcome);
-      io.to(result.outcome.room.code).emit('system_notice', { message: result.outcome.summary });
       return;
     }
 
@@ -795,21 +757,6 @@ io.on('connection', (socket) => {
     roomManager.markPlayerDodged(socket.id, { quality });
   });
 
-  socket.on('complete_boss_arena', (payload) => {
-    if (!payload || typeof payload.victory !== 'boolean') return;
-    const result = roomManager.completeBossArena(
-      socket.id,
-      payload.victory,
-      typeof payload.regionId === 'string' ? payload.regionId : ''
-    );
-    if ('error' in result) {
-      socket.emit('room_error', { message: result.error });
-      return;
-    }
-    io.to(result.outcome.room.code).emit('combat_ended', result.outcome);
-    io.to(result.outcome.room.code).emit('system_notice', { message: result.outcome.summary });
-  });
-
   socket.on('buy_item', (payload) => {
     if (!payload || typeof payload.itemId !== 'string') return;
     const result = roomManager.buyItem(socket.id, payload.itemId);
@@ -820,7 +767,7 @@ io.on('connection', (socket) => {
 
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
-    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    if (result.notice) tell(publicRoom.code, result.notice);
   });
 
   socket.on('use_item', (payload) => {
@@ -833,7 +780,7 @@ io.on('connection', (socket) => {
 
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
-    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    if (result.notice) tell(publicRoom.code, result.notice);
   });
 
   socket.on('equip_item', (payload) => {
@@ -846,20 +793,20 @@ io.on('connection', (socket) => {
 
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
-    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    if (result.notice) tell(publicRoom.code, result.notice);
   });
 
   const isSlot = (v: unknown): v is 'weapon' | 'armor' | 'amulet' =>
     v === 'weapon' || v === 'armor' || v === 'amulet';
 
-  const emitItemResult = (result: { room: Parameters<typeof roomManager.toPublicRoom>[0]; notice: string } | { error: string }) => {
+  const emitItemResult = (result: ReturnType<typeof roomManager.sellItem>) => {
     if ('error' in result) {
       socket.emit('room_error', { message: result.error });
       return;
     }
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
-    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    if (result.notice) tell(publicRoom.code, result.notice);
   };
 
   // Phase 28: villagers
@@ -880,9 +827,54 @@ io.on('connection', (socket) => {
     emitItemResult(roomManager.healAtNpc(socket.id, payload.npcId));
   });
 
-  socket.on('forge_item', (payload) => {
-    if (!payload || !isSlot(payload.slot)) return;
-    emitItemResult(roomManager.forgeItem(socket.id, payload.slot));
+  // Phase 37: Bruno's workshop. The details only go to who uses it
+  const emitWorkshop = (result: ReturnType<typeof roomManager.craftItem>) => {
+    if ('error' in result) {
+      socket.emit('workshop_result', { ok: false, text: result.error });
+      return;
+    }
+    const publicRoom = roomManager.toPublicRoom(result.room);
+    io.to(publicRoom.code).emit('room_state', publicRoom);
+    socket.emit('workshop_result', { ok: result.ok, text: result.text, itemId: result.itemId });
+  };
+  socket.on('craft_item', (payload) => {
+    if (payload) emitWorkshop(roomManager.craftItem(socket.id, payload.mats));
+  });
+  socket.on('upgrade_item', (payload) => {
+    if (!payload || typeof payload.itemId !== 'string') return;
+    emitWorkshop(roomManager.upgradeItem(socket.id, payload.itemId, payload.dust));
+  });
+  socket.on('salvage_item', (payload) => {
+    if (!payload || typeof payload.itemId !== 'string') return;
+    emitWorkshop(roomManager.salvageItem(socket.id, payload.itemId));
+  });
+  // Phase 38
+  socket.on('infuse_item', (payload) => {
+    if (!payload || typeof payload.itemId !== 'string' || typeof payload.element !== 'string') return;
+    emitWorkshop(roomManager.infuseItem(socket.id, payload.itemId, payload.element));
+  });
+  socket.on('socket_gem', (payload) => {
+    if (!payload || typeof payload.itemId !== 'string' || typeof payload.gem !== 'string') return;
+    emitWorkshop(roomManager.socketGem(socket.id, payload.itemId, payload.gem));
+  });
+  socket.on('remove_gem', (payload) => {
+    if (!payload || typeof payload.itemId !== 'string') return;
+    emitWorkshop(roomManager.removeGem(socket.id, payload.itemId, payload.index));
+  });
+  socket.on('gather_node', (payload) => {
+    if (!payload || typeof payload.nodeId !== 'string') return;
+    const result = roomManager.gatherNode(socket.id, payload.nodeId);
+    if ('error' in result) {
+      socket.emit('room_error', { message: result.error });
+      return;
+    }
+    const publicRoom = roomManager.toPublicRoom(result.room);
+    io.to(publicRoom.code).emit('node_gathered', { regionId: publicRoom.regionId, nodeId: payload.nodeId, playerId: result.playerId, material: result.material, amount: result.amount });
+    io.to(publicRoom.code).emit('room_state', publicRoom);
+  });
+  socket.on('buy_recipe', (payload) => {
+    if (!payload || typeof payload.recipeId !== 'string') return;
+    emitWorkshop(roomManager.buyRecipe(socket.id, payload.recipeId));
   });
 
   socket.on('sell_item', (payload) => {
@@ -905,7 +897,7 @@ io.on('connection', (socket) => {
 
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
-    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    if (result.notice) tell(publicRoom.code, result.notice);
   });
 
   socket.on('drop_item', (payload) => {
@@ -918,7 +910,7 @@ io.on('connection', (socket) => {
 
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
-    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    if (result.notice) tell(publicRoom.code, result.notice);
   });
 
   socket.on('give_item', (payload) => {
@@ -932,7 +924,7 @@ io.on('connection', (socket) => {
 
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
-    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    if (result.notice) tell(publicRoom.code, result.notice);
     emitToPlayer(publicRoom.code, result.receiverId, 'gift_received', result.gift);
   });
 
@@ -945,7 +937,7 @@ io.on('connection', (socket) => {
     }
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
-    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    if (result.notice) tell(publicRoom.code, result.notice);
     emitToPlayer(publicRoom.code, result.receiverId, 'gift_received', result.gift);
   });
 
@@ -960,7 +952,7 @@ io.on('connection', (socket) => {
     }
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
-    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    if (result.notice) tell(publicRoom.code, result.notice);
   });
 
   socket.on('buy_risk_pass', (payload) => {
@@ -971,11 +963,6 @@ io.on('connection', (socket) => {
       return;
     }
     const code = result.room.code;
-    if (result.price > 0) {
-      io.to(code).emit('system_notice', {
-        message: `${result.payerName} pagó ${result.price} monedas por el Pase de Riesgo a ${result.targetName}. ¡Zona peligrosa!`,
-      });
-    }
     const outcome = result.outcome;
     if (outcome?.type === 'teleported') {
       io.to(code).emit('party_teleported', {
@@ -984,15 +971,12 @@ io.on('connection', (socket) => {
         toRegionName: outcome.toRegionName,
         triggeredByName: outcome.triggeredByName,
       });
-      io.to(code).emit('system_notice', {
-        message: `${outcome.triggeredByName} activó un portal: el grupo viajó a ${outcome.toRegionName}.`,
-      });
       return;
     }
     io.to(code).emit('room_state', roomManager.toPublicRoom(result.room));
     if (outcome?.type === 'portal_blocked') {
       socket.emit('portal_hint', { x: outcome.tileX, y: outcome.tileY, message: outcome.bubble });
-      socket.emit('system_notice', { message: outcome.message });
+      socket.emit('system_notice', { kind: 'warn', message: outcome.message });
     } else if (outcome?.type === 'moved' && outcome.questBoard) {
       socket.emit('open_quest_board', outcome.questBoard);
     }
@@ -1007,7 +991,7 @@ io.on('connection', (socket) => {
     }
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
-    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    if (result.notice) tell(publicRoom.code, result.notice);
   });
 
   // Phase 22: talents and loadout
@@ -1018,11 +1002,17 @@ io.on('connection', (socket) => {
     }
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
-    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    if (result.notice) tell(publicRoom.code, result.notice);
   };
   socket.on('learn_talent', (payload) => {
     if (!payload || typeof payload.skillId !== 'string') return;
     sendTalentResult(roomManager.learnTalent(socket.id, payload.skillId));
+  });
+  socket.on('set_title', (payload) => {
+    if (!payload || typeof payload.title !== 'string') return;
+    const result = roomManager.setTitle(socket.id, payload.title);
+    if ('error' in result) socket.emit('room_error', { message: result.error });
+    else io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
   });
   socket.on('respec_talents', () => {
     sendTalentResult(roomManager.respecTalents(socket.id));
@@ -1038,6 +1028,12 @@ io.on('connection', (socket) => {
     scheduleEnemyTurnIfNeeded(result.room.code);
   });
 
+  // Phase 45: the cutscene is over for this player
+  socket.on('scene_done', () => {
+    if (roomManager.cutsceneSeen(socket.id)) socket.emit('scene_over');
+    for (const code of roomManager.drainCutscenes()) io.to(code).emit('scene_over');
+  });
+
   socket.on('unlock_skill', (payload) => {
     if (!payload || typeof payload.skillId !== 'string') return;
     const result = roomManager.unlockSkill(socket.id, payload.skillId as any);
@@ -1048,7 +1044,7 @@ io.on('connection', (socket) => {
 
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
-    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    if (result.notice) tell(publicRoom.code, result.notice);
   });
 
   socket.on('export_save_code', () => {
@@ -1070,7 +1066,7 @@ io.on('connection', (socket) => {
 
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
-    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    if (result.notice) tell(publicRoom.code, result.notice);
   });
 
   socket.on('reset_progress', () => {
@@ -1082,7 +1078,7 @@ io.on('connection', (socket) => {
 
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
-    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    if (result.notice) tell(publicRoom.code, result.notice);
   });
 
   socket.on('answer_secret_question', (payload) => {
@@ -1101,9 +1097,6 @@ io.on('connection', (socket) => {
           fromRegionName: result.teleported.fromRegionName,
           toRegionName: result.teleported.toRegionName,
           triggeredByName: result.teleported.triggeredByName,
-        });
-        io.to(publicRoom.code).emit('system_notice', {
-          message: `${result.teleported.triggeredByName} resolvió el enigma. El grupo llega a una nave rota... soon...`,
         });
       } else {
         io.to(publicRoom.code).emit('room_state', publicRoom);
@@ -1127,7 +1120,7 @@ io.on('connection', (socket) => {
     }
     const binding = roomManager.getBinding(socket.id);
     if (binding) {
-      io.to(binding.roomCode).emit('system_notice', { message: result.notice });
+      tell(binding.roomCode, result.notice);
     }
   });
 
@@ -1180,7 +1173,6 @@ io.on('connection', (socket) => {
     const code = result.payload.room.code;
     socket.emit('tavern_result', result.payload);
     io.to(code).emit('room_state', result.payload.room);
-    io.to(code).emit('system_notice', { message: result.payload.summary });
   });
 
   socket.on('redeem_code', (payload) => {
@@ -1193,7 +1185,7 @@ io.on('connection', (socket) => {
 
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('room_state', publicRoom);
-    io.to(publicRoom.code).emit('system_notice', { message: result.notice });
+    if (result.notice) tell(publicRoom.code, result.notice);
   });
 
   socket.on('complete_minigame', (payload) => {
@@ -1216,14 +1208,7 @@ io.on('connection', (socket) => {
       ...result.chest,
       room: publicRoom,
     });
-    const itemPart = result.chest.itemName
-      ? result.chest.inventoryFull
-        ? ` (Mochila 5/5 llena: no pudo guardar ${result.chest.itemName})`
-        : ` y obtuvo ${result.chest.itemName}`
-      : '';
-    io.to(publicRoom.code).emit('system_notice', {
-      message: `${result.chest.playerName} completó el minijuego y ganó un cofre (${result.chest.rarity}): +${result.chest.gold} monedas, +${result.chest.xp} EXP${itemPart}.`,
-    });
+    tellChest(publicRoom.code, result.chest);
   });
 
   socket.on('leave_room', () => {
@@ -1234,9 +1219,7 @@ io.on('connection', (socket) => {
     socket.leave(result.roomCode);
     if (result.room) {
       io.to(result.roomCode).emit('room_state', roomManager.toPublicRoom(result.room));
-      io.to(result.roomCode).emit('system_notice', {
-        message: `${result.playerName} salió del grupo.`,
-      });
+      tell(result.roomCode, { kind: 'party', message: `${result.playerName} sale del grupo` });
       if (result.resolvedOutcome) {
         emitEventResolved(result.roomCode, result.resolvedOutcome);
       }
@@ -1299,11 +1282,6 @@ io.on('connection', (socket) => {
     }
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(code).emit('combat_started', { room: publicRoom });
-    io.to(code).emit('system_notice', {
-      message: publicRoom.combat?.isBoss
-        ? `¡El máster invoca a ${publicRoom.combat.enemies[0]?.name ?? 'un jefe'}!`
-        : '¡El máster lanza una pelea! Tirando iniciativa...',
-    });
     scheduleEnemyTurnIfNeeded(code);
     socket.emit('gm_result', { ok: true, message: 'Pelea iniciada.' });
   });
@@ -1320,7 +1298,6 @@ io.on('connection', (socket) => {
       return;
     }
     io.to(code).emit('gm_banner', { text, kind: 'announce' });
-    io.to(code).emit('system_notice', { message: `📢 ${text}` });
     socket.emit('gm_result', { ok: true, message: 'Anuncio enviado.' });
   });
 
@@ -1335,7 +1312,6 @@ io.on('connection', (socket) => {
     const room = roomManager.getRoom(code);
     if (room) io.to(code).emit('room_state', roomManager.toPublicRoom(room));
     io.to(code).emit('gm_banner', { text: result.banner, kind: 'start' });
-    io.to(code).emit('system_notice', { message: `✨ ${result.banner}` });
     socket.emit('gm_result', { ok: true, message: 'Evento iniciado.' });
   });
 
@@ -1350,7 +1326,6 @@ io.on('connection', (socket) => {
     const room = roomManager.getRoom(code);
     if (room) io.to(code).emit('room_state', roomManager.toPublicRoom(room));
     io.to(code).emit('gm_banner', { text: result.banner, kind: 'end' });
-    io.to(code).emit('system_notice', { message: result.banner });
     socket.emit('gm_result', { ok: true, message: 'Evento parado.' });
   });
 
@@ -1362,9 +1337,7 @@ io.on('connection', (socket) => {
     if (!result) return;
 
     io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
-    io.to(result.room.code).emit('system_notice', {
-      message: `${result.playerName} se desconectó (su lugar sigue guardado).`,
-    });
+    tell(result.room.code, { kind: 'party', message: `${result.playerName} se desconecta (su lugar sigue guardado)` });
     if (result.resolvedOutcome) {
       emitEventResolved(result.room.code, result.resolvedOutcome);
     }
@@ -1378,9 +1351,14 @@ const gmInterval = setInterval(() => {
     if (item.changed && room) io.to(item.code).emit('room_state', roomManager.toPublicRoom(room));
     for (const b of item.banners) {
       io.to(item.code).emit('gm_banner', b);
-      io.to(item.code).emit('system_notice', { message: b.kind === 'start' ? `✨ ${b.text}` : b.text });
     }
   }
+}, 1000);
+
+// Phase 35: cool places of Solceniza
+const heatInterval = setInterval(() => {
+  roomManager.tickHeat();
+  sendHeat();
 }, 1000);
 
 const roamingInterval = setInterval(() => {
@@ -1393,7 +1371,7 @@ const roamingInterval = setInterval(() => {
 const patrolInterval = setInterval(() => {
   for (const { code, regionId, patrols, caught } of roomManager.tickPatrols()) {
     io.to(code).emit('patrols_moved', { regionId, patrols });
-    if (caught) startPatrolFight(code, caught.patrolId, (leader) => `¡${leader} alcanza a ${caught.playerName}! Comienza el combate.`);
+    if (caught) startPatrolFight(code, caught.patrolId);
   }
 }, PATROL_TICK_MS);
 
@@ -1410,6 +1388,7 @@ const blueCreatureInterval = setInterval(() => {
 
 process.on('SIGINT', () => {
   clearInterval(roamingInterval);
+  clearInterval(heatInterval);
   clearInterval(gmInterval);
   clearInterval(npcInterval);
   clearInterval(patrolInterval);

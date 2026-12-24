@@ -67,6 +67,7 @@
   .cell.way { box-shadow: inset 0 0 0 2px #fca5a5; }
   .cell.way.on { box-shadow: inset 0 0 0 3px #ef4444; }
   .cell.zone { box-shadow: inset 0 0 0 2px #7dd3fc; }
+  .cell.safe { box-shadow: inset 0 0 0 2px #86efac; }
   .cell .npc { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; font-size: calc(var(--cell, 32px) * 0.8); line-height: 1; }
   .cell.csel { outline: 3px solid #a78bfa; outline-offset: -3px; z-index: 1; }
   textarea { font: inherit; background: #0d131b; color: #e5eef7; border: 1px solid #34465c; border-radius: 6px; padding: 4px 6px; width: 100%; min-height: 54px; resize: vertical; }
@@ -158,6 +159,7 @@
         <h2>Contenido</h2>
         <div class="palette" id="ctools"></div>
         <p class="hint" id="ctoolHint"></p>
+        <div class="palette" id="nodePalette" style="display:none"></div>
       </div>
     </div>
     <div id="tabEnemies" style="display:none">
@@ -210,6 +212,15 @@
       <p class="hint" id="artOrder"></p>
       <canvas id="artSheetView"></canvas>
       <div id="artMsg" class="hint"></div>
+    </div>
+    <div class="panel">
+      <h2>Escena</h2>
+      <div class="row"><label for="sceneSel">Escena</label><select id="sceneSel" style="flex:0 1 auto"></select>
+        <input type="file" id="sceneFile" accept="image/png,image/webp,image/jpeg" aria-label="Imagen de la escena" />
+        <button class="primary" id="sceneSave" disabled>💾 Guardar en GitHub</button></div>
+      <p class="hint">Imagen ancha (16:9). Sale detrás de la tarjeta de su capítulo o del menú de inicio. Se guarda a 960x540, sin quitar el magenta.</p>
+      <canvas id="sceneView" style="display:none; width:100%; max-width:640px; border-radius:6px; image-rendering:pixelated"></canvas>
+      <div id="sceneStatus" class="hint" role="status"></div>
     </div>
     <div class="panel">
       <h2>Resultado</h2>
@@ -326,8 +337,17 @@
     'w': { name: 'Suelo de madera', color: '#8d6440', icon: '' },
     'b': { name: 'Puente (sobre agua)', color: '#b07a44', icon: '' },
     'z': { name: 'Escaleras', color: '#a5aab4', icon: '' },
+    // Phase 35: cools down in Solceniza
+    'i': { name: 'Roca fría (baja el Calor)', color: '#6f8fb0', icon: '' },
+    // Phase 41: volcanic ground
+    'v': { name: 'Basalto', color: '#3a3840', icon: '' },
+    'g': { name: 'Grieta ardiente', color: '#6a3426', icon: '' },
+    'a': { name: 'Ceniza', color: '#8b8682', icon: '' },
+    'r': { name: 'Roca volcánica (muro)', color: '#3d2723', icon: '' },
+    'j': { name: 'Lava (se puede pisar, pero quema)', color: '#ff7a1a', icon: '' },
   };
-  const WALKABLE = (ch) => ch !== '#' && ch !== '~';
+  const WALKABLE = (ch) => !DECOR.SOLID_CHARS.includes(ch);
+  const isLava = (ch) => ch === DECOR.LAVA_CHAR;
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -349,10 +369,12 @@
   const ZOOM_STEPS = [8, 10, 12, 14, 16, 20, 24, 28, 32];
   // Phase 18: map content (events, secrets, chests, enemies, triggers)
   let tab = 'tiles';        // tiles | content | enemies
+  let nodeKind = 'hierro';  // Phase 38: brush of the "Recursos" palette
   let ctool = 'event';      // event | secret | chest | trigger | npc | patrol
   let sel = null;           // { kind: 'event'|'chest', x, y } or { kind: 'secret'|'trigger'|'npc'|'patrol', id }
   let moving = false;       // the next click moves the selected secret / trigger / villager
   let pickSwitch = -1;      // action index whose switch squares are picked on the map
+  let zonePick = null;      // Phase 35: first corner of a new safe zone
   let areaPick = null;      // Phase 28: corners of a villager's area picked so far ([] | [{x,y}]), null = not picking
   let routing = false;      // Phase 29: the next clicks draw the route of the selected patrol
   let walkState = null;     // { switched: { "x,y": ch }, fired: Set } while walking
@@ -402,11 +424,19 @@
     if (!prev) return;
     const s = JSON.parse(prev);
     d.rows = s.rows; d.spawn = s.spawn; d.portals = s.portals; d.content = s.content;
-    selPortal = -1; moving = false; pickSwitch = -1; areaPick = null; selDecor = null;
+    selPortal = -1; moving = false; pickSwitch = -1; areaPick = null; zonePick = null; selDecor = null;
     render();
   }
 
   // ---------- UI setup ----------
+  /** Phase 41: the ground types show their picture in the palette. */
+  function showGroundSwatches() {
+    $('palette').querySelectorAll('button').forEach((b) => {
+      const ch = b.dataset.ch;
+      const pic = data.switchTiles.includes(ch) && ch !== 'X' && groundPics.get(data.tileTypes[ch]);
+      if (pic) b.querySelector('.swatch').style.background = `center / cover url("${pic.src}")`;
+    });
+  }
   function buildTools() {
     const tools = [['paint', '🖌️ Pintar'], ['select', '👆 Seleccionar portal'], ['spawn', '🧍 Punto de salida']];
     $('tools').innerHTML = tools.map(([k, l]) => `<button data-tool="${k}">${l}</button>`).join('');
@@ -416,16 +446,20 @@
       const off = ch === 'M' && !data.minigamesEnabled ? ' (desactivado)' : '';
       return `<button data-ch="${esc(ch)}"><span class="swatch" style="background:${t.color}">${t.icon}</span>${esc(t.name)}${off}</button>`;
     }).join('');
+    showGroundSwatches();
     $('palette').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { brush = b.dataset.ch; tool = 'paint'; refreshButtons(); }));
     $('brushSizes').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { brushSize = Number(b.dataset.size); tool = 'paint'; refreshButtons(); }));
     $('tabs').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
-      tab = b.dataset.tab; sel = null; moving = false; routing = false; pickSwitch = -1; areaPick = null; selPortal = -1; selDecor = null; refreshButtons(); render();
+      tab = b.dataset.tab; sel = null; moving = false; routing = false; pickSwitch = -1; areaPick = null; zonePick = null; selPortal = -1; selDecor = null; refreshButtons(); render();
     }));
-    const ctools = [['event', '❗ Evento de casilla'], ['secret', '🔸 Lugar secreto'], ['chest', '📦 Cofre'], ['trigger', '⚡ Disparador'], ['npc', '🧑‍🌾 Aldeano'], ['patrol', '🐺 Patrulla'], ['collect', '🌰 Coleccionable']];
+    const ctools = [['event', '❗ Evento de casilla'], ['secret', '🔸 Lugar secreto'], ['chest', '📦 Cofre'], ['trigger', '⚡ Disparador'], ['npc', '🧑‍🌾 Aldeano'], ['patrol', '🐺 Patrulla'], ['zone', '🛟 Zona segura'], ['collect', '🌰 Coleccionable'], ['node', '⛏️ Recursos']];
     $('ctools').innerHTML = ctools.map(([k, l]) => `<button data-ctool="${k}">${l}</button>`).join('');
     $('ctools').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
-      ctool = b.dataset.ctool; sel = null; moving = false; routing = false; pickSwitch = -1; areaPick = null; refreshButtons(); render();
+      ctool = b.dataset.ctool; sel = null; moving = false; routing = false; pickSwitch = -1; areaPick = null; zonePick = null; refreshButtons(); render();
     }));
+    // Phase 38: which vein or plant the next tap puts
+    $('nodePalette').innerHTML = Object.entries(data.nodeKinds).map(([k, n]) => `<button data-node="${k}"><span class="swatch">${esc(n.emoji)}</span>${esc(n.name)}</button>`).join('');
+    $('nodePalette').querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { nodeKind = b.dataset.node; sel = null; moving = false; refreshButtons(); render(); }));
     buildDecorTools();
     $('zoomOut').addEventListener('click', () => stepZoom(-1));
     $('zoomIn').addEventListener('click', () => stepZoom(1));
@@ -446,6 +480,8 @@
     $('brushSizes').querySelectorAll('button').forEach((b) => b.classList.toggle('on', Number(b.dataset.size) === brushSize));
     $('tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     $('ctools').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.ctool === ctool));
+    $('nodePalette').style.display = ctool === 'node' ? '' : 'none';
+    $('nodePalette').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.node === nodeKind));
     $('tabTiles').style.display = tab === 'tiles' ? '' : 'none';
     $('tabContent').style.display = tab === 'content' ? '' : 'none';
     $('tabDecor').style.display = tab === 'decor' ? '' : 'none';
@@ -470,6 +506,8 @@
       npc: 'Toca una casilla libre para poner un aldeano, o toca uno para editarlo. Puede pasear, hablar y dar un servicio.',
       collect: 'Toca una casilla libre para esconder una pieza de la colección del mapa, o toca una para moverla o borrarla.',
       patrol: 'Toca una casilla libre para poner enemigos y sigue tocando para dibujar su ruta. Toca el inicio de una para editarla.',
+      node: 'Elige un recurso y toca el mapa. Las vetas van en un muro pegado al suelo; las plantas, en una casilla por la que se pueda caminar. Toca uno para moverlo o borrarlo.',
+      zone: 'Toca dos esquinas para marcar una zona segura: las patrullas no entran en ella. Toca una para editarla.',
     };
     $('ctoolHint').textContent = hints[ctool] || '';
   }
@@ -496,6 +534,9 @@
       const on = Boolean(sel && sel.kind === 'patrol' && sel.id === p.id);
       if (on || ctool === 'patrol') ways.set(`${px},${py}`, on || ways.get(`${px},${py}`) || false);
     }
+    // Phase 35: safe zones
+    const safe = mode === 'edit' && tab === 'content' && ctool === 'zone' ? ct.safeZones : [];
+    const corner = safe !== ct.safeZones || !zonePick ? null : zonePick;
     const drawn = drawGroundLayer();
     let html = '';
     for (let y = 0; y < d.rows.length; y++) {
@@ -505,6 +546,8 @@
         const cls = ['cell'];
         if (swSet.has(`${x},${y}`)) cls.push('swt');
         if (zone && x >= zone.x && y >= zone.y && x < zone.x + zone.w && y < zone.y + zone.h) cls.push('zone');
+        if (inZone(safe, x, y)) cls.push('safe');
+        if (corner && corner.x === x && corner.y === y) cls.push('csel');
         if (ways.has(`${x},${y}`)) cls.push('way', ...(ways.get(`${x},${y}`) ? ['on'] : []));
         if (mode === 'edit' && tab === 'content' && isSelectedAt(x, y)) cls.push('csel');
         const pi = d.portals.findIndex((p) => p.x === x && p.y === y);
@@ -518,6 +561,8 @@
         const sec = secrets.find((s) => s.x === x && s.y === y);
         if (sec) marks += `<span class="mark br" title="Lugar secreto ${esc(sec.id)}">${sec.piece ? '🗝️' : '🔸'}</span>`;
         if (ct.collectibles.some((k) => k.x === x && k.y === y)) marks += `<span class="mark bl" title="Coleccionable">${esc((data.collectibleSets[viewId] || {}).emoji || '🌰')}</span>`;
+        const nod = ct.nodes.find((n) => n.x === x && n.y === y);
+        if (nod) marks += `<span class="npc" title="${esc(data.nodeKinds[nod.kind].name)}">${esc(data.nodeKinds[nod.kind].emoji)}</span>`;
         const trg = ct.triggers.find((tr) => tr.x === x && tr.y === y);
         if (trg) marks += `<span class="mark tr" title="Disparador ${esc(trg.id)}">${trg.visible === 'sign' || trg.visible === 'npc' ? esc(trg.icon || (trg.visible === 'sign' ? '🪧' : '🧙')) : '⚡'}</span>`;
         const npc = ct.npcs.find((n) => n.x === x && n.y === y);
@@ -584,9 +629,11 @@
     if (mode === 'walk' && walkState && walkState.switched[`${viewId}:${x},${y}`] !== undefined) return walkState.switched[`${viewId}:${x},${y}`];
     return d.rows[y][x];
   }
+  const inZone = (zones, x, y) => zones.some((z) => x >= z.x && y >= z.y && x < z.x + z.w && y < z.y + z.h);
   function isSelectedAt(x, y) {
     if (!sel) return false;
     const c = draft(cur).content;
+    if (sel.kind === 'zone') return inZone(c.safeZones.slice(sel.i, sel.i + 1), x, y);
     if (sel.kind === 'event' || sel.kind === 'chest') return sel.x === x && sel.y === y;
     if (sel.kind === 'patrol') return c.patrols.some((p) => p.id === sel.id && p.route[0][0] === x && p.route[0][1] === y);
     const list = listOf(c, sel.kind);
@@ -594,6 +641,7 @@
     return Boolean(it && it.x === x && it.y === y);
   }
 
+  const kindOf = (p) => (p.shortcut ? 'shortcut' : p.stairs || '');
   function renderPortalPanel() {
     const body = $('portalBody');
     const d = draft(cur);
@@ -610,6 +658,7 @@
     if (p.requiresAreaKey) locks.push(`Necesita la llave completa de ${esc(p.requiresAreaKey)}`);
     if (p.requiredKey) locks.push(`Necesita el objeto ${esc(p.requiredKeyLabel || p.requiredKey)}`);
     if (p.requiresFinalUnlock) locks.push('Necesita el desbloqueo final');
+    const { opens } = region(cur);
     body.innerHTML = `
       <div class="row"><label>Posición</label><span>${p.x}, ${p.y}</span></div>
       <div class="row"><label>Texto</label><input type="text" id="pLabel" maxlength="60" value="${esc(p.label)}" /></div>
@@ -618,6 +667,8 @@
         x <input type="number" id="pTx" min="0" max="${tw - 1}" value="${p.targetX}" />
         y <input type="number" id="pTy" min="0" max="${th - 1}" value="${p.targetY}" />
         <button id="pPick">Elegir en el mapa</button></div>
+      <div class="row"><label>Tipo</label><select id="pStairs">${opt('', 'Portal normal', kindOf(p))}${opt('down', '⬇️ Escaleras de bajada', kindOf(p))}${opt('up', '⬆️ Escaleras de subida', kindOf(p))}${opt('shortcut', '🪨 Piedra: volver a la entrada', kindOf(p))}</select></div>
+      ${p.stairs === 'down' ? `<p class="hint">🔒 ${opens === 'captain' ? `Se abren al vencer al capitán del piso (${esc(region(cur).captain || '')}, casilla 🛡️).` : opens === 'switches' ? 'Se abren al activar todos los disparadores con «Abre las escaleras».' : 'Con disparadores de «Abre las escaleras» en este mapa, se abren al activarlos todos.'}</p>` : ''}
       <div class="row"><label>Nivel mín.</label><input type="number" id="pMin" min="1" max="99" placeholder="ninguno" value="${p.minLevel ?? ''}" /></div>
       ${locks.length ? `<p class="hint">🔒 ${locks.join('<br>🔒 ')}<br>(se mantiene)</p>` : ''}
       <div class="row">${inside ? '<button id="pEnter">🏠 Editar la sala</button>' : '<button id="pRoom" title="Crea una sala y une esta puerta con ella">🏠 Nueva sala interior</button>'}</div>
@@ -626,6 +677,10 @@
     if ($('pRoom')) $('pRoom').addEventListener('click', () => newInterior(p));
     const upd = (fn) => { pushHistory(); fn(); render(); };
     $('pLabel').addEventListener('change', (e) => upd(() => { p.label = e.target.value.slice(0, 60); }));
+    $('pStairs').addEventListener('change', (e) => upd(() => {
+      delete p.stairs; delete p.shortcut;
+      if (e.target.value === 'shortcut') p.shortcut = true; else if (e.target.value) p.stairs = e.target.value;
+    }));
     $('pTarget').addEventListener('change', (e) => upd(() => {
       p.targetRegionId = e.target.value;
       const t = draft(p.targetRegionId);
@@ -650,7 +705,7 @@
 
   // ---------- Phase 28: insides of houses ----------
   function openMap(id) {
-    cur = id; viewId = id; mode = 'edit'; hero = null; walkState = null; selPortal = -1; sel = null; moving = false; routing = false; pickSwitch = -1; areaPick = null; selDecor = null;
+    cur = id; viewId = id; mode = 'edit'; hero = null; walkState = null; selPortal = -1; sel = null; moving = false; routing = false; pickSwitch = -1; areaPick = null; zonePick = null; selDecor = null;
     fillRegionSelect(); render();
   }
   /** A new room linked with a door: the door leads inside, the way out leaves one square below it. */
@@ -671,7 +726,7 @@
       edited: false, disabled: false, rows, spawn: { x: mid, y: h - 2 },
       portals: [{ x: mid, y: h - 1, label: '→ Salir', targetRegionId: from.id, targetX: door.x, targetY: Math.min(door.y + 1, draft(cur).rows.length - 1) }],
       bossCorner: null, hasFights: false,
-      content: { tileEvents: {}, secrets: [], chests: [], enemies: null, triggers: [], decor: [], npcs: [], patrols: [], collectibles: [], weather: [], fromFile: [] },
+      content: { tileEvents: {}, secrets: [], chests: [], enemies: null, triggers: [], decor: [], npcs: [], patrols: [], collectibles: [], nodes: [], weather: [], safeZones: [], fromFile: [] },
       codeSecrets: [], codeEnemies: [], codeEliteChance: 0, codeRoaming: 0,
     });
     pushHistory();
@@ -714,7 +769,7 @@
     d.portals = keep(d.portals);
     // The way out never disappears: it goes to the square that took its place
     for (const p of lost) if (!d.portals.some((q) => q.x === p.x && q.y === p.y)) { d.rows[p.y][p.x] = 'P'; d.portals.push(p); }
-    c.secrets = keep(c.secrets); c.chests = keep(c.chests); c.triggers = keep(c.triggers); c.npcs = keep(c.npcs); c.decor = keep(c.decor); c.collectibles = keep(c.collectibles);
+    c.secrets = keep(c.secrets); c.chests = keep(c.chests); c.triggers = keep(c.triggers); c.npcs = keep(c.npcs); c.decor = keep(c.decor); c.collectibles = keep(c.collectibles); c.nodes = keep(c.nodes);
     const k = axis === 'x' ? 0 : 1;
     for (const t of c.triggers) for (const a of t.actions) if (a.type === 'switch') a.squares = a.squares.filter((q) => !gone(q[k])).map((q) => { const o = [...q]; o[k] = to(o[k]); return o; });
     c.tileEvents = Object.fromEntries(Object.entries(c.tileEvents).flatMap(([key, ev]) => { const q = key.split(',').map(Number); if (gone(q[k])) return []; q[k] = to(q[k]); return [[q.join(','), ev]]; }));
@@ -778,7 +833,7 @@
   }
 
   // ---------- Phase 28: villagers ----------
-  const listOf = (c, kind) => (kind === 'secret' ? c.secrets : kind === 'npc' ? c.npcs : kind === 'collect' ? c.collectibles : c.triggers);
+  const listOf = (c, kind) => (kind === 'secret' ? c.secrets : kind === 'npc' ? c.npcs : kind === 'collect' ? c.collectibles : kind === 'node' ? c.nodes : c.triggers);
   const npcIcon = (n) => n.emoji || (data.npcPics[n.pic] || {}).emoji || '🧑';
   /** The part of an area that is inside the map; undefined when the villager is not in it. */
   function clipArea(n, a, w, h) {
@@ -843,7 +898,7 @@
     for (const n of d.content.npcs) {
       const who = `El aldeano ${n.name || n.id} (${n.x},${n.y})`;
       const ch = d.rows[n.y]?.[n.x];
-      if (!WALKABLE(ch) || ch === 'P') errors.push(`${who} está en muro, agua o portal.`);
+      if (!WALKABLE(ch) || ch === 'P' || isLava(ch)) errors.push(`${who} está en muro, agua, lava o portal.`);
       else if (blocked.has(`${n.x},${n.y}`)) warns.push(`${who} está debajo de una decoración que bloquea.`);
       if (!String(n.name).trim()) errors.push(`${who} no tiene nombre.`);
       if (n.lines.some((l) => !String(l.text).trim())) errors.push(`${who} tiene una línea vacía.`);
@@ -853,13 +908,13 @@
   }
   // ---------- Phase 29: patrols ----------
   const patrolName = (p) => `${p.enemies.join(', ')}${p.elite ? ' (élite)' : ''}`;
-  /** Plain ground with nothing on it: the only squares a patrol walks on. */
+  /** Plain ground with nothing on it, never lava: the only squares a patrol walks on. */
   function patrolGround(d) {
     const blocked = blockedIn(d);
     const triggers = new Set(d.content.triggers.map((t) => `${t.x},${t.y}`));
     return (x, y) => {
       const ch = d.rows[y]?.[x];
-      return ch !== undefined && WALKABLE(ch) && data.switchTiles.includes(ch) && !blocked.has(`${x},${y}`) && !triggers.has(`${x},${y}`);
+      return ch !== undefined && WALKABLE(ch) && !isLava(ch) && data.switchTiles.includes(ch) && !blocked.has(`${x},${y}`) && !triggers.has(`${x},${y}`);
     };
   }
   /** Squares from one to another without the first one; null when there is no way. */
@@ -948,7 +1003,9 @@
       // The game does not load a route over walls, water or portals; the rest only makes it turn round
       const wall = p.route.find(([x, y]) => !WALKABLE(d.rows[y]?.[x]) || d.rows[y][x] === 'P');
       const stop = p.route.find(([x, y]) => !ok(x, y));
+      const lava = p.route.find(([x, y]) => isLava(d.rows[y]?.[x]));
       if (wall) errors.push(`${who} pasa por muro, agua o portal en ${wall.join(',')}.`);
+      else if (lava) warns.push(`${who} cruza lava en ${lava.join(',')}: ${lava === p.route[0] ? 'no saldrá' : 'dará la vuelta antes'}.`);
       else if (stop && stop === p.route[0]) warns.push(`${who} no saldrá: su primera casilla está ocupada.`);
       else if (stop) warns.push(`${who} dará la vuelta en ${stop.join(',')}: la casilla está ocupada.`);
       if (Math.hypot(p.route[0][0] - d.spawn.x, p.route[0][1] - d.spawn.y) <= 4) warns.push(`${who} empieza al lado del punto de salida 🧍.`);
@@ -1014,7 +1071,7 @@
     const d = draft(cur);
     const c = d.content;
     const ch = d.rows[y][x];
-    const free = WALKABLE(ch) && ch !== 'P';
+    const free = WALKABLE(ch) && ch !== 'P' && !isLava(ch);
     if (sel && sel.kind === 'trigger' && pickSwitch >= 0) {
       const t = c.triggers.find((i) => i.id === sel.id);
       const a = t && t.actions[pickSwitch];
@@ -1037,8 +1094,17 @@
       upd(() => { n.area = area; });
       return;
     }
+    if (moving && sel && sel.kind === 'node') {
+      const it = c.nodes.find((i) => i.id === sel.id);
+      const bad = it && nodeProblem(d, it.kind, x, y);
+      if (bad) { info(bad); return; }
+      if (c.nodes.some((i) => i.x === x && i.y === y && i !== it)) { info('Ahí ya hay otro.'); return; }
+      moving = false;
+      if (it) upd(() => { it.x = x; it.y = y; });
+      return;
+    }
     if (moving && sel && ['secret', 'trigger', 'npc', 'collect'].includes(sel.kind)) {
-      if (!free) { info('Tiene que ser una casilla por la que se pueda caminar (y no un portal).'); return; }
+      if (!free) { info('Tiene que ser una casilla por la que se pueda caminar (y no un portal ni lava).'); return; }
       const list = listOf(c, sel.kind);
       if (list.some((i) => i.x === x && i.y === y && i.id !== sel.id)) { info('Ahí ya hay otro.'); return; }
       const it = list.find((i) => i.id === sel.id);
@@ -1051,7 +1117,9 @@
       return;
     }
     moving = false; pickSwitch = -1; areaPick = null;
-    if (ctool === 'patrol') {
+    if (ctool === 'zone') {
+      zoneClick(c, x, y);
+    } else if (ctool === 'patrol') {
       patrolClick(d, c, x, y);
     } else if (ctool === 'collect') {
       const ex = c.collectibles.find((i) => i.x === x && i.y === y);
@@ -1064,6 +1132,18 @@
         const id = newId('c', new Set(c.collectibles.map((i) => i.id)));
         c.collectibles.push({ id, x, y });
         sel = { kind: 'collect', id };
+      }
+    } else if (ctool === 'node') {
+      const ex = c.nodes.find((i) => i.x === x && i.y === y);
+      const bad = nodeProblem(d, nodeKind, x, y);
+      if (ex) sel = { kind: 'node', id: ex.id };
+      else if (bad) { sel = null; info(bad); }
+      else if (c.nodes.length >= data.limits.maxNodes) info(`Máximo ${data.limits.maxNodes} por mapa.`);
+      else {
+        pushHistory();
+        const id = newId('n', new Set(c.nodes.map((i) => i.id)));
+        c.nodes.push({ id, kind: nodeKind, x, y });
+        sel = { kind: 'node', id };
       }
     } else if (ctool === 'npc') {
       const ex = c.npcs.find((i) => i.x === x && i.y === y);
@@ -1111,6 +1191,34 @@
     render();
   }
 
+  /** Phase 35: two corners make a safe zone; a square of an old one selects it. */
+  function zoneClick(c, x, y) {
+    if (!zonePick) {
+      const i = c.safeZones.findIndex((z) => inZone([z], x, y));
+      sel = i >= 0 ? { kind: 'zone', i } : null;
+      if (sel) return;
+      if (region(cur).interior) { info('Dentro de una casa no hay patrullas: no hacen falta zonas seguras.'); return; }
+      if (c.safeZones.length >= data.limits.maxSafeZones) { info(`Máximo ${data.limits.maxSafeZones} zonas seguras por mapa.`); return; }
+      zonePick = { x, y };
+      return;
+    }
+    const a = zonePick;
+    zonePick = null;
+    pushHistory();
+    c.safeZones.push({ x: Math.min(a.x, x), y: Math.min(a.y, y), w: Math.abs(a.x - x) + 1, h: Math.abs(a.y - y) + 1 });
+    sel = { kind: 'zone', i: c.safeZones.length - 1 };
+  }
+  function renderZoneForm(body, c) {
+    const z = c.safeZones[sel.i];
+    if (!z) { sel = null; body.innerHTML = ''; return; }
+    $('contentTitle').textContent = `Zona segura 🛟 ${sel.i + 1}`;
+    body.innerHTML = `
+      <div class="row"><label>Zona</label><span>${z.w}x${z.h} desde ${z.x},${z.y}</span></div>
+      <p class="hint">Las patrullas no entran aquí ni empiezan aquí. Para cambiarla, bórrala y marca otra.</p>
+      <div class="row"><button class="danger" id="znDel">Borrar zona</button></div>`;
+    $('znDel').addEventListener('click', () => upd(() => { c.safeZones.splice(sel.i, 1); sel = null; }));
+  }
+
   function renderContentPanel() {
     const body = $('contentBody');
     if (tab === 'tiles' || mode !== 'edit') return;
@@ -1121,7 +1229,7 @@
       $('contentTitle').textContent = 'Contenido';
       const fixed = Object.keys(c.tileEvents).length;
       body.innerHTML = `<p class="hint">Elige una herramienta a la izquierda y toca el mapa.</p>
-        <p class="hint">En este mapa: ${fixed} evento(s) fijo(s), ${c.secrets.length} lugar(es) secreto(s), ${c.chests.length} cofre(s) con rareza, ${c.triggers.length} disparador(es), ${c.npcs.length} aldeano(s), ${c.patrols.length} patrulla(s), ${c.collectibles.length} coleccionable(s).</p>`;
+        <p class="hint">En este mapa: ${fixed} evento(s) fijo(s), ${c.secrets.length} lugar(es) secreto(s), ${c.chests.length} cofre(s) con rareza, ${c.triggers.length} disparador(es), ${c.npcs.length} aldeano(s), ${c.patrols.length} patrulla(s), ${c.safeZones.length} zona(s) segura(s), ${c.collectibles.length} coleccionable(s), ${c.nodes.length} recurso(s).</p>`;
       return;
     }
     if (sel.kind === 'event') return renderEventForm(body, c);
@@ -1131,6 +1239,8 @@
     if (sel.kind === 'npc') return renderNpcForm(body, c);
     if (sel.kind === 'patrol') return renderPatrolForm(body, c);
     if (sel.kind === 'collect') return renderCollectForm(body, c);
+    if (sel.kind === 'node') return renderNodeForm(body, c);
+    if (sel.kind === 'zone') return renderZoneForm(body, c);
   }
 
   function eventFields(ev, prefix) {
@@ -1205,6 +1315,25 @@
     $('chDel').addEventListener('click', () => upd(() => { c.chests = c.chests.filter((k) => k !== chest); sel = null; }));
   }
 
+  /** Phase 38: why this vein or plant cannot go here, or '' (same rule as parseNodes on the server). */
+  function nodeProblem(d, kind, x, y) {
+    const at = (cx, cy) => d.rows[cy]?.[cx];
+    const open = (cx, cy) => at(cx, cy) !== undefined && WALKABLE(at(cx, cy)) && !isLava(at(cx, cy));
+    if (data.nodeKinds[kind].ore) return at(x, y) !== undefined && DECOR.ROCK_CHARS.includes(at(x, y)) && [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => open(x + dx, y + dy)) ? '' : 'Una veta tiene que estar en un muro pegado al suelo.';
+    return open(x, y) && at(x, y) !== 'P' && !blockedIn(d).has(`${x},${y}`) ? '' : 'Una planta tiene que estar en una casilla por la que se pueda caminar (y no un portal ni lava).';
+  }
+  function renderNodeForm(body, c) {
+    const it = c.nodes.find((i) => i.id === sel.id);
+    if (!it) { sel = null; body.innerHTML = ''; return; }
+    const kind = data.nodeKinds[it.kind];
+    $('contentTitle').textContent = `${kind.name} ${kind.emoji}`;
+    body.innerHTML = `
+      <div class="row"><label>Posición</label><span>${it.x}, ${it.y}</span><button id="ndMove" class="${moving ? 'on' : ''}">${moving ? 'Toca el mapa…' : 'Mover'}</button></div>
+      <div class="row"><button class="danger" id="ndDel">Borrar</button></div>
+      <p class="hint">Hay ${c.nodes.length} recurso(s) en este mapa. Cada uno da 1-2 materiales a quien lo recoge y vuelve a los 5 minutos.</p>`;
+    $('ndMove').addEventListener('click', () => { moving = !moving; pickSwitch = -1; render(); });
+    $('ndDel').addEventListener('click', () => upd(() => { c.nodes = c.nodes.filter((i) => i !== it); sel = null; moving = false; }));
+  }
   function renderCollectForm(body, c) {
     const it = c.collectibles.find((i) => i.id === sel.id);
     if (!it) { sel = null; body.innerHTML = ''; return; }
@@ -1283,6 +1412,27 @@
     return null;
   }
 
+  /** Phase 36: ready-made switches. On a floor whose stairs open with switches, they open them. */
+  const TRIGGER_PRESETS = [
+    { name: 'Palanca', icon: '🕹️', text: 'La palanca baja con un golpe seco. Algo se mueve bajo el suelo.' },
+    { name: 'Placa de presión', icon: '🔲', text: 'La losa se hunde bajo tus pies. Se oye un mecanismo.' },
+    { name: 'Brasero', icon: '🔥', text: 'El brasero se enciende y la sala se llena de luz.', lights: true },
+  ];
+  function applyPreset(t, p) {
+    Object.assign(t, { visible: 'sign', icon: p.icon, once: true, actions: [{ type: 'text', lines: [{ emoji: p.icon, text: p.text }] }] });
+    if (region(cur).opens === 'switches') t.opensStairs = true; else delete t.opensStairs;
+    if (!p.lights) { delete t.lights; return; }
+    t.lights = true;
+    // Phase 42: the brazier it lights: the one next to it, or a new one on a free square
+    const d = draft(cur);
+    if (DECOR.braziersBy(d.content.decor, t.x, t.y).length) return;
+    const free = patrolGround(d);
+    const spot = [[0, -1], [-1, 0], [1, 0], [0, 1]].map(([dx, dy]) => [t.x + dx, t.y + dy])
+      .find(([x, y]) => free(x, y) && !(d.spawn.x === x && d.spawn.y === y) && !d.content.npcs.some((n) => n.x === x && n.y === y));
+    if (spot && d.content.decor.length < data.limits.maxDecor) d.content.decor.push({ id: DECOR.BRAZIER_UNLIT, x: spot[0], y: spot[1] });
+    else info('No hay sitio al lado para el brasero: ponlo tú en la pestaña Decoración.');
+  }
+
   function renderTriggerForm(body, c) {
     const t = c.triggers.find((i) => i.id === sel.id);
     if (!t) { sel = null; body.innerHTML = ''; return; }
@@ -1290,9 +1440,12 @@
     const vis = t.visible || 'none';
     body.innerHTML = `
       <div class="row"><label>Posición</label><span>${t.x}, ${t.y}</span><button id="tgMove" class="${moving ? 'on' : ''}">${moving ? 'Toca el mapa…' : 'Mover'}</button></div>
+      <div class="row" title="Cambia el icono, el texto y las acciones de este disparador"><label>Hacer</label>${TRIGGER_PRESETS.map((p, i) => `<button class="mini" data-preset="${i}">${p.icon} ${p.name}</button>`).join('')}</div>
       <div class="row"><label>Se ve</label><select id="tgVis">${opt('none', 'Invisible', vis)}${opt('sign', 'Cartel 🪧', vis)}${opt('npc', 'Personaje (emoji)', vis)}</select>
         ${vis !== 'none' ? `<input type="text" id="tgIcon" maxlength="8" value="${esc(t.icon || '')}" placeholder="${vis === 'sign' ? '🪧' : '🧙'}" style="max-width:52px" />` : ''}</div>
       <div class="row"><label style="min-width:0"><input type="checkbox" id="tgOnce" ${t.once ? 'checked' : ''} /> Solo una vez por sala</label></div>
+      <div class="row"><label style="min-width:0"><input type="checkbox" id="tgStairs" ${t.opensStairs ? 'checked' : ''} /> Abre las escaleras de bajada (hay que activar todos los que tengan esto)</label></div>
+      <div class="row"><label style="min-width:0"><input type="checkbox" id="tgLights" ${t.lights ? 'checked' : ''} /> Enciende los braseros apagados de al lado</label></div>
       <div class="row"><label>Cuándo</label><select id="tgWhen">${opt('', 'Siempre', t.when || '')}${opt('day', '☀️ Solo de día', t.when || '')}${opt('night', '🌙 Solo de noche', t.when || '')}</select></div>
       <p class="hint">Se activa al pisar la casilla. Las acciones van en orden.</p>
       ${t.actions.map((a, i) => `
@@ -1302,6 +1455,7 @@
       <div class="row"><select id="tgAdd"><option value="">+ acción…</option>${Object.entries(ACTION_NAMES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
       <div class="row"><button class="danger" id="tgDel">Borrar disparador</button></div>`;
     $('tgMove').addEventListener('click', () => { moving = !moving; pickSwitch = -1; render(); });
+    body.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => { pickSwitch = -1; upd(() => applyPreset(t, TRIGGER_PRESETS[Number(b.dataset.preset)])); }));
     $('tgVis').addEventListener('change', (e) => upd(() => {
       t.visible = e.target.value;
       if (t.visible === 'none') delete t.icon; else t.icon = t.visible === 'sign' ? '🪧' : '🧙';
@@ -1309,6 +1463,8 @@
     bindText($('tgIcon'), (v) => { if (v.trim()) t.icon = v.trim(); else delete t.icon; });
     $('tgWhen').addEventListener('change', (e) => upd(() => { if (e.target.value) t.when = e.target.value; else delete t.when; }));
     $('tgOnce').addEventListener('change', (e) => upd(() => { t.once = e.target.checked; }));
+    $('tgStairs').addEventListener('change', (e) => upd(() => { if (e.target.checked) t.opensStairs = true; else delete t.opensStairs; }));
+    $('tgLights').addEventListener('change', (e) => upd(() => { if (e.target.checked) t.lights = true; else delete t.lights; }));
     $('tgAdd').addEventListener('change', (e) => { const a = newAction(e.target.value); if (a && t.actions.length < 20) upd(() => t.actions.push(a)); });
     $('tgDel').addEventListener('click', () => upd(() => { c.triggers = c.triggers.filter((i) => i !== t); sel = null; moving = false; pickSwitch = -1; }));
     const q = (sel2, fn) => body.querySelectorAll(sel2).forEach(fn);
@@ -1366,12 +1522,27 @@
     $('enReset').addEventListener('click', () => upd(() => { c.enemies = null; }));
   }
 
+  /** Phase 35: stairs, switches and safe zones. */
+  function checkFloor(id, d, errors, warns) {
+    const { floor, opens, captain } = region(id);
+    const down = d.portals.some((p) => p.stairs === 'down');
+    const levers = d.content.triggers.filter((t) => t.opensStairs).length;
+    if (opens && !down) errors.push(`${floor}: falta un portal de tipo «Escaleras de bajada».`);
+    if (floor && !d.portals.some((p) => p.stairs === 'up')) warns.push(`${floor}: no hay «Escaleras de subida».`);
+    if (opens === 'captain' && !d.rows.some((row) => row.includes('A'))) errors.push(`${floor}: falta la casilla Capitán 🛡️ de ${captain}; sin ella no se puede bajar.`);
+    if (opens === 'switches' && !levers) errors.push(`${floor}: falta algún disparador con «Abre las escaleras»; sin él, la bajada está siempre abierta.`);
+    if (levers && (!down || opens === 'captain')) warns.push(`Hay ${levers} disparador(es) con «Abre las escaleras» que aquí no abren nada.`);
+    for (const p of d.content.patrols) {
+      const at = p.route.find(([x, y]) => inZone(d.content.safeZones, x, y));
+      if (at) warns.push(`La patrulla ${patrolName(p)} pasa por una zona segura en ${at.join(',')}: ahí dará la vuelta.`);
+    }
+  }
   /** Phase 18: content checks (shown with the tile checks). */
   function checkContent(id, d, errors, warns, infos) {
     const c = d.content;
     const h = d.rows.length, w = d.rows[0].length;
     const at = (x, y) => d.rows[y]?.[x];
-    const free = (x, y) => WALKABLE(at(x, y)) && at(x, y) !== 'P';
+    const free = (x, y) => WALKABLE(at(x, y)) && at(x, y) !== 'P' && !isLava(at(x, y));
     const fixed = [], random = [];
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (at(x, y) === 'E') (c.tileEvents[`${x},${y}`] ? fixed : random).push(`${x},${y}`);
@@ -1386,10 +1557,12 @@
       checkEvent(ev, `Evento ${k}`, errors);
     }
     for (const k of c.chests) if (at(k.x, k.y) !== 'H') warns.push(`La rareza del cofre en ${k.x},${k.y} ya no está en una casilla 📦: no se guardará.`);
-    for (const sct of c.secrets) if (!free(sct.x, sct.y)) errors.push(`El lugar secreto ${sct.id} (${sct.x},${sct.y}) está en muro, agua o portal.`);
-    for (const k of c.collectibles) if (!free(k.x, k.y)) errors.push(`Hay un coleccionable en ${k.x},${k.y}: muro, agua o portal.`);
+    for (const sct of c.secrets) if (!free(sct.x, sct.y)) errors.push(`El lugar secreto ${sct.id} (${sct.x},${sct.y}) está en muro, agua, lava o portal.`);
+    for (const n of c.nodes) { const bad = nodeProblem(d, n.kind, n.x, n.y); if (bad) errors.push(`${data.nodeKinds[n.kind].name} en ${n.x},${n.y}: ${bad}`); }
+    for (const k of c.collectibles) if (!free(k.x, k.y)) errors.push(`Hay un coleccionable en ${k.x},${k.y}: muro, agua, lava o portal.`);
     for (const t of c.triggers) {
-      if (!free(t.x, t.y)) errors.push(`El disparador ${t.id} (${t.x},${t.y}) está en muro, agua o portal.`);
+      if (!free(t.x, t.y)) errors.push(`El disparador ${t.id} (${t.x},${t.y}) está en muro, agua, lava o portal.`);
+      if (t.lights && !DECOR.braziersBy(c.decor, t.x, t.y).length) warns.push(`El disparador ${t.id} enciende braseros, pero no hay ninguno apagado al lado.`);
       if (!t.once && t.actions.some((a) => (a.type === 'gold' && a.amount > 0) || a.type === 'item' || (a.type === 'hp' && a.pct > 0))) {
         warns.push(`El disparador ${t.id} da premios y no es «una vez»: se puede repetir pisándolo.`);
       }
@@ -1444,6 +1617,7 @@
     }))).then(() => {
       groundMap = null;
       for (const theme of Object.keys(groundPainters)) delete groundPainters[theme];
+      showGroundSwatches();
     });
   }
   /** Draws the ground of the map and says which squares have a picture (rows of booleans). The rest keep their flat colour. */
@@ -1728,6 +1902,7 @@
     const h = d.rows.length, w = d.rows[0].length;
     const at = (x, y) => d.rows[y]?.[x];
     if (!WALKABLE(at(d.spawn.x, d.spawn.y))) errors.push('El punto de salida 🧍 está en un muro o en agua.');
+    else if (isLava(at(d.spawn.x, d.spawn.y))) errors.push('El punto de salida 🧍 está en lava.');
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       if (at(x, y) === 'P' && !d.portals.some((p) => p.x === x && p.y === y)) errors.push(`Portal sin datos en ${x},${y}.`);
     }
@@ -1740,28 +1915,39 @@
       const land = td.rows[p.targetY]?.[p.targetX];
       if (WALKABLE(land) && blockedIn(td).has(`${p.targetX},${p.targetY}`)) warns.push(`"${p.label}": la llegada (${p.targetX},${p.targetY}) está debajo de una decoración que bloquea; el juego buscará la casilla libre más cercana.`);
       if (!WALKABLE(land)) warns.push(`"${p.label}": la llegada (${p.targetX},${p.targetY}) es muro/agua; el juego buscará la casilla libre más cercana.`);
+      if (isLava(land)) warns.push(`"${p.label}": la llegada (${p.targetX},${p.targetY}) es lava; el juego buscará la casilla libre más cercana.`);
       if (land === 'P') warns.push(`"${p.label}": llegas encima de otro portal.`);
       if (!p.label.trim()) errors.push(`Un portal en ${p.x},${p.y} no tiene texto.`);
     });
     // Reachability from the spawn (Phase 27: blocking decorations count)
     const blocked = blockedIn(d);
     if (WALKABLE(at(d.spawn.x, d.spawn.y))) {
-      const seen = new Set([`${d.spawn.x},${d.spawn.y}`]);
-      const q = [[d.spawn.x, d.spawn.y]];
-      while (q.length) {
-        const [x, y] = q.shift();
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
-          if (nx < 0 || ny < 0 || nx >= w || ny >= h || seen.has(k) || !WALKABLE(at(nx, ny)) || blocked.has(k)) continue;
-          seen.add(k); q.push([nx, ny]);
+      const reach = (overLava) => {
+        const seen = new Set([`${d.spawn.x},${d.spawn.y}`]);
+        const q = [[d.spawn.x, d.spawn.y]];
+        for (let i = 0; i < q.length; i++) {
+          const [x, y] = q[i];
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = x + dx, ny = y + dy, k = `${nx},${ny}`;
+            if (nx < 0 || ny < 0 || nx >= w || ny >= h || seen.has(k) || !WALKABLE(at(nx, ny)) || blocked.has(k)) continue;
+            if (!overLava && isLava(at(nx, ny))) continue;
+            seen.add(k); q.push([nx, ny]);
+          }
         }
-      }
+        return seen;
+      };
+      const seen = reach(true);
+      // Phase 41: places with no way round the lava
+      const dry = d.rows.some((row) => row.some(isLava)) ? reach(false) : seen;
+      const burning = {};
       const lost = {};
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const ch = at(x, y);
         if (data.switchTiles.includes(ch)) continue; // plain ground
         if (!seen.has(`${x},${y}`)) (lost[ch] = lost[ch] || []).push(`${x},${y}`);
+        else if (!dry.has(`${x},${y}`)) (burning[ch] = burning[ch] || []).push(`${x},${y}`);
       }
+      for (const [ch, list] of Object.entries(burning)) warns.push(`Solo se llega cruzando lava: ${TILE[ch]?.name || ch} (${list.join(' · ')}).`);
       for (const [ch, list] of Object.entries(lost)) warns.push(`No se puede llegar a: ${TILE[ch]?.name || ch} (${list.join(' · ')}).`);
     }
     checkContent(id, d, errors, warns, infos);
@@ -1769,6 +1955,7 @@
     checkNpcs(d, errors, warns);
     checkPatrols(id, d, errors, warns);
     checkInterior(id, d, errors, warns);
+    checkFloor(id, d, errors, warns);
     const r = region(id);
     if (r.bossCorner && at(r.bossCorner.x, r.bossCorner.y) !== 'P' && !WALKABLE(at(r.bossCorner.x, r.bossCorner.y))) {
       // the game turns that tile into the boss tile anyway
@@ -1791,7 +1978,7 @@
     if (tab === 'decor') { handleDecorClick(x, y); return; }
     if (tab === 'enemies') { info(`${x},${y} · ${TILE[d.rows[y][x]]?.name || d.rows[y][x]}`); return; }
     if (tool === 'spawn') {
-      if (!WALKABLE(d.rows[y][x])) { info('La salida tiene que estar en una casilla por la que se pueda caminar.'); return; }
+      if (!WALKABLE(d.rows[y][x]) || isLava(d.rows[y][x])) { info('La salida tiene que estar en una casilla por la que se pueda caminar (y no en lava).'); return; }
       pushHistory(); d.spawn = { x, y }; render(); return;
     }
     if (tool === 'select') {
@@ -1879,7 +2066,7 @@
     const key = `${viewId}:${t.id}`;
     if (t.once && walkState.fired.has(key)) return ' · (disparador ya usado)';
     if (t.once) walkState.fired.add(key);
-    const out = [];
+    const out = t.opensStairs ? ['🕹️ interruptor de las escaleras'] : [];
     for (const a of t.actions) {
       if (a.type === 'text') out.push(a.lines.map((l) => `${l.emoji ? l.emoji + ' ' : ''}${l.speaker ? l.speaker + ': ' : ''}${l.text}`).join(' ⏵ '));
       else if (a.type === 'switch') {
@@ -1903,7 +2090,7 @@
     let msg = `${hero.x},${hero.y} · ${TILE[ch]?.name || ch}`;
     if (p) {
       const t = region(p.targetRegionId);
-      const locks = [p.minLevel ? `nivel ${p.minLevel}+` : '', p.requiresAreaKey ? 'llave del área' : '', p.requiredKey ? (p.requiredKeyLabel || p.requiredKey) : '', p.requiresFinalUnlock ? 'desbloqueo final' : ''].filter(Boolean);
+      const locks = [p.minLevel ? `nivel ${p.minLevel}+` : '', p.requiresAreaKey ? 'llave del área' : '', p.requiredKey ? (p.requiredKeyLabel || p.requiredKey) : '', p.requiresFinalUnlock ? 'desbloqueo final' : '', p.stairs === 'down' ? { captain: 'capitán del piso', switches: 'interruptores del piso' }[region(viewId).opens] || '' : '', p.shortcut && region(viewId).id === 'solceniza' ? 'piedra encontrada abajo' : ''].filter(Boolean);
       msg = `🌀 ${p.label} → ${t ? t.name : '???'}${locks.length ? ` (🔒 ${locks.join(', ')})` : ''}. Pulsa Enter / ⏎ para cruzar.`;
     } else if (ch === 'C' || ch === 'A' || ch === 'K') msg += ' · aquí empezaría una pelea';
     else if (ch === 'E') msg += d.content.tileEvents[`${hero.x},${hero.y}`] ? ` · evento fijo «${d.content.tileEvents[`${hero.x},${hero.y}`].title}»` : ' · aquí saldría un evento al azar';
@@ -1957,7 +2144,7 @@
     const d = draft(id);
     const portals = d.portals.map((p) => {
       const out = { x: p.x, y: p.y, label: p.label, targetRegionId: p.targetRegionId, targetX: p.targetX, targetY: p.targetY };
-      for (const k of ['minLevel', 'requiredKey', 'requiredKeyLabel', 'requiresFinalUnlock', 'requiresAreaKey']) if (p[k] !== undefined) out[k] = p[k];
+      for (const k of ['minLevel', 'requiredKey', 'requiredKeyLabel', 'requiresFinalUnlock', 'requiresAreaKey', 'stairs', 'shortcut']) if (p[k] !== undefined) out[k] = p[k];
       return out;
     });
     // Phase 18: content sections (events, secrets, chests, enemies, triggers)
@@ -1975,13 +2162,16 @@
     out.secrets = c.secrets;
     out.chests = c.chests.filter((k) => at(k.x, k.y) === 'H');
     if (c.enemies) out.enemies = c.enemies;
-    if (c.triggers.length) out.triggers = c.triggers;
+    // Phase 35: the floors of Solceniza have some in the code, so none is saved as an empty list
+    if (c.triggers.length || r.floor) out.triggers = c.triggers;
+    if (c.safeZones.length || r.floor) out.safeZones = c.safeZones;
     if (c.decor.length) out.decor = c.decor;
     if (c.patrols.length) out.patrols = c.patrols;
     // Empty too: none is not the same as the ones of the code
     if (data.collectibleSets[id]) out.collectibles = c.collectibles;
+    if (c.nodes.length) out.nodes = c.nodes;
     if (c.weather.length) out.weather = c.weather;
-    if (c.npcs.length) out.npcs = c.npcs.map((n) => ({ ...n, name: n.name.trim() }));
+    if (c.npcs.length || r.floor) out.npcs = c.npcs.map((n) => ({ ...n, name: n.name.trim() }));
     return JSON.stringify(out, null, 2) + '\n';
   }
   function b64(str) {
@@ -2248,12 +2438,15 @@
   let art = null;             // { sheet, bitmap, cells: [{ id, on, dx, dy, grow, redo, out, err, saved }] }
   let artSaving = false;
   const artSaved = {};        // "folder/id" -> data URL saved in this visit (the game shows it after the rebuild)
-  const artUnsaved = () => Boolean(art && art.bitmap && art.cells.some((c) => c.on && c.out && !c.saved));
+  const artUnsaved = () => sheetUnsaved() || sceneReady;
+  const sheetUnsaved = () => Boolean(art && art.bitmap && art.cells.some((c) => c.on && c.out && !c.saved));
 
   function artInit() {
     if (art) return;
     $('artSheet').innerHTML = data.artSheets.map((s) => `<option value="${esc(s.id)}">${esc(s.id)} (${s.cols}x${s.rows})</option>`).join('');
     artReset(data.artSheets[0]);
+    $('sceneSel').innerHTML = Object.entries(data.scenes).map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join('');
+    sceneShow();
   }
   function artReset(sheet) {
     art = { sheet, bitmap: null, cells: sheet.ids.map((id) => ({ id, on: false, dx: 0, dy: 0, grow: 0, redo: false, out: null, err: '', saved: false })) };
@@ -2266,6 +2459,65 @@
   }
   function artMsg(msg, bad) { $('artMsg').textContent = msg; $('artMsg').style.color = bad ? '#fcd34d' : '#9fb3c8'; }
   function artStatus(msg, ok) { $('artStatus').textContent = msg; $('artStatus').style.color = ok === false ? '#fca5a5' : ok ? '#86efac' : '#cbd5e1'; }
+
+  // Phase 42: scenes (client/public/art/scenes/<id>.png), one wide picture each
+  let sceneReady = false; // a new picture, not saved yet
+  function sceneStatus(msg, ok) { $('sceneStatus').textContent = msg; $('sceneStatus').style.color = ok === false ? '#fca5a5' : ok ? '#86efac' : '#cbd5e1'; }
+  function sceneDraw(pic) {
+    const cv = $('sceneView');
+    cv.width = data.sceneSize.w;
+    cv.height = data.sceneSize.h;
+    const ctx = cv.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(pic, 0, 0, cv.width, cv.height);
+    cv.style.display = '';
+  }
+  /** Shows the picture the game has now. */
+  function sceneShow() {
+    const id = $('sceneSel').value;
+    sceneReady = false;
+    $('sceneFile').value = '';
+    $('sceneSave').disabled = true;
+    $('sceneView').style.display = 'none';
+    sceneStatus('');
+    const now = new Image();
+    now.onload = () => { if ($('sceneSel').value === id && !sceneReady) sceneDraw(now); };
+    now.onerror = () => { if ($('sceneSel').value === id && !sceneReady) sceneStatus('Esta escena todavía no tiene imagen.'); };
+    now.src = artSaved[`scenes/${id}`] || `/art/scenes/${id}.png`;
+  }
+  $('sceneSel').addEventListener('change', sceneShow);
+  $('sceneFile').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const id = $('sceneSel').value;
+    sceneReady = false;
+    $('sceneSave').disabled = true;
+    let pic;
+    try { pic = await createImageBitmap(file); } catch { sceneStatus('No se pudo leer la imagen. Usa un PNG.', false); return; }
+    if ($('sceneSel').value !== id) return;
+    if (Math.abs(pic.width / pic.height - 16 / 9) > 0.04) { sceneStatus(`La imagen tiene que ser 16:9 y esta es de ${pic.width}x${pic.height}.`, false); return; }
+    sceneDraw(pic);
+    sceneReady = true;
+    $('sceneSave').disabled = false;
+    sceneStatus(`${file.name}: ${pic.width}x${pic.height} px, sin guardar.`);
+  });
+  $('sceneSave').addEventListener('click', async () => {
+    if (!sceneReady) return;
+    const id = $('sceneSel').value;
+    const parts = ['sceneSel', 'sceneFile', 'sceneSave'];
+    parts.forEach((k) => { $(k).disabled = true; });
+    try {
+      const url = $('sceneView').toDataURL('image/png');
+      const changed = await commitFiles([{ path: `client/public/art/scenes/${id}.png`, base64: url.split(',')[1] }], `Editor: update scene ${id}`, sceneStatus);
+      artSaved[`scenes/${id}`] = url;
+      sceneReady = false;
+      sceneStatus(changed ? '✅ Escena guardada. Render la publicará en 3-5 minutos.' : 'Esta escena ya estaba guardada.', true);
+    } catch (err) {
+      sceneStatus('⛔ ' + err.message + ' No se ha guardado la escena.', false);
+    }
+    parts.forEach((k) => { $(k).disabled = false; });
+    $('sceneSave').disabled = !sceneReady;
+  });
 
   /** Square of the sheet a cell reads, in sheet pixels. */
   function artRect(i) {
@@ -2637,7 +2889,7 @@
   }
 
   $('artSheet').addEventListener('change', (e) => {
-    if (artUnsaved() && !confirm('Hay imágenes sin guardar. ¿Cambiar de hoja?')) { e.target.value = art.sheet.id; return; }
+    if (sheetUnsaved() && !confirm('Hay imágenes sin guardar. ¿Cambiar de hoja?')) { e.target.value = art.sheet.id; return; }
     artReset(data.artSheets.find((s) => s.id === e.target.value));
   });
   $('artFile').addEventListener('change', async (e) => {
@@ -2726,7 +2978,7 @@
       openMap(gone.outside);
       return;
     }
-    selPortal = -1; sel = null; moving = false; areaPick = null; selDecor = null; fillRegionSelect(); render();
+    selPortal = -1; sel = null; moving = false; areaPick = null; zonePick = null; selDecor = null; fillRegionSelect(); render();
   });
   window.addEventListener('beforeunload', (e) => { if (dirty.size || schedDirty || artUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
 

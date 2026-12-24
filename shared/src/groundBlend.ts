@@ -1,6 +1,6 @@
 // Phase 30: the ground made of pictures, with soft, uneven edges where two types meet.
 // The game and the map editor draw it with this file (the editor loads it with decor.js and palettes.js), so both look the same.
-import { GROUND_ART, isOpenGround, type GroundArtId } from './decor.js';
+import { GROUND_ART, isOpenGround, isRock, isSolid, type GroundArtId } from './decor.js';
 import { THEME_PALETTES, type ThemePalette } from './palettes.js';
 import type { RegionTheme, TileType } from './types.js';
 
@@ -27,7 +27,24 @@ const FLOOR_COLORS: Partial<Record<TileType, number>> = {
   wood_floor: 0x8d6440,
   bridge: 0x94693f,
   stairs: 0x8b909b,
+  cool_rock: 0x6f8fb0,
+  basalt: 0x3a3840,
+  cracked_glow: 0x6a3426,
+  ash: 0x8b8682,
+  volcanic_wall: 0x3d2723,
+  lava: 0xff7a1a,
 };
+/** The dark line where volcanic rock begins. */
+const VOLCANIC_EDGE = 0x1c0f0d;
+/** Phase 45: volcanic rock seen from the front, in squares: the face over the floor and the shadow it throws. */
+const ROCK_FACE = 0.42;
+const ROCK_SHADOW = 0.34;
+const ROCK_LIP = 0xa8705a;
+/** Phase 45: the hot rim of the lava and how far its light reaches, in squares. */
+const LAVA_RIM = 0.09;
+const LAVA_LIGHT = 0.85;
+const LAVA_RIM_COLOR = 0xffd070;
+const LAVA_LIGHT_COLOR = 0xff7a1e;
 
 /** Main colour of a plain ground (the minimap uses it too); undefined for anything else. */
 export function groundBase(tile: TileType, palette: ThemePalette): number | undefined {
@@ -48,7 +65,7 @@ export function groundBase(tile: TileType, palette: ThemePalette): number | unde
 /** The ground under a marker (event, shop...): the new ground type most of its neighbours have, else grass. */
 export function groundUnder(map: { tiles: Tiles }, x: number, y: number): TileType {
   const tile = map.tiles[y][x];
-  if (isOpenGround(tile)) return tile;
+  if (isOpenGround(tile) || isSolid(tile) || tile === 'lava') return tile;
   const around = [map.tiles[y][x - 1], map.tiles[y][x + 1], map.tiles[y - 1]?.[x], map.tiles[y + 1]?.[x]];
   const best = around.find((t, i) => t !== 'grass' && t !== 'path' && isOpenGround(t) && around.indexOf(t) !== i);
   return best ?? 'grass';
@@ -65,7 +82,7 @@ export function crossesSideways(map: { tiles: Tiles }, x: number, y: number): bo
 }
 
 /** The same colour in every world. The other types take the colours of the world. */
-const OWN_COLOR: ReadonlySet<string> = new Set(['dirt', 'sand', 'stone_floor', 'wood_floor', 'bridge', 'stairs']);
+const OWN_COLOR: ReadonlySet<string> = new Set(['dirt', 'sand', 'stone_floor', 'wood_floor', 'bridge', 'stairs', 'cool_rock', 'basalt', 'cracked_glow', 'ash', 'volcanic_wall', 'lava']);
 
 function themeColor(type: TileType, palette: ThemePalette): number {
   if (type === 'path') return mixColor(palette.pathStoneA, palette.pathStoneB, 0.5);
@@ -110,10 +127,30 @@ function turned(src: Pixels, size: number, way: number, under: number): Pixels {
   return out;
 }
 
+/** Phase 45: near its border a picture fades into its own middle, so no line shows between two equal squares. */
+function hideBorder(px: Pixels, size: number): void {
+  const src = px.slice();
+  const half = size >> 1;
+  const strip = size * 0.2;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const edge = Math.min(x, y, size - 1 - x, size - 1 - y);
+      if (edge >= strip) continue;
+      const k = 1 - edge / strip;
+      const o = (y * size + x) * 4;
+      const from = (((y + half) % size) * size + ((x + half) % size)) * 4;
+      for (let c = 0; c < 3; c++) px[o + c] = src[o + c] * (1 - k) + src[from + c] * k;
+    }
+  }
+}
+
 /** Types whose edges are uneven and mix with each other. The built ones (walls, wood, bridges, stairs) keep straight edges. */
 const SOFT: ReadonlySet<TileType | undefined> = new Set<TileType | undefined>([
-  'grass', 'grass_light', 'grass_dark', 'grass_dry', 'path', 'dirt', 'sand', 'stone_floor', 'water',
+  'grass', 'grass_light', 'grass_dark', 'grass_dry', 'path', 'dirt', 'sand', 'stone_floor', 'water', 'cool_rock',
+  'basalt', 'cracked_glow', 'ash', 'volcanic_wall', 'lava',
 ]);
+/** Phase 45: volcanic floors melt into each other over a wide strip, like the grasses. */
+const BURNT_FLOOR: ReadonlySet<TileType> = new Set<TileType>(['basalt', 'cracked_glow', 'ash', 'stone_floor']);
 
 /** The walls of a cave are rock, not built: their edges are uneven too. */
 export const isCave = (theme: RegionTheme): boolean => theme === 'cavern';
@@ -189,6 +226,7 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
       const color = themeColor(type, palette);
       list = Array.from({ length: GROUND_ART[type as GroundArtId].turns ? 8 : 1 }, (_, way) => {
         const px = turned(src, size, way, color);
+        if (BURNT_FLOOR.has(type) && type !== 'stone_floor') hideBorder(px, size);
         if (theme !== 'verdant' && !OWN_COLOR.has(type)) recolor(px, color);
         return px;
       });
@@ -200,7 +238,7 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
   const typeAt: GroundPainter['typeAt'] = (map, x, y) => {
     const tile = map.tiles[y]?.[x];
     if (tile === undefined || tile === 'portal') return undefined;
-    const type = tile === 'wall' || tile === 'water' ? tile : groundUnder(map, x, y);
+    const type = groundUnder(map, x, y);
     return stampsOf(type) ? type : undefined;
   };
 
@@ -232,6 +270,8 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
     const isGrass = kinds.map((t) => t.startsWith('grass'));
     const water = kinds.indexOf('water');
     const rock = kinds.indexOf('wall');
+    const isVolcanic = kinds.map((t) => t === 'volcanic_wall');
+    const isBurnt = kinds.map((t) => BURNT_FLOOR.has(t));
     const trails = kinds.map((t) => t === 'path' || t === 'dirt');
     const weight = new Float64Array(kinds.length);
 
@@ -277,14 +317,18 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
         const stone = rock < 0 ? 0 : weight[rock];
         let grass = 0;
         let trail = 0;
+        let burnt = 0;
+        let floor = 0;
         for (let k = 0; k < weight.length; k++) {
+          if (isBurnt[k]) floor += weight[k];
           if (isGrass[k]) grass += weight[k];
           if (trails[k]) trail += weight[k];
+          if (isVolcanic[k]) burnt += weight[k];
         }
         // Far enough from the edge the other types would not show
         let main = 0;
         for (let k = 1; k < weight.length; k++) if (weight[k] > weight[main]) main = k;
-        if (weight[main] > (grass > 0.7 ? 0.86 : 0.66)) {
+        if (weight[main] > (grass > 0.7 || floor > 0.7 ? 0.86 : 0.66)) {
           const from = kindPx[main];
           out[o] = from[o];
           out[o + 1] = from[o + 1];
@@ -292,7 +336,7 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
           continue;
         }
         // One type gives way to the other quickly (weight^9), but two grasses mix over a wider strip (weight^3)
-        const wide = grass * grass * grass * grass;
+        const wide = Math.max(grass, floor) ** 4;
         let sum3 = 0;
         let sum9 = 0;
         for (let k = 0; k < weight.length; k++) {
@@ -316,14 +360,183 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
         out[o + 2] = blue;
         // A darker line along rock, shores and paths
         if (stone > 0) tint(o, palette.wallFace, Math.min(1, rim(stone) * 1.6));
+        else if (burnt > 0) tint(o, VOLCANIC_EDGE, rim(burnt) * 0.85);
         else if (wet > 0) tint(o, palette.waterDeep, rim(wet) * 0.65);
         else if (trail > 0) tint(o, palette.pathBase, rim(trail) * 0.45);
       }
     }
   };
 
-  const square: GroundPainter['square'] = (map, x, y) => {
+  /** Ground of a square with the lava taken off: a floor next to it. The lava is poured over it afterwards. */
+  const underLava = (map: { tiles: Tiles }, x: number, y: number): TileType | undefined => {
     const type = typeAt(map, x, y);
+    if (type !== 'lava') return type;
+    for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const other = typeAt(map, x + dx, y + dy);
+      if (other !== type && other !== 'volcanic_wall' && soft.has(other)) return other;
+    }
+    return stampsOf('basalt') ? 'basalt' : type;
+  };
+
+  /** Which pixels of a square belong to a type, with the same uneven edge as the blend (`smooth`: only its wide curves). */
+  const masks = new Map<string, Uint8Array>();
+  const maskOf = (at: (x: number, y: number) => TileType | undefined, type: TileType, x: number, y: number, smooth: boolean): Uint8Array | null => {
+    const own = at(x, y);
+    if (!soft.has(own)) return null;
+    const near: boolean[] = [];
+    for (let j = -1; j <= 1; j++) {
+      for (let i = -1; i <= 1; i++) {
+        const t = at(x + i, y + j);
+        near.push((soft.has(t) ? t : own) === type);
+      }
+    }
+    if (!near.includes(true)) return null;
+    const key = `${type}${x},${y},${near.map(Number).join('')}`;
+    let mask = masks.get(key);
+    if (mask) return mask;
+    mask = new Uint8Array(size * size);
+    if (!near.includes(false)) mask.fill(1);
+    else {
+      const bite = bitesFor(size);
+      const side = PERIOD * size;
+      const corner = (dx: number, dy: number, seed: number): number => (hash2D(x + dx + seed, y + dy + seed * 2) * 2 - 1) * CURVE;
+      const [cu, cv] = [17, 57].map((seed) => [corner(0, 0, seed), corner(1, 0, seed), corner(0, 1, seed), corner(1, 1, seed)]);
+      for (let j = 0; j < size; j++) {
+        const fy = ease((j + 0.5) / size);
+        for (let i = 0; i < size; i++) {
+          const fx = ease((i + 0.5) / size);
+          const b = (((y % PERIOD) * size + j) * side + (x % PERIOD) * size + i) * 2;
+          const curve = (c: number[]): number => (c[0] * (1 - fx) + c[1] * fx) * (1 - fy) + (c[2] * (1 - fx) + c[3] * fx) * fy;
+          const u = 1 + (i + 0.5) / size + curve(cu) + (smooth ? 0 : bite[b]);
+          const v = 1 + (j + 0.5) / size + curve(cv) + (smooth ? 0 : bite[b + 1]);
+          const cx = Math.floor(u - ROUND);
+          const cy = Math.floor(v - ROUND);
+          const kx = Math.max(0, (u + ROUND - cx - 1) / (2 * ROUND));
+          const ky = Math.max(0, (v + ROUND - cy - 1) / (2 * ROUND));
+          const c = cy * 3 + cx;
+          const r = kx > 0 ? 1 : 0;
+          const d = ky > 0 ? 3 : 0;
+          const w =
+            Number(near[c]) * (1 - kx) * (1 - ky) + Number(near[c + r]) * kx * (1 - ky) + Number(near[c + d]) * (1 - kx) * ky + Number(near[c + d + r]) * kx * ky;
+          mask[j * size + i] = w > 0.5 ? 1 : 0;
+        }
+      }
+    }
+    if (masks.size >= KEEP) masks.clear();
+    masks.set(key, mask);
+    return mask;
+  };
+
+  /** Phase 45: volcanic rock has height: a dark front over the floor, a light lip on top of it and a shadow below. */
+  const raiseRock = (map: { tiles: Tiles }, x: number, y: number): void => {
+    const at = (i: number, j: number): TileType | undefined => underLava(map, i, j);
+    const [above, here, below] = [-1, 0, 1].map((dy) => maskOf(at, 'volcanic_wall', x, y + dy, false));
+    if (!above && !here) return;
+    // Past the edge of the map, a door or a bridge the rock does not end
+    const goesOn = below || soft.has(at(x, y + 1)) ? 0 : 1;
+    const face = Math.round(size * ROCK_FACE);
+    const shade = Math.round(size * ROCK_SHADOW);
+    const lip = Math.max(1, Math.round(size / 24));
+    for (let i = 0; i < size; i++) {
+      // Down the column: how far the last rock above is; up the column: how far the floor below is
+      let sinceRock = shade;
+      if (above) for (let n = 0; n < shade; n++) if (above[(size - 1 - n) * size + i]) { sinceRock = n; break; }
+      for (let j = 0; j < size; j++) {
+        if (here?.[j * size + i]) sinceRock = -1;
+        else if (sinceRock < shade) tint((j * size + i) * 4, 0x000000, 0.55 * (1 - sinceRock / shade));
+        sinceRock++;
+      }
+      if (!here) continue;
+      let toFloor = face + lip;
+      for (let n = 0; n < face + lip; n++) if (!(below ? below[n * size + i] : goesOn)) { toFloor = n; break; }
+      for (let j = size - 1; j >= 0; j--) {
+        if (!here[j * size + i]) {
+          toFloor = 0;
+          continue;
+        }
+        if (toFloor < face) tint((j * size + i) * 4, 0x0c0605, 0.72 - (0.3 * toFloor) / face);
+        else if (toFloor < face + lip) tint((j * size + i) * 4, ROCK_LIP, 0.75);
+        toFloor++;
+      }
+    }
+  };
+
+  /** Phase 45: pours the lava over the ground: a smooth shore with a hot rim, and its light on the squares around. */
+  const lights = new Map<string, Float32Array>();
+  const pourLava = (map: { tiles: Tiles }, x: number, y: number): void => {
+    const lava = stampsOf('lava');
+    if (!lava) return;
+    const at = (i: number, j: number): TileType | undefined => typeAt(map, i, j);
+    let key = `${x},${y}`;
+    let any = false;
+    for (let j = -2; j <= 2; j++) {
+      for (let i = -2; i <= 2; i++) {
+        const t = at(x + i, y + j);
+        key += t === 'lava' ? 'l' : soft.has(t) ? 's' : 'b';
+        if (t === 'lava' && Math.abs(i) < 2 && Math.abs(j) < 2) any = true;
+      }
+    }
+    if (!any) return;
+    // Pixels from the shore: more than 0 on the ground, less inside the lava
+    let far = lights.get(key);
+    if (!far) {
+      const side = size * 3;
+      const inside = new Uint8Array(side * side);
+      for (let b = 0; b < 3; b++) {
+        for (let a = 0; a < 3; a++) {
+          const mask = maskOf(at, 'lava', x + a - 1, y + b - 1, true);
+          if (mask) for (let j = 0; j < size; j++) inside.set(mask.subarray(j * size, (j + 1) * size), (b * size + j) * side + a * size);
+        }
+      }
+      const spread = (from: number): Float32Array => {
+        const d = Float32Array.from(inside, (v) => (v === from ? 0 : 1e6));
+        const step = (o: number, p: number, cost: number): void => {
+          if (d[p] + cost < d[o]) d[o] = d[p] + cost;
+        };
+        for (let j = 1; j < side; j++) for (let i = 1; i < side - 1; i++) {
+          const o = j * side + i;
+          step(o, o - 1, 1);
+          step(o, o - side, 1);
+          step(o, o - side - 1, 1.41);
+          step(o, o - side + 1, 1.41);
+        }
+        for (let j = side - 2; j >= 0; j--) for (let i = side - 2; i > 0; i--) {
+          const o = j * side + i;
+          step(o, o + 1, 1);
+          step(o, o + side, 1);
+          step(o, o + side + 1, 1.41);
+          step(o, o + side - 1, 1.41);
+        }
+        return d;
+      };
+      const [toLava, toLand] = [spread(1), spread(0)];
+      far = new Float32Array(size * size);
+      for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+        const o = (size + j) * side + size + i;
+        far[j * size + i] = inside[o] ? -toLand[o] : toLava[o];
+      }
+      if (lights.size >= KEEP) lights.clear();
+      lights.set(key, far);
+    }
+    const rimPx = size * LAVA_RIM;
+    const reach = size * LAVA_LIGHT;
+    for (let p = 0; p < far.length; p++) {
+      const d = far[p];
+      const o = p * 4;
+      if (d <= 0) {
+        out[o] = lava[0][o];
+        out[o + 1] = lava[0][o + 1];
+        out[o + 2] = lava[0][o + 2];
+        if (-d <= rimPx) tint(o, LAVA_RIM_COLOR, 0.85 * (1 + d / (rimPx * 1.4)));
+      } else if (d < reach) {
+        const near = 1 - d / reach;
+        tint(o, LAVA_LIGHT_COLOR, near * near * 0.62);
+      }
+    }
+  };
+
+  const square: GroundPainter['square'] = (map, x, y) => {
+    const type = underLava(map, x, y);
     if (!type) return null;
     const pick = hash2D(x * 3 + 11, y * 5 + 7);
     const list = stampsOf(type)!;
@@ -331,7 +544,7 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
     const uneven = soft.has(type);
     if (uneven) {
       const near: (TileType | undefined)[] = [];
-      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) near.push(typeAt(map, x + i, y + j));
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) near.push(underLava(map, x + i, y + j));
       if (near.some((t) => t !== type && soft.has(t))) {
         const key = `${x},${y},${near.join()}`;
         const known = mixed.get(key);
@@ -344,13 +557,16 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
       }
     }
 
+    if (stampsOf('volcanic_wall')) raiseRock(map, x, y);
+    pourLava(map, x, y);
+
     // Straight line against what is built
-    const line = type === 'water' ? palette.waterDeep : type === 'path' ? palette.pathBase : type === 'wall' ? palette.wallFace : null;
+    const line = type === 'water' ? palette.waterDeep : type === 'path' ? palette.pathBase : type === 'wall' ? palette.wallFace : type === 'volcanic_wall' ? VOLCANIC_EDGE : null;
     const w = line === null ? 1 : Math.max(1, Math.round(size / 16));
     const edge = (nx: number, ny: number): boolean => {
       const tile = map.tiles[ny]?.[nx];
       if (tile === undefined) return false;
-      const other = typeAt(map, nx, ny);
+      const other = underLava(map, nx, ny);
       return other !== type && !(uneven && soft.has(other));
     };
     const paint = (px: number, py: number, pw: number, ph: number): void => fill(px, py, pw, ph, line ?? 0, line === null ? 0.08 : 1);
@@ -377,6 +593,13 @@ export function groundPainter(size: number, theme: RegionTheme, picture: (type: 
       const open = (d: number): boolean => (sideways ? map.tiles[y + d]?.[x] : map.tiles[y][x + d]) !== 'bridge';
       if (open(-1)) rail(false);
       if (open(1)) rail(true);
+      // Phase 45: burnt planks where the lava touches them
+      const burn = Math.max(2, Math.round(size / 12));
+      const hot = (dx: number, dy: number): boolean => map.tiles[y + dy]?.[x + dx] === 'lava';
+      if (hot(0, -1)) fill(0, 0, size, burn, VOLCANIC_EDGE, 0.9);
+      if (hot(0, 1)) fill(0, size - burn, size, burn, VOLCANIC_EDGE, 0.9);
+      if (hot(-1, 0)) fill(0, 0, burn, size, VOLCANIC_EDGE, 0.9);
+      if (hot(1, 0)) fill(size - burn, 0, burn, size, VOLCANIC_EDGE, 0.9);
     }
     return out;
   };

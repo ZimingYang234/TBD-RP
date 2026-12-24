@@ -5,32 +5,32 @@ import {
   ADVICE_LOW_HP_PCT,
   BOSS_ARMOR_CUT,
   BOSS_AREA_MULT,
-  BOSS_PHASE2_DMG_MULT,
-  CLASS_DAMAGE_MOD,
   CRIT_MULTIPLIER,
-  DEFAULT_WEAPON_DICE,
+  BOMB_POWER,
   DEFEND_DAMAGE_MULT,
-  DMG_MAXHP_PCT,
-  DMG_PER_ATK,
   DUO_BAR_MAX,
   DUO_MULT,
   TRIO_MIN_PLAYERS,
   TRIO_MULT,
   ELITE_PROTECT_PCT,
   ENEMY_SPECIAL_LABELS,
-  FORGE_WEAPON_DMG_PER_LEVEL,
   HEAVY_EVERY,
   HEAVY_MULT,
   ITEMS_BY_ID,
-  LEVEL_DICE_STEP,
+  attackOdds,
+  hitBase,
+  weaponUpgradeBonus,
   LUCK_FAIL_HP_PCT,
   LUCK_PER_POINT,
   MYTHICS,
+  MYTHICS_ENABLED,
+  BATTLE_ITEMS,
+  BOMB_MAXHP_PCT,
+  isItemAction,
   PLAYER_CLASSES,
   RACE_SKILL,
   RACE_TUNING,
   RELAY_DMG_BONUS,
-  forgeBonusMult,
   RESCUE_HP_PCT,
   SKILL_PIERCE_MULT,
   SKILL_SAFE_MULT,
@@ -39,9 +39,11 @@ import {
   WEAKNESS_DMG_BONUS,
   WEAKNESS_KINDS,
   WEAKNESS_LABELS,
+  STATUS_DEFS,
   STATUS_TUNING,
   combatGroupUnlocked,
   damageReduction,
+  heatDefense,
   losesTurn,
   luckStreakMultiplier,
   potionHeal,
@@ -56,9 +58,12 @@ import {
   type EnemyIntent,
   type MythicId,
   type PlayerState,
+  bossRage,
   type WeaknessKind,
   type CombatStatus,
   TREE_SKILLS_BY_ID,
+  STATUS_TURNS,
+  isRangedAction,
   isTreeAction,
   skillRank,
   skillText,
@@ -116,7 +121,7 @@ export function pickIntentTarget(players: PlayerState[], combat?: CombatState): 
 
 /** Estimated damage of an enemy hit on a player, after Defense / Defender / map rule / statuses (Escudo not taken off). */
 function estimateIncoming(combat: CombatState, target: PlayerState, raw: number, defending?: boolean, players: PlayerState[] = []): number {
-  const dr = damageReduction(target.ac);
+  const dr = damageReduction(heatDefense(target.ac, target.heat));
   const def = defending ?? combat.defendingIds.includes(target.id);
   let mult =
     regionTraits.globalDamageMult(combat) *
@@ -156,7 +161,7 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
   for (const e of combat.enemies) {
     // Phase 21: whoever is Aturdido or Congelado will not attack (a boss in the middle of its turn still does)
     const midTurn = e.id === activeEnemyId;
-    if (e.hp <= 0 || alive.length === 0 || (losesTurn(e.statuses) && !midTurn)) {
+    if (e.hp <= 0 || alive.length === 0 || (losesTurn(e.statuses) && !midTurn) || tells.digging(combat, e)) {
       e.intent = null;
       continue;
     }
@@ -181,7 +186,7 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
       h.heavy = true;
       h.shield = false;
     }
-    const phaseMult = e.isBoss && e.bossPhase === 2 ? BOSS_PHASE2_DMG_MULT : 1;
+    const phaseMult = bossRage(e);
     const raw = e.dmg * (h.heavy ? HEAVY_MULT : 1) * phaseMult * (area ? BOSS_AREA_MULT : 1) * statuses.dealtMult(e.statuses);
     const intent: EnemyIntent = {
       targetId: area ? null : target?.id ?? null,
@@ -202,26 +207,9 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
 // Action previews
 // ---------------------------------------------------------------------------
 
-function avgDice(expr: string): number {
-  const m = expr.trim().toLowerCase().match(/^(\d+)d(\d+)([+-]\d+)?$/);
-  if (!m) return 3.5;
-  const count = Math.max(1, Number(m[1]));
-  const sides = Math.max(2, Number(m[2]));
-  return Math.max(1, count * ((sides + 1) / 2) + (m[3] ? Number(m[3]) : 0));
-}
-
-/** Average of rollPlayerDamage (weapon dice + level dice + class + 5% max HP, then ATK and bonuses). */
+/** Average hit of a player: Poder, level, class, max HP and ATK (hitBase), then the bonuses and the upgrades of the weapon. */
 export function avgPlayerDamage(player: PlayerState, bonuses: number): number {
-  const weapon = player.equippedWeaponId ? ITEMS_BY_ID[player.equippedWeaponId] : undefined;
-  const levelDice = Math.floor((player.level ?? 1) / LEVEL_DICE_STEP);
-  const classMod = CLASS_DAMAGE_MOD[player.playerClass] ?? 3;
-  const lifePart = Math.round(player.maxHp * DMG_MAXHP_PCT);
-  const base = avgDice(weapon?.dice ?? DEFAULT_WEAPON_DICE) + levelDice * 3.5 + classMod + lifePart;
-  const atkMult = Math.max(0, 1 + (player.attackMod ?? 0) * DMG_PER_ATK);
-  const forge = player.equippedWeaponId
-    ? (player.itemUpgrades?.[player.equippedWeaponId] ?? 0) * FORGE_WEAPON_DMG_PER_LEVEL * forgeBonusMult(player.subclass)
-    : 0;
-  return Math.max(1, base * atkMult * Math.max(0, 1 + bonuses + forge));
+  return Math.max(1, hitBase(player) * Math.max(0, 1 + bonuses + weaponUpgradeBonus(player)));
 }
 
 interface HitTarget {
@@ -241,7 +229,7 @@ interface PreviewCtx {
 }
 
 /** Same steps as hitFor + damageEnemy, without rolling or changing anything. */
-function estimateHit(ctx: PreviewCtx, raw: number, t: HitTarget, action: string, ignoreDef = false, forceWeak = false): { dmg: number; weak: boolean } {
+function estimateHit(ctx: PreviewCtx, raw: number, t: HitTarget, action: string, ignoreDef = false, forceWeak = false, breakShield = false): { dmg: number; weak: boolean } {
   const { combat, player } = ctx;
   const dr = ignoreDef ? 0 : damageReduction(t.def);
   const rival = t.enemy ? null : ctx.players.find((p) => p.id === t.id);
@@ -271,7 +259,7 @@ function estimateHit(ctx: PreviewCtx, raw: number, t: HitTarget, action: string,
       if (!breaks) d *= 1 - BOSS_ARMOR_CUT;
     }
   }
-  return { dmg: Math.max(0, Math.max(1, Math.round(d)) - statuses.shieldLeft(victim)), weak };
+  return { dmg: Math.max(0, Math.max(1, Math.round(d)) - (breakShield ? 0 : statuses.shieldLeft(victim))), weak };
 }
 
 /** Phase 9: weakness bonus of the acting player (Elfo +35%), set by buildGuide. */
@@ -290,8 +278,8 @@ function targetsFor(combat: CombatState, players: PlayerState[], me: PlayerState
       .filter((p) => p.id !== me.id && p.hp > 0)
       .map((p) => ({ id: p.id, name: p.name, hp: p.hp, def: p.ac, defending: combat.defendingIds.includes(p.id) }));
   }
-  return combat.enemies
-    .filter((e) => e.hp > 0)
+  return tells
+    .reachable(combat)
     .map((e) => ({ id: e.id, name: e.name, hp: e.hp, def: e.ac, defending: false, enemy: e }));
 }
 
@@ -312,7 +300,7 @@ export function groupOfAction(action: string): CombatGroup | null {
   if (action === 'attack') return 'attack';
   if (action === 'luck') return 'luck';
   if (action === 'defend') return 'defend';
-  if (action === 'potion' || action === 'bomb') return 'items';
+  if (action === 'potion' || action === 'bomb' || isItemAction(action)) return 'items';
   if (action === 'relay' || action === 'rescue' || action === 'duo') return 'team';
   if (action === 'special' || isTreeAction(action) || action.startsWith('skill_') || action.startsWith('mythic_')) return 'skills';
   return null;
@@ -352,10 +340,9 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
   for (const t of targets) {
     const h = estimateHit(ctx, base, t, 'attack');
     const scout = me.subclass === 'explorer' && !(combat.traitState?.[me.id]?.explorerUsed);
-    const elfNote = traits.raceCritPct(me) > 0 ? ` Ojo Certero: +${traits.raceCritPct(me)}% de crítico.` : '';
     const p = scout
       ? dmgPreview(estimateHit(ctx, base * CRIT_MULTIPLIER, t, 'attack').dmg, t, h.weak, `Explorador: tu primer Atacar del combate es un crítico seguro (x${CRIT_MULTIPLIER}).${relayNote}`)
-      : dmgPreview(h.dmg, t, h.weak, `Tiras 2d6: con 3 o menos fallas, con 11 o más es crítico (x${CRIT_MULTIPLIER}).${elfNote} Daño medio contra ${t.name}: ~${h.dmg}.${relayNote}`);
+      : dmgPreview(h.dmg, t, h.weak, `${attackOdds(me)} (x${CRIT_MULTIPLIER}). Daño medio contra ${t.name}: ~${h.dmg}.${relayNote}`);
     put('attack', t.id, p);
   }
 
@@ -386,7 +373,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     let without = 0;
     let withDef = 0;
     for (const e of aimed) {
-      const phaseMult = e.isBoss && e.bossPhase === 2 ? BOSS_PHASE2_DMG_MULT : 1;
+      const phaseMult = bossRage(e);
       const raw =
         e.dmg * (e.intent?.heavy ? HEAVY_MULT : 1) * phaseMult * (e.intent?.area ? BOSS_AREA_MULT : 1) * statuses.dealtMult(e.statuses);
       without += estimateIncoming(combat, me, raw, false, players);
@@ -406,14 +393,34 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
   // Objetos
   const potionsLeft = (combat.potionsLeftByPlayer[me.id] ?? 0) + (me.inventory?.potion ?? 0);
   if (potionsLeft > 0) {
-    const heal = Math.min(me.maxHp - me.hp, traits.potionAmount(me, potionHeal(me.maxHp)));
+    const heal = Math.min(me.maxHp - me.hp, Math.round(traits.potionAmount(me, potionHeal(me.maxHp)) * traits.healMult(me)));
     put('potion', '_', { short: `Cura ~${Math.max(0, heal)}`, detail: `Bebes una poción: recuperas el 30% de tu vida. Te quedan ${potionsLeft}.` });
   }
   if ((me.inventory?.bomb ?? 0) > 0) {
-    const raw = avgDice('2d6+4') + Math.max(1, Math.round(me.maxHp * 0.1));
+    const raw = BOMB_POWER + Math.max(1, Math.round(me.maxHp * BOMB_MAXHP_PCT));
     for (const t of targets) {
       const h = estimateHit(ctx, raw, t, 'bomb');
-      put('bomb', t.id, dmgPreview(h.dmg, t, false, `Bomba arcana: 2d6+4 + 10% de tu vida, nunca falla. ~${h.dmg} a ${t.name}.`));
+      put('bomb', t.id, dmgPreview(h.dmg, t, false, `Bomba arcana: Poder ${BOMB_POWER} + 10% de tu vida, nunca falla. ~${h.dmg} a ${t.name}.`));
+    }
+  }
+
+  // Phase 37: items of the workshop
+  for (const [id, item] of Object.entries(BATTLE_ITEMS)) {
+    const have = me.inventory?.[id] ?? 0;
+    if (have <= 0) continue;
+    const act = `item:${id}`;
+    const text = `${ITEMS_BY_ID[id].name}: ${ITEMS_BY_ID[id].description} Te quedan ${have}.`;
+    if (item.power) {
+      const raw = item.power + Math.max(1, Math.round(me.maxHp * BOMB_MAXHP_PCT));
+      if (item.target === 'all') {
+        const total = targets.reduce((sum, t) => sum + estimateHit(ctx, raw, t, act).dmg, 0);
+        put(act, '_', { short: `~${total} entre todos`, detail: text });
+      } else for (const t of targets) put(act, t.id, dmgPreview(estimateHit(ctx, raw, t, act).dmg, t, false, text));
+    } else if (item.heal) {
+      put(act, '_', { short: `Cura ~${Math.max(0, Math.min(me.maxHp - me.hp, Math.round(traits.potionAmount(me, Math.round(me.maxHp * item.heal)) * traits.healMult(me))))}`, detail: text });
+    } else {
+      const cures = item.cures?.map((k) => STATUS_DEFS[k].name).join(' y ');
+      put(act, '_', { short: cures ? `Quita ${cures}` : `${STATUS_DEFS[item.status!].name} a todos`, detail: text });
     }
   }
 
@@ -456,7 +463,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     const lvl = skill ? skillRank(me, skill.id) : 0;
     if (!skill || lvl <= 0 || (cds[act] ?? 0) > 0) continue;
     const r = skill.ranks[lvl - 1];
-    const detail = `${skill.name}: ${skillText(skill, lvl)} Recarga ${skill.cooldown} turnos.`;
+    const detail = `${skill.name}: ${skillText(skill, lvl)}${skill.extra ? ` ${skill.extra}` : ''} Recarga ${skill.cooldown} turnos.`;
     if (skill.target === 'enemy' || skill.target === 'enemies') {
       const hitOn = (t: HitTarget): { dmg: number; weak: boolean } => {
         const intent = t.enemy?.intent;
@@ -467,7 +474,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
           aimsAlly: Boolean(intent && ((intent.targetId && intent.targetId !== me.id) || (intent.area && players.length > 1))),
           ...treeSkills.userState(combat, me),
         });
-        return estimateHit(ctx, base * mult, t, act, skill.pierce, coop && skill.sureWeak);
+        return estimateHit(ctx, base * mult, t, act, skill.pierce, coop && skill.sureWeak, skill.breakShield);
       };
       if (skill.target === 'enemies' && targets.length > 1) {
         const sum = targets.reduce((a, t) => a + hitOn(t).dmg, 0);
@@ -488,7 +495,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     put(act, '_', { short, detail });
   }
   const usedMythics = combat.mythicsUsedByPlayer?.[me.id] ?? [];
-  for (const id of me.unlockedMythics ?? []) {
+  for (const id of MYTHICS_ENABLED ? (me.unlockedMythics ?? []) : []) {
     if (usedMythics.includes(id)) continue;
     const info = MYTHICS[id as MythicId];
     put(`mythic_${id}`, '_', {
@@ -552,6 +559,16 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     }
   }
 
+  // Phase 35 Suelo Ardiente: hitting the enemy in the fire from close range burns
+  const burning = combat.enemies.filter((e) => e.hp > 0 && regionTraits.inFire(combat, e));
+  for (const [action, byTarget] of Object.entries(previews)) {
+    if (!burning.length || isRangedAction(action, me)) continue;
+    for (const e of burning) {
+      const p = byTarget[e.id];
+      if (p) byTarget[e.id] = { ...p, short: `${p.short} 🔥`, detail: `${p.detail} 🔥 ${e.name} está en el fuego: atacarlo de cerca te da Quemadura (${STATUS_TURNS}).` };
+    }
+  }
+
   return { playerId: me.id, previews, advice: buildAdvice(combat, players, me, previews) };
 }
 
@@ -587,7 +604,7 @@ function buildAdvice(
       return { group: 'skills', action: 'skill_race', reason: `Provocar: protege a ${danger.intent?.targetName ?? 'tu aliado'} del golpe pesado` };
     }
   }
-  const heavyAtMe = combat.mode === 'pve' && combat.enemies.some((e) => e.hp > 0 && e.intent?.heavy && (e.intent.area || e.intent.targetId === me.id));
+  const heavyAtMe = combat.mode === 'pve' && combat.enemies.some((e) => e.hp > 0 && ((e.intent?.heavy && (e.intent.area || e.intent.targetId === me.id)) || tells.wantsDefence(e, me.id)));
   if (open('defend') && heavyAtMe) return { group: 'defend', action: 'defend', reason: 'Viene un golpe pesado' };
   if (open('team') && has('duo')) return { group: 'team', action: 'duo', reason: '¡La barra Dúo está llena!' };
   // Phase 9: Disparo Certero when a target has under 25% HP left
@@ -603,7 +620,7 @@ function buildAdvice(
     if (later.length >= 2) return { group: 'skills', action: 'skill_race', reason: 'Grito de Guerra: aún actúan 2 aliados' };
   }
   if (combat.mode === 'pve') {
-    const enemies = combat.enemies.filter((e) => e.hp > 0 && e.weakness);
+    const enemies = tells.reachable(combat).filter((e) => e.weakness);
     for (const e of enemies) {
       const w = e.weakness as WeaknessKind;
       if (w === 'attack' && open('attack')) return { group: 'attack', action: 'attack', targetId: e.id, reason: `Punto débil de ${e.name}` };
@@ -647,8 +664,8 @@ export function plainLine(roll: DiceRollBreakdown, viewerBlocked = 0): string {
   }
   switch (roll.actionType) {
     case 'attack':
-      if (!roll.hit) return `Fallaste: sacaste ${roll.attackTotal ?? '?'}`;
-      return `${weak}${roll.critical ? '¡Crítico! ' : ''}${dmg} daño a ${tgt}`;
+      if (!roll.hit) return `Fallo contra ${tgt}`;
+      return `${weak}${roll.critical ? '¡Crítico!' : 'Golpe:'} ${dmg} daño a ${tgt}`;
     case 'luck':
       return roll.luckOutcome === 'jackpot'
         ? `${weak}¡Suerte! ${dmg} daño a ${tgt}`
@@ -672,7 +689,7 @@ export function plainLine(roll: DiceRollBreakdown, viewerBlocked = 0): string {
     case 'trio':
       return `${weak}¡Trío! ${dmg} daño en total`;
     case 'bomb':
-      return `¡Bomba! ${dmg} daño a ${tgt}`;
+      return `¡Bomba! ${dmg} daño${tgt ? ` a ${tgt}` : ''}`;
     default:
       if (roll.damageTotal === undefined) return roll.headline ?? roll.summary;
       return `${weak}${dmg} daño${tgt ? ` a ${tgt}` : ''}`;

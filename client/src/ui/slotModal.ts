@@ -1,11 +1,13 @@
 import {
   ITEMS_BY_ID,
   MYTHICS,
+  MYTHICS_ENABLED,
   SLOT_FEVER_AFTER,
   SLOT_PITY_SPINS,
   SLOT_BOTE_START,
   SLOT_PRIZE_TABLE,
   SLOT_SYMBOLS,
+  slotArt,
   slotCost,
   type MythicId,
   type PublicRoomState,
@@ -13,7 +15,7 @@ import {
   type SlotSpinPayload,
   type SlotSymbol,
 } from '@tbd/shared';
-import { itemHtml as itemPicture } from './art';
+import { artHtml, itemHtml as itemPicture } from './art';
 import { ICON_COIN, ICON_RAPHAEL, ICON_URIEL } from './icons';
 
 const FACE: Record<SlotSymbol, string> = {
@@ -23,6 +25,9 @@ const FACE: Record<SlotSymbol, string> = {
   gema: '💎',
   estrella: '⭐',
 };
+
+/** Phase 42: the picture of a symbol, or its emoji until it exists. */
+const faceHtml = (symbol: SlotSymbol): string => artHtml(slotArt(symbol), FACE[symbol]);
 
 const MUTE_KEY = 'tbd_slot_muted';
 
@@ -230,7 +235,7 @@ export class SlotModal {
         const el = this.reelEl(idx);
         if (el) {
           el.classList.remove('spinning', 'slow');
-          el.querySelector('.slot-face')!.textContent = FACE[target[idx]];
+          el.querySelector('.slot-face')!.innerHTML = faceHtml(target[idx]);
           el.classList.add('stopped');
         }
         this.sound.stop();
@@ -312,7 +317,7 @@ export class SlotModal {
         const spinning = this.stage === 'spinning' && !this.isHeldDuringRespin(i);
         const held = this.stage === 'hold' && this.held[i];
         return `<button type="button" class="slot-reel ${spinning ? 'spinning' : ''} ${held ? 'held' : ''} ${this.stage === 'hold' ? 'holdable' : ''}" id="slot-reel-${i}" data-reel="${i}" ${this.stage === 'hold' ? '' : 'tabindex="-1"'}>
-          <span class="slot-face">${FACE[this.reels[i]]}</span>
+          <span class="slot-face">${faceHtml(this.reels[i])}</span>
           ${held ? '<span class="slot-held-tag">RETENIDO</span>' : ''}
         </button>`;
       })
@@ -366,9 +371,9 @@ export class SlotModal {
     }
 
     const prizeRows = SLOT_PRIZE_TABLE.map(
-      (row) => `<li class="slot-odd"><span>${this.escape(row.combo)}</span><strong>${this.escape(row.prize)}</strong></li>`
+      (row) => `<li class="slot-odd"><span>${row.symbols.map(faceHtml).join('')} ${this.escape(row.combo)}</span><strong>${this.escape(row.prize)}</strong></li>`
     ).join('');
-    const symbolRow = SLOT_SYMBOLS.map((s) => `<span title="${s.label}">${FACE[s.id]} ${s.weight}/20</span>`).join(' ');
+    const symbolRow = SLOT_SYMBOLS.map((s) => `<span title="${s.label}">${faceHtml(s.id)} ${s.weight}/20</span>`).join(' ');
 
     this.overlayEl.innerHTML = `
       <div class="modal-card slot-card ${this.last?.jackpot && this.stage === 'result' ? 'slot-card-jackpot' : ''} ${this.glowClass()}" role="dialog" aria-modal="true">
@@ -394,7 +399,7 @@ export class SlotModal {
               <span class="slot-pity">Jackpot asegurado en ${pityLeft}</span>
               ${fever ? '<span class="slot-fever">FIEBRE: Moneda x2</span>' : ''}
             </p>
-            <p class="slot-owned">Míticos: ${this.escape(mythicLine)}</p>
+            ${MYTHICS_ENABLED ? `<p class="slot-owned">Míticos: ${this.escape(mythicLine)}</p>` : ''}
           </div>
           <aside class="slot-odds">
             <h3>Premios</h3>

@@ -1,0 +1,127 @@
+{
+ "version": "2.0",
+ "title": "La Gran Actualización",
+ "date": "Próximamente",
+ "banner": "/updates/v2.0-banner.png",
+ "sections": [
+  {
+   "name": "Nuevo",
+   "items": [
+    [
+     "🌋",
+     "Solceniza: una mazmorra de fuego de 5 pisos y la Cámara del Dragón. Cada piso tiene su escalera cerrada: capitanes, palancas y braseros."
+    ],
+    [
+     "🌡️",
+     "Calor: cuanto más bajas, más calor pasas. Busca la roca fría, las fuentes y el Agua fresca."
+    ],
+    [
+     "🔥",
+     "Suelo Ardiente: en Solceniza una zona del combate arde cada ronda. ¡Mira antes de atacar!"
+    ],
+    [
+     "🫧",
+     "Lava y suelos volcánicos: puedes cruzar la lava... si aguantas el dolor."
+    ],
+    [
+     "📖",
+     "Capítulo 2 · Ceniza y Traición: por fin sabréis quién es de verdad Sir Aldric."
+    ],
+    [
+     "🖤",
+     "Alguien muy oscuro aparece en la plaza de la Aldea después de derrotar a Gruk..."
+    ],
+    [
+     "👹",
+     "6 enemigos nuevos, 3 capitanes y un Dragón de Ceniza con 3 fases."
+    ],
+    [
+     "⚒️",
+     "Taller de Bruno: 22 materiales, 48 recetas (6 secretas, ¡a experimentar!), mejoras de +1 a +5 y desguazar."
+    ],
+    [
+     "💎",
+     "Gemas, elementos (fuego, hielo, veneno, rayo, sombra, luz) y rasgos sorpresa al +3 y +5."
+    ],
+    [
+     "⛏️",
+     "Recolecta: vetas de mineral y plantas por los mapas."
+    ],
+    [
+     "📜",
+     "Misiones a la vista: arriba a la derecha ves siempre qué hacer y dónde."
+    ],
+    [
+     "🧍",
+     "Menú de Personaje (Q): tu equipo, tus estadísticas con barras, talentos y títulos."
+    ],
+    [
+     "❓",
+     "Ayuda (H): todas las teclas y cómo se juega, en una pantalla."
+    ]
+   ]
+  },
+  {
+   "name": "Cambios",
+   "items": [
+    [
+     "🪤",
+     "Las reglas de cada mundo ahora se ven: al entrar, al empezar cada pelea y cuando se activan."
+    ],
+    [
+     "🎒",
+     "Elige tus 4 habilidades desde el menú Q; si se acaba el tiempo antes de una pelea, se usan esas."
+    ],
+    [
+     "🌋",
+     "Solceniza con suelos volcánicos, paredes de roca y lava que brilla de verdad."
+    ],
+    [
+     "⚠️",
+     "El Claro Secreto avisa: es una zona peligrosa (nivel 15-26)."
+    ],
+    [
+     "⚔️",
+     "Adiós a los dados: las armas tienen Poder y cada golpe varía un poco. Más claro, mismo combate."
+    ],
+    [
+     "📊",
+     "Los objetos muestran barras y flechas ▲▼ para comparar con lo que llevas."
+    ],
+    [
+     "✨",
+     "Talentos más fuertes: los Legendarios ahora sí son legendarios (menos espera, más daño)."
+    ],
+    [
+     "🖥️",
+     "Pantalla limpia: sin barra lateral; avisos importantes abajo a la izquierda y vuestro grupo arriba a la izquierda."
+    ],
+    [
+     "👆",
+     "Toca a un amigo en su marco para retarle a un duelo o regalarle algo."
+    ],
+    [
+     "🎨",
+     "Cientos de dibujos nuevos: caras para cada aldeano, muebles en las casas, decoración volcánica, animales y la tragaperras."
+    ],
+    [
+     "🌟",
+     "Las habilidades míticas descansan por ahora. Volverán."
+    ]
+   ]
+  },
+  {
+   "name": "Arreglos",
+   "items": [
+    [
+     "🧹",
+     "Fuera los botones de Combate PvE y Jefe: las peleas empiezan en el mapa."
+    ],
+    [
+     "🔇",
+     "Menos mensajes de relleno: solo lo que importa."
+    ]
+   ]
+  }
+ ]
+}

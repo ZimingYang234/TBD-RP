@@ -1,7 +1,8 @@
 // Phase 27: decorations of the map (trees, houses, tents...) with depth.
 // Phase 34: only the ones somebody can walk behind are sprites; the others are baked in the ground (decorPlan.ts).
 import type Phaser from 'phaser';
-import { DECOR_BY_ID, GAME_VIEW_HEIGHT, GAME_VIEW_WIDTH, TILE_SIZE, type DecorPiece, type RegionMap } from '@tbd/shared';
+import { DECOR_BY_ID, TILE_SIZE, type DecorPiece, type RegionMap } from '@tbd/shared';
+import { VIEW_HEIGHT, VIEW_WIDTH } from './view';
 import type { GraphicsQuality } from '../ui/quality';
 import type { ChunkGrid } from './chunkGrid';
 import { planDecor, type DecorPlan, type PlannedPart } from './decorPlan';
@@ -119,8 +120,8 @@ export class DecorLayer {
     this.viewY = y;
     const left = cam.scrollX - CULL_MARGIN;
     const top = cam.scrollY - CULL_MARGIN;
-    const right = cam.scrollX + GAME_VIEW_WIDTH + CULL_MARGIN;
-    const bottom = cam.scrollY + GAME_VIEW_HEIGHT + CULL_MARGIN;
+    const right = cam.scrollX + VIEW_WIDTH + CULL_MARGIN;
+    const bottom = cam.scrollY + VIEW_HEIGHT + CULL_MARGIN;
     for (const s of this.sprites) {
       if (s.image.displayList) s.image.setVisible(s.right > left && s.left < right && s.bottom > top && s.top < bottom);
     }

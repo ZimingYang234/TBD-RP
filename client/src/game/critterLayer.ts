@@ -1,19 +1,20 @@
-// Phase 30: birds, butterflies, rabbits and fireflies. Only decoration: each screen has its own.
+// Phase 30: birds, butterflies, rabbits and fireflies, and (Phase 42) the ones of the volcano. Only decoration: each screen has its own.
 import Phaser from 'phaser';
 import {
   ART_SIZE,
   CRITTER_ART,
   CRITTER_FEAR,
-  GAME_VIEW_HEIGHT,
-  GAME_VIEW_WIDTH,
   MAX_CRITTERS,
   TILE_SIZE,
   crittersAt,
   decorBlocked,
   isOpenGround,
+  isRock,
   type CritterKind,
   type RegionMap,
+  type TileType,
 } from '@tbd/shared';
+import { VIEW_HEIGHT, VIEW_WIDTH } from './view';
 import type { GraphicsQuality } from '../ui/quality';
 import { SORT_ORDER, sortDepth } from './decorLayer';
 import { radialTexture } from './fires';
@@ -42,12 +43,20 @@ interface KindDef {
   /** px per second when calm and when scared (the ones that fly around). */
   speed: number;
   flee: number;
+  /** flap: flies around with wings. light: a small floating light. run: hops and runs away. peck: hops and flies away. */
+  acts: 'flap' | 'light' | 'run' | 'peck';
+  /** Phase 42: only walks on these, when the map has any. */
+  home?: TileType[];
 }
 const KINDS: Record<CritterKind, KindDef> = {
-  bird: { size: 0.55, speed: 0, flee: 330 },
-  butterfly: { size: 0.42, speed: 34, flee: 190 },
-  rabbit: { size: 0.62, speed: 0, flee: 0 },
-  firefly: { size: 0.36, speed: 22, flee: 210 },
+  bird: { size: 0.55, speed: 0, flee: 330, acts: 'peck' },
+  butterfly: { size: 0.42, speed: 34, flee: 190, acts: 'flap' },
+  rabbit: { size: 0.62, speed: 0, flee: 0, acts: 'run' },
+  firefly: { size: 0.36, speed: 22, flee: 210, acts: 'light' },
+  fire_bat: { size: 0.6, speed: 70, flee: 240, acts: 'flap' },
+  ember_fly: { size: 0.36, speed: 24, flee: 210, acts: 'light' },
+  lava_lizard: { size: 0.55, speed: 0, flee: 0, acts: 'run', home: ['basalt', 'ash'] },
+  ash_crow: { size: 0.58, speed: 0, flee: 330, acts: 'peck', home: ['ash'] },
 };
 
 interface Square {
@@ -84,6 +93,8 @@ export class CritterLayer {
   private atlas: MapAtlas | null = null;
   private blocked: ReadonlySet<string> = new Set();
   private count = 0;
+  /** Ground types of the map. */
+  private grounds: ReadonlySet<TileType> = new Set();
   private list: Critter[] = [];
   /** The next one is not born before this. */
   private bornAt = 0;
@@ -103,6 +114,7 @@ export class CritterLayer {
     if (this.count === 0 || map.interior) return;
     this.map = map;
     this.blocked = decorBlocked(map);
+    this.grounds = new Set(map.tiles.flat());
     this.bornAt = 0;
   }
 
@@ -117,8 +129,9 @@ export class CritterLayer {
       if (!kinds.includes(c.kind) || this.isFar(c, cam)) c.leaving = true;
       const near = players.find((p) => apart(p, at) <= CRITTER_FEAR);
       if (near && time >= c.scaredUntil) this.scare(c, near, time);
-      if (c.kind === 'rabbit') this.moveRabbit(c, time, players);
-      else if (c.kind === 'bird') this.moveBird(c, time, dt);
+      const { acts } = KINDS[c.kind];
+      if (acts === 'run') this.moveRunner(c, time, players);
+      else if (acts === 'peck') this.moveBird(c, time, dt);
       else this.fly(c, time, dt);
       c.alpha = Math.max(0, Math.min(1, c.alpha + (c.leaving ? -dt : dt) / FADE_MS));
       this.show(c, time);
@@ -141,23 +154,26 @@ export class CritterLayer {
     const m = LEAVE_MARGIN * TILE_SIZE;
     const x = c.x - cam.scrollX;
     const y = c.y - cam.scrollY;
-    return x < -m || y < -m || x > GAME_VIEW_WIDTH + m || y > GAME_VIEW_HEIGHT + m;
+    return x < -m || y < -m || x > VIEW_WIDTH + m || y > VIEW_HEIGHT + m;
   }
 
-  private free(x: number, y: number): boolean {
-    return isOpenGround(this.map?.tiles[y]?.[x]) && !this.blocked.has(`${x},${y}`);
+  private free(kind: CritterKind, x: number, y: number): boolean {
+    const tile = this.map?.tiles[y]?.[x];
+    const home = KINDS[kind].home?.filter((t) => this.grounds.has(t));
+    if (home?.length && !home.includes(tile!)) return false;
+    return isOpenGround(tile) && !this.blocked.has(`${x},${y}`);
   }
 
   private birth(kinds: CritterKind[], time: number, cam: Phaser.Cameras.Scene2D.Camera, players: Square[]): void {
     const kind = kinds[Math.floor(Math.random() * kinds.length)];
-    const cols = GAME_VIEW_WIDTH / TILE_SIZE + HOME_MARGIN * 2;
-    const rows = GAME_VIEW_HEIGHT / TILE_SIZE + HOME_MARGIN * 2;
+    const cols = VIEW_WIDTH / TILE_SIZE + HOME_MARGIN * 2;
+    const rows = VIEW_HEIGHT / TILE_SIZE + HOME_MARGIN * 2;
     for (let i = 0; i < 25; i++) {
       const at = {
         x: Math.floor(cam.scrollX / TILE_SIZE - HOME_MARGIN + Math.random() * cols),
         y: Math.floor(cam.scrollY / TILE_SIZE - HOME_MARGIN + Math.random() * rows),
       };
-      if (!this.free(at.x, at.y) || players.some((p) => apart(p, at) <= BIRTH_DISTANCE)) continue;
+      if (!this.free(kind, at.x, at.y) || players.some((p) => apart(p, at) <= BIRTH_DISTANCE)) continue;
       const pos = feet(at);
       const body = this.scene.add.container(0, 0, [this.picture(kind)]);
       this.list.push({
@@ -180,15 +196,19 @@ export class CritterLayer {
 
   private picture(kind: CritterKind): Phaser.GameObjects.Image | Phaser.GameObjects.Text {
     const size = KINDS[kind].size * TILE_SIZE;
-    if (kind !== 'firefly') {
+    if (kind !== 'firefly' && (kind !== 'ember_fly' || this.atlas?.critter(kind))) {
       const picture = this.atlas?.critter(kind);
       if (picture) return picture.setOrigin(0.5, 1).setScale(size / ART_SIZE);
       return this.scene.add.text(0, 0, CRITTER_ART[kind].emoji, { fontSize: `${Math.round(size * 0.85)}px`, resolution: 2 }).setOrigin(0.5, 1);
     }
-    const key = radialTexture(this.scene, 'critter-firefly', [
+    const key = radialTexture(this.scene, `critter-${kind}`, kind === 'firefly' ? [
       [0, 'rgba(250, 255, 190, 1)'],
       [0.25, 'rgba(214, 255, 110, 0.85)'],
       [1, 'rgba(160, 255, 60, 0)'],
+    ] : [
+      [0, 'rgba(255, 244, 200, 1)'],
+      [0.25, 'rgba(255, 170, 60, 0.85)'],
+      [1, 'rgba(255, 80, 20, 0)'],
     ], 24);
     return this.scene.add.image(0, 0, key).setDisplaySize(size, size).setBlendMode(Phaser.BlendModes.ADD);
   }
@@ -197,10 +217,11 @@ export class CritterLayer {
     const p = feet(from);
     c.angle = Math.atan2(c.y - p.y, c.x - p.x) + (Math.random() - 0.5) * 0.6;
     c.waitUntil = 0;
-    if (c.kind === 'rabbit') {
+    const { acts } = KINDS[c.kind];
+    if (acts === 'run') {
       c.scaredUntil = time + 400;
       c.run = RUN_SQUARES;
-    } else if (c.kind === 'bird') {
+    } else if (acts === 'peck') {
       // It flies away for good; another one comes later
       c.scaredUntil = Infinity;
       c.hop = null;
@@ -228,13 +249,14 @@ export class CritterLayer {
     return false;
   }
 
-  private moveRabbit(c: Critter, time: number, players: Square[]): void {
+  /** Rabbits and lizards. */
+  private moveRunner(c: Critter, time: number, players: Square[]): void {
     if (this.hopping(c, time, 9) || (c.run === 0 && time < c.waitUntil)) return;
     const at = squareOf(c);
     const next = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
       .map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy }))
       // No squeezing between two corners
-      .filter((s) => this.free(s.x, s.y) && this.free(s.x, at.y) && this.free(at.x, s.y));
+      .filter((s) => this.free(c.kind, s.x, s.y) && this.free(c.kind, s.x, at.y) && this.free(c.kind, at.x, s.y));
     if (c.run > 0) {
       c.run -= 1;
       const safe = (s: Square): number => Math.min(...players.map((p) => Math.hypot(p.x - s.x, p.y - s.y)));
@@ -252,7 +274,7 @@ export class CritterLayer {
 
   private moveBird(c: Critter, time: number, dt: number): void {
     if (c.scaredUntil === Infinity) {
-      const { flee } = KINDS.bird;
+      const { flee } = KINDS[c.kind];
       c.x += (Math.cos(c.angle) * flee * dt) / 1000;
       // Always up, whichever way it goes
       c.y -= (flee * 0.8 * dt) / 1000;
@@ -270,11 +292,11 @@ export class CritterLayer {
     c.body.setAngle(0);
     const at = squareOf(c);
     const to = { x: at.x + Math.floor(Math.random() * 3) - 1, y: at.y + Math.floor(Math.random() * 3) - 1 };
-    if (this.free(to.x, to.y)) this.startHop(c, to, time, HOP_MS);
+    if (this.free(c.kind, to.x, to.y)) this.startHop(c, to, time, HOP_MS);
     c.waitUntil = time + 700 + Math.random() * 2500;
   }
 
-  /** Butterflies and fireflies: a slow way that turns all the time. */
+  /** Butterflies, bats and the small lights: a slow way that turns all the time. */
   private fly(c: Critter, time: number, dt: number): void {
     const def = KINDS[c.kind];
     const scared = time < c.scaredUntil;
@@ -283,13 +305,13 @@ export class CritterLayer {
     const x = c.x + (Math.cos(c.angle) * speed * dt) / 1000;
     const y = c.y + (Math.sin(c.angle) * speed * dt) / 1000;
     const tile = this.map?.tiles[Math.floor((y - 1) / TILE_SIZE)]?.[Math.floor(x / TILE_SIZE)];
-    if (tile === undefined || (tile === 'wall' && !scared)) c.angle += Math.PI / 2;
+    if (tile === undefined || (isRock(tile) && !scared)) c.angle += Math.PI / 2;
     else {
       c.x = x;
       c.y = y;
     }
     c.body.y = -TILE_SIZE * 0.45 + Math.sin((time + c.phase) / 260) * 5;
-    if (c.kind === 'butterfly') {
+    if (def.acts === 'flap') {
       const wings = 0.45 + 0.55 * Math.abs(Math.sin((time + c.phase) / (scared ? 45 : 90)));
       c.body.setScale((Math.cos(c.angle) > 0 ? -1 : 1) * wings, 1);
     }
@@ -297,9 +319,10 @@ export class CritterLayer {
 
   private show(c: Critter, time: number): void {
     c.box.setPosition(Math.round(c.x), Math.round(c.y));
-    const flying = c.kind === 'butterfly' || c.scaredUntil === Infinity;
-    c.box.setDepth(c.kind === 'firefly' ? FIREFLY_DEPTH : flying ? FLYING_DEPTH : sortDepth(squareOf(c).y, SORT_ORDER.creature - 0.1));
-    const shine = c.kind === 'firefly' ? 0.35 + 0.65 * Math.max(0, Math.sin((time + c.phase * 6) / 700)) : 1;
+    const { acts } = KINDS[c.kind];
+    const flying = acts === 'flap' || c.scaredUntil === Infinity;
+    c.box.setDepth(acts === 'light' ? FIREFLY_DEPTH : flying ? FLYING_DEPTH : sortDepth(squareOf(c).y, SORT_ORDER.creature - 0.1));
+    const shine = acts === 'light' ? 0.35 + 0.65 * Math.max(0, Math.sin((time + c.phase * 6) / 700)) : 1;
     c.box.setAlpha(c.alpha * shine);
   }
 }

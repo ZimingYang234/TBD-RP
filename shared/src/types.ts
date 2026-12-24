@@ -1,4 +1,5 @@
 import type { ArtRef } from './art.js';
+import type { CraftGain, ElementId, GemId, ItemMods, MapNodeDef, MaterialId, Materials } from './crafting.js';
 import type { PublicSide } from './sidequests.js';
 import type { StoryBeat, StoryState } from './story.js';
 import type { DayHalf, WeatherId } from './living.js';
@@ -46,7 +47,15 @@ export type TileType =
   | 'stone_floor'
   | 'wood_floor'
   | 'bridge'
-  | 'stairs';
+  | 'stairs'
+  // Phase 35: cools down in Solceniza
+  | 'cool_rock'
+  // Phase 41: volcanic ground
+  | 'basalt'
+  | 'cracked_glow'
+  | 'ash'
+  | 'volcanic_wall'
+  | 'lava';
 
 export type RegionTheme =
   | 'verdant'
@@ -96,8 +105,8 @@ export interface ItemDef {
   defenseBonus?: number;
   hpBonus?: number;
   luckBonus?: number;
-  /** Weapon damage dice (e.g. "1d10"). Without a weapon players roll 1d8. */
-  dice?: string;
+  /** Phase 40: Poder of a weapon. Without a weapon it is DEFAULT_WEAPON_POWER. */
+  power?: number;
   /** Extra crit chance in percent, rolled only when the 2d6 was not a crit. */
   critBonus?: number;
   /** Épico set (bonus needs all 3 pieces). */
@@ -106,6 +115,10 @@ export interface ItemDef {
   trait?: string;
   /** Max HP lost in percent while equipped (Pacto de Sangre). */
   hpPenaltyPct?: number;
+  /** Phase 36: only drops in this world (hub id). */
+  world?: string;
+  /** Phase 37: made at the workshop (⚒): 85% of the item enemies drop. */
+  crafted?: boolean;
 }
 
 export interface ChestDef {
@@ -165,6 +178,12 @@ export interface PortalDef {
   requiresFinalUnlock?: boolean;
   /** Phase 13: opens only with the full area key of this hub (all its pieces). */
   requiresAreaKey?: string;
+  /** Phase 35: stairs of a dungeon. The ones down stay locked until the floor is cleared. */
+  stairs?: 'down' | 'up';
+  /** Phase 35: Volver a la entrada, a stone that goes to the first floor (and back from there once found). */
+  shortcut?: boolean;
+  /** Phase 35: opens when the first chapter of the story is finished. */
+  requiresChapter1?: boolean;
   /** Phase 6: destination world info (filled by worldMap.ts). */
   targetTier?: number;
   targetMinLv?: number;
@@ -178,6 +197,14 @@ export interface PortalDef {
 /** Phase 28: what a villager does besides talking. */
 export type NpcRole = 'herrero' | 'sanador' | 'tabernero' | 'maestro' | 'tienda' | 'caza';
 
+/** Rectangle of squares of a map. */
+export interface MapArea {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /** Phase 28: a villager placed in the editor. What it says stays on the server. */
 export interface MapNpcDef {
   id: string;
@@ -188,7 +215,7 @@ export interface MapNpcDef {
   x: number;
   y: number;
   /** It walks inside this rectangle; missing = it stays on its square. */
-  area?: { x: number; y: number; w: number; h: number };
+  area?: MapArea;
   role?: NpcRole;
 }
 
@@ -335,8 +362,12 @@ export interface RegionMap {
   decor?: DecorPiece[];
   /** Phase 28: villagers of this map. */
   npcs?: MapNpcDef[];
+  /** Phase 38: veins and plants to gather. */
+  nodes?: MapNodeDef[];
   /** Phase 30: the weather changes between these (none: always clear). */
   weather?: WeatherId[];
+  /** Phase 35: patrols cannot enter these rectangles. */
+  safeZones?: MapArea[];
   /** Phase 28: inside a house (no fights, inside lighting). */
   interior?: boolean;
   /** Phase 18: changes when trigger switches change squares of this map (the client redraws). */
@@ -347,6 +378,16 @@ export interface RegionMap {
   maxLv?: number;
   /** Phase 6: mini worlds use the enemies and boss of this region. */
   parentRegionId?: string;
+}
+
+/** Phase 35: Calor of a player in Solceniza. */
+export interface HeatNews {
+  id: string;
+  heat: number;
+  hp: number;
+  warn?: string;
+  /** Phase 41: stepped on lava here: the HP lost. */
+  lava?: { x: number; y: number; damage: number };
 }
 
 /** Phase 6: confirm card for entering a world early (Pase de Riesgo). */
@@ -365,6 +406,8 @@ export interface RiskPassPrompt {
 
 /** Phase 22: combat action of a skill tree or scroll skill ("tree:" + skill id, see skills.ts). */
 export type TreeAction = `tree:${string}`;
+/** Phase 37: one of BATTLE_ITEMS, e.g. "item:bomba_ignea". */
+export type ItemAction = `item:${string}`;
 
 export type SkillNodeId =
   | 'martial_1'
@@ -405,8 +448,6 @@ export interface PlayerState {
   ac: number;
   /** ATK stat (+2% damage per point). */
   attackMod: number;
-  /** Current weapon dice (informational, set by the server). */
-  damageDice: string;
   /** Extra crit chance in percent (separate roll when the 2d6 was not a crit). */
   critBonus?: number;
   gold: number;
@@ -423,6 +464,8 @@ export interface PlayerState {
   equippedAmuletId: string | null;
   /** Forge level (+1..+5) per item id. */
   itemUpgrades?: Record<string, number>;
+  /** Phase 38: element, gems and traits per item id. */
+  itemMods?: Record<string, ItemMods>;
   /** Equipped maldita items whose curse was paid off. */
   cursesLifted?: string[];
   /** Max HP currently removed by Pacto de Sangre. */
@@ -430,6 +473,8 @@ export interface PlayerState {
   /** Regions whose boss legendary this player already got. */
   legendaryClaimed?: string[];
   redeemedCodes: string[];
+  /** Test code: what it adds now to each stat (missing = off). */
+  testBoost?: { hp: number; atk: number; def: number; luck: number };
   tavernPlays?: number[];
   /** Phase 31: main story steps already paid to this player (another room does not pay them again). */
   storyDone?: string[];
@@ -441,6 +486,9 @@ export interface PlayerState {
   slotDry?: number;
   /** Phase 10: Fichas Doradas (free spins from boss wins). */
   goldenTokens?: number;
+  /** Phase 35: Calor in Solceniza (0-100), and steps since it last went up. */
+  heat?: number;
+  heatSteps?: number;
   /** Phase 9: max HP added by Guardián (+10%). */
   subclassHpBonus?: number;
   /** Phase 9: 2 = subclass already uses the Phase 9 effects (old flat perks removed). */
@@ -457,8 +505,18 @@ export interface PlayerState {
   scrolls?: string[];
   /** Phase 22: last loadout (combat actions, max 4). */
   loadout?: string[];
+  /** Phase 45: skills learned when the loadout was chosen. Only newer ones fill an empty slot by themselves. */
+  loadoutKnown?: string[];
+  /** Phase 40: title chosen (none = the newest one). */
+  title?: string;
   /** Phase 11: collection reward steps already paid (0-4). */
   collectionClaimed?: number;
+  /** Phase 37: materials, known recipes (ids of RECIPES) and upgrades that went well with Bruno. */
+  materials?: Materials;
+  recipes?: string[];
+  brunoUpgrades?: number;
+  /** Phase 37: FORGE_VERSION of the armor stats of this save. */
+  forgeV?: number;
   connected: boolean;
 }
 
@@ -525,6 +583,7 @@ export type BossMechanic =
   | 'armor'
   | 'wave'
   | 'mirror'
+  | 'dragon'
   | 'shifting';
 
 /** Per-boss mechanic state (server bookkeeping, also read by the UI). */
@@ -556,6 +615,8 @@ export interface CombatStatus {
   amount?: number;
   /** Phase 21: Congelado already gave its extra damage to one hit. */
   cracked?: boolean;
+  /** Phase 36: Débil from the Espíritu de Humo: Defender takes it off. */
+  smoke?: boolean;
   /** Phase 21: put on during the owner's own turn, so the end of that turn does not count. */
   fresh?: boolean;
 }
@@ -564,7 +625,8 @@ export interface CombatEnemy {
   id: string;
   name: string;
   isBoss?: boolean;
-  bossPhase?: 1 | 2;
+  /** 3 only for the bosses with three phases (Dragón de Ceniza). */
+  bossPhase?: 1 | 2 | 3;
   statuses?: CombatStatus[];
   hp: number;
   maxHp: number;
@@ -634,13 +696,17 @@ export type CombatGoal =
   | { kind: 'survive'; rounds: number };
 
 /** Phase 13: telegraphed enemy moves. */
-export type EnemyTellKind = 'steal' | 'howl' | 'aim' | 'cover' | 'bomb' | 'horn' | 'chant' | 'charge' | 'web' | 'lob' | 'bite' | 'shadow';
+export type EnemyTellKind =
+  | 'steal' | 'howl' | 'aim' | 'cover' | 'bomb' | 'horn' | 'chant' | 'charge' | 'web' | 'lob' | 'bite' | 'shadow'
+  // Phase 36: Solceniza
+  | 'swell' | 'magma' | 'blessing' | 'burrow' | 'smoke' | 'strike' | 'venom' | 'oath' | 'kindle' | 'gust';
 
 export interface EnemyTell {
   kind: EnemyTellKind;
   announcedRound: number;
   /** Round in which it happens (on the enemy's turn; cover lasts that whole round). */
   dueRound: number;
+  /** A player, or the ally of a Bendición. */
   targetId?: string | null;
   /** Steal: a player hit it after the warning. */
   hit?: boolean;
@@ -740,17 +806,10 @@ export interface DiceRollBreakdown {
   luckOutcome?: 'jackpot' | 'backfire';
   headline?: string;
   d20?: number;
-  /** 2d6 attack dice. */
-  dice?: [number, number];
-  attackMod?: number;
-  attackTotal?: number;
   targetAc?: number;
   hit?: boolean;
   critical?: boolean;
   fumble?: boolean;
-  damageDice?: string;
-  damageRolls?: number[];
-  damageMod?: number;
   damageTotal?: number;
   healAmount?: number;
   summary: string;
@@ -786,6 +845,8 @@ export interface SupportState {
 }
 
 export interface CombatState {
+  /** Phase 38: statuses that last 1 turn less on each player (armor elements). Set when the fight starts. */
+  resists?: Record<string, StatusKind[]>;
   id: string;
   mode: 'pve' | 'pvp';
   isBoss?: boolean;
@@ -862,16 +923,27 @@ export interface DamageReductionInfo {
   elfDodge?: number[];
 }
 
+/** Phase 35: where an enemy stands in a fight. */
+export type FireSpot = 'left' | 'centre' | 'right';
+
 export interface RegionCombatState {
   id: string;
   name: string;
   desc: string;
   /** Phase 13 Trampas Trasgas: action trapped this round. */
   trap?: TrapKind | null;
+  /** Phase 35 Suelo Ardiente: spot on fire this round and the next one. */
+  fire?: FireSpot | null;
+  fireNext?: FireSpot | null;
+  /** Phase 36: the second spot, when the Dragón de Ceniza burns two. */
+  fire2?: FireSpot | null;
+  fireNext2?: FireSpot | null;
   /** Abismo de Cristal: damage stored in the crystals. */
   crystal?: number;
   /** Plano Astral: turn order is currently reversed. */
   reversed?: boolean;
+  /** Phase 45: times the rule triggered: the client shows the ones after the last `n` it saw. `id`: on whom. */
+  procs?: Array<{ n: number; text: string; id?: string }>;
   /** Ventisca: last action of each player. */
   lastAction?: Record<string, string>;
 }
@@ -917,6 +989,18 @@ export interface TavernResultPayload {
   room: PublicRoomState;
 }
 
+/** Phase 43: the messages over the map, by colour. */
+export type FeedKind = 'loot' | 'reward' | 'party' | 'warn';
+
+/** An entry of the server log. `info` is only flavour and is never sent. */
+export interface LogEntry {
+  kind: FeedKind | 'info';
+  message: string;
+  /** Only this player reads `message`; the rest read `others`, if there is one. */
+  playerId?: string;
+  others?: string;
+}
+
 export interface CombatEndedPayload {
   victory: boolean;
   summary: string;
@@ -927,6 +1011,8 @@ export interface CombatEndedPayload {
   goldByPlayer?: Record<string, number>;
   /** Items dropped per player after a win. */
   lootByPlayer?: Record<string, LootDrop[]>;
+  /** Phase 37: materials and blueprints per player. */
+  craftByPlayer?: Record<string, CraftGain>;
   lastRoll?: DiceRollBreakdown | null;
   /** Phase 21: last status events of the fight (a burn can win it). */
   statusEvents?: StatusEvent[];
@@ -1024,6 +1110,11 @@ export interface PublicRoomState {
   keyPieces?: string[];
   /** Phase 13: hidden secret spots already found (ids). */
   secretSpotsFound?: string[];
+  /** Phase 35: floors whose stairs down are open, and shortcut stones found (map ids). */
+  openStairs?: string[];
+  shortcuts?: string[];
+  /** Phase 35: switches of the current floor that open its stairs. */
+  floorSwitches?: { pressed: number; total: number };
   /** Phase 24B: explored squares of the current map (see fog.ts). */
   explored?: string;
   /** Phase 18: how many secret spots (without key pieces) each map has, for the Grimorio. */
@@ -1040,6 +1131,8 @@ export interface PublicRoomState {
   gmBoss?: GmBossMarker | null;
   /** Phase 28: where the villagers of the current map are. */
   npcs?: NpcSpot[];
+  /** Phase 38: nodes of this map already gathered, and when each one is back (server time). */
+  nodesBackAt?: Record<string, number>;
   /** Phase 29: visible enemies of the current map. */
   patrols?: PatrolSpot[];
   /** Phase 31: main story progress. `xp` = EXP of the current step, before each player's multipliers. */
@@ -1137,6 +1230,8 @@ export interface ServerToClientEvents {
   npc_dialogue: (payload: NpcDialoguePayload) => void;
   /** Phase 31: chapter cards, scenes and finished steps, to show in order. */
   story_beats: (payload: { beats: StoryBeat[] }) => void;
+  /** Phase 45: everybody finished the cutscene: the group can move again. */
+  scene_over: () => void;
   blue_creature_moved: (creature: BlueCreatureState | null) => void;
   party_teleported: (payload: PartyTeleportedPayload) => void;
   event_started: (payload: { room: PublicRoomState }) => void;
@@ -1160,6 +1255,10 @@ export interface ServerToClientEvents {
   }) => void;
   /** Phase 8: a friend gave you something. */
   gift_received: (payload: GiftReceivedPayload) => void;
+  /** Phase 37: what happened at the workshop, only for who used it. */
+  workshop_result: (payload: { ok: boolean; text: string; itemId?: string }) => void;
+  /** Phase 38: somebody gathered a vein or a plant (for the animation). */
+  node_gathered: (payload: { regionId: string; nodeId: string; playerId: string; material: MaterialId; amount: number }) => void;
   combat_ended: (payload: CombatEndedPayload) => void;
   /** Phase 20: only to the player who levelled up. */
   level_up: (payload: LevelUpPayload) => void;
@@ -1173,6 +1272,8 @@ export interface ServerToClientEvents {
     itemId?: string;
     itemName?: string;
     inventoryFull?: boolean;
+    /** Phase 37: materials and blueprints. */
+    craft?: CraftGain;
     room: PublicRoomState;
   }) => void;
   open_shop: () => void;
@@ -1180,6 +1281,8 @@ export interface ServerToClientEvents {
   open_secret_question: (payload: SecretQuestionState) => void;
   secret_question_result: (payload: { correct: boolean; message: string; canCustomize: boolean }) => void;
   open_quest_board: (payload: QuestBoardPayload) => void;
+  /** Phase 35: the Calor of some players changed (hp too: at 100 each step hurts). `warn` = a new threshold. */
+  heat_changed: (players: HeatNews[]) => void;
   portal_hint: (payload: { x: number; y: number; message: string }) => void;
   open_slot: () => void;
   open_risk_pass: (payload: RiskPassPrompt) => void;
@@ -1192,7 +1295,7 @@ export interface ServerToClientEvents {
   }) => void;
   save_code_generated: (payload: { saveCode: string }) => void;
   room_error: (payload: { message: string; code?: string }) => void;
-  system_notice: (payload: { message: string }) => void;
+  system_notice: (payload: { message: string; kind: FeedKind }) => void;
   /** Phase 18: a sign, NPC or trigger talks to the player who stepped on it. */
   map_dialogue: (payload: { x: number; y: number; lines: DialogueLine[] }) => void;
   /** Phase 19: big banner on every screen of the room (announcements, events starting and ending). */
@@ -1215,8 +1318,6 @@ export interface ClientToServerEvents {
   npc_heal: (payload: { npcId: string }) => void;
   vote_event: (payload: { choiceId: string }) => void;
   resolve_event_now: () => void;
-  start_combat_encounter: () => void;
-  start_boss_fight: () => void;
   start_pvp_duel: () => void;
   combat_action: (payload: {
     action:
@@ -1231,6 +1332,7 @@ export interface ClientToServerEvents {
       | 'defend'
       | 'potion'
       | 'bomb'
+      | ItemAction
       | 'mythic_uriel'
       | 'mythic_raphael'
       | 'relay'
@@ -1243,14 +1345,22 @@ export interface ClientToServerEvents {
   duo_respond: (payload: { accept: boolean }) => void;
   /** quality for everyone; perfects (0-3) for an Elfo target (Phase 15). */
   combat_dodge: (payload: { quality?: 'perfect' | 'medium' | 'bad'; perfects?: number }) => void;
-  complete_boss_arena: (payload: { victory: boolean; regionId: string }) => void;
   skip_combat_turn: () => void;
   play_tavern_dice: (payload: { bet: number }) => void;
   buy_item: (payload: { itemId: string }) => void;
   use_item: (payload: { itemId: string }) => void;
   equip_item: (payload: { itemId: string; confirmCursed?: boolean }) => void;
   unequip_item: (payload: { slot: EquipSlot }) => void;
-  forge_item: (payload: { slot: EquipSlot }) => void;
+  /** Phase 37: Bruno's workshop. */
+  craft_item: (payload: { mats: Materials }) => void;
+  upgrade_item: (payload: { itemId: string; dust?: number }) => void;
+  salvage_item: (payload: { itemId: string }) => void;
+  /** Phase 38 */
+  infuse_item: (payload: { itemId: string; element: ElementId }) => void;
+  socket_gem: (payload: { itemId: string; gem: GemId }) => void;
+  remove_gem: (payload: { itemId: string; index: number }) => void;
+  gather_node: (payload: { nodeId: string }) => void;
+  buy_recipe: (payload: { recipeId: string }) => void;
   sell_item: (payload: { itemId: string }) => void;
   lift_curse: (payload: { slot: EquipSlot }) => void;
   drop_item: (payload: { itemId: string }) => void;
@@ -1259,8 +1369,12 @@ export interface ClientToServerEvents {
   unlock_skill: (payload: { skillId: SkillNodeId }) => void;
   /** Phase 22: one more rank of a talent, respec, and the skills for this fight. */
   learn_talent: (payload: { skillId: string }) => void;
+  /** Phase 40: the title shown under the name. */
+  set_title: (payload: { title: string }) => void;
   respec_talents: () => void;
   set_loadout: (payload: { skills: string[] }) => void;
+  /** Phase 45: my player saw the whole cutscene. */
+  scene_done: () => void;
   choose_subclass: (payload: { subclassId: SubclassId }) => void;
   accept_board_task: (payload: { portalKey: string; kind: 'combat' | 'event' }) => void;
   buy_risk_pass: (payload: { portalX: number; portalY: number }) => void;

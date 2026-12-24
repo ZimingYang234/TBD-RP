@@ -1,7 +1,7 @@
 // Phase 22: every skill a player can take into a fight (class special, race skill, old tree, talents, scrolls).
 import { COMBAT_GROUP_UNLOCK, PLAYER_CLASSES, RACES, RACE_SKILL, SKILL_COOLDOWNS, SKILL_TREE } from './constants.js';
 import { LOADOUT_MAX, SCROLL_SKILLS, TREE_SKILLS_BY_ID, skillRank, skillText, treeOf } from './skills.js';
-import type { ItemRarity, PublicPlayerState, TreeAction } from './types.js';
+import type { ItemRarity, PlayerClass, PublicPlayerState, Race, TreeAction, ItemAction } from './types.js';
 
 type Owner = Omit<PublicPlayerState, 'catchupMult' | 'aprendiz'>;
 
@@ -22,6 +22,14 @@ export function treeActionId(action: TreeAction): string {
   return action.slice('tree:'.length);
 }
 
+/** Phase 37: a fighting item of BATTLE_ITEMS. */
+export function isItemAction(action: string): action is ItemAction {
+  return action.startsWith('item:');
+}
+export function itemActionId(action: ItemAction): string {
+  return action.slice('item:'.length);
+}
+
 /** Actions that need a loadout slot. Míticas do not. */
 export function needsSlot(action: string): boolean {
   return action === 'special' || action.startsWith('skill_') || isTreeAction(action);
@@ -35,11 +43,12 @@ export function learnedActions(p: Owner, pvp = false): string[] {
   return ['special', ...(pvp ? [] : ['skill_race']), ...old, ...learned];
 }
 
-/** Last loadout, without what is no longer learned, filled up to 4 when there is room. */
+/** The skills equipped in the Q menu, without what is no longer learned. A free slot takes what was learned after choosing them. */
 export function defaultLoadout(p: Owner, pvp = false): string[] {
   const all = learnedActions(p, pvp);
   const last = (p.loadout ?? []).filter((a) => all.includes(a));
-  return [...last, ...all.filter((a) => !last.includes(a))].slice(0, LOADOUT_MAX);
+  const leftOut = last.length > 0 ? (p.loadoutKnown ?? []) : [];
+  return [...last, ...all.filter((a) => !last.includes(a) && !leftOut.includes(a))].slice(0, LOADOUT_MAX);
 }
 
 export function skillActionInfo(action: string, p: Owner): SkillActionInfo {
@@ -65,4 +74,12 @@ export function skillActionInfo(action: string, p: Owner): SkillActionInfo {
     text: node?.description.replace(/^Activa \([^)]*\): /, '') ?? '',
     cooldown: SKILL_COOLDOWNS[action as keyof typeof SKILL_COOLDOWNS] ?? 0,
   };
+}
+
+/** Phase 35: spells and shots, that do not touch the fire of Suelo Ardiente. `action` is a combat action. */
+export function isRangedAction(action: string, p: { playerClass: PlayerClass; race?: Race | null }): boolean {
+  if (isTreeAction(action)) return Boolean(TREE_SKILLS_BY_ID[treeActionId(action)]?.ranged);
+  if (action === 'special') return p.playerClass === 'Wizard';
+  if (action === 'skill_race') return p.race === 'Elf';
+  return action === 'skill_pierce' || action === 'bomb' || isItemAction(action) || action === 'spirit';
 }

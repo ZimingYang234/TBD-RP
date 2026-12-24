@@ -8,6 +8,9 @@ const FIRES: Record<string, { up: number; flame: boolean }> = {
   cooking_pot: { up: 0.25, flame: true },
   wall_torch: { up: 0.65, flame: true },
   lamp_post: { up: 1.75, flame: false },
+  forge_furnace: { up: 0.5, flame: true },
+  fireplace: { up: 0.6, flame: true },
+  brazier_lit: { up: 1, flame: true },
 };
 
 export interface Fire {

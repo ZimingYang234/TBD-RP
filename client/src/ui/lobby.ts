@@ -8,8 +8,12 @@ import {
   type PublicRoomState,
   type Race,
 } from '@tbd/shared';
-import { characterHtml } from './art';
+import { artUrl, characterHtml, hasArt } from './art';
 import { getSavedQuality, renderQualityControl } from './quality';
+
+/** Phase 42: the picture behind the menu (nothing until it exists). */
+const lobbyScene = (): string =>
+  hasArt({ type: 'scenes', id: 'title' }) ? `<div class="lobby-scene" style="--scene: url('${artUrl('scenes', 'title')}')" aria-hidden="true"></div>` : '';
 
 export interface LobbyCallbacks {
   onCreateRoom: (playerName: string, race: Race) => void;
@@ -55,6 +59,7 @@ export class LobbyUI {
     }).join('');
 
     this.container.innerHTML = `
+      ${lobbyScene()}
       <div class="lobby-wrap">
         <div class="title-banner">
           <h1>${GAME_TITLE}</h1>
@@ -187,6 +192,7 @@ export class LobbyUI {
       .join('');
 
     this.container.innerHTML = `
+      ${lobbyScene()}
       <div class="lobby-wrap">
         <div class="title-banner">
           <h1>${GAME_TITLE}</h1>

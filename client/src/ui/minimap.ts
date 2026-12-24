@@ -1,12 +1,12 @@
 import {
-  AREA_KEYS,
-  BOSS_KEY_BY_REGION,
+  DANGER_REGIONS,
+  DUNGEON_FLOORS,
+  REGION_INFO,
+  REGION_TRAITS,
   MINIMAP_REDRAW_MS,
   MINIMAP_ZOOMS,
   PLAYER_CLASSES,
   THEME_PALETTES,
-  areaHub,
-  storyNow,
   decodeFog,
   groundBase,
   isExplored,
@@ -16,7 +16,10 @@ import {
   type ThemePalette,
   type TileType,
 } from '@tbd/shared';
+import { objective, type Point } from '../questTargets';
+import { escapeHtml } from './itemText';
 import { getSavedQuality } from './quality';
+import { ruleIconHtml } from './regionRule';
 
 /**
  * Phase 24B: corner minimap and full-screen map, with the fog of war of the room.
@@ -27,11 +30,6 @@ type IconKind = 'combat' | 'event' | 'shop' | 'spring' | 'slot' | 'boss' | 'capt
 
 interface Mark {
   kind: IconKind;
-  x: number;
-  y: number;
-}
-
-interface Point {
   x: number;
   y: number;
 }
@@ -218,64 +216,14 @@ function paintIcon(ctx: CanvasRenderingContext2D, kind: IconKind, s: number): vo
   }
 }
 
-/** Where the main story goes next on this map: a villager, a captain, a boss, a key piece... or the portal towards them. */
-function objective(room: PublicRoomState): Point | null {
-  const { map } = room;
-  const now = room.story ? storyNow(room) : null;
-  if (now?.locked) return null;
-  const o = now?.step.objective;
-  if (now && o && o.type !== 'keys') {
-    if (now.map !== room.regionId) return wayTo(map, now.map);
-    switch (o.type) {
-      case 'talk':
-        return room.npcs?.find((n) => n.id === o.npc) ?? null;
-      case 'captain':
-        return findTile(map, 'captain');
-      case 'boss':
-        return findTile(map, 'boss');
-      case 'secret':
-        return map.secrets?.find((s) => s.id === o.secret) ?? null;
-      case 'fight':
-        return findTile(map, 'combat');
-      default:
-        return null;
-    }
-  }
-  if (room.story && !now) return null;
-  const hub = areaHub(room.regionId);
-  const key = AREA_KEYS[hub];
-  if (!key) return null;
-  const have = new Set(room.keyPieces ?? []);
-  const piece = key.pieces.find((p) => !have.has(p.id));
-  const bossKey = BOSS_KEY_BY_REGION[hub]?.id;
-  if (!piece && bossKey && room.bossKeys.includes(bossKey)) return null;
-  const area = piece?.area ?? key.gateArea;
-  if (area === room.regionId) {
-    const spot = piece && map.secrets?.find((s) => s.piece === piece.id);
-    return spot ?? findTile(map, piece ? 'captain' : 'boss');
-  }
-  return wayTo(map, area);
-}
-
-/** The portal towards a map: straight, through the village, or the door of this house. */
-function wayTo(map: RegionMap, area: string): Point | null {
-  const to = (id: string): Point | undefined => map.portals.find((p) => p.targetRegionId === id);
-  return to(area) ?? to(areaHub(map.id)) ?? (map.interior ? map.portals[0] : null) ?? null;
-}
-
-function findTile(map: RegionMap, tile: TileType): Point | null {
-  for (let y = 0; y < map.height; y++) {
-    const x = map.tiles[y].indexOf(tile);
-    if (x >= 0) return { x, y };
-  }
-  return null;
-}
-
 export interface MinimapOptions {
   getRoom: () => PublicRoomState | null;
   getMyId: () => string | null;
   /** A fight or a full-screen window is open: the minimap hides and the big map closes. */
   isBlocked: () => boolean;
+  /** The row of keys under the minimap was pressed, and what it shows. */
+  onKeys: () => void;
+  keysHtml: (room: PublicRoomState) => string;
   /** The big map opened or closed. */
   onBigMapToggle: () => void;
 }
@@ -291,11 +239,14 @@ export class Minimap {
   private collapsed = false;
 
   private syncedRoom: PublicRoomState | null = null;
+  private keysHtml = '';
   private mapKey = '';
   private switchKey = '';
   private mask = new Uint8Array(0);
   private readonly base = document.createElement('canvas');
   private marks: Mark[] = [];
+  /** The line of the rule is open under the name of the map. */
+  private ruleOpen = false;
   private target: Point | null = null;
   private readonly icons = new Map<string, HTMLCanvasElement>();
   private readonly calm = window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null;
@@ -311,11 +262,13 @@ export class Minimap {
   public mount(host: HTMLElement): void {
     this.unmount();
     this.collapsed = this.loadCollapsed();
+    this.keysHtml = '';
     const el = document.createElement('div');
     el.className = 'minimap';
     el.innerHTML = `
       <button type="button" class="minimap-open" data-mm="expand" title="Mostrar minimapa" aria-label="Mostrar minimapa">🗺️</button>
       <div class="minimap-box">
+        <div class="minimap-floor"></div>
         <canvas class="minimap-canvas" data-mm="big" title="Abrir mapa (M)"></canvas>
         <div class="minimap-bar">
           <button type="button" data-mm="out" title="Alejar" aria-label="Alejar">−</button>
@@ -324,12 +277,15 @@ export class Minimap {
           <button type="button" data-mm="collapse" title="Ocultar minimapa" aria-label="Ocultar minimapa">▾</button>
         </div>
       </div>
+      <button type="button" class="key-row" data-mm="keys" aria-label="Llaves"></button>
     `;
     el.addEventListener('click', (e) => {
       const action = (e.target as HTMLElement).closest<HTMLElement>('[data-mm]')?.dataset.mm;
-      if (action === 'in') this.zoom = Math.max(0, this.zoom - 1);
+      if (action === 'rule') this.ruleOpen = !this.ruleOpen;
+      else if (action === 'in') this.zoom = Math.max(0, this.zoom - 1);
       else if (action === 'out') this.zoom = Math.min(WHOLE_MAP, this.zoom + 1);
       else if (action === 'big') this.openBig();
+      else if (action === 'keys') this.opts.onKeys();
       else if (action === 'collapse') this.setCollapsed(true);
       else if (action === 'expand') this.setCollapsed(false);
       this.tick();
@@ -434,7 +390,8 @@ export class Minimap {
     }
     el.addEventListener('click', (e) => {
       const action = (e.target as HTMLElement).closest<HTMLElement>('[data-mm]')?.dataset.mm;
-      if (action === 'in') this.bigZoom = Math.max(0, this.bigZoom - 1);
+      if (action === 'rule') this.ruleOpen = !this.ruleOpen;
+      else if (action === 'in') this.bigZoom = Math.max(0, this.bigZoom - 1);
       else if (action === 'out') this.bigZoom = Math.min(WHOLE_MAP, this.bigZoom + 1);
       else if (action === 'close') this.closeBig();
       this.tick();
@@ -464,9 +421,17 @@ export class Minimap {
     this.sync();
     const room = this.syncedRoom;
     if (!room) return;
+    const keys = this.opts.keysHtml(room);
+    if (keys !== this.keysHtml) {
+      this.keysHtml = keys;
+      this.el.querySelector('.key-row')!.innerHTML = keys;
+    }
+
+    const short = DUNGEON_FLOORS[room.regionId]?.label ?? REGION_INFO[room.regionId]?.short ?? room.map.name;
+    this.writeName(this.el.querySelector('.minimap-floor')!, room.regionId, short);
 
     if (this.bigEl && this.bigCanvas) {
-      this.bigEl.querySelector('.bigmap-title')!.textContent = room.map.name;
+      this.writeName(this.bigEl.querySelector('.bigmap-title')!, room.regionId, room.map.name);
       this.setZoomButtons(this.bigEl, this.bigZoom);
       const view = this.bigCanvas.parentElement!;
       const seen = MINIMAP_ZOOMS[this.bigZoom] ?? { w: room.map.width, h: room.map.height };
@@ -476,6 +441,20 @@ export class Minimap {
       this.setZoomButtons(this.el, this.zoom);
       this.draw(this.canvas, room, this.zoom, this.canvas.clientWidth, this.canvas.clientHeight, getSavedQuality() !== 'low');
     }
+  }
+
+  /** Phase 45: name of the map (red when it is dangerous) and the icon of its rule: a tap shows it in one line. */
+  private writeName(el: HTMLElement, regionId: string, name: string): void {
+    const trait = REGION_TRAITS[regionId];
+    const key = `${regionId}|${name}|${trait && this.ruleOpen ? 1 : 0}`;
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    el.classList.toggle('danger', DANGER_REGIONS.has(regionId));
+    const icon = trait
+      ? `<button type="button" class="map-rule-btn rule-pic" data-mm="rule" aria-expanded="${this.ruleOpen}" title="${escapeHtml(trait.short)}" aria-label="${escapeHtml(`${trait.name}: ${trait.short}`)}">${ruleIconHtml(regionId)}</button>`
+      : '';
+    const line = trait && this.ruleOpen ? `<span class="map-rule-line"><b style="color:${trait.color}">${escapeHtml(trait.name)}.</b> ${escapeHtml(trait.short)}</span>` : '';
+    el.innerHTML = `<span class="map-name">${escapeHtml(name)}</span>${icon}${line}`;
   }
 
   private setZoomButtons(root: HTMLElement, zoom: number): void {

@@ -1,7 +1,7 @@
 // Phase 29: visible enemies that patrol the map (picture or emoji); the name shows on hover or tap.
 import Phaser from 'phaser';
 import { ART_SIZE, PATROL_CHASE_MS, PATROL_WALK_MS, TILE_SIZE, enemyArt, enemyEmoji, type PatrolSpot } from '@tbd/shared';
-import { artUrl, hasArt } from '../ui/art';
+import { withTexture } from './pictures';
 import { SORT_ORDER, sortDepth } from './decorLayer';
 import type { NpcHost } from './npcLayer';
 
@@ -180,26 +180,11 @@ export class PatrolLayer {
         .text(0, TILE_SIZE * 0.42, enemyEmoji(name), { fontSize: `${Math.round(TILE_SIZE * 0.64 * size)}px`, resolution: 2 })
         .setOrigin(0.5, 1),
     ]);
-    const art = enemyArt(name);
-    if (!hasArt(art)) return figure;
-    const key = `foe-${art.type}-${art.id}`;
-    const show = (): void => {
+    withTexture(this.scene, enemyArt(name), (key) => {
       if (!figure.active) return;
       figure.removeAll(true);
       figure.add(this.scene.add.image(0, TILE_SIZE * 0.45, key).setOrigin(0.5, 1).setScale((TILE_SIZE * size) / ART_SIZE));
-    };
-    if (this.scene.textures.exists(key)) {
-      show();
-      return figure;
-    }
-    const img = new Image();
-    img.onload = () => {
-      // The game may have been closed while the picture was loading
-      if (!this.scene.textures || !img.naturalWidth) return;
-      if (!this.scene.textures.exists(key)) this.scene.textures.addImage(key, img);
-      show();
-    };
-    img.src = artUrl(art.type, art.id);
+    });
     return figure;
   }
 

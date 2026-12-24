@@ -25,6 +25,23 @@ export const NPC_PICS: Record<string, { name: string; emoji: string }> = {
   mercader: { name: 'Mercader', emoji: '🧑‍💼' },
   sir_aldric: { name: 'Sir Aldric', emoji: '🗡️' },
   tablon_caza: { name: 'Tablón de caza', emoji: '📋' },
+  garrick: { name: 'Garrick', emoji: '🪖' },
+  // Phase 42: people with a name
+  rosa_panadera: { name: 'Rosa, la panadera', emoji: '👩‍🍳' },
+  guardia_marta: { name: 'Marta, la guardia', emoji: '💂‍♀️' },
+  lenador_ivan: { name: 'Iván, el leñador', emoji: '🪓' },
+  minero_paco: { name: 'Paco, el minero', emoji: '👷' },
+  lucia_prisionera: { name: 'Lucía, prisionera', emoji: '👩' },
+  joaquin_prisionero: { name: 'Joaquín, prisionero', emoji: '👴' },
+  granjero_tomas: { name: 'Tomás, el granjero', emoji: '👨‍🌾' },
+  pablito: { name: 'Pablito', emoji: '👦' },
+  superviviente_solc: { name: 'Superviviente de Solceniza', emoji: '🧕' },
+  herido_solc: { name: 'Herido de Solceniza', emoji: '🤕' },
+  herrero_bruno: { name: 'Bruno, el herrero', emoji: '🧔' },
+  sanadora_elena: { name: 'Elena, la sanadora', emoji: '👩‍⚕️' },
+  tabernero_gus: { name: 'Gus, el tabernero', emoji: '🧑‍🍳' },
+  maestra_ofelia: { name: 'Ofelia, la maestra', emoji: '🧙‍♀️' },
+  anciano_bartolome: { name: 'Bartolomé, el anciano', emoji: '👴' },
 };
 
 /** Emoji of a villager while its picture does not exist. */

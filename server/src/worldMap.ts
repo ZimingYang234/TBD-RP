@@ -7,7 +7,10 @@ import {
   BOSS_PORTAL_MIN_LEVEL,
   MINIGAMES_ENABLED,
   DISABLED_REGIONS,
+  AREA_CAPTAINS,
   AREA_KEYS,
+  DUNGEON_ENTRY,
+  DUNGEON_FLOORS,
   GROUND_CHARS,
   INTERIOR_HEIGHT,
   INTERIOR_MAX_SIDE,
@@ -21,13 +24,20 @@ import {
   STORY_NPCS,
   COLLECTIBLE_SETS,
   MAX_COLLECTIBLES,
+  MAX_NODES,
+  NODE_KINDS,
+  MATERIALS,
   NPC_ROLES,
   SIDE_NPCS,
   WEATHERS,
   areaHub,
   decorBlocked,
   enemyEmoji,
+  LAVA_CHAR,
+  SOLID_CHARS,
   isOpenGround,
+  isSolid,
+  mapLevels,
   registerInterior,
   ELITE_CHANCE_BY_TIER,
   ITEMS_BY_ID,
@@ -43,11 +53,13 @@ import {
   type TileType,
 } from '@tbd/shared';
 import { loadFallbackEvents } from './aiDm.js';
+import { DRAGON_SPOT, DUNGEON_CONFIGS, DUNGEON_CONTENT } from './dungeon.js';
 import {
   CHEST_RARITIES,
   ENEMY_TEMPLATES,
   MAX_ELITE_PCT,
   MAX_ROAMING,
+  MAX_SAFE_ZONES,
   SWITCH_TILES,
   codeSecrets,
   readMapContent,
@@ -144,10 +156,10 @@ function checkTiles(data: Record<string, unknown>, w: number, h: number): Pick<R
     if (typeof row !== 'string' || row.length !== w) throw new Error(`each row must have ${w} characters`);
     for (const ch of row) if (!(ch in CHAR_TO_TILE)) throw new Error(`unknown tile "${ch}"`);
   }
-  const walk = (x: number, y: number): boolean => rows[y][x] !== '#' && rows[y][x] !== '~';
+  const walk = (x: number, y: number): boolean => !SOLID_CHARS.includes(rows[y][x]) && rows[y][x] !== LAVA_CHAR;
   const spawn = data.spawn as { x?: unknown; y?: unknown } | undefined;
   if (!spawn || !isInt(spawn.x, 0, w - 1) || !isInt(spawn.y, 0, h - 1) || !walk(spawn.x, spawn.y)) {
-    throw new Error('spawn must be a walkable tile');
+    throw new Error('spawn must be a walkable tile without lava');
   }
   if (!Array.isArray(data.portals)) throw new Error('portals must be a list');
   const portals: PortalDef[] = [];
@@ -177,6 +189,11 @@ function checkTiles(data: Record<string, unknown>, w: number, h: number): Pick<R
       if (typeof raw[key] !== 'string') throw new Error(`portal ${key} must be text`);
       portal[key] = raw[key] as string;
     }
+    if (raw.stairs !== undefined) {
+      if (raw.stairs !== 'up' && raw.stairs !== 'down') throw new Error('portal stairs must be up or down');
+      portal.stairs = raw.stairs;
+    }
+    if (raw.shortcut === true) portal.shortcut = true;
     if (raw.requiresFinalUnlock !== undefined) portal.requiresFinalUnlock = raw.requiresFinalUnlock === true;
     portals.push(portal);
   }
@@ -235,7 +252,7 @@ function buildRegion(config: RegionConfig): RegionMap {
   });
   if (board) {
     const boardTile = tiles[board.y]?.[board.x];
-    if (boardTile === 'wall' || boardTile === 'water') tiles[board.y][board.x] = 'grass';
+    if (isSolid(boardTile) || boardTile === 'lava') tiles[board.y][board.x] = 'grass';
   }
   return {
     id: config.id,
@@ -254,8 +271,8 @@ function buildRegion(config: RegionConfig): RegionMap {
     ...(WORLD_LEVELS[config.id]
       ? {
           tier: WORLD_LEVELS[config.id].tier,
-          minLv: WORLD_LEVELS[config.id].minLv,
-          maxLv: WORLD_LEVELS[config.id].maxLv,
+          minLv: mapLevels(config.id)!.minLv,
+          maxLv: mapLevels(config.id)!.maxLv,
           ...(WORLD_LEVELS[config.id].parent ? { parentRegionId: WORLD_LEVELS[config.id].parent } : {}),
         }
       : {}),
@@ -265,7 +282,7 @@ function buildRegion(config: RegionConfig): RegionMap {
 const BOSS_CORNER_REGIONS = new Set([
   // Phase 13: Gruk moved from the Aldea to the Campamento Trasgo
   'valderroble-campamento',
-  'solceniza',
+  'solceniza-dragon',
   'ventisca',
   'plano-astral',
   'pantano-bruma',
@@ -283,6 +300,7 @@ export const BIG_MAP_REGIONS = ['valderroble', 'valderroble-bosque', 'valderrobl
 /** Phase 16/17: the Campamento grew to 80x60, so its boss keeps the old spot x4. */
 const BOSS_CORNER_SPOTS: Record<string, { x: number; y: number }> = {
   'valderroble-campamento': { x: 8, y: 48 },
+  'solceniza-dragon': DRAGON_SPOT,
 };
 
 /** Where the game puts the boss of a region (null when the region has none). */
@@ -666,70 +684,8 @@ export const REGIONS: Record<string, RegionMap> = {
     chests: [],
   }),
 
-  solceniza: makeRegion({
-    id: 'solceniza',
-    name: REGION_INFO['solceniza'].name,
-    subtitle: REGION_INFO['solceniza'].subtitle,
-    theme: 'desert',
-    spawn: { x: 2, y: 7 },
-    rows: [
-      '####################',
-      '#.........P........#',
-      '#...~~~..,,..~~~~#.#',
-      '#...~~~..,,..~..C..#',
-      '#........,,..~~~~#.#',
-      '#....##..,,....##..#',
-      '#........,E........#',
-      '#P,,,,,S,,,,,,,,,,P#',
-      '#........,,........#',
-      '#..~~~...,,........#',
-      '#.~..C...,,...##...#',
-      '#..~~~...,,........#',
-      '#......E.,,........#',
-      '#........,P........#',
-      '####################',
-    ],
-    portals: [
-      {
-        x: 1,
-        y: 7,
-        label: '→ Valderroble',
-        targetRegionId: 'valderroble',
-        targetX: 68,
-        targetY: 28,
-      },
-      {
-        x: 10,
-        y: 1,
-        label: '→ Plano Astral',
-        targetRegionId: 'plano-astral',
-        targetX: 10,
-        targetY: 12,
-        minLevel: 15,
-      },
-      {
-        x: 18,
-        y: 7,
-        label: '→ Ruinas Olvido',
-        targetRegionId: 'ruinas-olvido',
-        targetX: 2,
-        targetY: 7,
-        minLevel: 15,
-      },
-      {
-        x: 10,
-        y: 13,
-        label: '🔒 Forja Oculta',
-        targetRegionId: 'forja-oculta',
-        targetX: 2,
-        targetY: 7,
-        requiredKey: 'key_solceniza',
-        requiredKeyLabel: 'Llave de Solceniza',
-        minLevel: 15,
-      },
-    ],
-    chests: [],
-  }),
+  // Phase 35: the floors of Solceniza (see dungeon.ts)
+  ...Object.fromEntries(DUNGEON_CONFIGS.map((c) => [c.id, makeRegion(c)])),
 
   ventisca: makeRegion({
     id: 'ventisca',
@@ -827,14 +783,15 @@ export const REGIONS: Record<string, RegionMap> = {
         targetRegionId: 'ventisca',
         targetX: 17,
         targetY: 7,
+        minLevel: 24,
       },
       {
         x: 10,
         y: 13,
         label: '→ Solceniza',
         targetRegionId: 'solceniza',
-        targetX: 10,
-        targetY: 2,
+        targetX: 40,
+        targetY: 27,
       },
       {
         x: 18,
@@ -943,8 +900,8 @@ export const REGIONS: Record<string, RegionMap> = {
         y: 7,
         label: '→ Solceniza',
         targetRegionId: 'solceniza',
-        targetX: 17,
-        targetY: 7,
+        targetX: 40,
+        targetY: 27,
       },
       {
         x: 10,
@@ -1112,8 +1069,8 @@ export const REGIONS: Record<string, RegionMap> = {
         y: 7,
         label: '→ Solceniza',
         targetRegionId: 'solceniza',
-        targetX: 10,
-        targetY: 12,
+        targetX: 40,
+        targetY: 27,
       },
     ],
     chests: [],
@@ -1413,6 +1370,18 @@ for (const region of Object.values(REGIONS)) {
   for (const p of region.portals) if (region.interior || REGIONS[p.targetRegionId].interior) p.door = true;
 }
 
+// Phase 35: the way to Solceniza, at the south end of the road of the Aldea (not in the map file, so the editor does not save it)
+const SOLCENIZA_GATE = { x: 40, y: 56 };
+{
+  const aldea = REGIONS[STARTING_REGION_ID];
+  const { x, y } = SOLCENIZA_GATE;
+  if (!DISABLED_REGIONS.has(DUNGEON_ENTRY) && !aldea.portals.some((p) => p.targetRegionId === DUNGEON_ENTRY || (p.x === x && p.y === y))) {
+    aldea.tiles[y][x] = 'portal';
+    const { spawn } = REGIONS[DUNGEON_ENTRY];
+    aldea.portals.push({ x, y, label: '→ Solceniza', targetRegionId: DUNGEON_ENTRY, targetX: spawn.x, targetY: spawn.y, requiresChapter1: true });
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Phase 18: map content (events, secrets, chests, enemies, triggers) from the map files
 // ---------------------------------------------------------------------------
@@ -1420,7 +1389,7 @@ const MAP_CONTENT: Record<string, MapContent> = {};
 {
   const usedSecretIds = new Set<string>();
   for (const id of Object.keys(REGIONS)) {
-    const content = readMapContent(id, MAP_FILES[id] ?? null, USED_ROWS[id], CODE_CONFIGS[id].chests, usedSecretIds, Boolean(REGIONS[id].interior));
+    const content = readMapContent(id, MAP_FILES[id] ?? null, USED_ROWS[id], CODE_CONFIGS[id].chests, usedSecretIds, Boolean(REGIONS[id].interior), DUNGEON_CONTENT[id]);
     MAP_CONTENT[id] = content;
     // Phase 31: a villager the main story needs is always there (Phase 32: and the hunt board)
     for (const npc of [...(STORY_NPCS[id] ?? []), ...(SIDE_NPCS[id] ?? [])]) if (!content.npcs.some((n) => n.id === npc.id)) content.npcs.push(npc);
@@ -1429,7 +1398,9 @@ const MAP_CONTENT: Record<string, MapContent> = {};
     region.secrets = content.secrets;
     if (content.decor.length) region.decor = content.decor;
     else delete region.decor;
+    if (content.nodes.length) region.nodes = content.nodes;
     if (content.weather.length) region.weather = content.weather;
+    if (content.safeZones.length) region.safeZones = content.safeZones;
     if (content.npcs.length) region.npcs = content.npcs.map(({ lines: _lines, ...npc }) => npc);
     const signs = content.triggers
       .filter((t) => t.visible === 'sign' || t.visible === 'npc')
@@ -1464,6 +1435,15 @@ export function reachableSquare(regionId: string, x: number, y: number): { x: nu
 /** Phase 32: the squares written in the code follow the map; the ones of the map file were checked in the editor. */
 for (const c of Object.entries(MAP_CONTENT)) {
   const [id, content] = c;
+  // Phase 36: and so do the villagers of the story, who must always be there to talk
+  for (const npc of content.npcs.filter((n) => STORY_NPCS[id]?.some((s) => s.id === n.id))) {
+    const map = REGIONS[id];
+    const at = reachableSquare(id, npc.x, npc.y);
+    // The place may be solid rock in a redrawn map: then next to where the group arrives
+    Object.assign(npc, isTileWalkable(map, at.x, at.y) ? at : reachableSquare(id, map.spawn.x + 1, map.spawn.y));
+    const seen = map.npcs?.find((n) => n.id === npc.id);
+    if (seen) Object.assign(seen, { x: npc.x, y: npc.y });
+  }
   if (!content.fromFile.includes('collectibles')) content.collectibles = content.collectibles.map((s) => ({ id: s.id, ...reachableSquare(id, s.x, s.y) }));
 }
 
@@ -1484,6 +1464,8 @@ export function editorSnapshot() {
       ...(code.outside ? { interior: true, outside: code.outside } : {}),
       bossCorner: bossCorner(r.id, r.height),
       hasFights: regionHasFights(r.id),
+      ...(DUNGEON_FLOORS[r.id] ? { floor: DUNGEON_FLOORS[r.id].label, opens: DUNGEON_FLOORS[r.id].opens } : {}),
+      ...(AREA_CAPTAINS[r.id] ? { captain: AREA_CAPTAINS[r.id].name } : {}),
       content: {
         tileEvents: c.tileEvents,
         secrets: c.secrets,
@@ -1494,7 +1476,9 @@ export function editorSnapshot() {
         npcs: c.npcs,
         patrols: c.patrols,
         collectibles: c.collectibles,
+        nodes: c.nodes,
         weather: c.weather,
+        safeZones: c.safeZones,
         fromFile: c.fromFile,
       },
       codeSecrets: codeSecrets(r.id),
@@ -1510,7 +1494,7 @@ export function editorSnapshot() {
     minigamesEnabled: MINIGAMES_ENABLED,
     enemyNames: [...ENEMY_TEMPLATES.keys()].sort((a, b) => a.localeCompare(b, 'es')),
     items: Object.values(ITEMS_BY_ID)
-      .filter((i) => i.rarity !== 'exclusivo')
+      .filter((i) => i.rarity !== 'exclusivo' && !i.crafted)
       .map((i) => ({ id: i.id, name: i.name, rarity: i.rarity })),
     events: (() => {
       try {
@@ -1522,10 +1506,11 @@ export function editorSnapshot() {
     keyPieces: Object.values(AREA_KEYS).flatMap((k) => k.pieces.map((p) => ({ id: p.id, area: p.area }))),
     chestRarities: CHEST_RARITIES,
     switchTiles: SWITCH_TILES,
-    limits: { maxRoaming: MAX_ROAMING, maxElitePct: MAX_ELITE_PCT, maxDecor: MAX_DECOR, maxNpcs: MAX_NPCS, maxPatrols: MAX_PATROLS, maxPatrolRoute: MAX_PATROL_ROUTE, maxCollectibles: MAX_COLLECTIBLES, interiorMin: INTERIOR_MIN_SIDE, interiorMax: INTERIOR_MAX_SIDE },
+    limits: { maxRoaming: MAX_ROAMING, maxElitePct: MAX_ELITE_PCT, maxDecor: MAX_DECOR, maxNpcs: MAX_NPCS, maxPatrols: MAX_PATROLS, maxPatrolRoute: MAX_PATROL_ROUTE, maxSafeZones: MAX_SAFE_ZONES, maxCollectibles: MAX_COLLECTIBLES, maxNodes: MAX_NODES, interiorMin: INTERIOR_MIN_SIDE, interiorMax: INTERIOR_MAX_SIDE },
     enemyEmojis: Object.fromEntries([...ENEMY_TEMPLATES.keys()].map((n) => [n, enemyEmoji(n)])),
     npcRoles: NPC_ROLES,
     collectibleSets: Object.fromEntries(Object.entries(COLLECTIBLE_SETS).map(([id, s]) => [id, { name: s.name, emoji: s.thing.emoji }])),
+    nodeKinds: Object.fromEntries(Object.entries(NODE_KINDS).map(([id, k]) => [id, { name: k.name, ore: k.ore, emoji: MATERIALS[id].emoji }])),
     weathers: WEATHERS,
     npcPics: NPC_PICS,
     interiorSize: { w: INTERIOR_WIDTH, h: INTERIOR_HEIGHT },
@@ -1541,7 +1526,8 @@ export function editorSnapshot() {
 for (const region of Object.values(REGIONS)) {
   for (const portal of region.portals) {
     portal.targetDecor = [...new Set((REGIONS[portal.targetRegionId]?.decor ?? []).map((d) => d.id))];
-    const target = WORLD_LEVELS[portal.targetRegionId];
+    // Phase 35: between floors, the levels of the floor; from outside, those of the whole dungeon
+    const target = DUNGEON_FLOORS[region.id] ? mapLevels(portal.targetRegionId) : WORLD_LEVELS[portal.targetRegionId];
     if (!target || portal.door) continue;
     portal.targetTier = target.tier;
     portal.targetMinLv = target.minLv;
@@ -1551,7 +1537,7 @@ for (const region of Object.values(REGIONS)) {
 
 /** Phase 6: world info for a region (special rooms without a tier return null). */
 export function worldInfo(regionId: string): { tier: number; minLv: number; maxLv: number; parent?: string } | null {
-  return WORLD_LEVELS[regionId] ?? null;
+  return mapLevels(regionId) ?? null;
 }
 
 /** Phase 6: region whose enemies and boss a map uses (mini worlds use their parent). */
@@ -1572,7 +1558,7 @@ export function isTileWalkable(map: RegionMap, x: number, y: number): boolean {
     return false;
   }
   const tile = map.tiles[y]?.[x];
-  return tile !== 'wall' && tile !== 'water' && !decorBlocked(map).has(`${x},${y}`);
+  return !isSolid(tile) && !decorBlocked(map).has(`${x},${y}`);
 }
 
 /** Phase 27: plain ground with nothing on it, not under a tree or a house. */
@@ -1584,7 +1570,9 @@ export function findPortalAt(map: RegionMap, x: number, y: number): PortalDef | 
   return map.portals.find((p) => p.x === x && p.y === y);
 }
 
+/** Phase 41: and never on lava. */
 export function findWalkableNearby(map: RegionMap, originX: number, originY: number, slotIndex: number): { x: number; y: number } {
+  const canArrive = (x: number, y: number): boolean => isTileWalkable(map, x, y) && map.tiles[y][x] !== 'lava' && !findPortalAt(map, x, y);
   const candidateOffsets = [
     { dx: 0, dy: 0 },
     { dx: -1, dy: 0 },
@@ -1602,7 +1590,7 @@ export function findWalkableNearby(map: RegionMap, originX: number, originY: num
   for (const off of ordered) {
     const cx = originX + off.dx;
     const cy = originY + off.dy;
-    if (isTileWalkable(map, cx, cy) && !findPortalAt(map, cx, cy)) {
+    if (canArrive(cx, cy)) {
       return { x: cx, y: cy };
     }
   }
@@ -1613,7 +1601,7 @@ export function findWalkableNearby(map: RegionMap, originX: number, originY: num
       const dx = r - Math.abs(dy);
       for (const cx of [originX - dx, originX + dx]) {
         const cy = originY + dy;
-        if (isTileWalkable(map, cx, cy) && !findPortalAt(map, cx, cy)) return { x: cx, y: cy };
+        if (canArrive(cx, cy)) return { x: cx, y: cy };
       }
     }
   }
@@ -1637,6 +1625,7 @@ const NO_ROAMING = new Set([
   'gruta-hielo',
   'observatorio-astral',
   'camara-final',
+  'solceniza-dragon',
   'sala-secreta',
   'nave-rota',
   'sala-fortuna',

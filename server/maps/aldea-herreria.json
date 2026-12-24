@@ -69,12 +69,12 @@
    "y": 3,
    "lines": [
     {
-     "text": "¿Necesitas mejorar tu arma? Para eso está la forja.",
+     "text": "Bienvenido a mi taller. Tráeme materiales y te enseño a fabricar.",
      "speaker": "Herrero Bruno",
      "emoji": "🧔"
     },
     {
-     "text": "Aquí en Valderroble puedo forjar hasta +2.",
+     "text": "También mejoro tu equipo, aquí hasta +2, o lo desguazo.",
      "speaker": "Herrero Bruno",
      "emoji": "🧔"
     }

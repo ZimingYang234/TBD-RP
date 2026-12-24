@@ -1,14 +1,14 @@
 import Phaser from 'phaser';
 import {
+  MATERIALS,
   ART_TILE_SIZE,
-  GAME_VIEW_HEIGHT,
-  GAME_VIEW_WIDTH,
   MAX_UNCONFIRMED_STEPS,
   MOVE_COOLDOWN_MS,
   PLAYER_CLASSES,
   RARITY_LABELS,
   AREA_CAPTAINS,
   countdown,
+  dungeonLock,
   DECOR_BY_ID,
   THEME_PALETTES,
   TILE_SIZE,
@@ -18,10 +18,14 @@ import {
   hash2D,
   isCave,
   isOpenGround,
+  isRock,
+  isSolid,
   isTime,
   questBoardSpot,
-  titleForLevel,
+  titleOf,
   worldLevelLabel,
+  dangerLabel,
+  type Cutscene,
   type DayHalf,
   type Direction,
   type GmBossMarker,
@@ -33,10 +37,12 @@ import {
   type PlayerClass,
   type PublicPlayerState,
   type PublicRoomState,
+  type MaterialId,
   type RegionMap,
   type ThemePalette,
   type TileType,
 } from '@tbd/shared';
+import { VIEW_HEIGHT, VIEW_WIDTH } from './view';
 import { serverNow } from '../clock';
 import { getSavedQuality, type GraphicsQuality } from '../ui/quality';
 import { DecorLayer, SORT_ORDER, sortDepth } from './decorLayer';
@@ -48,11 +54,17 @@ import { LivingMap } from './livingMap';
 import { MapAtlases, type MapAtlas } from './mapAtlas';
 import { MapBaker } from './mapBaker';
 import { NpcLayer, type NpcHost } from './npcLayer';
+import { NodeLayer } from './nodeLayer';
 import { QuestLayer } from './questLayer';
 import { PatrolLayer } from './patrolLayer';
 import { findPath, type Step } from './pathfinding';
+import { SceneActor } from './sceneActor';
+import { mapBanner } from '../ui/regionRule';
 import { noteMapLoad } from './perfOverlay';
 
+/** Name of the map on arrival; longer when it has a rule to read. */
+const BANNER_MS = 2200;
+const BANNER_RULE_MS = 3000;
 const CANVAS_FONT_FAMILY = "'Segoe UI', Roboto, system-ui, sans-serif";
 /** Phase 16: fixed-pixel drawings were made for 64 px squares; they scale with the square size. */
 const ART_SCALE = TILE_SIZE / ART_TILE_SIZE;
@@ -138,13 +150,21 @@ export class OverworldScene extends Phaser.Scene {
   /** Phase 29: visible enemies. */
   private readonly patrols = new PatrolLayer(this, this.layerHost);
   /** Phase 32: lost things and collectibles. */
-  private readonly questThings = new QuestLayer(this, () => this.quality === 'low' || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
+  private readonly questThings = new QuestLayer(this, () => this.isCalm());
+  /** Phase 38: veins and plants, and the one my player is walking to. */
+  private readonly nodes = new NodeLayer(this, this.layerHost, () => this.isCalm());
+  private gatherTo: string | null = null;
+  private onGather: ((nodeId: string) => void) | null = null;
   /** Phase 30: day and night, weather, critters, water. */
   private readonly living = new LivingMap(this);
   /** Phase 30: signs that are only there by day or by night. */
   private timedSigns: Array<{ when: DayHalf; parts: Array<Phaser.GameObjects.Ellipse | Phaser.GameObjects.Text> }> = [];
   private mouseOnMap = false;
   private talkTo: string | null = null;
+  /** Phase 45: map whose banner waits for the veil. */
+  private bannerAfterVeil: RegionMap | null = null;
+  /** Phase 45: who the cutscene is about, while it plays. */
+  private actor: SceneActor | null = null;
   private onTalk: ((npcId: string) => void) | null = null;
   /** Phase 13: soft glow on hidden secret spots next to my player. */
   private secretGlows = new Map<string, Phaser.GameObjects.Arc>();
@@ -169,6 +189,8 @@ export class OverworldScene extends Phaser.Scene {
   private domBannerEl: HTMLDivElement | null = null;
   private domSoonEl: HTMLDivElement | null = null;
   private domPortalEls: HTMLDivElement[] = [];
+  /** Phase 35: labels of the portals: their text changes when something opens. */
+  private portalLabels: Array<{ el: HTMLDivElement; portal: PortalDef }> = [];
   private boardObjects: Phaser.GameObjects.GameObject[] = [];
   private boardLabels: HTMLDivElement[] = [];
   private domBannerTimer: number | null = null;
@@ -208,7 +230,8 @@ export class OverworldScene extends Phaser.Scene {
     this.inputBlocked = blocked;
     if (blocked) {
       this.clearClickTarget();
-      if (this.isSceneReady) this.tweens.pauseAll();
+      // Phase 45: a cutscene moves while nobody can
+      if (this.isSceneReady && !this.actor) this.tweens.pauseAll();
     } else if (this.isSceneReady) {
       this.tweens.resumeAll();
     }
@@ -219,16 +242,82 @@ export class OverworldScene extends Phaser.Scene {
     else this.game.loop.wake();
   }
 
+  /** Phase 45: a cutscene on the map. False when it is another map: then only its words are shown. */
+  public startScene(scene: Cutscene, onArrived: () => void): boolean {
+    if (!this.isSceneReady || this.renderedRegionId !== scene.map || this.veil) return false;
+    this.endScene();
+    this.actor = new SceneActor(this, this.ensureDomOverlay(), scene.actor, this.isCalm());
+    this.tweens.resumeAll();
+    this.actor.walkIn(onArrived);
+    return true;
+  }
+
+  public vanishActor(onGone: () => void): void {
+    if (this.actor) this.actor.vanish(onGone);
+    else onGone();
+  }
+
+  public endScene(): void {
+    if (!this.actor) return;
+    this.actor.destroy();
+    this.actor = null;
+    this.followedContainer = null;
+    this.cameras.main.panEffect.reset();
+    this.followMyPlayer(false);
+  }
+
   /** Phase 28: who sends "talk to this villager" to the server. */
   public setTalkHandler(onTalk: (npcId: string) => void): void {
     this.onTalk = onTalk;
   }
 
-  /** Phase 28: E or space. Returns false when no villager is in reach. */
-  public talkToNearest(): boolean {
-    const id = this.inputBlocked ? null : this.npcs.nearest();
-    if (id) this.onTalk?.(id);
-    return id !== null;
+  /** Phase 38: who sends "gather this" to the server. */
+  public setGatherHandler(onGather: (nodeId: string) => void): void {
+    this.onGather = onGather;
+  }
+
+  /** Phase 28: E or space: the villager in reach, or (Phase 38) the vein or plant. False when there is none. */
+  public interactNearest(): boolean {
+    if (this.inputBlocked) return false;
+    const npc = this.npcs.nearest();
+    const node = npc ? null : this.nodes.nearest();
+    if (npc) this.onTalk?.(npc);
+    else if (node) this.onGather?.(node);
+    return Boolean(npc ?? node);
+  }
+
+  public nodeGathered(regionId: string, nodeId: string, playerId: string, material: MaterialId, amount: number): void {
+    if (!this.isSceneReady || this.renderedRegionId !== regionId) return;
+    this.nodes.gathered(nodeId);
+    const player = this.playerSprites.get(playerId)?.container;
+    if (player) this.showGathered(player.x, player.y, `+${amount} ${MATERIALS[material].emoji}`);
+  }
+
+  /** Phase 43: "+2 🌿" goes up from the player who gathered it. */
+  private showGathered(worldX: number, worldY: number, text: string): void {
+    const overlay = this.ensureLabelLayer();
+    if (!overlay) return;
+    const el = document.createElement('div');
+    el.className = 'map-gain';
+    el.textContent = text;
+    overlay.appendChild(el);
+    this.positionDomLabel(el, worldX, worldY - TILE_SIZE);
+    window.setTimeout(() => el.remove(), 1400);
+  }
+
+  /** Phase 39: where the players are on the page, to see who is under the quest tracker. */
+  public playerSpots(): Array<{ x: number; y: number }> {
+    const cam = this.cameras?.main;
+    const rect = this.isSceneReady && cam ? this.game.canvas.getBoundingClientRect() : null;
+    if (!rect) return [];
+    return [...this.playerSprites.values()].map(({ container }) => ({
+      x: rect.left + ((container.x - cam.scrollX) / VIEW_WIDTH) * rect.width,
+      y: rect.top + ((container.y - cam.scrollY) / VIEW_HEIGHT) * rect.height,
+    }));
+  }
+
+  private isCalm(): boolean {
+    return this.quality === 'low' || Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   }
 
   public moveNpcs(regionId: string, spots: NpcSpot[]): void {
@@ -239,12 +328,21 @@ export class OverworldScene extends Phaser.Scene {
     if (this.isSceneReady && this.renderedRegionId === regionId) this.patrols.moveAll(spots);
   }
 
+  /** Phase 35: what is missing for the stairs, the stones and the way to Solceniza. */
+  private portalLock(portal: PortalDef): string | null {
+    return this.room ? dungeonLock(this.room, this.room.map.id, portal) : null;
+  }
+
   /** Phase 6: portal label with the destination's level range, skulls and Pase de Riesgo state. */
   private portalLabelText(portal: PortalDef): string {
+    const lock = this.portalLock(portal);
+    if (lock) return `🔒 ${portal.label} · ${dangerLabel(portal.targetRegionId) ?? lock}`;
     let text = portal.label;
     if (portal.targetTier && portal.targetMinLv && portal.targetMaxLv) {
       text += ` · ${worldLevelLabel(portal.targetMinLv, portal.targetMaxLv, portal.targetTier)}`;
     }
+    const danger = dangerLabel(portal.targetRegionId);
+    if (danger) text = `${portal.label} · ${danger}`;
     if (portal.minLevel && (this.room?.riskPasses ?? []).includes(portal.targetRegionId)) {
       text += ' · Pase abierto';
     }
@@ -275,6 +373,17 @@ export class OverworldScene extends Phaser.Scene {
     }
   }
 
+  /** Phase 43: the view has another size: everything that depends on it is made again. */
+  public viewChanged(): void {
+    if (!this.isSceneReady) return;
+    this.syncDomOverlayBounds();
+    this.lastScrollX = Number.NaN;
+    this.redrawMap();
+    this.updateCameraBounds();
+    for (const [el, pos] of this.domAnchors) if (el.isConnected) this.positionDomLabel(el, pos.x, pos.y);
+    this.followMyPlayer(true);
+  }
+
   public configure(
     room: PublicRoomState,
     myPlayerId: string,
@@ -295,10 +404,12 @@ export class OverworldScene extends Phaser.Scene {
       this.npcs.sync(room);
       this.patrols.sync(room.patrols ?? []);
       this.questThings.sync(room);
+      this.nodes.sync(room);
       this.syncBlueCreature(room.blueCreature ?? null);
       this.syncGmObjects(room.gmChests ?? [], room.gmBoss ?? null);
       this.spawnQuestBoards(room.map);
       this.syncSecretGlows();
+      this.writePortalLabels();
     }
   }
 
@@ -357,7 +468,31 @@ export class OverworldScene extends Phaser.Scene {
     window.setTimeout(() => bubble.remove(), 2800);
   }
 
-  public showRegionBanner(title: string, subtitle: string): void {
+  /** Phase 41: a step on lava: 🔥 on the player and the HP lost over it. */
+  public showLavaBurn(tileX: number, tileY: number, damage: number): void {
+    const overlay = this.ensureLabelLayer();
+    if (!overlay) return;
+    const burn = document.createElement('div');
+    burn.className = 'map-burn';
+    burn.innerHTML = '<span>🔥</span><b></b>';
+    burn.querySelector('b')!.textContent = damage > 0 ? `-${damage}` : '';
+    overlay.appendChild(burn);
+    this.positionDomLabel(burn, tileX * TILE_SIZE + TILE_SIZE / 2, tileY * TILE_SIZE + TILE_SIZE / 2);
+    window.setTimeout(() => burn.remove(), 900);
+  }
+
+  /** Phase 45: the name of the map with its rule, or its warning. */
+  public showMapBanner(map: RegionMap): void {
+    // The time to read it starts when the map can be seen
+    if (this.veil) {
+      this.bannerAfterVeil = map;
+      return;
+    }
+    const { title, subtitle, danger, ruleHtml } = mapBanner(map);
+    this.showRegionBanner(title, subtitle, ruleHtml, danger);
+  }
+
+  public showRegionBanner(title: string, subtitle: string, ruleHtml = '', danger = false): void {
     if (!this.isSceneReady) return;
     const overlay = this.ensureDomOverlay();
     if (!overlay) return;
@@ -369,8 +504,9 @@ export class OverworldScene extends Phaser.Scene {
     this.domBannerEl?.remove();
 
     const banner = document.createElement('div');
-    banner.className = 'map-banner-dom';
-    banner.innerHTML = `<div class="map-banner-title"></div><div class="map-banner-sub"></div>`;
+    banner.className = `map-banner-dom${danger ? ' danger' : ''}`;
+    banner.innerHTML = `<div class="map-banner-title"></div><div class="map-banner-sub"></div><div class="map-banner-rule"></div>`;
+    banner.querySelector('.map-banner-rule')!.innerHTML = ruleHtml;
     banner.querySelector('.map-banner-title')!.textContent = title;
     banner.querySelector('.map-banner-sub')!.textContent = subtitle;
     overlay.appendChild(banner);
@@ -388,7 +524,7 @@ export class OverworldScene extends Phaser.Scene {
           this.domBannerEl = null;
         }
       }, 280);
-    }, 2200);
+    }, ruleHtml || danger ? BANNER_RULE_MS : BANNER_MS);
   }
 
   private ensureDomOverlay(): HTMLDivElement | null {
@@ -441,8 +577,8 @@ export class OverworldScene extends Phaser.Scene {
   /** Puts a label on a point of the map. */
   private positionDomLabel(el: HTMLElement, worldX: number, worldY: number): void {
     this.domAnchors.set(el, { x: worldX, y: worldY });
-    el.style.left = `${(worldX / GAME_VIEW_WIDTH) * 100}%`;
-    el.style.top = `${(worldY / GAME_VIEW_HEIGHT) * 100}%`;
+    el.style.left = `${(worldX / VIEW_WIDTH) * 100}%`;
+    el.style.top = `${(worldY / VIEW_HEIGHT) * 100}%`;
     this.hideFarLabel(el, worldX, worldY);
   }
 
@@ -451,7 +587,7 @@ export class OverworldScene extends Phaser.Scene {
     if (!cam) return;
     const sx = worldX - cam.scrollX;
     const sy = worldY - cam.scrollY;
-    const visibility = sx < -8 || sy < -8 || sx > GAME_VIEW_WIDTH + 8 || sy > GAME_VIEW_HEIGHT + 8 ? 'hidden' : '';
+    const visibility = sx < -8 || sy < -8 || sx > VIEW_WIDTH + 8 || sy > VIEW_HEIGHT + 8 ? 'hidden' : '';
     if (el.style.visibility !== visibility) el.style.visibility = visibility;
   }
 
@@ -461,7 +597,7 @@ export class OverworldScene extends Phaser.Scene {
     if (!cam || !this.domLabelLayer || (cam.scrollX === this.lastScrollX && cam.scrollY === this.lastScrollY)) return;
     this.lastScrollX = cam.scrollX;
     this.lastScrollY = cam.scrollY;
-    this.domLabelLayer.style.transform = `translate(${(-cam.scrollX / GAME_VIEW_WIDTH) * 100}%, ${(-cam.scrollY / GAME_VIEW_HEIGHT) * 100}%)`;
+    this.domLabelLayer.style.transform = `translate(${(-cam.scrollX / VIEW_WIDTH) * 100}%, ${(-cam.scrollY / VIEW_HEIGHT) * 100}%)`;
   }
 
   /** Hides the labels that left the screen (the ones removed from the page are forgotten). */
@@ -480,9 +616,9 @@ export class OverworldScene extends Phaser.Scene {
     if (!map || !cam) return;
     const mapW = map.width * TILE_SIZE;
     const mapH = map.height * TILE_SIZE;
-    const bw = Math.max(mapW, GAME_VIEW_WIDTH);
-    const bh = Math.max(mapH, GAME_VIEW_HEIGHT);
-    cam.setBounds(Math.min(0, (mapW - GAME_VIEW_WIDTH) / 2), Math.min(0, (mapH - GAME_VIEW_HEIGHT) / 2), bw, bh);
+    const bw = Math.max(mapW, VIEW_WIDTH);
+    const bh = Math.max(mapH, VIEW_HEIGHT);
+    cam.setBounds(Math.min(0, (mapW - VIEW_WIDTH) / 2), Math.min(0, (mapH - VIEW_HEIGHT) / 2), bw, bh);
   }
 
   /** Phase 17: glide only (no bounce, dust or camera lerp) when the system asks for less motion. */
@@ -683,11 +819,24 @@ export class OverworldScene extends Phaser.Scene {
         }
         return;
       }
+      // Phase 38: tap a vein or a plant to gather it, walking there first
+      const node = this.nodes.at(tx, ty);
+      if (node) {
+        this.clearClickTarget();
+        if (this.nodes.isNear(node)) this.onGather?.(node);
+        else {
+          this.clickRetries = 0;
+          this.planClickPath({ x: tx, y: ty });
+          if (this.clickTarget) this.gatherTo = node;
+        }
+        return;
+      }
       // Phase 29: on a phone the first tap says who the enemy is, the second one walks there
       if (pointer.wasTouch && this.patrols.tap(pointer.worldX, pointer.worldY, this.time.now)) return;
       if (!this.isWalkableTile(tx, ty)) return;
 
       this.talkTo = null;
+      this.gatherTo = null;
       this.clickRetries = 0;
       this.planClickPath({ x: tx, y: ty });
     });
@@ -710,7 +859,7 @@ export class OverworldScene extends Phaser.Scene {
       let tip: string | null = null;
       if (tile === 'portal') {
         const portal = this.room.map.portals.find((p) => p.x === tx && p.y === ty);
-        tip = portal ? `Portal ${this.portalLabelText(portal)}` : 'Portal';
+        tip = portal ? `${portal.stairs ? 'Escaleras' : portal.shortcut ? 'Piedra' : 'Portal'}: ${this.portalLabelText(portal)}` : 'Portal';
       } else if (tile === 'event') {
         tip = 'Evento (clic o camina aquí)';
       } else if (tile === 'combat') {
@@ -728,7 +877,7 @@ export class OverworldScene extends Phaser.Scene {
         tip = left > 0 ? `El jefe vuelve en ${countdown(left)}` : 'Jefe por turnos (2 llaves de monstruo)';
       } else if (tile === 'captain') {
         const cap = AREA_CAPTAINS[this.room.map.id];
-        tip = cap ? `Capitán: ${cap.name} (fragmento de llave + objeto raro)` : 'Capitán';
+        tip = cap ? `Capitán: ${cap.name} (${cap.piece ? 'fragmento de llave' : 'Llave del piso'} + objeto raro)` : 'Capitán';
       } else if (tile === 'slot') {
         tip = 'Slot machine (10 + 2 x nivel monedas)';
       } else if (tile === 'chest') {
@@ -763,9 +912,10 @@ export class OverworldScene extends Phaser.Scene {
       this.npcs.sync(this.room);
       this.patrols.sync(this.room.patrols ?? []);
       this.questThings.sync(this.room);
+      this.nodes.sync(this.room);
       this.syncBlueCreature(this.room.blueCreature ?? null);
       this.syncGmObjects(this.room.gmChests ?? [], this.room.gmBoss ?? null);
-      this.showRegionBanner(this.room.map.name, this.room.map.subtitle);
+      this.showMapBanner(this.room.map);
     }
   }
 
@@ -783,6 +933,7 @@ export class OverworldScene extends Phaser.Scene {
       this.tickBossTimers();
       this.showPatrolNames(time);
       this.showTimedSigns();
+      this.nodes.refresh();
     }
     if (this.veil || this.inputBlocked || !this.room || this.room.phase !== 'playing' || !this.onMoveRequest) {
       return;
@@ -795,6 +946,12 @@ export class OverworldScene extends Phaser.Scene {
       const id = this.talkTo;
       this.clearClickTarget();
       this.onTalk?.(id);
+      return;
+    }
+    if (this.gatherTo && this.nodes.isNear(this.gatherTo) && this.predictedSteps.length === 0) {
+      const id = this.gatherTo;
+      this.clearClickTarget();
+      if (this.nodes.isFull(id)) this.onGather?.(id);
       return;
     }
     if (time - this.lastMoveSentAt < MOVE_COOLDOWN_MS || this.mustWaitForServer()) return;
@@ -842,6 +999,7 @@ export class OverworldScene extends Phaser.Scene {
 
   private clearClickTarget(): void {
     this.talkTo = null;
+    this.gatherTo = null;
     this.clickTarget = null;
     this.clickPath = [];
     this.clickMarker?.setVisible(false);
@@ -867,6 +1025,7 @@ export class OverworldScene extends Phaser.Scene {
         height: map.height,
         walkable: (x, y) => this.isWalkableTile(x, y),
         avoid: (x, y) => !isOpenGround(map.tiles[y][x]) || signs.has(`${x},${y}`) || this.patrols.at(x, y) !== null,
+        burns: (x, y) => map.tiles[y][x] === 'lava',
       },
       { x: me.tileX, y: me.tileY },
       target
@@ -887,7 +1046,7 @@ export class OverworldScene extends Phaser.Scene {
     const { map } = this.room;
     if (x < 0 || y < 0 || x >= map.width || y >= map.height) return false;
     const tile = map.tiles[y]?.[x];
-    return tile !== 'wall' && tile !== 'water' && !decorBlocked(map).has(`${x},${y}`) && !this.npcs.at(x, y);
+    return !isSolid(tile) && !decorBlocked(map).has(`${x},${y}`) && !this.npcs.at(x, y);
   }
 
   private readClickStepDirection(): Direction | null {
@@ -953,10 +1112,12 @@ export class OverworldScene extends Phaser.Scene {
     this.npcs.clear();
     this.patrols.clear();
     this.questThings.clear();
+    this.nodes.clear();
     for (const el of this.domPortalEls) {
       el.remove();
     }
     this.domPortalEls = [];
+    this.portalLabels = [];
   }
 
   private syncSoonTeaser(regionId: string): void {
@@ -1013,6 +1174,9 @@ export class OverworldScene extends Phaser.Scene {
       return;
     }
     this.veil = null;
+    const { bannerAfterVeil } = this;
+    this.bannerAfterVeil = null;
+    if (bannerAfterVeil && bannerAfterVeil.id === this.renderedRegionId) this.showMapBanner(bannerAfterVeil);
     veil.el?.classList.add('fade-out');
     window.setTimeout(() => veil.el?.remove(), VEIL_FADE_MS);
     this.fpsCheck.start();
@@ -1100,6 +1264,10 @@ export class OverworldScene extends Phaser.Scene {
         this.spawnDoor(portal, cx, cy);
         continue;
       }
+      if (portal.stairs || portal.shortcut) {
+        this.spawnStairs(portal, cx, cy);
+        continue;
+      }
 
       const ring = this.add
         .circle(cx, cy, TILE_SIZE * 0.34, palette.portalBase, 0.7)
@@ -1146,7 +1314,7 @@ export class OverworldScene extends Phaser.Scene {
       const aboveTile = map.tiles[portal.y - 1]?.[portal.x];
       const belowTile = map.tiles[portal.y + 1]?.[portal.x];
       const placeBelow =
-        portal.y <= 1 || (aboveTile === 'wall' && belowTile !== undefined && belowTile !== 'wall');
+        portal.y <= 1 || (isRock(aboveTile) && belowTile !== undefined && !isRock(belowTile));
       const labelY = placeBelow ? cy + TILE_SIZE * 0.625 : cy - TILE_SIZE * 0.625;
       const labelX = Math.max(76, Math.min(mapPixelWidth - 76, cx));
 
@@ -1176,6 +1344,7 @@ export class OverworldScene extends Phaser.Scene {
     this.npcs.sync(this.room);
     this.patrols.sync(this.room.patrols ?? []);
     this.questThings.sync(this.room);
+    this.nodes.sync(this.room);
     this.updateCameraBounds();
     this.refreshDomLabels();
   }
@@ -1185,10 +1354,40 @@ export class OverworldScene extends Phaser.Scene {
     if (!overlay) return;
     const el = document.createElement('div');
     el.className = 'map-portal-label';
-    el.textContent = this.portalLabelText(portal);
+    this.portalLabels.push({ el, portal });
+    this.writePortalLabels();
     this.positionDomLabel(el, x, y);
     overlay.appendChild(el);
     this.domPortalEls.push(el);
+  }
+
+  private writePortalLabels(): void {
+    for (const { el, portal } of this.portalLabels) {
+      const text = this.portalLabelText(portal);
+      if (el.textContent !== text) el.textContent = text;
+      el.classList.toggle('locked', this.portalLock(portal) !== null);
+    }
+  }
+
+  /** Phase 35: stairs (drawn on the ground) with an arrow, and the stone that goes back to the entrance. */
+  private spawnStairs(portal: PortalDef, cx: number, cy: number): void {
+    if (portal.shortcut) {
+      const shadow = this.add.ellipse(cx, cy + TILE_SIZE * 0.32, TILE_SIZE * 0.6, TILE_SIZE * 0.2, 0x000000, 0.35).setDepth(4);
+      const stone = this.add.ellipse(cx, cy, TILE_SIZE * 0.5, TILE_SIZE * 0.72, 0x5b6472).setStrokeStyle(2, 0x2a2f38).setDepth(5);
+      const rune = this.add.star(cx, cy, 4, TILE_SIZE * 0.05, TILE_SIZE * 0.17, 0x7dd3fc).setDepth(6);
+      this.propObjects.push(shadow, stone, rune);
+      this.breathe(rune);
+    } else {
+      const arrow = this.add.triangle(cx, cy, 0, 12, 9, 0, 18, 12, 0xffd9a0, 0.95).setAngle(portal.stairs === 'down' ? 180 : 0).setDepth(5);
+      this.propObjects.push(arrow);
+      this.breathe(arrow);
+    }
+    this.addPortalLabel(portal, cx, cy + TILE_SIZE * (portal.stairs === 'down' ? 0.75 : -0.7));
+  }
+
+  private breathe(target: Phaser.GameObjects.Shape): void {
+    if (this.quality !== 'high' || this.reducedMotion()) return;
+    this.tweens.add({ targets: target, alpha: { from: 0.45, to: 1 }, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
   /** Phase 28: a door instead of a magic portal: warm light and an arrow, in front of the house. */
@@ -1798,7 +1997,7 @@ export class OverworldScene extends Phaser.Scene {
       bundle.container.setAlpha(player.connected ? 1 : 0.45);
       if (bundle.labelEl) {
         bundle.labelEl.textContent = player.connected ? player.name : `${player.name} (desc.)`;
-        const title = titleForLevel(player.level ?? 1);
+        const title = titleOf(player);
         if (title) {
           const titleEl = document.createElement('div');
           titleEl.className = 'player-title';
@@ -1832,6 +2031,7 @@ export class OverworldScene extends Phaser.Scene {
     if (playerId === this.myPlayerId) {
       this.npcs.setMe(bundle.tileX, bundle.tileY);
       this.questThings.setMe(bundle.tileX, bundle.tileY);
+      this.nodes.setMe(bundle.tileX, bundle.tileY);
       this.preloadNextMap(bundle.tileX, bundle.tileY);
     }
     bundle.container.setDepth(sortDepth(bundle.tileY, playerId === this.myPlayerId ? SORT_ORDER.me : SORT_ORDER.friend));

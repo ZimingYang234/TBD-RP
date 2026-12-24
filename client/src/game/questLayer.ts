@@ -1,7 +1,7 @@
 // Phase 32: things of the side quests on the map: what a villager lost, and the collectibles (only when I am close).
 import Phaser from 'phaser';
 import { ART_SIZE, COLLECTIBLE_SIGHT, TILE_SIZE, itemArt, sideThing, type PublicRoomState, type SideSpot, type SideThing } from '@tbd/shared';
-import { artUrl, hasArt } from '../ui/art';
+import { withTexture } from './pictures';
 import { SORT_ORDER, sortDepth } from './decorLayer';
 
 /** Size of the picture in squares. */
@@ -69,26 +69,11 @@ export class QuestLayer {
 
   /** The PNG takes the place of the emoji when there is one. */
   private loadPicture(thing: SideThing, body: Phaser.GameObjects.Container): void {
-    const art = itemArt(thing.art);
-    if (!hasArt(art)) return;
-    const key = `quest-${art.id}`;
-    const show = (): void => {
+    withTexture(this.scene, itemArt(thing.art), (key) => {
       if (!body.active) return;
       body.removeAll(true);
       body.add(this.scene.add.image(0, TILE_SIZE * 0.4, key).setOrigin(0.5, 1).setScale((TILE_SIZE * THING_SIZE) / ART_SIZE));
-    };
-    if (this.scene.textures.exists(key)) {
-      show();
-      return;
-    }
-    const img = new Image();
-    img.onload = () => {
-      // The game may have been closed while the picture was loading
-      if (!this.scene.textures || !img.naturalWidth) return;
-      if (!this.scene.textures.exists(key)) this.scene.textures.addImage(key, img);
-      show();
-    };
-    img.src = artUrl(art.type, art.id);
+    });
   }
 
   private remove(t: Thing): void {

@@ -1,5 +1,6 @@
 // Phase 31: the main story. New chapters and steps are only data in this file.
-import { AREA_KEYS, BOSS_KEY_BY_REGION, DISABLED_REGIONS, REGION_INFO } from './constants.js';
+import { enemyArt } from './art.js';
+import { AREA_KEYS, BOSS_KEY_BY_REGION, DISABLED_REGIONS, DUNGEON_FLOORS, REGION_INFO } from './constants.js';
 import type { DialogueLine, MapNpcDef, PublicRoomState } from './types.js';
 
 export type StoryObjective =
@@ -12,6 +13,8 @@ export type StoryObjective =
   /** Find every piece of a hub's key. */
   | { type: 'keys'; hub: string }
   | { type: 'boss'; hub: string; map: string }
+  /** Phase 36: open the stairs down of a floor (its captain or its switches). */
+  | { type: 'stairs'; map: string }
   /** Somebody of the group carries this item. */
   | { type: 'item'; item: string; map: string }
   /** Find a secret spot (its id in the map editor). */
@@ -51,6 +54,11 @@ export const STORY_ITEMS: Record<string, { name: string; emoji: string; text: st
     emoji: '🔏',
     text: 'Un sello de hierro negro con un roble partido. Lo llevaba Gruk.',
   },
+  escama_del_dragon: {
+    name: 'Escama del Dragón',
+    emoji: '🐲',
+    text: 'El segundo sello del roble viejo. Está caliente y late como un corazón.',
+  },
 };
 
 /** Villagers the story needs. The map file decides how they are; this one is used when they are not in it. */
@@ -58,12 +66,25 @@ export const STORY_NPCS: Record<string, Array<MapNpcDef & { lines: DialogueLine[
   valderroble: [
     { id: 'anciano', name: 'Anciano Bartolomé', pic: 'anciano', emoji: '👴', x: 44, y: 26, lines: [{ text: 'Bienvenidos a Valderroble.' }] },
   ],
+  'solceniza-3': [
+    {
+      id: 'garrick',
+      name: 'Garrick',
+      pic: 'garrick',
+      emoji: '🪖',
+      x: 40,
+      y: 29,
+      lines: [{ text: 'Cuarenta años con esta armadura. Ya no brilla, pero aún para una brasa.' }, { text: '¿Aldric? Era el mejor de nosotros.' }],
+    },
+  ],
 };
 
 const elder = (text: string): DialogueLine => ({ speaker: 'Anciano Bartolomé', emoji: '👴', art: { type: 'npcs', id: 'anciano' }, text });
 const foreman = (text: string): DialogueLine => ({ speaker: 'Capataz Trasgo', emoji: '👺', art: { type: 'enemies', id: 'capataz_trasgo' }, text });
 const gruk = (text: string): DialogueLine => ({ speaker: 'Rey Trasgo Gruk', emoji: '👑', art: { type: 'bosses', id: 'rey_trasgo_gruk' }, text });
 const aldric = (text: string): DialogueLine => ({ speaker: 'Caballero Negro', emoji: '🗡️', art: { type: 'npcs', id: 'sir_aldric' }, text });
+const garrick = (text: string): DialogueLine => ({ speaker: 'Garrick', emoji: '🪖', art: { type: 'npcs', id: 'garrick' }, text });
+const dragon = (text: string): DialogueLine => ({ speaker: 'Dragón de Ceniza', emoji: '🐉', art: enemyArt('Dragón de Ceniza'), text });
 const tell = (emoji: string, text: string): DialogueLine => ({ emoji, text });
 
 export const STORY: StoryChapter[] = [
@@ -146,9 +167,8 @@ export const STORY: StoryChapter[] = [
           elder('Nuestra gente ha vuelto a casa. No sé cómo... Espera. Ese sello...'),
           elder('Conozco ese roble. Era el escudo de Sir Aldric, el campeón de Valderroble.'),
           elder('Hace veinte años juró proteger lo que duerme bajo el roble. Una noche se marchó, y lo dimos por muerto.'),
-          aldric('No morí, viejo. Abrí los ojos.'),
-          aldric('Gruk era solo el primero. Volveré a por lo que hay bajo ese árbol, con todos los ejércitos del mundo.'),
-          elder('La voz sale del sello... Partió hacia Solceniza, a las forjas. Hay que seguirlo.'),
+          elder('Y hoy vuelve de negro, a por ese mismo sello. Os ha avisado para que no lo sigáis: por algo será.'),
+          elder('Partió hacia Solceniza, a las forjas. Hay que seguirlo.'),
         ],
       },
       {
@@ -156,6 +176,123 @@ export const STORY: StoryChapter[] = [
         text: 'Sigue a Sir Aldric hasta Solceniza',
         objective: { type: 'reach', map: 'solceniza' },
         guide: 'Aldric fue hacia Solceniza. En cuanto se abra el camino, seguidlo. Hasta entonces, descansad.',
+      },
+    ],
+  },
+  {
+    id: 'cap2',
+    number: 2,
+    title: 'Ceniza y Traición',
+    teaser: 'Bajo las dunas arde un pueblo entero. Alguien le echó la culpa a un héroe.',
+    guide: 'garrick',
+    intro: [
+      tell('🌋', 'Las escaleras de Solceniza bajan hacia un calor que muerde la piel.'),
+      tell('🔥', 'Aquí hubo un pueblo. Quedan puertas quemadas, forjas frías y soldados que aún arden.'),
+      tell('👣', 'Hay huellas de botas negras en la ceniza. Aldric ha pasado por aquí.'),
+      tell('🦂', 'La escalera del primer piso está cerrada. Su llave la guarda el Rey Escorpión.'),
+    ],
+    steps: [
+      {
+        id: 'cap2-piso1',
+        text: 'Consigue la Llave del Piso 1: vence al Rey Escorpión',
+        objective: { type: 'stairs', map: 'solceniza' },
+        guide: 'El Rey Escorpión guarda la llave del primer piso. Rompedle la coraza antes de que pique.',
+        reward: { gold: 80, item: 'agua_fresca' },
+        scene: [
+          tell('🦂', 'El Rey Escorpión cae. La llave estaba clavada en su espalda, como si alguien la hubiera escondido ahí.'),
+          tell('👑', 'En la llave hay un sello: una corona. La corona del rey Alberico.'),
+        ],
+      },
+      {
+        id: 'cap2-piso2',
+        text: 'Activa los interruptores del Piso 2',
+        objective: { type: 'stairs', map: 'solceniza-2' },
+        guide: 'En el segundo piso no hay llave: hay que activar todos los interruptores.',
+        reward: { gold: 60 },
+        scene: [
+          tell('🕹️', 'El mecanismo gira y las escaleras se abren. Desde abajo llega olor a sopa.'),
+          tell('🏕️', 'Ahí abajo todavía vive alguien.'),
+        ],
+      },
+      {
+        id: 'cap2-garrick',
+        text: 'Encuentra el campamento del Piso 3 y habla con Garrick',
+        objective: { type: 'talk', npc: 'garrick', map: 'solceniza-3' },
+        guide: 'Pasad, pasad. Aquí la roca está fría.',
+        reward: { gold: 60, item: 'agua_fresca' },
+        scene: [
+          garrick('Alto... No sois soldados del rey. Bien. Sentaos junto al agua.'),
+          garrick('Me llamo Garrick. Serví en el ejército. Hace mucho.'),
+          tell('🔏', 'Le enseñáis el sello de hierro negro. Garrick se queda mirando el roble partido.'),
+          garrick('Aldric... Era el mejor de nosotros.'),
+          tell('🤐', 'Le preguntáis qué pasó aquí. Garrick baja la mirada y no dice nada más.'),
+        ],
+      },
+      {
+        id: 'cap2-piso3',
+        text: 'Consigue la Llave del Piso 3: vence al Capitán Brand',
+        objective: { type: 'stairs', map: 'solceniza-3' },
+        guide: 'Brand era mi capitán, y amigo de Aldric. Ahora solo es fuego. Dadle descanso.',
+        reward: { gold: 90 },
+        scene: [
+          tell('🔥', 'La armadura de Brand se apaga. Por fin puede descansar.'),
+          tell('📜', 'Entre sus manos queda una orden quemada. Solo se lee: «...que no quede nadie. Y que parezca obra de Aldric».'),
+        ],
+      },
+      {
+        id: 'cap2-piso4',
+        text: 'Activa los interruptores del Piso 4',
+        objective: { type: 'stairs', map: 'solceniza-4' },
+        guide: 'Más abajo hay otros interruptores. Llevad agua: ahí el calor no perdona.',
+        reward: { gold: 70, item: 'agua_fresca' },
+        scene: [tell('🐉', 'Las escaleras se abren y el suelo tiembla. Algo muy grande respira debajo.')],
+      },
+      {
+        id: 'cap2-piso5',
+        text: 'Consigue la Llave del Piso 5: vence a la Matriarca Salamandra',
+        objective: { type: 'stairs', map: 'solceniza-5' },
+        guide: 'La Matriarca llama al fuego cada ronda. Si os marca, defendeos.',
+        reward: { gold: 100 },
+        scene: [
+          tell('🦎', 'La Matriarca cae y sus crías huyen hacia la oscuridad.'),
+          tell('🐉', 'Solo queda una puerta. Detrás no hay ruido de guerra, solo una respiración cansada.'),
+        ],
+      },
+      {
+        id: 'cap2-camara',
+        text: 'Entra en la Cámara del Dragón',
+        objective: { type: 'reach', map: 'solceniza-dragon' },
+        guide: 'El dragón está debajo del quinto piso. No creáis todo lo que cuentan de él.',
+        scene: [
+          dragon('Más pasos. Más espadas. ¿También a vosotros os manda el rey?'),
+          dragon('Hace años vino otro, con un ejército detrás. Sir Aldric. Me venció.'),
+          dragon('Tenía la espada en mi garganta cuando vio lo que guardo: uno de los sellos del roble viejo.'),
+          dragon('Y bajó la espada. Fue el único hombre que me perdonó la vida.'),
+          dragon('No os daré el sello por las buenas. Demostrad que podéis protegerlo.'),
+        ],
+      },
+      {
+        id: 'cap2-dragon',
+        text: 'Vence al Dragón de Ceniza',
+        objective: { type: 'boss', hub: 'solceniza', map: 'solceniza-dragon' },
+        guide: 'Primero sus alas, luego el suelo, luego el calor. El dragón pelea en tres tiempos.',
+        reward: { gold: 200, item: 'elixir' },
+        gives: 'escama_del_dragon',
+        scene: [
+          dragon('Basta. Peleáis como él. Merecéis saber la verdad.'),
+          dragon('El rey Alberico quería el poder del sello y ordenó matarme. Aldric se negó.'),
+          dragon('Esa misma noche los hombres del rey quemaron el pueblo de Solceniza. Y culparon a Aldric.'),
+          dragon('Le quitaron el título y lo echaron del reino. Vosotros lo llamáis Caballero Negro.'),
+          dragon('Ahora quiere los sellos para vengarse de la corona... y yo ya no tengo fuerzas para detenerle.'),
+          tell('🐲', 'El dragón se arranca una escama. Está caliente y late como un corazón.'),
+          dragon('Este es el segundo sello. El siguiente duerme en el Pantano de Bruma. Llegad antes que él.'),
+        ],
+      },
+      {
+        id: 'cap2-pantano',
+        text: 'Busca el siguiente sello en el Pantano de Bruma',
+        objective: { type: 'reach', map: 'pantano-bruma' },
+        guide: 'Así que el dragón os lo ha contado. Debí decirlo yo hace años... Id al Pantano en cuanto se abra el camino.',
       },
     ],
   },
@@ -172,6 +309,8 @@ export interface StoryState {
   done: string[];
   /** Fights won for the current step (objective "fight"). */
   fights: number;
+  /** Phase 45: cutscenes already played (ids of CUTSCENES). */
+  seen?: string[];
 }
 
 export interface StoryNow {
@@ -221,6 +360,8 @@ export interface StoryFacts {
   story: StoryState;
   keyPieces: string[];
   bossKeys: string[];
+  /** Floors with their stairs open, and the dragon's chamber once it is beaten. */
+  openStairs: string[];
   secretSpotsFound: string[];
   visitedRegions: string[];
   hasItem: (itemId: string) => boolean;
@@ -239,7 +380,13 @@ export function storyStepDone(step: StoryStep, f: StoryFacts): boolean {
     case 'keys':
       return AREA_KEYS[o.hub].pieces.every((p) => f.keyPieces.includes(p.id));
     case 'boss':
-      return f.bossKeys.includes(BOSS_KEY_BY_REGION[o.hub]?.id ?? '');
+      // The dungeon is newer than some saves that already have its key
+      return DUNGEON_FLOORS[o.map] ? f.openStairs.includes(o.map) : f.bossKeys.includes(BOSS_KEY_BY_REGION[o.hub]?.id ?? '');
+    case 'stairs': {
+      // A floor with no switches has no stairs to open: being further down is enough
+      const floors = Object.keys(DUNGEON_FLOORS);
+      return f.openStairs.includes(o.map) || floors.slice(floors.indexOf(o.map) + 1).some((id) => f.visitedRegions.includes(id));
+    }
     case 'item':
       return f.hasItem(o.item);
     case 'secret':
@@ -265,5 +412,44 @@ export function markedNpcs(room: StoryRoom & { regionId: string }): string[] {
 export type StoryBeat =
   | { kind: 'chapter'; number: number; title: string; teaser: string }
   | { kind: 'scene'; lines: DialogueLine[] }
+  /** Phase 45: a scene played on the map (id of CUTSCENES). */
+  | { kind: 'cutscene'; id: string }
   /** What each player got (playerId -> text). `side`: not a step of the main story. */
   | { kind: 'done'; text: string; gains: Record<string, string>; side?: boolean };
+
+/** Phase 45: somebody walks in, talks and vanishes in black smoke, while the group stands still. */
+export interface Cutscene {
+  id: string;
+  /** It plays while this is the current step of the story, once per room. */
+  step: string;
+  map: string;
+  /** Squares where a player starts it. */
+  zone: { x: number; y: number; w: number; h: number };
+  actor: { pic: string; name: string; from: { x: number; y: number }; to: { x: number; y: number } };
+  lines: DialogueLine[];
+  /** Said when the actor is gone. */
+  after: DialogueLine[];
+}
+
+export const CUTSCENES: Cutscene[] = [
+  {
+    id: 'aldric-aldea',
+    step: 'cap1-sello',
+    map: 'valderroble',
+    zone: { x: 30, y: 23, w: 21, h: 14 },
+    actor: { pic: 'sir_aldric', name: 'Caballero Negro', from: { x: 40, y: 13 }, to: { x: 40, y: 21 } },
+    lines: [
+      aldric('Así que habéis acabado con Gruk. Agradecedle sus servicios: ya no los necesito.'),
+      aldric('Ese sello que lleváis es mío. El del roble viejo también. Me pertenece por derecho.'),
+      aldric('Me voy a Solceniza, a por el segundo. No me sigáis.'),
+      aldric('Quien me siga arderá con ella.'),
+    ],
+    after: [elder('Ese emblema... era nuestro campeón.')],
+  },
+];
+
+/** Phase 35: the first chapter is finished but for its last step, the trip to Solceniza: the way there opens. */
+export function chapter1Done(room: { story?: Pick<StoryState, 'done'> }): boolean {
+  const done = room.story?.done ?? [];
+  return STORY[0].steps.every((s) => s.objective.type === 'reach' || done.includes(s.id));
+}
