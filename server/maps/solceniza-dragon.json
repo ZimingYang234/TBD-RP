@@ -1,0 +1,144 @@
+{
+ "rows": [
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+  "rrrrvvgvvvvvrrggvraaaaraargrvvrvvgvrrrrr",
+  "rrrrvjjjjvvvggvgjjjjjjjjjgvggvvjjjjrrrrr",
+  "rrrrgjvjjvvvvgggjjjjjjjjjgggvvvjjvjgrrrr",
+  "rrrrrjjjjvvvvvgvvvvvaaavavgvvvvjjjjvrrrr",
+  "rrrravgvvvrvvvvvvvvvaaaavvvvvvvvvgvarrrr",
+  "rrrravaarrrvvvvvvvvvvvvvvvvvvrrrvvvvrrrr",
+  "rrrravaaarrvvvvvvvvvvvvvvvvvvrrraavrrrrr",
+  "rrrrrvaaavraaavvvvvvvvvvvvvvvvraaavrrrrr",
+  "rrrravvvvvvaaavvvvvvvvvvvvvvvvvavavvrrrr",
+  "rrrrvvvvvvvaaavvvvvvvvvvvvvvvvvvvvvrrrrr",
+  "rrrrvvvvvvvvvvvvvvvvvvvvavvvvvvvvvvrrrrr",
+  "rrrrvvvvvvvvvvvvvvvvvvvaaavvvvvvvvvvrrrr",
+  "rrrrrvvvvvvvvvvvvvvvvvvaaavvvvvvvvvvrrrr",
+  "rrrrvvvvvvvvvvvvvvvvvvvvvvaaavvvvvvrrrrr",
+  "rrrrvvvvvvvvvvvvvvvvvvvvvaaaavvvvvvvrrrr",
+  "rrrrvvvvvvvvvvvvvvvvvvvvvvvaaavaaavvrrrr",
+  "rrrrvvvvvvrvvvvvvvvvvvvvvaaaaavaavvrrrrr",
+  "rrrrrvvvrrrvvvvvvvvvvvvvvaaaaarravvvrrrr",
+  "rrrrvjjjvrrvvvvvvvvvvavavvvvvrrrjjjvrrrr",
+  "rrrrvjjjvvvvvvvvvvvvvavavvvvvvvvjjjvrrrr",
+  "rrrrgjvjgvvvvvvvvvvvvavvvvvvvvvgjvjgrrrr",
+  "rrrrvjjjvvvvvvvvvvvvvvvvvvvvvvvvjjjrrrrr",
+  "rrrrvvgrvvvvvvraavrvvvvrrvvvrvvvvrvrrrrr",
+  "rrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrvPvrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrvvvrrrrrrrrrrrrrrrrrr",
+  "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+ ],
+ "spawn": {
+  "x": 20,
+  "y": 25
+ },
+ "portals": [
+  {
+   "x": 20,
+   "y": 27,
+   "label": "Piso 5",
+   "targetRegionId": "solceniza-5",
+   "targetX": 52,
+   "targetY": 35,
+   "stairs": "up"
+  }
+ ],
+ "chests": [],
+ "triggers": [
+  {
+   "id": "escena-dragon",
+   "x": 20,
+   "y": 22,
+   "visible": "none",
+   "once": true,
+   "actions": [
+    {
+     "type": "text",
+     "lines": [
+      {
+       "text": "El calor es insoportable. Sobre un montón de oro y huesos, un dragón abre un ojo.",
+       "emoji": "🐉"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "decor": [
+  {
+   "id": "campfire",
+   "x": 6,
+   "y": 5
+  },
+  {
+   "id": "campfire",
+   "x": 33,
+   "y": 5
+  },
+  {
+   "id": "campfire",
+   "x": 6,
+   "y": 23
+  },
+  {
+   "id": "campfire",
+   "x": 33,
+   "y": 23
+  },
+  {
+   "id": "campfire",
+   "x": 14,
+   "y": 4
+  },
+  {
+   "id": "campfire",
+   "x": 26,
+   "y": 4
+  },
+  {
+   "id": "skull_pole",
+   "x": 8,
+   "y": 14
+  },
+  {
+   "id": "bone_pile",
+   "x": 31,
+   "y": 14
+  },
+  {
+   "id": "bone_pile",
+   "x": 12,
+   "y": 23
+  },
+  {
+   "id": "bone_pile",
+   "x": 28,
+   "y": 23
+  },
+  {
+   "id": "skull_pole",
+   "x": 15,
+   "y": 10
+  },
+  {
+   "id": "skull_pole",
+   "x": 25,
+   "y": 10
+  },
+  {
+   "id": "skull_pole",
+   "x": 17,
+   "y": 16
+  },
+  {
+   "id": "bone_pile",
+   "x": 23,
+   "y": 16
+  }
+ ],
+ "npcs": [],
+ "patrols": []
+}
