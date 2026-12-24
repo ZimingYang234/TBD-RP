@@ -108,12 +108,6 @@ export const MINIGAME_COOLDOWN_MS = 20_000;
 export const MINIGAMES_ENABLED = false;
 /** Worlds turned off while they are reworked like Valderroble. Saves inside them go back to the Aldea. */
 export const DISABLED_REGIONS: ReadonlySet<string> = new Set([
-  'solceniza',
-  'solceniza-2',
-  'solceniza-3',
-  'solceniza-4',
-  'solceniza-5',
-  'solceniza-dragon',
   'ventisca',
   'plano-astral',
   'pantano-bruma',
