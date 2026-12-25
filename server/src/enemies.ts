@@ -11,6 +11,7 @@ import {
   BOSS_TELL_BY_REGION,
   AREA_CAPTAINS,
   GRUK_ADD,
+  GRUK_PARTY_FACTOR,
   DUAL_EFFECT_TIER,
   ELITE_CHANCE_BY_TIER,
   ELITE_DOUBLE_TRAIT_TIER,
@@ -266,14 +267,15 @@ export function spawnBossForRegion(regionId: string, partySize: number, world: W
   const tpl = REGION_BOSSES[regionId] ?? REGION_BOSSES.valderroble;
   const key = REGION_BOSSES[regionId] ? regionId : 'valderroble';
   const mults = worldTierMults(world.tier);
+  const party = (by: 'hp' | 'dmg'): number => (key === 'valderroble' ? partyFactor(GRUK_PARTY_FACTOR[by], partySize) : 1);
   const boss = makeBoss(
     tpl.name,
     tpl.initiativeMod,
     partySize,
     world.level,
-    mults.bossHp * (BOSS_HP_MULT_BY_REGION[key] ?? 1),
+    mults.bossHp * (BOSS_HP_MULT_BY_REGION[key] ?? 1) * party('hp'),
     BOSS_MECHANIC_BY_REGION[key],
-    mults.bossDmg * (BOSS_DMG_MULT_BY_REGION[key] ?? 1),
+    mults.bossDmg * (BOSS_DMG_MULT_BY_REGION[key] ?? 1) * party('dmg'),
     HEAVY_EVERY_BY_TIER[tierIdx(world.tier)]
   );
   // Phase 13: Gruk blows his horn

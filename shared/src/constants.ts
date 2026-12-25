@@ -1870,6 +1870,8 @@ export const REGION_BOSSES: Record<string, EnemyTemplateDef> = {
 export const BOSS_HP_MULT_BY_REGION: Record<string, number> = { valderroble: 1.25, solceniza: 1.3 };
 /** Phase 46: the same for its damage. A normal hit of Gruk is like a heavy one of his goblins. */
 export const BOSS_DMG_MULT_BY_REGION: Record<string, number> = { valderroble: 1.6, solceniza: 1.4 };
+/** Gruk by players in the fight, on top of the factors of every boss: two players could almost never beat him. */
+export const GRUK_PARTY_FACTOR = { hp: [1, 0.9, 1, 1], dmg: [1, 0.7, 1, 1] };
 /** Phase 13: hubs whose boss lives in one area (the boss tile and the Jefe button only work there). */
 export const BOSS_AREA_BY_HUB: Record<string, string> = { valderroble: 'valderroble-campamento', solceniza: 'solceniza-dragon' };
 
