@@ -13,6 +13,7 @@ import {
   BOSS_COOLDOWN_MS,
   BOSS_DMG_MULT_BY_REGION,
   BOSS_HP_MULT_BY_REGION,
+  GRUK_PARTY_FACTOR,
   CAPTAIN_DMG_MULT,
   BOSS_DMG_PARTY_FACTOR,
   BOSS_HP_PARTY_FACTOR,
@@ -331,9 +332,10 @@ function fightChips(rid: string, kind: Pick<EnemyTemplateDef, 'role' | 'hp' | 'd
     const x = level - 1;
     const def = Math.round(damageReduction(Math.round(enemyDefense(level) * (kind === 'boss' ? 1 : kind.def ?? 1))) * 100);
     if (kind === 'boss') {
+      const gruk = rid === 'valderroble';
       return {
-        hp: Math.round(bossHp(x, 1) * BOSS_HP_PARTY_FACTOR[0] * mults.bossHp * (BOSS_HP_MULT_BY_REGION[rid] ?? 1)),
-        dmg: Math.round(bossDmg(x) * BOSS_DMG_PARTY_FACTOR[0] * mults.bossDmg * (BOSS_DMG_MULT_BY_REGION[rid] ?? 1)),
+        hp: Math.round(bossHp(x, 1) * BOSS_HP_PARTY_FACTOR[0] * mults.bossHp * (BOSS_HP_MULT_BY_REGION[rid] ?? 1) * (gruk ? GRUK_PARTY_FACTOR.hp[0] : 1)),
+        dmg: Math.round(bossDmg(x) * BOSS_DMG_PARTY_FACTOR[0] * mults.bossDmg * (BOSS_DMG_MULT_BY_REGION[rid] ?? 1) * (gruk ? GRUK_PARTY_FACTOR.dmg[0] : 1)),
         def,
       };
     }
