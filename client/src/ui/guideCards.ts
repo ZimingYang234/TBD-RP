@@ -11,7 +11,9 @@ import {
   ATTACK_MISS_PCT,
   BOSS_AREA_BY_HUB,
   BOSS_COOLDOWN_MS,
+  BOSS_DMG_MULT_BY_REGION,
   BOSS_HP_MULT_BY_REGION,
+  CAPTAIN_DMG_MULT,
   BOSS_DMG_PARTY_FACTOR,
   BOSS_HP_PARTY_FACTOR,
   BOSS_MECHANICS,
@@ -175,6 +177,7 @@ import {
   respecCost,
   sellPrice,
   skillArt,
+  rechargeText,
   skillText,
   slotCost,
   traitArt,
@@ -195,7 +198,7 @@ import {
 } from '@tbd/shared';
 import { artHtml, itemHtml, skillHtml, statusHtml } from './art';
 import { escapeHtml } from './itemText';
-import { statBarsHtml } from './statBars';
+import { STAT_INFO, barHtml, statBarsHtml } from './statBars';
 
 export type CardType = 'reglas' | 'enemigos' | 'jefes' | 'objetos' | 'habilidades' | 'estados' | 'razas' | 'mapas';
 
@@ -235,7 +238,7 @@ export interface GuideCard {
   /** Detail: at most MAX_LINES short lines. */
   lines: string[];
   chips: GuideChip[];
-  /** Phase 40: stat bars of a piece of equipment (HTML). */
+  /** Phase 40: stat bars of a piece of equipment. Phase 46: profile of an enemy (HTML). */
   bars?: string;
   /** Ids of related cards. */
   links: string[];
@@ -291,6 +294,7 @@ const STATUS_SOURCE: Record<StatusKind, string> = {
   regen: 'Un Rescate y talentos de curación.',
   chilled: 'Hacha de Hielo.',
   cursed: 'Enemigos de élite malditos.',
+  sentenced: 'Sentencia, el Legendario de Sombra del Pícaro.',
 };
 
 const pct = (n: number): string => `${Math.round(n * 1000) / 10}%`;
@@ -298,6 +302,8 @@ const minutes = (ms: number): string => `${Math.round(ms / 60_000)} min`;
 const seconds = (ms: number): string => `${Math.round(ms / 1000)} s`;
 const chip = (icon: string, text: string | number, title: string): GuideChip => ({ icon, text: String(text), title });
 const range = (a: string | number, b: string | number): string => (a === b ? String(a) : `${String(a).replace(/%$/, '')}-${b}`);
+/** Phase 46: a full bar of the profile of an enemy. */
+const PROFILE_BAR_MAX = 1.6;
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 const mapName = (rid: string): string => REGION_INFO[rid]?.short ?? rid;
 
@@ -317,24 +323,24 @@ export const GUIDE_WORLDS: Array<{ id: string; label: string }> = GUIDE_REGION_O
 ).map((rid) => ({ id: rid, label: mapName(rid) }));
 
 /** Life, damage and defense in a world (its lowest and highest level, one player). */
-function fightChips(rid: string, kind: { role: keyof typeof ENEMY_ROLES; hpMult?: number } | 'boss'): GuideChip[] {
+function fightChips(rid: string, kind: Pick<EnemyTemplateDef, 'role' | 'hp' | 'dmg' | 'def'> | 'boss'): GuideChip[] {
   const lv = WORLD_LEVELS[rid] ?? WORLD_LEVELS[rootWorld(rid)];
   if (!lv) return [];
   const mults = worldTierMults(lv.tier);
   const at = (level: number): { hp: number; dmg: number; def: number } => {
     const x = level - 1;
-    const def = Math.round(damageReduction(enemyDefense(level)) * 100);
+    const def = Math.round(damageReduction(Math.round(enemyDefense(level) * (kind === 'boss' ? 1 : kind.def ?? 1))) * 100);
     if (kind === 'boss') {
       return {
         hp: Math.round(bossHp(x, 1) * BOSS_HP_PARTY_FACTOR[0] * mults.bossHp * (BOSS_HP_MULT_BY_REGION[rid] ?? 1)),
-        dmg: Math.round(bossDmg(x) * BOSS_DMG_PARTY_FACTOR[0] * mults.bossDmg),
+        dmg: Math.round(bossDmg(x) * BOSS_DMG_PARTY_FACTOR[0] * mults.bossDmg * (BOSS_DMG_MULT_BY_REGION[rid] ?? 1)),
         def,
       };
     }
     const role = ENEMY_ROLES[kind.role];
     return {
-      hp: Math.round(normalEnemyHp(x) * role.hp * mults.hp * NORMAL_HP_PARTY_FACTOR[0] * (kind.hpMult ?? 1)),
-      dmg: Math.round(normalEnemyDmg(x) * role.dmg * mults.dmg * NORMAL_DMG_PARTY_FACTOR[0]),
+      hp: Math.round(normalEnemyHp(x) * role.hp * mults.hp * NORMAL_HP_PARTY_FACTOR[0] * (kind.hp ?? 1)),
+      dmg: Math.round(normalEnemyDmg(x) * role.dmg * mults.dmg * NORMAL_DMG_PARTY_FACTOR[0] * (kind.dmg ?? 1)),
       def,
     };
   };
@@ -346,6 +352,15 @@ function fightChips(rid: string, kind: { role: keyof typeof ENEMY_ROLES; hpMult?
     chip('🛡️', `${range(a.def, b.def)}%`, 'Daño que reduce su Defensa'),
     chip('📈', `Nv. ${range(lv.minLv, lv.maxLv)}`, 'Nivel'),
   ];
+}
+
+/** Phase 46: what an enemy is like, next to the average one of its level. */
+function profileBarsHtml(e: EnemyTemplateDef): string {
+  const role = ENEMY_ROLES[e.role];
+  const row = (key: 'hp' | 'power' | 'def', label: string, n: number, [low, mid, high]: string[]): string =>
+    barHtml({ ...STAT_INFO[key], label, text: n < 0.85 ? low : n >= 1.15 ? high : mid, fill: n / PROFILE_BAR_MAX });
+  const she = ['Baja', 'Media', 'Alta'];
+  return `<div class="stat-bars">${row('hp', 'Vida', role.hp * (e.hp ?? 1), she)}${row('power', 'Daño', role.dmg * (e.dmg ?? 1), ['Bajo', 'Medio', 'Alto'])}${row('def', 'Defensa', e.def ?? 1, she)}</div>`;
 }
 
 export function buildGuideCards(room: PublicRoomState | null, myId: string | null): GuideCard[] {
@@ -414,10 +429,11 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
         ...(tell ? [`${tell.icon} ${tell.warn}. Qué hacer: ${tell.counter}.`] : []),
         `💢 ${heavy}.`,
         ...(e.hitWeak ? ['💔 Cada golpe suyo deja Débil a quien no use Defender.'] : []),
-        ...(e.miniBossHp ? ['🛡️ Mini-jefe: mucha más vida y mejor botín. Aparece poco.'] : []),
+        ...(e.miniBoss ? ['🛡️ Mini-jefe: mucha más vida y mejor botín. Aparece poco.'] : []),
         ...(maps.length > 0 ? [`📍 ${maps.map(mapName).join(', ')}.`] : []),
       ],
-      chips: [...fightChips(home, { role: e.role }), chip('🎭', ROLE_LABEL[e.role], 'Tipo')],
+      chips: [...fightChips(home, e), chip('🎭', ROLE_LABEL[e.role], 'Tipo')],
+      bars: profileBarsHtml(e),
     });
   }
   for (const [areaId, cap] of Object.entries(AREA_CAPTAINS)) {
@@ -443,7 +459,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
         `💢 ${ENEMY_SPECIAL_LABELS[cap.special]}.`,
         `🎁 ${cap.piece ? 'Un fragmento de la llave' : 'La Llave del piso, que abre la bajada,'} y un objeto raro para cada uno.`,
       ],
-      chips: [...fightChips(areaId, { role: cap.role, hpMult: cap.hpMult }), chip('🎭', ROLE_LABEL[cap.role], 'Tipo')],
+      chips: [...fightChips(areaId, { role: cap.role, hp: cap.hpMult, dmg: CAPTAIN_DMG_MULT }), chip('🎭', ROLE_LABEL[cap.role], 'Tipo')],
       links: [`map:${areaId}`],
     });
   }
@@ -471,7 +487,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
         `💢 ${ENEMY_SPECIAL_LABELS[h.special]}.`,
         '🎁 Un pergamino de habilidad y oro para cada uno, una sola vez.',
       ],
-      chips: [...fightChips(h.map, { role: h.role, hpMult: h.hpMult }), chip('🎭', ROLE_LABEL[h.role], 'Tipo')],
+      chips: [...fightChips(h.map, { role: h.role, hp: h.hpMult, dmg: h.dmgMult }), chip('🎭', ROLE_LABEL[h.role], 'Tipo')],
       links: [`map:${h.map}`],
     });
   }
@@ -677,7 +693,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       ],
       chips: [
         ...nums.flatMap(([icon, text, title]) => (text ? [chip(icon, text, title)] : [])),
-        turns(s.cooldown),
+        s.once ? chip('⏳', rechargeText(s), 'Recarga') : turns(s.cooldown),
         ...(s.subclass ? [chip('🌿', TREE_PATHS[s.subclass]?.[s.path] ?? '', 'Camino')] : []),
       ],
     };

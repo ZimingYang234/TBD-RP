@@ -1105,6 +1105,9 @@ export const STATUS_TUNING = {
   /** Descarga Certera. */
   pierceStunChance: 0.25,
   pierceStunChanceBoss: 0.1,
+  /** Phase 46 Sentencia: rounds after the one it was used in, and what the big ones lose of their max HP (the others die). */
+  sentenceRounds: 4,
+  sentenceHardHp: 0.5,
   /** Rescate: the ally comes back with Regeneración. */
   rescueRegenTurns: 2,
 };
@@ -1122,6 +1125,7 @@ export const STATUS_DEFS: Record<StatusKind, StatusDef> = {
   regen: { id: 'regen', name: 'Regeneración', emoji: '💚', color: '#4be08a', text: `Recupera un ${sPct(STATUS_TUNING.regenHp.normal)} de vida al empezar su turno.`, maxTurns: 3, counts: 'start', strength: 3 },
   chilled: { id: 'chilled', name: 'Helado', emoji: '🧊', color: '#b9ecff', text: 'Su próximo golpe hace -30%.', maxTurns: 3, counts: 'start', strength: 2 },
   cursed: { id: 'cursed', name: 'Maldito', emoji: '💜', color: '#b05cff', text: 'Recibe la mitad de curación.', maxTurns: 3, counts: 'start', strength: 1 },
+  sentenced: { id: 'sentenced', name: 'Sentenciado', emoji: '💀', color: '#e0486b', text: `Cuando la cuenta llega a 0 cae. Los jefes, capitanes, cazas y mini-jefes pierden el ${sPct(STATUS_TUNING.sentenceHardHp)} de su vida.`, maxTurns: STATUS_TUNING.sentenceRounds, counts: 'round', strength: 12 },
 };
 /** Statuses that make the owner lose the next turn. */
 export function losesTurn(statuses: CombatStatus[] | undefined): StatusKind | null {
@@ -1134,8 +1138,10 @@ export function losesTurn(statuses: CombatStatus[] | undefined): StatusKind | nu
 export function enemyDefense(level: number): number {
   return Math.round(10 + 0.6 * level);
 }
+/** Phase 46: normal fights of 4-5 rounds (npm run sim). */
+export const NORMAL_FIGHT_LENGTH = 1.5;
 export function normalEnemyHp(x: number): number {
-  return 42 + 6.8 * x + 0.023 * x * x;
+  return (42 + 6.8 * x + 0.023 * x * x) * NORMAL_FIGHT_LENGTH;
 }
 export function normalEnemyDmg(x: number): number {
   return 6.2 + 1.33 * x + 0.011 * x * x;
@@ -1167,7 +1173,7 @@ export const DUAL_EFFECT_TIER = 3;
 /** Phase 6: worlds. Multipliers on top of the enemy formulas, by tier (index = tier - 1). */
 export const WORLD_TIER_MULTS: Array<{ hp: number; dmg: number; bossHp: number; bossDmg: number }> = [
   { hp: 1, dmg: 1, bossHp: 1, bossDmg: 1 },
-  { hp: 1.2, dmg: 1.25, bossHp: 1.1, bossDmg: 1.1 },
+  { hp: 1.35, dmg: 1.3, bossHp: 1.1, bossDmg: 1.1 },
   { hp: 1.4, dmg: 1.2, bossHp: 1.2, bossDmg: 1.05 },
   { hp: 1.6, dmg: 1.15, bossHp: 1.3, bossDmg: 1.05 },
   { hp: 1.6, dmg: 1.15, bossHp: 1.45, bossDmg: 0.95 },
@@ -1731,18 +1737,22 @@ export const FX_EFFECT_MS = 650;
 // Phase 11: one source of truth for enemies, bosses and maps (used by the server and the Grimorio)
 // ---------------------------------------------------------------------------
 
-/** Enemy template: only name, initiative, role and heavy-attack effect. Stats come from the CORE formulas. */
+/** Enemy template. Stats come from the CORE formulas x its role x its own profile. */
 export interface EnemyTemplateDef {
   name: string;
   initiativeMod: number;
   role: EnemyRole;
+  /** Phase 46: its own profile, on top of the role (missing = 1). */
+  hp?: number;
+  dmg?: number;
+  def?: number;
   special?: EnemySpecial;
   /** Phase 13: move it telegraphs one round ahead. */
   tell?: EnemyTellKind;
   /** Phase 33: how often it comes, next to the others of its area (missing = 1). */
   weight?: number;
-  /** Phase 33: HP over a normal enemy of its role; only one in each fight. */
-  miniBossHp?: number;
+  /** Phase 33: much tougher than the others; only one in each fight. */
+  miniBoss?: boolean;
   /** Phase 33: every hit leaves the target Débil, unless it defends. */
   hitWeak?: boolean;
 }
@@ -1753,53 +1763,60 @@ export function isGoblin(name: string): boolean {
   return GOBLINS.has(name.split(' ')[0]);
 }
 
+// Phase 46: every enemy has its own profile (hp, dmg, def on top of its role)
+const SAQUEADOR: EnemyTemplateDef = { name: 'Trasgo Saqueador', initiativeMod: 3, role: 'glass', hp: 0.85, dmg: 1, def: 0.9, special: 'plain', tell: 'steal' };
+const LOBO: EnemyTemplateDef = { name: 'Lobo Huargo', initiativeMod: 4, role: 'normal', hp: 0.8, dmg: 1.15, def: 0.8, special: 'poison', tell: 'howl' };
+const BANDIDO: EnemyTemplateDef = { name: 'Bandido del Robledal', initiativeMod: 1, role: 'tank', hp: 1.3, dmg: 0.9, def: 1.2, special: 'plain', tell: 'cover' };
+const ARQUERO: EnemyTemplateDef = { name: 'Trasgo Arquero', initiativeMod: 3, role: 'glass', hp: 0.75, dmg: 1.25, def: 0.8, special: 'plain', tell: 'aim' };
+const MINERO: EnemyTemplateDef = { name: 'Trasgo Minero', initiativeMod: 1, role: 'normal', hp: 1, dmg: 1, def: 1.1, special: 'plain', tell: 'bomb' };
+
 // Phase 33: new Valderroble enemies, each with one move and one clear answer (TELL_INFO)
-const CHAMAN: EnemyTemplateDef = { name: 'Chamán Trasgo', initiativeMod: 3, role: 'glass', special: 'weaken', tell: 'chant' };
-const JABALI: EnemyTemplateDef = { name: 'Jabalí Acorazado', initiativeMod: 0, role: 'normal', special: 'plain', tell: 'charge' };
-const ARANA: EnemyTemplateDef = { name: 'Araña de la Mina', initiativeMod: 3, role: 'normal', special: 'poison', tell: 'web' };
-const LANZABOMBAS: EnemyTemplateDef = { name: 'Trasgo Lanzabombas', initiativeMod: 1, role: 'normal', special: 'plain', tell: 'lob' };
-const MURCIELAGO: EnemyTemplateDef = { name: 'Murciélago Vampiro', initiativeMod: 4, role: 'glass', special: 'plain', tell: 'bite' };
+const CHAMAN: EnemyTemplateDef = { name: 'Chamán Trasgo', initiativeMod: 3, role: 'glass', hp: 0.8, dmg: 0.8, def: 0.9, special: 'weaken', tell: 'chant' };
+const JABALI: EnemyTemplateDef = { name: 'Jabalí Acorazado', initiativeMod: 0, role: 'normal', hp: 1.2, dmg: 1.1, def: 1.15, special: 'plain', tell: 'charge' };
+const ARANA: EnemyTemplateDef = { name: 'Araña de la Mina', initiativeMod: 3, role: 'normal', hp: 0.9, dmg: 0.9, def: 0.9, special: 'poison', tell: 'web' };
+const LANZABOMBAS: EnemyTemplateDef = { name: 'Trasgo Lanzabombas', initiativeMod: 1, role: 'normal', hp: 0.85, dmg: 1.15, def: 0.9, special: 'plain', tell: 'lob' };
+const MURCIELAGO: EnemyTemplateDef = { name: 'Murciélago Vampiro', initiativeMod: 5, role: 'glass', hp: 0.7, dmg: 1, def: 0.7, special: 'plain', tell: 'bite' };
 /** Mini-boss: a scout of Sir Aldric. */
-const CABALLERO: EnemyTemplateDef = { name: 'Caballero Hueco', initiativeMod: 2, role: 'normal', special: 'plain', tell: 'shadow', weight: 0.35, miniBossHp: 1.8, hitWeak: true };
+const CABALLERO: EnemyTemplateDef = { name: 'Caballero Hueco', initiativeMod: 2, role: 'normal', hp: 1.5, dmg: 1.2, def: 1.2, special: 'plain', tell: 'shadow', weight: 0.35, miniBoss: true, hitWeak: true };
 
 // Phase 36: Solceniza, the same way
-const ESCORPION: EnemyTemplateDef = { name: 'Escorpión de Ceniza', initiativeMod: 2, role: 'glass', special: 'poison' };
-const SALAMANDRA: EnemyTemplateDef = { name: 'Salamandra Ígnea', initiativeMod: 3, role: 'tank', special: 'burn' };
-const DIABLILLO: EnemyTemplateDef = { name: 'Diablillo de Brasa', initiativeMod: 4, role: 'glass', special: 'burn', tell: 'swell' };
-const GOLEM: EnemyTemplateDef = { name: 'Gólem de Magma', initiativeMod: 0, role: 'tank', special: 'plain', tell: 'magma' };
-const SACERDOTISA: EnemyTemplateDef = { name: 'Sacerdotisa de la Llama', initiativeMod: 2, role: 'glass', special: 'burn', tell: 'blessing' };
-const GUSANO: EnemyTemplateDef = { name: 'Gusano de Lava', initiativeMod: 1, role: 'normal', special: 'plain', tell: 'burrow' };
-const HUMO: EnemyTemplateDef = { name: 'Espíritu de Humo', initiativeMod: 4, role: 'glass', special: 'plain', tell: 'smoke' };
+const ESCORPION: EnemyTemplateDef = { name: 'Escorpión de Ceniza', initiativeMod: 2, role: 'glass', hp: 0.9, dmg: 1.15, def: 1.1, special: 'poison' };
+const SALAMANDRA: EnemyTemplateDef = { name: 'Salamandra Ígnea', initiativeMod: 3, role: 'tank', hp: 1.25, dmg: 1, def: 1, special: 'burn' };
+const DIABLILLO: EnemyTemplateDef = { name: 'Diablillo de Brasa', initiativeMod: 5, role: 'glass', hp: 0.7, dmg: 1.1, def: 0.7, special: 'burn', tell: 'swell' };
+const GOLEM: EnemyTemplateDef = { name: 'Gólem de Magma', initiativeMod: 0, role: 'tank', hp: 1, dmg: 1.1, def: 1.2, special: 'plain', tell: 'magma' };
+const SACERDOTISA: EnemyTemplateDef = { name: 'Sacerdotisa de la Llama', initiativeMod: 2, role: 'glass', hp: 0.85, dmg: 0.8, def: 0.9, special: 'burn', tell: 'blessing' };
+const GUSANO: EnemyTemplateDef = { name: 'Gusano de Lava', initiativeMod: 1, role: 'normal', hp: 1.1, dmg: 1.25, def: 1, special: 'plain', tell: 'burrow' };
+const HUMO: EnemyTemplateDef = { name: 'Espíritu de Humo', initiativeMod: 5, role: 'glass', hp: 0.75, dmg: 0.9, def: 0.6, special: 'plain', tell: 'smoke' };
 /** Mini-boss: a burned soldier of the old royal army. */
-const CALCINADO: EnemyTemplateDef = { name: 'Caballero Calcinado', initiativeMod: 2, role: 'normal', special: 'burn', tell: 'strike', weight: 0.35, miniBossHp: 1.8 };
+const CALCINADO: EnemyTemplateDef = { name: 'Caballero Calcinado', initiativeMod: 2, role: 'normal', hp: 1.3, dmg: 1.15, def: 1.2, special: 'burn', tell: 'strike', weight: 0.35, miniBoss: true };
 
 export const REGION_ENEMIES: Record<string, EnemyTemplateDef[]> = {
   valderroble: [
-    { name: 'Trasgo Saqueador', initiativeMod: 2, role: 'glass', special: 'plain' },
-    { name: 'Lobo Huargo', initiativeMod: 3, role: 'normal', special: 'poison' },
-    { name: 'Bandido del Robledal', initiativeMod: 2, role: 'tank', special: 'plain' },
+    { ...SAQUEADOR, tell: undefined },
+    { ...LOBO, tell: undefined },
+    { ...BANDIDO, tell: undefined },
   ],
   // Phase 13: Valderroble areas, each with its own goblins that telegraph
   'valderroble-bosque': [
-    { name: 'Trasgo Saqueador', initiativeMod: 2, role: 'glass', special: 'plain', tell: 'steal' },
-    { name: 'Lobo Huargo', initiativeMod: 3, role: 'normal', special: 'poison', tell: 'howl' },
-    { name: 'Trasgo Arquero', initiativeMod: 3, role: 'glass', special: 'plain', tell: 'aim' },
+    SAQUEADOR,
+    LOBO,
+    ARQUERO,
     CHAMAN,
     JABALI,
   ],
   'valderroble-mina': [
-    { name: 'Bandido del Robledal', initiativeMod: 2, role: 'tank', special: 'plain', tell: 'cover' },
-    { name: 'Trasgo Minero', initiativeMod: 1, role: 'normal', special: 'plain', tell: 'bomb' },
+    BANDIDO,
+    MINERO,
     ARANA,
     LANZABOMBAS,
     MURCIELAGO,
   ],
   'valderroble-campamento': [
-    { name: 'Trasgo Saqueador', initiativeMod: 2, role: 'glass', special: 'plain', tell: 'steal' },
-    { name: 'Lobo Huargo', initiativeMod: 3, role: 'normal', special: 'poison', tell: 'howl' },
-    { name: 'Trasgo Arquero', initiativeMod: 3, role: 'glass', special: 'plain', tell: 'aim' },
-    { name: 'Bandido del Robledal', initiativeMod: 2, role: 'tank', special: 'plain', tell: 'cover' },
-    { name: 'Trasgo Minero', initiativeMod: 1, role: 'normal', special: 'plain', tell: 'bomb' },
+    SAQUEADOR,
+    LOBO,
+    ARQUERO,
+    BANDIDO,
+    MINERO,
     CHAMAN,
     JABALI,
     LANZABOMBAS,
@@ -1808,8 +1825,8 @@ export const REGION_ENEMIES: Record<string, EnemyTemplateDef[]> = {
   // Each floor brings something new
   solceniza: [ESCORPION, SALAMANDRA, DIABLILLO],
   'solceniza-2': [ESCORPION, SALAMANDRA, DIABLILLO, GOLEM, HUMO],
-  'solceniza-3': [ESCORPION, SALAMANDRA, GOLEM, SACERDOTISA, HUMO, CALCINADO],
-  'solceniza-4': [SALAMANDRA, DIABLILLO, SACERDOTISA, GUSANO, HUMO, CALCINADO],
+  'solceniza-3': [ESCORPION, SALAMANDRA, DIABLILLO, GOLEM, SACERDOTISA, GUSANO, HUMO, CALCINADO],
+  'solceniza-4': [SALAMANDRA, DIABLILLO, GOLEM, SACERDOTISA, GUSANO, HUMO, CALCINADO],
   'solceniza-5': [ESCORPION, SALAMANDRA, DIABLILLO, GOLEM, SACERDOTISA, GUSANO, HUMO, CALCINADO],
   ventisca: [
     { name: 'Espectro de Escarcha', initiativeMod: 3, role: 'glass', special: 'weaken' },
@@ -1850,7 +1867,9 @@ export const REGION_BOSSES: Record<string, EnemyTemplateDef> = {
   'camara-final': { name: 'Emperador del Abismo', initiativeMod: 4, role: 'normal' },
 };
 /** Phase 13: boss HP multiplier by region (Gruk -10% to keep fight length with his summons). */
-export const BOSS_HP_MULT_BY_REGION: Record<string, number> = { valderroble: 0.9, solceniza: 0.85 };
+export const BOSS_HP_MULT_BY_REGION: Record<string, number> = { valderroble: 1.25, solceniza: 1.3 };
+/** Phase 46: the same for its damage. A normal hit of Gruk is like a heavy one of his goblins. */
+export const BOSS_DMG_MULT_BY_REGION: Record<string, number> = { valderroble: 1.6, solceniza: 1.4 };
 /** Phase 13: hubs whose boss lives in one area (the boss tile and the Jefe button only work there). */
 export const BOSS_AREA_BY_HUB: Record<string, string> = { valderroble: 'valderroble-campamento', solceniza: 'solceniza-dragon' };
 
@@ -1861,7 +1880,7 @@ export const BOSS_AREA_BY_HUB: Record<string, string> = { valderroble: 'valderro
 export const WORLD_LEVELS: Record<string, { tier: number; minLv: number; maxLv: number; parent?: string }> = {
   valderroble: { tier: 1, minLv: 1, maxLv: 10 },
   // Phase 35: the order of the story is Valderroble, Solceniza, Pantano, Ventisca
-  solceniza: { tier: 2, minLv: 8, maxLv: 16 },
+  solceniza: { tier: 2, minLv: 10, maxLv: 18 },
   'pantano-bruma': { tier: 3, minLv: 16, maxLv: 24 },
   ventisca: { tier: 4, minLv: 24, maxLv: 35 },
   'plano-astral': { tier: 3, minLv: 15, maxLv: 26 },
@@ -1872,11 +1891,11 @@ export const WORLD_LEVELS: Record<string, { tier: number; minLv: number; maxLv: 
   'valderroble-mina': { tier: 1, minLv: 1, maxLv: 10, parent: 'valderroble' },
   'valderroble-campamento': { tier: 1, minLv: 1, maxLv: 10, parent: 'valderroble' },
   // Phase 35: floors of Solceniza (floor 1 is `solceniza`; see DUNGEON_FLOORS for its own levels)
-  'solceniza-2': { tier: 2, minLv: 10, maxLv: 12, parent: 'solceniza' },
-  'solceniza-3': { tier: 2, minLv: 11, maxLv: 13, parent: 'solceniza' },
-  'solceniza-4': { tier: 2, minLv: 13, maxLv: 15, parent: 'solceniza' },
-  'solceniza-5': { tier: 2, minLv: 14, maxLv: 16, parent: 'solceniza' },
-  'solceniza-dragon': { tier: 2, minLv: 16, maxLv: 16, parent: 'solceniza' },
+  'solceniza-2': { tier: 2, minLv: 12, maxLv: 14, parent: 'solceniza' },
+  'solceniza-3': { tier: 2, minLv: 13, maxLv: 15, parent: 'solceniza' },
+  'solceniza-4': { tier: 2, minLv: 15, maxLv: 17, parent: 'solceniza' },
+  'solceniza-5': { tier: 2, minLv: 16, maxLv: 18, parent: 'solceniza' },
+  'solceniza-dragon': { tier: 2, minLv: 18, maxLv: 18, parent: 'solceniza' },
   'santuario-roble': { tier: 3, minLv: 15, maxLv: 26, parent: 'valderroble' },
   'forja-oculta': { tier: 3, minLv: 15, maxLv: 26, parent: 'solceniza' },
   'gruta-hielo': { tier: 3, minLv: 15, maxLv: 26, parent: 'ventisca' },
@@ -1901,12 +1920,12 @@ export interface DungeonFloor {
   heatSteps: number;
 }
 export const DUNGEON_FLOORS: Record<string, DungeonFloor> = {
-  solceniza: { label: 'Solceniza · Piso 1', minLv: 8, maxLv: 10, opens: 'captain', heatSteps: 4 },
-  'solceniza-2': { label: 'Solceniza · Piso 2', minLv: 10, maxLv: 12, opens: 'switches', heatSteps: 3 },
-  'solceniza-3': { label: 'Solceniza · Piso 3', minLv: 11, maxLv: 13, opens: 'captain', heatSteps: 3 },
-  'solceniza-4': { label: 'Solceniza · Piso 4', minLv: 13, maxLv: 15, opens: 'switches', heatSteps: 2 },
-  'solceniza-5': { label: 'Solceniza · Piso 5', minLv: 14, maxLv: 16, opens: 'captain', heatSteps: 2 },
-  'solceniza-dragon': { label: 'Solceniza · Cámara del Dragón', minLv: 16, maxLv: 16, heatSteps: 2 },
+  solceniza: { label: 'Solceniza · Piso 1', minLv: 10, maxLv: 12, opens: 'captain', heatSteps: 4 },
+  'solceniza-2': { label: 'Solceniza · Piso 2', minLv: 12, maxLv: 14, opens: 'switches', heatSteps: 3 },
+  'solceniza-3': { label: 'Solceniza · Piso 3', minLv: 13, maxLv: 15, opens: 'captain', heatSteps: 3 },
+  'solceniza-4': { label: 'Solceniza · Piso 4', minLv: 15, maxLv: 17, opens: 'switches', heatSteps: 2 },
+  'solceniza-5': { label: 'Solceniza · Piso 5', minLv: 16, maxLv: 18, opens: 'captain', heatSteps: 2 },
+  'solceniza-dragon': { label: 'Solceniza · Cámara del Dragón', minLv: 18, maxLv: 18, heatSteps: 2 },
 };
 export const DUNGEON_ENTRY = 'solceniza';
 /** Monster keys are shared by all the floors of the dungeon: its boss lives where there are no other fights. */
@@ -2069,16 +2088,18 @@ export interface CaptainDef {
   tell: EnemyTellKind;
   /** Piece of the hub's key; floor captains drop the Llave del piso instead. */
   piece?: string;
-  /** HP multiplier over a normal enemy of its role. */
+  /** HP multiplier over a normal enemy of its role: about 2 times the average enemy of its map. */
   hpMult: number;
 }
+/** Phase 46: damage of a captain over a normal enemy of its role. */
+export const CAPTAIN_DMG_MULT = 1.15;
 export const AREA_CAPTAINS: Record<string, CaptainDef> = {
   'valderroble-bosque': { name: 'Colmillo Alfa', role: 'normal', initiativeMod: 4, special: 'poison', tell: 'howl', piece: 'valderroble:bosque', hpMult: 1.6 },
-  'valderroble-mina': { name: 'Capataz Trasgo', role: 'tank', initiativeMod: 1, special: 'plain', tell: 'cover', piece: 'valderroble:mina', hpMult: 1.7 },
+  'valderroble-mina': { name: 'Capataz Trasgo', role: 'tank', initiativeMod: 1, special: 'plain', tell: 'cover', piece: 'valderroble:mina', hpMult: 1.5 },
   // Phase 35: one per odd floor of Solceniza
   solceniza: { name: 'Rey Escorpión', role: 'tank', initiativeMod: 2, special: 'poison', tell: 'venom', hpMult: 1.6 },
-  'solceniza-3': { name: 'Capitán Brand el Calcinado', role: 'normal', initiativeMod: 3, special: 'burn', tell: 'oath', hpMult: 1.5 },
-  'solceniza-5': { name: 'Matriarca Salamandra', role: 'tank', initiativeMod: 3, special: 'burn', tell: 'kindle', hpMult: 1.7 },
+  'solceniza-3': { name: 'Capitán Brand el Calcinado', role: 'normal', initiativeMod: 3, special: 'burn', tell: 'oath', hpMult: 1.8 },
+  'solceniza-5': { name: 'Matriarca Salamandra', role: 'tank', initiativeMod: 3, special: 'burn', tell: 'kindle', hpMult: 1.6 },
 };
 
 /** Hidden secret spots: look like grass, glow softly when a player is next to them. Found once per room. */
@@ -2202,7 +2223,8 @@ export const TELL_BOMB_MULT = 1.3;
 export const TELL_BOMB_ROUNDS = 2;
 /** Gruk horn: every N rounds, while fewer than 1 + floor(players / 2) adds are alive. Adds have this much HP. */
 export const GRUK_HORN_EVERY = 3;
-export const GRUK_ADD_HP_PCT = 0.4;
+/** Phase 46: the goblins of his horn, over a normal Trasgo Saqueador: they bother, he is the one who hits. */
+export const GRUK_ADD = { hp: 0.2, dmg: 0.3 };
 export function grukAddCap(players: number): number {
   return 1 + Math.floor(Math.max(1, players) / 2);
 }

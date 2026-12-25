@@ -771,6 +771,11 @@ export function useOnce(world: TraitWorld, p: PlayerState, key: string): boolean
   return true;
 }
 
+/** Has `useOnce` already been spent? (reads only) */
+export function wasUsed(combat: CombatState, playerId: string, key: string): boolean {
+  return Boolean(combat.traitState?.[playerId]?.[key]);
+}
+
 /** Explorador: the first Atacar of each fight is a guaranteed crit. */
 export function explorerCrit(world: TraitWorld, p: PlayerState): boolean {
   if (p.subclass !== 'explorer') return false;

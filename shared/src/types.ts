@@ -541,7 +541,8 @@ export type StatusKind =
   | 'shield'
   | 'regen'
   | 'chilled'
-  | 'cursed';
+  | 'cursed'
+  | 'sentenced';
 
 export interface StatusDef {
   id: StatusKind;
@@ -553,8 +554,8 @@ export interface StatusDef {
   /** Can stack (Veneno in Pantano de Bruma). */
   stacks?: boolean;
   maxTurns: number;
-  /** When a turn is counted: at the start or at the end of the owner's turn. */
-  counts: 'start' | 'end';
+  /** When a turn is counted: at the start or at the end of the owner's turn, or at the end of the round (Sentenciado). */
+  counts: 'start' | 'end' | 'round';
   /** The portrait glows with the colour of the highest one. */
   strength: number;
 }
@@ -617,6 +618,8 @@ export interface CombatStatus {
   cracked?: boolean;
   /** Phase 36: Débil from the Espíritu de Humo: Defender takes it off. */
   smoke?: boolean;
+  /** Phase 46 Sentenciado: it happens at the end of this round. */
+  dueRound?: number;
   /** Phase 21: put on during the owner's own turn, so the end of that turn does not count. */
   fresh?: boolean;
 }

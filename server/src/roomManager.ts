@@ -356,6 +356,7 @@ import {
   CUTSCENE_MAX_MS,
   defaultLoadout,
   isTreeAction,
+  onceKey,
   learnedActions,
   needsSlot,
   respecCost,
@@ -3796,6 +3797,8 @@ export class RoomManager {
     // Everybody can lose the same round, so look a few rounds ahead
     for (let tries = 0; tries < 3; tries++) {
       this.startRound(room, combat);
+      // Phase 46: a Sentencia can take the last enemy
+      if (won()) return true;
       // Phase 33: they held on long enough
       if (combat.goal?.kind === 'survive' && combat.round > combat.goal.rounds) return true;
       for (let idx = 0; idx < combat.turnOrder.length; idx++) {
@@ -3815,6 +3818,11 @@ export class RoomManager {
     if (!combat || combat.mode !== 'pve') return;
     const before = this.fallen.get(combat) ?? new Set<string>();
     const now = new Set(room.players.filter((p) => p.hp <= 0).map((p) => p.id));
+    // Phase 46: a Sentencia needs its Pícaro on their feet
+    for (const id of now) {
+      const free = statuses.cancelSentences(combat, combat.enemies.map((e) => e.id), id);
+      if (free.length > 0) this.pushLog(combat, `💀 La Sentencia de ${room.players.find((p) => p.id === id)?.name ?? '?'} se rompe.`);
+    }
     for (const p of room.players) {
       if (now.has(p.id) === before.has(p.id)) continue;
       this.roomNotices.push({ code: room.code, kind: 'party', message: now.has(p.id) ? `${p.name} cae en combate` : `${p.name} vuelve a levantarse` });
@@ -3829,9 +3837,39 @@ export class RoomManager {
     return { type: 'updated', room, roll };
   }
 
+  /** Phase 46 Sentencia: the 4th round after it is over. A normal enemy falls; the big ones and rivals lose half of their life. */
+  private carryOutSentences(room: InternalRoom, combat: CombatState): void {
+    const units = [...combat.enemies, ...room.players].filter((u) => u.hp > 0);
+    const due = new Map(units.map((u) => [u.id, statuses.listOf(combat, u.id).find((s) => s.kind === 'sentenced')?.sourceId]));
+    let hurt = false;
+    for (const id of statuses.sentencesDue(combat, units.map((u) => u.id))) {
+      if (!room.players.some((p) => p.id === due.get(id) && p.hp > 0)) continue;
+      const enemy = combat.enemies.find((e) => e.id === id);
+      const unit = enemy ?? room.players.find((p) => p.id === id);
+      if (!unit) continue;
+      const hard = !enemy || enemy.isBoss || enemy.miniBoss || enemy.captainOf || enemy.huntOf;
+      const before = unit.hp;
+      unit.hp = hard ? Math.max(1, unit.hp - Math.round(unit.maxHp * STATUS_TUNING.sentenceHardHp)) : 0;
+      statuses.pushEvent(combat, id, 'sentenced', 'damage', before - unit.hp);
+      const summary = hard ? `💀 Sentencia cumplida: ${unit.name} pierde ${before - unit.hp} de vida.` : `💀 Sentencia cumplida: ${unit.name} cae.`;
+      this.pushLog(combat, summary);
+      if (!enemy) continue;
+      hurt = true;
+      if (enemy.hp > 0) continue;
+      regionTraits.tryRevive(this.traitWorld(room), enemy, 'dot');
+      if (combat.enemies.some((e) => e.hp > 0)) continue;
+      combat.lastRoll = { actorId: enemy.id, actorName: enemy.name, actorKind: 'enemy', actionType: 'skip', headline: '¡Sentencia cumplida!', summary };
+    }
+    if (!hurt) return;
+    this.checkBossPhase(combat);
+    this.afterEnemyDamage(room);
+    traits.onKill(this.traitWorld(room));
+  }
+
   private startRound(room: InternalRoom, combat: CombatState): void {
     combat.round += 1;
     combat.support = null;
+    this.carryOutSentences(room, combat);
     // Phase 8: Sanador heals the weakest enemy every 2 rounds
     const healer = combat.enemies.find((e) => e.formation === 'sanador' && e.hp > 0);
     if (healer && combat.mode === 'pve' && (combat.round - 1) % FORMATION_HEAL_EVERY === 0) {
@@ -3996,6 +4034,9 @@ export class RoomManager {
     const treeSkill = isTreeAction(action) ? TREE_SKILLS_BY_ID[treeActionId(action)] : undefined;
     const treeRank = treeSkill ? skillRank(player, treeSkill.id) : 0;
     if (isTreeAction(action) && treeRank <= 0) return { error: 'No has aprendido esa habilidad.' };
+    if (treeSkill?.once && traits.wasUsed(combat, player.id, onceKey(treeSkill.id))) {
+      return { error: `${treeSkill.name} solo se puede usar una vez por combate.` };
+    }
     if (cooldownKey && (myCooldowns[cooldownKey] ?? 0) > 0) {
       const left = myCooldowns[cooldownKey];
       return { error: `Esa habilidad se está recargando (${left} turno${left === 1 ? '' : 's'}).` };
@@ -4536,6 +4577,10 @@ export class RoomManager {
             continue;
           }
           for (const kind of treeSkill.inflict ?? []) {
+            if (kind === 'sentenced') {
+              if (statuses.sentence(combat, t.id, player.id)) inflicted.add(kind);
+              continue;
+            }
             const control = kind === 'stun' || kind === 'frozen';
             if (control && Math.random() >= treeSkills.controlChance(rank, Boolean(t.enemy?.isBoss) || Boolean(t.rival))) continue;
             const status = traits.makeStatus(player, kind);
@@ -4969,7 +5014,8 @@ export class RoomManager {
     // Cooldowns: the used skill starts its cooldown, then this own turn counts down every skill.
     // An action taken through a Relevo is not the player's own turn, so nothing counts down.
     const nextCooldowns: Record<string, number> = { ...myCooldowns };
-    if (cooldownKey && !refunded) {
+    if (treeSkill?.once) traits.useOnce(world, player, onceKey(treeSkill.id));
+    else if (cooldownKey && !refunded) {
       const baseCd = treeSkill
         ? treeSkill.cooldown
         : cooldownKey === 'skill_race'
@@ -8297,7 +8343,7 @@ export class RoomManager {
     if (own?.pool.length) return [[pickWeighted(own.pool), pickWeighted(own.pool), pickWeighted(own.pool)], elite];
     const pick = poolPicker(REGION_ENEMIES[room.regionId] ?? REGION_ENEMIES[enemyRegionFor(room.regionId)] ?? REGION_ENEMIES.valderroble);
     // A mini-boss leads its patrol
-    const group = [pick(), pick(), pick()].sort((a, b) => (b.miniBossHp ?? 0) - (a.miniBossHp ?? 0));
+    const group = [pick(), pick(), pick()].sort((a, b) => Number(b.miniBoss ?? false) - Number(a.miniBoss ?? false));
     return [group.map((e) => e.name), elite];
   }
 

@@ -54,12 +54,14 @@ export interface TreeSkill {
   /** Phase 40: signature extra of a Legendario, in words (a second line under `text`). */
   extra?: string;
   cooldown: number;
+  /** Phase 46: one use in each fight, no cooldown. */
+  once?: boolean;
   target: TreeTarget;
   ranks: TreeRank[];
   /** Tier 2 exclusive pair of the tree: learning one locks the other. */
   exclusive?: boolean;
   /** When `bonus` applies. */
-  bonusIf?: 'aims-ally' | 'has-status' | 'burning' | 'low-hp' | 'dodged' | 'shielded' | 'hurt';
+  bonusIf?: 'aims-ally' | 'has-status' | 'burning' | 'dodged' | 'shielded' | 'hurt';
   /** Statuses put on each enemy hit. */
   inflict?: StatusKind[];
   /** Statuses given to the allies of `target`. */
@@ -114,8 +116,6 @@ export const TALENT = {
   respecPerLevel: 10,
   /** Aturdido / Congelado chance on bosses and PvP rivals is multiplied by this. */
   controlOnBoss: 0.4,
-  /** HP % under which `low-hp` skills hit harder. */
-  lowHp: 0.3,
   /** HP % of the user under which `hurt` skills hit harder. */
   hurtBelow: 0.5,
   /** Perfects of the last triple dodge that `dodged` skills need. */
@@ -196,10 +196,10 @@ export const TREE_SKILLS: TreeSkill[] = [
     ranks: three({ dmg: 1.7, bonus: 0.2 }, { dmg: 1.8, bonus: 0.25 }, { dmg: 1.9, bonus: 0.25 }),
   },
   {
-    id: 'rogue_execute', subclass: 'rogue', path: 0, tier: 3, name: 'Ejecución', emoji: '💀', rarity: 'legendario',
-    text: '{dmg} de daño. +{bonus} si le queda menos del 30% de vida.', cooldown: 5, refund: 'kill', target: 'enemy', bonusIf: 'low-hp',
-    extra: 'Si lo mata, se recarga al momento (1 vez por combate).',
-    ranks: three({ dmg: 2.6, bonus: 0.2 }, { dmg: 2.85, bonus: 0.25 }, { dmg: 3.1, bonus: 0.25 }),
+    id: 'rogue_execute', subclass: 'rogue', path: 0, tier: 3, name: 'Sentencia', emoji: '💀', rarity: 'legendario',
+    text: '{dmg} de daño y lo deja Sentenciado: en 4 rondas, muere.', cooldown: 5, once: true, target: 'enemy', inflict: ['sentenced'],
+    extra: 'Jefes, capitanes, cazas y mini-jefes pierden la mitad de su vida.',
+    ranks: three({ dmg: 1 }, { dmg: 1.2 }, { dmg: 1.4 }),
   },
   {
     id: 'rogue_venom', subclass: 'rogue', path: 1, tier: 1, name: 'Daga Venenosa', emoji: '🧪', rarity: 'comun',
@@ -641,6 +641,13 @@ export function skillText(skill: TreeSkill, rank = 1): string {
     return `${Math.round(v * 100)}%`;
   });
 }
+
+/** "Recarga 5", or once per fight. */
+export function rechargeText(s: { cooldown: number; once?: boolean }): string {
+  return s.once ? '1 vez por combate' : `Recarga ${s.cooldown}`;
+}
+/** Phase 46: where the fight keeps that a player already used a `once` skill (combat.traitState). */
+export const onceKey = (skillId: string): string => `once:${skillId}`;
 
 /** Scrolls are bag items: using one teaches its skill. */
 export const SCROLL_ITEMS: Record<string, ItemDef> = Object.fromEntries(

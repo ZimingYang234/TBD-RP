@@ -9,7 +9,7 @@
    "items": [
     [
      "🌋",
-     "Solceniza: una mazmorra de fuego de 5 pisos y la Cámara del Dragón. Cada piso tiene su escalera cerrada: capitanes, palancas y braseros."
+     "Solceniza: una mazmorra de fuego de 5 pisos y la Cámara del Dragón. Cada piso tiene su escalera cerrada: capitanes, palancas y braseros. Niveles 10 a 18."
     ],
     [
      "🌡️",
@@ -64,6 +64,26 @@
   {
    "name": "Cambios",
    "items": [
+    [
+     "⚔️",
+     "Peleas más largas: un enemigo normal aguanta 4 o 5 rondas."
+    ],
+    [
+     "🐗",
+     "Cada enemigo es distinto: unos rápidos y frágiles, otros lentos y duros. Mira sus barras en el Grimorio."
+    ],
+    [
+     "🌡️",
+     "Solceniza es un salto de verdad: piso 1 a nivel 10-12, el dragón a nivel 18. Sus enemigos son un 50% más duros."
+    ],
+    [
+     "👑",
+     "Gruk pega mucho más fuerte: es la pelea más difícil de Valderroble. Id preparados."
+    ],
+    [
+     "💀",
+     "Ejecución ahora es Sentencia: 1 vez por combate, el enemigo muere en 4 rondas (los grandes pierden la mitad de su vida)."
+    ],
     [
      "🪤",
      "Las reglas de cada mundo ahora se ven: al entrar, al empezar cada pelea y cuando se activan."
@@ -120,6 +140,10 @@
     [
      "🔇",
      "Menos mensajes de relleno: solo lo que importa."
+    ],
+    [
+     "🦇",
+     "Los murciélagos de la Mina ya son los de la Mina."
     ]
    ]
   }

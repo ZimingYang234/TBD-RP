@@ -23,6 +23,7 @@ import {
   hitBase,
   hitRange,
   itemStats,
+  rechargeText,
   skillActionInfo,
   talentPointsLeft,
   titleOf,
@@ -257,7 +258,7 @@ export class CharacterModal {
       const slot = `data-skill-slot="${i}" aria-expanded="${on}"`;
       if (!action) return `<button type="button" class="cm-skill empty${on ? ' active' : ''}" ${slot}><span>+ Elegir</span></button>`;
       const info = skillActionInfo(action, me);
-      return `<button type="button" class="cm-skill${on ? ' active' : ''}" ${slot} style="--rar:${info.rarity ? RARITY_COLORS[info.rarity] : 'var(--border)'}" title="${escapeHtml(`${info.text} Recarga ${info.cooldown} turnos.`)}"><span class="cm-skill-pic">${this.skillPic(action, me)}</span><span>${escapeHtml(info.name)}</span></button>`;
+      return `<button type="button" class="cm-skill${on ? ' active' : ''}" ${slot} style="--rar:${info.rarity ? RARITY_COLORS[info.rarity] : 'var(--border)'}" title="${escapeHtml(`${info.text} ${rechargeText(info)}.`)}"><span class="cm-skill-pic">${this.skillPic(action, me)}</span><span>${escapeHtml(info.name)}</span></button>`;
     }).join('');
     const found = new Set(me.discovered ?? []);
     const have = COLLECTION_ITEM_IDS.filter((id) => found.has(id)).length;
@@ -295,7 +296,7 @@ export class CharacterModal {
         : `<button type="button" class="btn btn-sm" data-skill="${escapeHtml(action)}">${at >= 0 && now ? 'Cambiar' : at >= 0 ? 'Mover' : 'Elegir'}</button>`;
       return `<div class="cm-option${action === now ? ' worn' : ''}" style="--rar:${info.rarity ? RARITY_COLORS[info.rarity] : 'var(--text)'}">
         <span class="cm-skill-pic">${this.skillPic(action, me)}</span>
-        <div class="cm-option-text"><strong>${escapeHtml(info.name)}</strong>${at >= 0 && action !== now ? ' <small>(ya elegida)</small>' : ''}<div>${escapeHtml(info.text)} Recarga ${info.cooldown}.</div></div>
+        <div class="cm-option-text"><strong>${escapeHtml(info.name)}</strong>${at >= 0 && action !== now ? ' <small>(ya elegida)</small>' : ''}<div>${escapeHtml(info.text)} ${rechargeText(info)}.</div></div>
         ${btn}
       </div>`;
     });

@@ -498,6 +498,21 @@ function parseDecor(raw: unknown, g: Grid): DecorPiece[] {
   });
 }
 
+/** Phase 46: a patrol or a trigger fight with an enemy that does not live on its map is most likely a mistake. */
+function warnStrangers(regionId: string, content: MapContent): void {
+  const local = new Set([...(REGION_ENEMIES[regionId as keyof typeof REGION_ENEMIES] ?? []), ...(content.enemies?.pool ?? [])].map((e) => e.name));
+  if (local.size === 0) return;
+  const check = (where: string, names: string[]): void => {
+    for (const name of names) {
+      if (!local.has(name)) console.warn(`[maps] ${regionId}.json: ${where}: "${name}" is not in the enemy list of this map`);
+    }
+  };
+  for (const p of content.patrols) check(`patrol "${p.id}"`, p.enemies);
+  for (const t of content.triggers) {
+    for (const a of t.actions) if (a.type === 'fight') check(`trigger "${t.id}"`, a.enemies);
+  }
+}
+
 /**
  * Reads the content sections of a map file. `rows` are the tiles the game uses for the map.
  * `usedSecretIds` are secret ids of other maps (ids must be unique in the whole world).
@@ -549,6 +564,7 @@ export function readMapContent(
   section('nodes', (r) => parseNodes(r, g), (v) => (content.nodes = v));
   if (!noFights) section('weather', parseWeather, (v) => (content.weather = v));
   if (!noFights) section('safeZones', (r) => parseSafeZones(r, g), (v) => (content.safeZones = v));
+  if (!noFights) warnStrangers(regionId, content);
   for (const s of content.secrets) usedSecretIds.add(s.id);
   return content;
 }

@@ -15,6 +15,8 @@ const ALLIES = 2;
 const STATUS_WORTH: Record<StatusKind, number> = {
   burn: 0.12, poison: 0.09, weak: 0.25, slow: 0.05, fury: 0.25, stun: 1.1, frozen: 1.3,
   regen: STATUS_TUNING.regenHp.normal / HP_PER_HIT, shield: 0, chilled: 0, cursed: 0,
+  // Phase 46: half the life of a big enemy, once per fight
+  sentenced: 5,
 };
 const WORTH = { pierce: 1.2, bonusActive: 0.5, guard: 0.2, taunt: 0.2, cleanse: 0.25, dodge: 0.25, ripostePct: 0.5, reflect: 0.6, cdCut: 0.35, duo: 0.02, breakShield: 0.05, streak: 0.1, stealPerHit: 1.5, refund: 0.5, killChance: 0.4 };
 

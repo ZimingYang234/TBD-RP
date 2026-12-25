@@ -31,8 +31,6 @@ export function bonusActive(skill: TreeSkill, t: TreeHitTarget): boolean {
       return t.statuses.some((s) => isBadStatus(s.kind));
     case 'burning':
       return t.statuses.some((s) => s.kind === 'burn');
-    case 'low-hp':
-      return t.hp < t.maxHp * TALENT.lowHp;
     case 'dodged':
       return t.dodged;
     case 'shielded':

@@ -49,6 +49,8 @@ import {
   isTreeAction,
   learnedActions,
   needsSlot,
+  onceKey,
+  rechargeText,
   skillActionInfo,
   characterArt,
   enemyArt,
@@ -390,6 +392,7 @@ export class CombatModal {
           <span class="bt-ground" aria-hidden="true"></span>
           ${this.playerPortraitHtml(p, statuses)}
           ${this.dazeHtml(statuses)}
+          ${this.sentenceHtml(statuses)}
           ${isMe && !foe ? '<span class="bt-me-tag">Tú</span>' : ''}
           ${isMe && !foe && !isDead ? this.reductionBadgeHtml(combat.reductions?.[p.id]) : ''}
           ${isSelected ? '<span class="bt-target-mark" aria-hidden="true">▼</span>' : ''}
@@ -483,6 +486,7 @@ export class CombatModal {
                 <span class="bt-ground" aria-hidden="true"></span>
                 ${this.enemyPortraitHtml(enemy, statuses)}
                 ${this.dazeHtml(statuses)}
+                ${this.sentenceHtml(statuses)}
                 ${isSelected ? '<span class="bt-target-mark" aria-hidden="true">▼</span>' : ''}
               </div>
             </button>
@@ -928,7 +932,7 @@ export class CombatModal {
         return `<button type="button" class="bt-prep-card${on ? ' on' : ''}" data-prep="${act}" aria-pressed="${on}" ${info.rarity ? `style="--rar:${RARITY_COLORS[info.rarity]}"` : ''}>
           <span class="bt-prep-icon">${artHtml(skillActionArt(act, me), info.icon, 'art-node')}</span>
           <span class="bt-prep-name">${this.escapeHtml(info.name)}</span>
-          <span class="bt-prep-text">${this.escapeHtml(info.text.replace(/\.$/, ''))} · Recarga ${info.cooldown}</span>
+          <span class="bt-prep-text">${this.escapeHtml(info.text.replace(/\.$/, ''))} · ${rechargeText(info)}</span>
         </button>`;
       })
       .join('');
@@ -1022,6 +1026,7 @@ export class CombatModal {
     for (const act of combat.loadouts?.[me.id] ?? []) {
       const info = skillActionInfo(act, me);
       const cd = cds[act] ?? 0;
+      const spent = Boolean(info.once && combat.traitState?.[me.id]?.[onceKey(act.slice('tree:'.length))]);
       out.skills.push({
         action: act as PendingAction['action'],
         key: '_',
@@ -1030,7 +1035,7 @@ export class CombatModal {
         icon: artHtml(skillActionArt(act, me), info.icon),
         color: info.rarity ? RARITY_COLORS[info.rarity] : '',
         tip: info.text,
-        ...(cd > 0 ? { wait: `En ${cd} turno${cd === 1 ? '' : 's'}` } : has(act) ? {} : { wait: 'Ahora no' }),
+        ...(spent ? { wait: 'Ya usada' } : cd > 0 ? { wait: `En ${cd} turno${cd === 1 ? '' : 's'}` } : has(act) ? {} : { wait: 'Ahora no' }),
       });
     }
     for (const id of MYTHICS_ENABLED ? (['uriel', 'raphael'] as MythicId[]) : []) {
@@ -2261,7 +2266,8 @@ export class CombatModal {
 
   /** Small icons under the HP bar with the turns left (Escudo: its points too). Tap or hover for the text. */
   private statusIconsHtml(statuses: CombatStatus[]): string {
-    const known = statuses.filter((s) => STATUS_DEFS[s.kind]);
+    // Sentenciado has its own countdown over the head
+    const known = statuses.filter((s) => STATUS_DEFS[s.kind] && s.kind !== 'sentenced');
     if (known.length === 0) return '';
     const icons = [...known]
       .sort((a, b) => STATUS_DEFS[b.kind].strength - STATUS_DEFS[a.kind].strength)
@@ -2287,6 +2293,15 @@ export class CombatModal {
   private dazeHtml(statuses: CombatStatus[]): string {
     const lost = losesTurn(statuses);
     return lost === 'stun' || lost === 'frozen' ? `<span class="bt-daze fx-lost-${lost}" aria-hidden="true">${dazeInner(lost)}</span>` : '';
+  }
+
+  /** Phase 46: countdown of a Sentencia over the head. */
+  private sentenceHtml(statuses: CombatStatus[]): string {
+    const s = statuses.find((x) => x.kind === 'sentenced');
+    if (!s) return '';
+    const def = STATUS_DEFS.sentenced;
+    const tip = `${def.emoji} ${def.name}: ${def.text}`;
+    return `<span class="bt-sentence" style="--sg:${def.color}" data-status-tip="${this.escapeHtml(tip)}" role="img" aria-label="${this.escapeHtml(`${def.name}: faltan ${s.turns}. ${def.text}`)}">${statusHtml('sentenced')}<b>${s.turns}</b></span>`;
   }
 
   private bindStatusTips(root: HTMLElement): void {
