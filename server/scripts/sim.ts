@@ -72,7 +72,8 @@ rm.patrolState = (room) => ({ regionId: room.regionId, list: [], calmUntil: 0, f
 
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
 
-type Foe = { kind: 'normal' | 'mini'; name: string } | { kind: 'captain' | 'boss'; name: string } | { kind: 'hunt'; name: string; hunt: HuntDef };
+/** `mix`: a random group of the map, as in the game (its mini-bosses apart); `elite`: the same with an elite. */
+type Foe = { kind: 'normal' | 'mini' | 'mix' | 'elite'; name: string } | { kind: 'captain' | 'boss'; name: string } | { kind: 'hunt'; name: string; hunt: HuntDef };
 type Step = { type: string; outcome?: { victory: boolean } };
 interface Result {
   won: boolean;
@@ -141,8 +142,8 @@ function fight(mapId: string, foe: Foe, level: number, size: number, mode: 'simp
   else {
     // Only one mini-boss in each fight: its company comes from the map
     const mates = (REGION_ENEMIES[mapId] ?? []).filter((e) => !e.miniBoss).map((e) => e.name);
-    const enemies = Array.from({ length: count }, (_, i) => (foe.kind === 'mini' && i > 0 ? pick(mates) : foe.name));
-    manager.startCombatForRoom(room.code, undefined, undefined, false, false, { enemies });
+    const enemies = Array.from({ length: count }, (_, i) => (foe.kind === 'mix' || foe.kind === 'elite' || (foe.kind === 'mini' && i > 0) ? pick(mates) : foe.name));
+    manager.startCombatForRoom(room.code, undefined, undefined, false, false, { enemies, elite: foe.kind === 'elite' });
   }
   const combat = room.combat;
   if (!combat) throw new Error(`no fight: ${foe.name}`);
@@ -251,13 +252,14 @@ function foesOf(mapId: string): Foe[] {
   if (REGION_ENEMIES[mapId] && !(bossMap && mapId === hub && !DUNGEON_FLOORS[mapId])) {
     for (const e of REGION_ENEMIES[mapId]) out.push({ kind: e.miniBoss ? 'mini' : 'normal', name: e.name });
   }
+  if (out.length > 0) out.push({ kind: 'mix', name: 'Grupo normal' }, { kind: 'elite', name: 'Grupo con élite' });
   if (AREA_CAPTAINS[mapId]) out.push({ kind: 'captain', name: AREA_CAPTAINS[mapId].name });
   for (const hunt of HUNTS.filter((h) => h.map === mapId)) out.push({ kind: 'hunt', name: hunt.name, hunt });
   if ((bossMap ?? hub) === mapId && REGION_BOSSES[hub]) out.push({ kind: 'boss', name: REGION_BOSSES[hub].name });
   return out;
 }
 
-const LABEL: Record<Foe['kind'], string> = { normal: '', mini: '⭐ ', captain: 'Capitán: ', hunt: 'Caza: ', boss: 'JEFE: ' };
+const LABEL: Record<Foe['kind'], string> = { normal: '', mini: '⭐ ', mix: '• ', elite: '• ', captain: 'Capitán: ', hunt: 'Caza: ', boss: 'JEFE: ' };
 const pct = (n: number): string => `${Math.round(n * 100)}%`;
 const mean = (list: number[]): number => (list.length > 0 ? list.reduce((a, b) => a + b, 0) / list.length : Number.NaN);
 

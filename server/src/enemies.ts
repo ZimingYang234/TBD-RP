@@ -4,6 +4,9 @@ import {
   BOSS_HP_PARTY_FACTOR,
   ENEMY_COUNT_BY_PARTY,
   NORMAL_HP_PARTY_FACTOR,
+  NORMAL_DMG_TUNING,
+  ELITE_TUNING,
+  areaHub,
   BOSS_MECHANIC_BY_REGION,
   BOSS_HP_MULT_BY_REGION,
   BOSS_DMG_MULT_BY_REGION,
@@ -11,8 +14,7 @@ import {
   BOSS_TELL_BY_REGION,
   AREA_CAPTAINS,
   GRUK_ADD,
-  GRUK_PARTY_FACTOR,
-  bigDmgMult,
+  bigMult,
   DUAL_EFFECT_TIER,
   ELITE_CHANCE_BY_TIER,
   ELITE_DOUBLE_TRAIT_TIER,
@@ -46,6 +48,13 @@ function partyX(avgLevel: number): number {
 export interface WorldSpawn {
   tier: number;
   level: number;
+  /** Where the fight is: some maps are tuned on their own. */
+  map?: string;
+}
+
+/** The row of a map in a tuning table, or the one of its world. */
+function tuningOf<T>(table: Record<string, T>, map: string | undefined): T | undefined {
+  return map === undefined ? undefined : table[map] ?? table[areaHub(map)];
 }
 
 function tierIdx(tier: number): number {
@@ -102,7 +111,7 @@ export function spawnFromTemplates(
   const count = opts.count ?? partyFactor(ENEMY_COUNT_BY_PARTY, players);
   const x = partyX(world.level);
   const level = Math.max(1, Math.round(world.level));
-  const factor = partyFactor(NORMAL_DMG_PARTY_FACTOR, players);
+  const factor = partyFactor(NORMAL_DMG_PARTY_FACTOR, players) * partyFactor(tuningOf(NORMAL_DMG_TUNING, world.map) ?? [1], players);
   const hpFactor = partyFactor(NORMAL_HP_PARTY_FACTOR, players);
   const mults = worldTierMults(world.tier);
   const numerals = ['I', 'II', 'III', 'IV'];
@@ -116,7 +125,8 @@ export function spawnFromTemplates(
     const tpl = pick(i);
     const role = ENEMY_ROLES[tpl.role];
     const suffix = count > 1 && !tpl.miniBoss ? ` ${numerals[i] ?? String(i + 1)}` : '';
-    const maxHp = Math.max(1, Math.round(normalEnemyHp(x) * role.hp * mults.hp * hpFactor * (tpl.hp ?? 1)));
+    const elite = i === eliteIndex && !tpl.miniBoss ? tuningOf(ELITE_TUNING, world.map) : undefined;
+    const maxHp = Math.max(1, Math.round(normalEnemyHp(x) * role.hp * mults.hp * hpFactor * partyFactor(elite?.hp ?? [1], players) * (tpl.hp ?? 1) * bigMult(tpl.name, 'hp', players)));
     const special = tpl.special ?? 'plain';
     enemies.push({
       id: crypto.randomUUID(),
@@ -125,7 +135,7 @@ export function spawnFromTemplates(
       maxHp,
       ac: Math.round(enemyDefense(level) * (tpl.def ?? 1)),
       level,
-      dmg: normalEnemyDmg(x) * factor * role.dmg * mults.dmg * (tpl.dmg ?? 1) * bigDmgMult(tpl.name, players),
+      dmg: normalEnemyDmg(x) * factor * role.dmg * mults.dmg * (tpl.dmg ?? 1) * bigMult(tpl.name, 'dmg', players) * partyFactor(elite?.dmg ?? [1], players),
       initiativeMod: tpl.initiativeMod,
       role: tpl.role,
       attacksMade: 0,
@@ -170,7 +180,7 @@ function withLeader(cap: Leader, mark: Pick<CombatEnemy, 'captainOf' | 'huntOf'>
   const mults = worldTierMults(world.tier);
   const maxHp = Math.max(
     1,
-    Math.round(normalEnemyHp(x) * role.hp * mults.hp * partyFactor(NORMAL_HP_PARTY_FACTOR, players) * cap.hpMult)
+    Math.round(normalEnemyHp(x) * role.hp * mults.hp * partyFactor(NORMAL_HP_PARTY_FACTOR, players) * cap.hpMult * bigMult(cap.name, 'hp', players))
   );
   const captain: CombatEnemy = {
     id: crypto.randomUUID(),
@@ -179,7 +189,7 @@ function withLeader(cap: Leader, mark: Pick<CombatEnemy, 'captainOf' | 'huntOf'>
     maxHp,
     ac: enemyDefense(level),
     level,
-    dmg: normalEnemyDmg(x) * partyFactor(NORMAL_DMG_PARTY_FACTOR, players) * role.dmg * mults.dmg * cap.dmgMult * bigDmgMult(cap.name, players),
+    dmg: normalEnemyDmg(x) * partyFactor(NORMAL_DMG_PARTY_FACTOR, players) * role.dmg * mults.dmg * cap.dmgMult * bigMult(cap.name, 'dmg', players),
     initiativeMod: cap.initiativeMod,
     role: cap.role,
     attacksMade: 0,
@@ -268,15 +278,14 @@ export function spawnBossForRegion(regionId: string, partySize: number, world: W
   const tpl = REGION_BOSSES[regionId] ?? REGION_BOSSES.valderroble;
   const key = REGION_BOSSES[regionId] ? regionId : 'valderroble';
   const mults = worldTierMults(world.tier);
-  const party = (by: 'hp' | 'dmg'): number => (key === 'valderroble' ? partyFactor(GRUK_PARTY_FACTOR[by], partySize) : 1);
   const boss = makeBoss(
     tpl.name,
     tpl.initiativeMod,
     partySize,
     world.level,
-    mults.bossHp * (BOSS_HP_MULT_BY_REGION[key] ?? 1) * party('hp'),
+    mults.bossHp * (BOSS_HP_MULT_BY_REGION[key] ?? 1) * bigMult(tpl.name, 'hp', partySize),
     BOSS_MECHANIC_BY_REGION[key],
-    mults.bossDmg * (BOSS_DMG_MULT_BY_REGION[key] ?? 1) * party('dmg'),
+    mults.bossDmg * (BOSS_DMG_MULT_BY_REGION[key] ?? 1) * bigMult(tpl.name, 'dmg', partySize),
     HEAVY_EVERY_BY_TIER[tierIdx(world.tier)]
   );
   // Phase 13: Gruk blows his horn

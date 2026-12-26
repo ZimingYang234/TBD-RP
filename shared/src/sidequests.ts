@@ -187,7 +187,7 @@ export const HUNTS: HuntDef[] = [
     tell: 'bomb',
     hpMult: 1.4,
     dmgMult: 1.15,
-    friends: ['Trasgo Minero', 'Murciélago Vampiro'],
+    friends: ['Murciélago Vampiro', 'Trasgo Minero'],
     reward: { gold: 100 },
   },
 ];

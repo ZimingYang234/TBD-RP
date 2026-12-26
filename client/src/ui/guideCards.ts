@@ -13,8 +13,7 @@ import {
   BOSS_COOLDOWN_MS,
   BOSS_DMG_MULT_BY_REGION,
   BOSS_HP_MULT_BY_REGION,
-  GRUK_PARTY_FACTOR,
-  bigDmgMult,
+  bigMult,
   CAPTAIN_DMG_MULT,
   BOSS_DMG_PARTY_FACTOR,
   BOSS_HP_PARTY_FACTOR,
@@ -333,10 +332,10 @@ function fightChips(rid: string, kind: Pick<EnemyTemplateDef, 'role' | 'hp' | 'd
     const x = level - 1;
     const def = Math.round(damageReduction(Math.round(enemyDefense(level) * (kind === 'boss' ? 1 : kind.def ?? 1))) * 100);
     if (kind === 'boss') {
-      const gruk = rid === 'valderroble';
+      const big = (by: 'hp' | 'dmg'): number => bigMult(REGION_BOSSES[rid]?.name ?? '', by, 1);
       return {
-        hp: Math.round(bossHp(x, 1) * BOSS_HP_PARTY_FACTOR[0] * mults.bossHp * (BOSS_HP_MULT_BY_REGION[rid] ?? 1) * (gruk ? GRUK_PARTY_FACTOR.hp[0] : 1)),
-        dmg: Math.round(bossDmg(x) * BOSS_DMG_PARTY_FACTOR[0] * mults.bossDmg * (BOSS_DMG_MULT_BY_REGION[rid] ?? 1) * (gruk ? GRUK_PARTY_FACTOR.dmg[0] : 1)),
+        hp: Math.round(bossHp(x, 1) * BOSS_HP_PARTY_FACTOR[0] * mults.bossHp * (BOSS_HP_MULT_BY_REGION[rid] ?? 1) * big('hp')),
+        dmg: Math.round(bossDmg(x) * BOSS_DMG_PARTY_FACTOR[0] * mults.bossDmg * (BOSS_DMG_MULT_BY_REGION[rid] ?? 1) * big('dmg')),
         def,
       };
     }
@@ -435,7 +434,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
         ...(e.miniBoss ? ['🛡️ Mini-jefe: mucha más vida y mejor botín. Aparece poco.'] : []),
         ...(maps.length > 0 ? [`📍 ${maps.map(mapName).join(', ')}.`] : []),
       ],
-      chips: [...fightChips(home, { ...e, dmg: (e.dmg ?? 1) * bigDmgMult(e.name, 1) }), chip('🎭', ROLE_LABEL[e.role], 'Tipo')],
+      chips: [...fightChips(home, { ...e, hp: (e.hp ?? 1) * bigMult(e.name, 'hp', 1), dmg: (e.dmg ?? 1) * bigMult(e.name, 'dmg', 1) }), chip('🎭', ROLE_LABEL[e.role], 'Tipo')],
       bars: profileBarsHtml(e),
     });
   }
@@ -462,7 +461,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
         `💢 ${ENEMY_SPECIAL_LABELS[cap.special]}.`,
         `🎁 ${cap.piece ? 'Un fragmento de la llave' : 'La Llave del piso, que abre la bajada,'} y un objeto raro para cada uno.`,
       ],
-      chips: [...fightChips(areaId, { role: cap.role, hp: cap.hpMult, dmg: CAPTAIN_DMG_MULT * bigDmgMult(cap.name, 1) }), chip('🎭', ROLE_LABEL[cap.role], 'Tipo')],
+      chips: [...fightChips(areaId, { role: cap.role, hp: cap.hpMult * bigMult(cap.name, 'hp', 1), dmg: CAPTAIN_DMG_MULT * bigMult(cap.name, 'dmg', 1) }), chip('🎭', ROLE_LABEL[cap.role], 'Tipo')],
       links: [`map:${areaId}`],
     });
   }
@@ -490,7 +489,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
         `💢 ${ENEMY_SPECIAL_LABELS[h.special]}.`,
         '🎁 Un pergamino de habilidad y oro para cada uno, una sola vez.',
       ],
-      chips: [...fightChips(h.map, { role: h.role, hp: h.hpMult, dmg: h.dmgMult * bigDmgMult(h.name, 1) }), chip('🎭', ROLE_LABEL[h.role], 'Tipo')],
+      chips: [...fightChips(h.map, { role: h.role, hp: h.hpMult * bigMult(h.name, 'hp', 1), dmg: h.dmgMult * bigMult(h.name, 'dmg', 1) }), chip('🎭', ROLE_LABEL[h.role], 'Tipo')],
       links: [`map:${h.map}`],
     });
   }

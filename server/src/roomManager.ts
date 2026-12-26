@@ -2798,9 +2798,9 @@ export class RoomManager {
   private worldSpawn(room: InternalRoom, regionId: string): WorldSpawn {
     const avg = this.avgPartyLevel(room);
     const info = worldInfo(regionId);
-    if (!info) return { tier: this.highestVisitedTier(room), level: avg };
+    if (!info) return { tier: this.highestVisitedTier(room), level: avg, map: regionId };
     const level = avg < info.minLv ? Math.min(info.minLv, avg + 1) : Math.min(avg, info.maxLv);
-    return { tier: info.tier, level };
+    return { tier: info.tier, level, map: regionId };
   }
 
   /** Level range of a map; special rooms use the highest world the group has visited. */
