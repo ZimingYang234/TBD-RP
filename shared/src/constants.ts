@@ -2100,7 +2100,7 @@ export const BIG_DMG_BY_PARTY: Record<string, number[]> = {
   'Colmillo Alfa': [0.82],
   'Caballero Hueco': [0.8],
   Garrarroja: [0.9],
-  Muelapiedra: [0.8, 0.68],
+  Muelapiedra: [0.8, 0.68, 0.7, 0.55],
 };
 export function bigDmgMult(name: string, players: number): number {
   return BIG_DMG_BY_PARTY[name]?.[Math.max(1, players) - 1] ?? 1;
