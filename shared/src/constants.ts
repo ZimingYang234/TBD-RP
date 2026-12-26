@@ -2095,10 +2095,15 @@ export interface CaptainDef {
 }
 /** Phase 46: damage of a captain over a normal enemy of its role. */
 export const CAPTAIN_DMG_MULT = 1.15;
-/** Damage of the big ones that were harder than Gruk for a single player (npm run sim). Groups meet them as they are. */
-export const SOLO_DMG_MULT: Record<string, number> = { 'Colmillo Alfa': 0.82, Muelapiedra: 0.8, 'Caballero Hueco': 0.8 };
-export function soloDmgMult(name: string, players: number): number {
-  return players <= 1 ? SOLO_DMG_MULT[name] ?? 1 : 1;
+/** Damage by players in the fight (1, 2...) of the big ones that were harder than Gruk (npm run sim). Not listed: x1. */
+export const BIG_DMG_BY_PARTY: Record<string, number[]> = {
+  'Colmillo Alfa': [0.82],
+  'Caballero Hueco': [0.8],
+  Garrarroja: [0.9],
+  Muelapiedra: [0.8, 0.68],
+};
+export function bigDmgMult(name: string, players: number): number {
+  return BIG_DMG_BY_PARTY[name]?.[Math.max(1, players) - 1] ?? 1;
 }
 export const AREA_CAPTAINS: Record<string, CaptainDef> = {
   'valderroble-bosque': { name: 'Colmillo Alfa', role: 'normal', initiativeMod: 4, special: 'poison', tell: 'howl', piece: 'valderroble:bosque', hpMult: 1.6 },
