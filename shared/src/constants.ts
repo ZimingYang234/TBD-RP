@@ -1157,7 +1157,7 @@ export const ENEMY_COUNT_BY_PARTY = [1, 2, 3, 3];
 export const NORMAL_HP_PARTY_FACTOR = [1, 1, 1.3, 1.7];
 export const NORMAL_DMG_PARTY_FACTOR = [0.9, 1, 1.08, 1.45];
 /**
- * On top, by map (or its world) and players: a group wins about 90% of the normal fights (npm run sim).
+ * On top, by map (or its world) and players: a group wins about 90% of the normal fights, 85% in Solceniza (npm run sim).
  * The Mina has more bombs and webs, so its enemies hit less in big groups.
  */
 export const NORMAL_DMG_TUNING: Record<string, number[]> = {
@@ -1165,14 +1165,14 @@ export const NORMAL_DMG_TUNING: Record<string, number[]> = {
   'valderroble-bosque': [1, 1.12, 1.07, 1.08],
   'valderroble-mina': [1, 1.03, 0.75, 0.73],
   'valderroble-campamento': [1, 1.08, 0.9, 0.86],
-  solceniza: [1, 0.97, 0.81, 0.81],
+  solceniza: [1.08, 1.04, 0.85, 0.85],
 };
 /** The same for an elite, over a normal enemy: a group wins about 75%. Captains and hunts are not in here. */
 export const ELITE_TUNING: Record<string, { hp: number[]; dmg: number[] }> = {
   valderroble: { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1, 1.12, 1.3, 1.5] },
   'valderroble-bosque': { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1, 1.19, 1.19, 1.19] },
   'valderroble-mina': { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1, 1.05, 1.6, 1.35] },
-  solceniza: { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1, 1.02, 1.16, 1.14] },
+  solceniza: { hp: [1.03, 1.1, 1.2, 1.2], dmg: [1, 1, 1.13, 1.08] },
 };
 /** Boss HP on top of bossHp(x, players). */
 export const BOSS_HP_PARTY_FACTOR = [1, 1, 1.3, 1.2];
@@ -2121,13 +2121,13 @@ export const BIG_FIGHT_TUNING: Record<string, { hp?: number[]; dmg?: number[] }>
   'Dragón de Ceniza': { hp: [1, 1, 0.9, 0.9], dmg: [0.96, 0.88, 0.81, 0.81] },
   'Colmillo Alfa': { dmg: [0.7, 1.05, 1.01, 0.94] },
   'Capataz Trasgo': { dmg: [0.83, 1, 1.25, 1.27] },
-  'Rey Escorpión': { hp: [0.8, 0.9, 0.9, 0.9], dmg: [0.7, 0.75, 0.62, 0.64] },
-  'Capitán Brand el Calcinado': { hp: [0.85, 0.82, 0.82, 0.82], dmg: [0.59, 0.54, 0.59, 0.61] },
-  'Matriarca Salamandra': { hp: [0.85, 0.85, 0.95, 0.95], dmg: [0.69, 0.67, 0.65, 0.64] },
+  'Rey Escorpión': { hp: [0.8, 0.9, 0.9, 0.9], dmg: [0.7, 0.72, 0.62, 0.57] },
+  'Capitán Brand el Calcinado': { hp: [0.85, 0.82, 0.82, 0.82], dmg: [0.59, 0.54, 0.58, 0.59] },
+  'Matriarca Salamandra': { hp: [0.85, 0.85, 0.95, 0.95], dmg: [0.69, 0.65, 0.62, 0.65] },
   Garrarroja: { dmg: [0.8, 1.14, 1.12, 1.14] },
   Muelapiedra: { hp: [0.9, 0.9, 0.9, 0.9], dmg: [0.77, 1.04, 0.7, 0.64] },
   'Caballero Hueco': { hp: [0.9, 1, 1, 1], dmg: [0.74, 0.92, 1.05, 1.11] },
-  'Caballero Calcinado': { hp: [0.85, 0.95, 0.95, 0.95], dmg: [0.55, 0.6, 0.7, 0.76] },
+  'Caballero Calcinado': { hp: [0.85, 0.95, 0.95, 0.95], dmg: [0.51, 0.51, 0.62, 0.7] },
 };
 export function bigMult(name: string, by: 'hp' | 'dmg', players: number): number {
   return BIG_FIGHT_TUNING[name]?.[by]?.[Math.max(1, players) - 1] ?? 1;

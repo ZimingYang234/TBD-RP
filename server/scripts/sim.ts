@@ -327,7 +327,7 @@ else {
 if (!process.env.SIM_CHILD && maps.includes('solceniza') && maps.length > 1) {
   // What the same player meets at the end of Valderroble and at the start of Solceniza
   const average = (pools: string[], tier: number, level: number): { hp: number; dmg: number } => {
-    const all = pools.flatMap((id) => REGION_ENEMIES[id].filter((e) => !e.miniBoss).map((e) => spawnFromTemplates(() => e, 1, { tier, level }, { count: 1, eliteChance: 0 })[0]));
+    const all = pools.flatMap((id) => REGION_ENEMIES[id].filter((e) => !e.miniBoss).map((e) => spawnFromTemplates(() => e, 1, { tier, level, map: id }, { count: 1, eliteChance: 0 })[0]));
     return { hp: mean(all.map((e) => e.maxHp)), dmg: mean(all.map((e) => e.dmg)) };
   };
   const floor = DUNGEON_FLOORS.solceniza;
