@@ -26,7 +26,8 @@ function up(tree, name, port) {
     const p0 = await b.newPage(); await p0.goto(`http://localhost:${port}/`);
     await p0.fill('#player-name-input', 'Bench'); await p0.click('#create-room-btn'); await p0.click('#start-game-btn'); await wait(2500);
     const session = await p0.evaluate(() => sessionStorage.getItem('tbd_rpg_session_v1'));
-    await p0.close(); await wait(1500); s.child.kill(); await wait(1000);
+    await p0.close(); await wait(4000); s.child.kill(); await wait(1000);
+    // The server saves every 2.5 s, and on Windows stopping it skips the last save
     const file = path.join(s.d, 'server/data/rooms.json');
     const rooms = JSON.parse(fs.readFileSync(file, 'utf8'));
     rooms[0].regionId = rooms[0].players[0].regionId = 'valderroble-bosque'; rooms[0].players[0].x = 36; rooms[0].players[0].y = 21;
