@@ -50,6 +50,9 @@ const DUSK: SkyLight = { r: 255, g: 104, b: 48, alpha: 0.2, lamps: 0.45 };
 /** Under the ground there is no sky: always the same soft dark, with the torches lit. */
 const CAVE: SkyLight = { r: 8, g: 10, b: 28, alpha: 0.34, lamps: 0.8 };
 
+/** Phase 47: Solceniza is red already, and the orange of the afternoon made it look on fire: always the same light, a bit cold. */
+const VOLCANO: SkyLight = { r: 14, g: 14, b: 38, alpha: 0.3, lamps: 0.8 };
+
 const SKY: Array<[number, SkyLight]> = [
   [0, NIGHT],
   [DAY_STARTS / 2, DAWN],
@@ -60,13 +63,14 @@ const SKY: Array<[number, SkyLight]> = [
   [1, NIGHT],
 ];
 
-/** Houses, caves and the ship have no sky over them. */
-export function hasSky(map: Pick<RegionMap, 'theme' | 'interior'>): boolean {
-  return !map.interior && map.theme !== 'cavern' && map.theme !== 'spaceship';
+/** Houses, caves, the ship and Solceniza (inside the volcano) have no sky over them. */
+export function hasSky(map: Pick<RegionMap, 'id' | 'theme' | 'interior'>): boolean {
+  return !DUNGEON_FLOORS[map.id] && !map.interior && map.theme !== 'cavern' && map.theme !== 'spaceship';
 }
 
 /** Null: this map has its own light (the inside of a house). */
-export function skyLight(map: Pick<RegionMap, 'theme' | 'interior'>, now: number): SkyLight | null {
+export function skyLight(map: Pick<RegionMap, 'id' | 'theme' | 'interior'>, now: number): SkyLight | null {
+  if (DUNGEON_FLOORS[map.id]) return VOLCANO;
   if (!hasSky(map)) return map.theme === 'cavern' ? CAVE : null;
   const t = dayPart(now);
   const i = Math.max(1, SKY.findIndex(([at]) => at >= t));

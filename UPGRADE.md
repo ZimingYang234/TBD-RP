@@ -711,3 +711,4 @@ Add the sheet `bosses-1` (3×3, magenta) to `SHEET_LIST` with these ids, in orde
 - `view.ts`: the game thinks in view pixels and the canvas has the pixels of the screen. `crispCamera.ts` scales the drawing, so use `cam.scrollX/Y` with `VIEW_WIDTH/HEIGHT` as always.
 - `shaders.ts`: ground shader (water, lava, wind, clouds) on every quality with no extra pass; screen shader (glow, sun rays, colour) on Media and Alta. `sunShadows.ts`: baked shadows, never for the houses.
 - `pace.ts`: when a map runs under 48 FPS it takes away pixels, then the screen shader, then lowers the quality.
+- Solceniza has no day and night: it is inside the volcano, so its light is fixed (`VOLCANO` in `living.ts`) and the night events do not happen there.
