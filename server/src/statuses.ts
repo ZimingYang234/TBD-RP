@@ -78,6 +78,32 @@ export function shieldStatus(maxHp: number, pct: number, turns: number): CombatS
   return { kind: 'shield', turns, amount: Math.max(1, Math.round(maxHp * pct)) };
 }
 
+/** Phase 46: Sentenciado by this player, counted from the round it is used in. False when somebody else already did it. */
+export function sentence(combat: CombatState, id: string, sourceId: string): boolean {
+  if (has(listOf(combat, id), 'sentenced')) return false;
+  const turns = STATUS_TUNING.sentenceRounds;
+  return apply(combat, id, { kind: 'sentenced', turns, sourceId, dueRound: combat.round + turns });
+}
+
+/** The round `combat.round` starts: the countdowns go down. Returns who has to pay now, without the status. */
+export function sentencesDue(combat: CombatState, ids: string[]): string[] {
+  return ids.filter((id) => {
+    const s = listOf(combat, id).find((x) => x.kind === 'sentenced');
+    if (!s) return false;
+    const left = (s.dueRound ?? 0) - combat.round + 1;
+    if (left <= 0) remove(combat, id, 'sentenced');
+    else setList(combat, id, listOf(combat, id).map((x) => (x === s ? { ...x, turns: Math.min(STATUS_TUNING.sentenceRounds, left) } : x)));
+    return left <= 0;
+  });
+}
+
+/** Whoever sentenced them is down: nothing happens to them. Returns the ids set free. */
+export function cancelSentences(combat: CombatState, ids: string[], sourceId: string): string[] {
+  const free = ids.filter((id) => listOf(combat, id).some((s) => s.kind === 'sentenced' && s.sourceId === sourceId));
+  for (const id of free) remove(combat, id, 'sentenced');
+  return free;
+}
+
 // ---------------------------------------------------------------------------
 // Numbers
 // ---------------------------------------------------------------------------

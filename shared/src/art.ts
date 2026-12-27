@@ -322,6 +322,10 @@ const SHEET_LIST: ArtSheet[] = [
     ],
   },
   {
+    id: 'statuses-3', type: 'statuses', cols: 1, rows: 1,
+    ids: ['sentenced'],
+  },
+  {
     id: 'traits-1', type: 'traits', cols: 4, rows: 2,
     ids: [
       'trampas_trasgas', 'sol_abrasador', 'viento_helado', 'inversion_astral',

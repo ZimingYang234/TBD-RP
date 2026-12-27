@@ -324,6 +324,7 @@ export const ART_DESCRIPTIONS: Record<ArtType, Record<string, string>> = {
     regen: 'green heart with a plus sign',
     chilled: 'pale blue shivering snowflake',
     cursed: 'purple cursed eye with smoke',
+    sentenced: 'white skull over a red hourglass running out',
   },
   traits: {
     suelo_ardiente: 'cracked dark ground with flames rising from the cracks',

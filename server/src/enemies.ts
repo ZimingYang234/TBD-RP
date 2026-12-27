@@ -4,11 +4,17 @@ import {
   BOSS_HP_PARTY_FACTOR,
   ENEMY_COUNT_BY_PARTY,
   NORMAL_HP_PARTY_FACTOR,
+  NORMAL_DMG_TUNING,
+  ELITE_TUNING,
+  areaHub,
   BOSS_MECHANIC_BY_REGION,
   BOSS_HP_MULT_BY_REGION,
+  BOSS_DMG_MULT_BY_REGION,
+  CAPTAIN_DMG_MULT,
   BOSS_TELL_BY_REGION,
   AREA_CAPTAINS,
-  GRUK_ADD_HP_PCT,
+  GRUK_ADD,
+  bigMult,
   DUAL_EFFECT_TIER,
   ELITE_CHANCE_BY_TIER,
   ELITE_DOUBLE_TRAIT_TIER,
@@ -42,6 +48,13 @@ function partyX(avgLevel: number): number {
 export interface WorldSpawn {
   tier: number;
   level: number;
+  /** Where the fight is: some maps are tuned on their own. */
+  map?: string;
+}
+
+/** The row of a map in a tuning table, or the one of its world. */
+function tuningOf<T>(table: Record<string, T>, map: string | undefined): T | undefined {
+  return map === undefined ? undefined : table[map] ?? table[areaHub(map)];
 }
 
 function tierIdx(tier: number): number {
@@ -78,7 +91,7 @@ export function poolPicker(pool: EnemyTemplateDef[]): () => EnemyTemplateDef {
   return () => {
     let roll = Math.random() * left.reduce((sum, e) => sum + (e.weight ?? 1), 0);
     const tpl = left.find((e) => (roll -= e.weight ?? 1) < 0) ?? left[left.length - 1];
-    if (tpl.miniBossHp) left = left.filter((e) => !e.miniBossHp);
+    if (tpl.miniBoss) left = left.filter((e) => !e.miniBoss);
     return tpl;
   };
 }
@@ -98,7 +111,7 @@ export function spawnFromTemplates(
   const count = opts.count ?? partyFactor(ENEMY_COUNT_BY_PARTY, players);
   const x = partyX(world.level);
   const level = Math.max(1, Math.round(world.level));
-  const factor = partyFactor(NORMAL_DMG_PARTY_FACTOR, players);
+  const factor = partyFactor(NORMAL_DMG_PARTY_FACTOR, players) * partyFactor(tuningOf(NORMAL_DMG_TUNING, world.map) ?? [1], players);
   const hpFactor = partyFactor(NORMAL_HP_PARTY_FACTOR, players);
   const mults = worldTierMults(world.tier);
   const numerals = ['I', 'II', 'III', 'IV'];
@@ -111,24 +124,25 @@ export function spawnFromTemplates(
   for (let i = 0; i < count; i++) {
     const tpl = pick(i);
     const role = ENEMY_ROLES[tpl.role];
-    const suffix = count > 1 && !tpl.miniBossHp ? ` ${numerals[i] ?? String(i + 1)}` : '';
-    const maxHp = Math.max(1, Math.round(normalEnemyHp(x) * role.hp * mults.hp * hpFactor * (tpl.miniBossHp ?? 1)));
+    const suffix = count > 1 && !tpl.miniBoss ? ` ${numerals[i] ?? String(i + 1)}` : '';
+    const elite = i === eliteIndex && !tpl.miniBoss ? tuningOf(ELITE_TUNING, world.map) : undefined;
+    const maxHp = Math.max(1, Math.round(normalEnemyHp(x) * role.hp * mults.hp * hpFactor * partyFactor(elite?.hp ?? [1], players) * (tpl.hp ?? 1) * bigMult(tpl.name, 'hp', players)));
     const special = tpl.special ?? 'plain';
     enemies.push({
       id: crypto.randomUUID(),
       name: `${tpl.name}${suffix}`,
       hp: maxHp,
       maxHp,
-      ac: enemyDefense(level),
+      ac: Math.round(enemyDefense(level) * (tpl.def ?? 1)),
       level,
-      dmg: normalEnemyDmg(x) * factor * role.dmg * mults.dmg,
+      dmg: normalEnemyDmg(x) * factor * role.dmg * mults.dmg * (tpl.dmg ?? 1) * bigMult(tpl.name, 'dmg', players) * partyFactor(elite?.dmg ?? [1], players),
       initiativeMod: tpl.initiativeMod,
       role: tpl.role,
       attacksMade: 0,
       special,
       heavyEvery,
       ...(tpl.tell ? { tellMove: tpl.tell } : {}),
-      ...(tpl.miniBossHp ? { miniBoss: true } : {}),
+      ...(tpl.miniBoss ? { miniBoss: true } : {}),
       ...(tpl.hitWeak ? { hitWeak: true } : {}),
       ...(world.tier >= DUAL_EFFECT_TIER ? { specials: dualSpecials(special) } : {}),
       ...(i === eliteIndex ? pickElites(world.tier) : {}),
@@ -145,7 +159,7 @@ export function spawnFromTemplates(
 export function spawnCaptainFight(areaId: string, partySize: number, world: WorldSpawn): CombatEnemy[] {
   const cap = AREA_CAPTAINS[areaId];
   const enemies = spawnEnemiesForParty(areaId, partySize, world);
-  return cap ? withLeader({ ...cap, dmgMult: 1 }, { captainOf: areaId }, enemies, partySize, world) : enemies;
+  return cap ? withLeader({ ...cap, dmgMult: CAPTAIN_DMG_MULT }, { captainOf: areaId }, enemies, partySize, world) : enemies;
 }
 
 /** Phase 32: the monster of a hunt with its friends (alone against one player). */
@@ -166,7 +180,7 @@ function withLeader(cap: Leader, mark: Pick<CombatEnemy, 'captainOf' | 'huntOf'>
   const mults = worldTierMults(world.tier);
   const maxHp = Math.max(
     1,
-    Math.round(normalEnemyHp(x) * role.hp * mults.hp * partyFactor(NORMAL_HP_PARTY_FACTOR, players) * cap.hpMult)
+    Math.round(normalEnemyHp(x) * role.hp * mults.hp * partyFactor(NORMAL_HP_PARTY_FACTOR, players) * cap.hpMult * bigMult(cap.name, 'hp', players))
   );
   const captain: CombatEnemy = {
     id: crypto.randomUUID(),
@@ -175,7 +189,7 @@ function withLeader(cap: Leader, mark: Pick<CombatEnemy, 'captainOf' | 'huntOf'>
     maxHp,
     ac: enemyDefense(level),
     level,
-    dmg: normalEnemyDmg(x) * partyFactor(NORMAL_DMG_PARTY_FACTOR, players) * role.dmg * mults.dmg * cap.dmgMult,
+    dmg: normalEnemyDmg(x) * partyFactor(NORMAL_DMG_PARTY_FACTOR, players) * role.dmg * mults.dmg * cap.dmgMult * bigMult(cap.name, 'dmg', players),
     initiativeMod: cap.initiativeMod,
     role: cap.role,
     attacksMade: 0,
@@ -197,7 +211,7 @@ function withLeader(cap: Leader, mark: Pick<CombatEnemy, 'captainOf' | 'huntOf'>
   return [captain, ...rest];
 }
 
-/** Phase 13: a goblin called by Gruk's horn (Trasgo Saqueador, 40% HP, no drops or keys). */
+/** Phase 13: a goblin called by Gruk's horn (a weaker Trasgo Saqueador, no drops or keys). */
 export function spawnGoblinAdd(partySize: number, world: WorldSpawn, index: number): CombatEnemy {
   const players = Math.max(1, partySize);
   const x = partyX(world.level);
@@ -206,7 +220,7 @@ export function spawnGoblinAdd(partySize: number, world: WorldSpawn, index: numb
   const mults = worldTierMults(world.tier);
   const maxHp = Math.max(
     1,
-    Math.round(normalEnemyHp(x) * role.hp * mults.hp * partyFactor(NORMAL_HP_PARTY_FACTOR, players) * GRUK_ADD_HP_PCT)
+    Math.round(normalEnemyHp(x) * role.hp * mults.hp * partyFactor(NORMAL_HP_PARTY_FACTOR, players) * GRUK_ADD.hp)
   );
   const numerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
   return {
@@ -216,7 +230,7 @@ export function spawnGoblinAdd(partySize: number, world: WorldSpawn, index: numb
     maxHp,
     ac: enemyDefense(level),
     level,
-    dmg: normalEnemyDmg(x) * partyFactor(NORMAL_DMG_PARTY_FACTOR, players) * role.dmg * mults.dmg,
+    dmg: normalEnemyDmg(x) * partyFactor(NORMAL_DMG_PARTY_FACTOR, players) * role.dmg * mults.dmg * GRUK_ADD.dmg,
     initiativeMod: 2,
     role: 'glass',
     attacksMade: 0,
@@ -269,9 +283,9 @@ export function spawnBossForRegion(regionId: string, partySize: number, world: W
     tpl.initiativeMod,
     partySize,
     world.level,
-    mults.bossHp * (BOSS_HP_MULT_BY_REGION[key] ?? 1),
+    mults.bossHp * (BOSS_HP_MULT_BY_REGION[key] ?? 1) * bigMult(tpl.name, 'hp', partySize),
     BOSS_MECHANIC_BY_REGION[key],
-    mults.bossDmg,
+    mults.bossDmg * (BOSS_DMG_MULT_BY_REGION[key] ?? 1) * bigMult(tpl.name, 'dmg', partySize),
     HEAVY_EVERY_BY_TIER[tierIdx(world.tier)]
   );
   // Phase 13: Gruk blows his horn

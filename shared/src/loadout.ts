@@ -12,6 +12,8 @@ export interface SkillActionInfo {
   rarity: ItemRarity | null;
   text: string;
   cooldown: number;
+  /** One use in each fight. */
+  once?: boolean;
   rank?: number;
 }
 
@@ -56,7 +58,7 @@ export function skillActionInfo(action: string, p: Owner): SkillActionInfo {
     const skill = TREE_SKILLS_BY_ID[treeActionId(action)];
     if (!skill) return { name: action, icon: '✦', rarity: null, text: '', cooldown: 0 };
     const rank = Math.max(1, skillRank(p, skill.id));
-    return { name: skill.name, icon: skill.emoji, rarity: skill.rarity, text: skillText(skill, rank), cooldown: skill.cooldown, rank };
+    return { name: skill.name, icon: skill.emoji, rarity: skill.rarity, text: skillText(skill, rank), cooldown: skill.cooldown, ...(skill.once ? { once: true } : {}), rank };
   }
   if (action === 'special') {
     const c = PLAYER_CLASSES[p.playerClass];

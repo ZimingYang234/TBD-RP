@@ -65,6 +65,8 @@ import {
   STATUS_TURNS,
   isRangedAction,
   isTreeAction,
+  onceKey,
+  rechargeText,
   skillRank,
   skillText,
   treeActionId,
@@ -462,8 +464,9 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     const skill = TREE_SKILLS_BY_ID[treeActionId(act)];
     const lvl = skill ? skillRank(me, skill.id) : 0;
     if (!skill || lvl <= 0 || (cds[act] ?? 0) > 0) continue;
+    if (skill.once && traits.wasUsed(combat, me.id, onceKey(skill.id))) continue;
     const r = skill.ranks[lvl - 1];
-    const detail = `${skill.name}: ${skillText(skill, lvl)}${skill.extra ? ` ${skill.extra}` : ''} Recarga ${skill.cooldown} turnos.`;
+    const detail = `${skill.name}: ${skillText(skill, lvl)}${skill.extra ? ` ${skill.extra}` : ''} ${skill.once ? rechargeText(skill) : `${rechargeText(skill)} turnos`}.`;
     if (skill.target === 'enemy' || skill.target === 'enemies') {
       const hitOn = (t: HitTarget): { dmg: number; weak: boolean } => {
         const intent = t.enemy?.intent;
@@ -483,6 +486,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
         for (const t of targets) {
           const h = hitOn(t);
           const p = dmgPreview(h.dmg, t, h.weak, detail);
+          if (skill.inflict?.includes('sentenced') && !p.kills) p.short += ' + 💀 Sentencia';
           if (r.spirits && !p.kills) p.short += ` + 👻 x${r.spirits}`;
           put(act, t.id, r.win === undefined ? p : { ...p, kills: false, short: `${Math.round(r.win * 100)}%: ${h.dmg >= t.hp ? '¡lo mata!' : `~${h.dmg}`}` });
         }

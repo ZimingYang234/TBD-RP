@@ -553,3 +553,155 @@ Tell the players what changed.
 **5. Skills in the Q menu.**
 - The Q menu's loadout section becomes editable: tap a slot to choose from all learned skills (tree, scrolls, class special, race skill), max 4. Same rules as the pre-fight screen.
 - The pre-fight loadout screen starts with the Q-menu selection. If its timer runs out, it uses exactly the skills equipped in the Q menu (not a random or empty set).
+
+---
+# ROADMAP 3: LONGER, HARDER, MORE DIFFERENT FIGHTS (Phases 46-53)
+Goal: Valderroble + Solceniza take a new player **3-4 h** (now a speedrun is ~1 h). Levelling speed stays as it is: fights get longer and maps get more required steps. Do the phases in order. After each one: build, run the checks it names, push to `gran-actualizacion`, add its lines to `client/public/updates/v2.0.json`.
+
+**Tuning tool (do it first, in Phase 46):** `server/scripts/sim.ts` (`npm run sim`). For a world, a level and 1-4 players it builds a typical player (rare weapon and armour of that level, average talents, Defensa) and prints, for every enemy, captain, hunt and boss: HP, hit, heavy hit, and **the average number of rounds to win** with a simple AI (Atacar + best skill when ready, potion under 35%). Every phase that changes numbers prints this table in its commit message.
+
+## PHASE 46: NUMBERS — ENEMY PROFILES, VALDERROBLE→SOLCENIZA GAP, GRUK, DRAGON, SENTENCIA
+**1. Fight length.** Normal fight, solo, right level, with the simulator's player: **4-5 rounds**. Tune `normalEnemyHp` (start with ×1.4) until it is. Damage stays as now, except where this phase says.
+
+**2. Each enemy its own stat profile.** Add `hp`, `dmg`, `def` multipliers (on top of the role) and keep `initiativeMod` to `EnemyTemplateDef`. Start values:
+
+| Enemy | HP | Golpe | Defensa | Inic. | Idea |
+|---|---|---|---|---|---|
+| Trasgo Saqueador | 0.85 | 1.0 | 0.9 | +3 | fast thief |
+| Lobo Huargo | 0.8 | 1.15 | 0.8 | +4 | fast, fragile, bites hard |
+| Bandido del Robledal | 1.3 | 0.9 | 1.2 | +1 | wall |
+| Trasgo Arquero | 0.75 | 1.25 | 0.8 | +3 | glass cannon |
+| Chamán Trasgo | 0.8 | 0.8 | 0.9 | +3 | support |
+| Jabalí Acorazado | 1.4 | 1.1 | 1.3 | 0 | slow tank |
+| Trasgo Minero | 1.0 | 1.0 | 1.1 | +1 | average |
+| Araña de la Mina | 0.9 | 0.9 | 0.9 | +3 | control |
+| Trasgo Lanzabombas | 0.85 | 1.15 | 0.9 | +1 | back-row bomber |
+| Murciélago Vampiro | 0.7 | 1.0 | 0.7 | +5 | fastest, weakest |
+| Caballero Hueco ⭐ | 1.8 | 1.2 | 1.4 | +2 | mini-boss |
+| Escorpión de Ceniza | 0.9 | 1.15 | 1.1 | +2 | armoured stinger |
+| Salamandra Ígnea | 1.25 | 1.0 | 1.0 | +3 | solid |
+| Diablillo de Brasa | 0.7 | 1.1 | 0.7 | +5 | kill it fast |
+| Gólem de Magma | 1.5 | 1.1 | 1.5 | 0 | slow tank |
+| Sacerdotisa de la Llama | 0.85 | 0.8 | 0.9 | +2 | healer |
+| Gusano de Lava | 1.1 | 1.25 | 1.0 | +1 | ambusher |
+| Espíritu de Humo | 0.75 | 0.9 | 0.6 | +5 | debuffer |
+| Caballero Calcinado ⭐ | 1.8 | 1.25 | 1.4 | +2 | mini-boss |
+
+The Grimorio shows each enemy's profile as 3 small bars (Vida, Daño, Defensa).
+
+**3. Mina bat fix:** the `murcielagos` patrol in `server/maps/valderroble-mina.json` uses `Murciélago Vampiro` (not Sombrío). Check every patrol and trigger name against its map's enemy list; the server logs `[maps]` for an unknown name.
+
+**4. Big gap Valderroble → Solceniza.** Solceniza floor 1 at its levels must be **≈50% tougher** (HP and damage) than a Valderroble enemy at level 10 for the same player. Do it with the tier 2 multipliers and floor 1's levels (suggested: floor 1 becomes 10-12, the floors after it +2 each, dragon 18; tune the tier 2 `hp`/`dmg` until the simulator shows ×1.5). Update `DUNGEON_FLOORS`, `WORLD_LEVELS`, the portal label and the Actualizaciones text with the new levels.
+
+**5. Captains:** keep about 2× a normal enemy of their map (HP), 1.15× damage.
+
+**6. Gruk is clearly the hardest fight of Valderroble.** Solo at level 10: **8-10 rounds**, HP ≈ 2× the strongest Valderroble captain or hunt, normal hit ≈ a heavy goblin hit. With more players it scales the same way as now. Phase 50 gives him his phase 2 move.
+
+**7. The dragon is a bit harder than Gruk** (≈1.5× Gruk at its own level, same round count ±2), and harder mostly through its mechanics (Phase 50).
+
+**8. Ejecución becomes Sentencia (Pícaro, tier 3 Sombra, Legendario).**
+- Hit: x1.0 / x1.2 / x1.4 by rank, and the target is **Sentenciado** (new status 💀, shown with a countdown 4→1 over its head).
+- At the end of the 4th round after it (the round it was used counts as 0), a normal enemy **dies**. A boss, captain, hunt monster or mini-boss instead **loses 50% of its max HP** (never below 1 HP).
+- Only **once per fight**. If the Pícaro is knocked out before it fires, it is cancelled.
+- The old "+25% under 30% HP" and the refund on kill go away. Mana cost: Legendario (Phase 47).
+
+**Check:** `npm run sim` table for Valderroble 1/5/10 and every Solceniza floor, solo and 2 players, in the commit message.
+
+## PHASE 47: MANA (from level 5)
+- From the level where you pick a subclass (5), skills have **no cooldowns**: they cost **Mana**. Below level 5 everything stays as now (cooldowns).
+- **Max 100. Every fight starts at 50.** **Atacar gives +25.** Nothing else gives mana unless a skill, combo or item says so.
+- Costs: **Común 25, Raro 35, Épico 45, Legendario 60**. Class special 40, race skill 30, old tree skills (Golpe Seguro, Escudo de Grupo, Descarga Certera) 30, scrolls by their rarity.
+- Skills that cut cooldowns (Tiempo Robado, Gran Función, Runa Ancestral) give the group **+15 mana per turn they used to cut** instead.
+- UI: a blue mana bar under the HP bar in the party frames and in the fight; each skill button shows its cost and greys out when you can't pay; Atacar shows "+25 💧". The pre-fight loadout and the Q menu show costs instead of cooldowns.
+- PvP uses mana the same way.
+- Help screen (H) and a first-time tip at level 5: "Desde ahora tus habilidades gastan Maná. Atacar lo recarga."
+- **Check:** a level 5 Pícaro can't use Sentencia on turn 1 (50 < 60), can after one Atacar.
+
+## PHASE 48: ROWS AND ENEMY ROLES
+**Rows (players and enemies).**
+- **Front (Delante):** +15% damage dealt, +15% damage taken, enemies aim at the front row 2 times out of 3 when there is someone in it.
+- **Back (Detrás):** melee hits from the back row do −15%; it takes −25%. Spells and ranged skills (`ranged`, Mago and Invocador skills, scrolls marked ranged) do full damage from the back.
+- Players choose their row in the **Q menu** (saved, default: Guerrero and Enano front, Mago and Elfo back, Pícaro front). Shown in the fight: two lines of portraits.
+- Enemies get their row from their role (below). The fight screen draws enemies in two lines too.
+
+**Enemy roles that act** (new field `act` on the template):
+- **Healer** (Chamán Trasgo, Sacerdotisa de la Llama) — back row. Every 2 rounds heals the most hurt ally 15% (boss 5%) instead of attacking. Telegraphed one round before like a tell.
+- **Guard** (Bandido del Robledal, Gólem de Magma, Jabalí Acorazado) — front row. While alive, takes 50% of the damage aimed at the most hurt ally next to it.
+- **Archer** (Trasgo Arquero, Trasgo Lanzabombas) — back row. Always hits the player with the lowest HP %, ignoring the front-row rule.
+- **Bruiser** (Caballero Hueco, Caballero Calcinado, Gusano de Lava, Salamandra Ígnea) — front row. Heavy hit every 3 attacks instead of 4, acts last.
+- The rest: front row, no special act.
+- Their tells and statuses stay. The Grimorio and the tap-on-enemy card show the role with an icon and one line.
+
+## PHASE 49: STATUS COMBOS AND SKILL CHAINS
+**Status combos** — when a hit puts the second status on an enemy (or player) that already has the first:
+- **💨 Vapor** = Quemadura + (Helado or Congelado): removes both, deals 15% of its max HP (bosses 5%) and Lento 2 turns.
+- **☣️ Toxina** = Veneno + Quemadura: removes both and deals at once all the damage they still had left, ×1.5.
+- **🎯 Expuesto** = Débil + Lento: keeps both and adds Expuesto (takes +25% from everything, 2 turns).
+- Big floating name in the combo's colour + a short screen shake. Grimorio has a Combos page. Each first discovery gives a Grimorio entry.
+
+**Skill chains** — the same player uses skill A and then skill B on their next turn: B gets the bonus. Shown as a glowing chain icon on B's button when A was your last action. Data table `SKILL_CHAINS` (the owner will edit these; start with them):
+
+| Subclase | A → B | Bonus de B |
+|---|---|---|
+| Caballero | Guardia Firme → Castigo | +30% daño |
+| Caballero | ¡A Formar! → Grito de Carga | Furia 1 turno más |
+| Pícaro | Daga Venenosa → Por la Espalda | +40% daño |
+| Pícaro | Moneda Trucada → Doble o Nada | +10% de ganar |
+| Mago | Chispa → Detonar | +40% daño |
+| Mago | Esquirla → Prisión de Hielo | Congelar 100% (jefes 40%) |
+| Explorador | Lazo de Caza → Presa Marcada | +30% daño |
+| Explorador | Paso de Viento → Flecha Precisa | Crítico seguro |
+| Invocador | Raíces → Llamar al Espíritu | El espíritu golpea 1 vez más |
+| Invocador | Rayo de Luna → Luna Llena | Aturdir +20% |
+| Bailarín | Compás → Paso Mortal | Cuenta como 3 perfectas |
+| Bailarín | Giro Cortante → Abanico Cegador | Débil 1 turno más |
+| Guardián | Golpe de Escudo → Embestida | +40% daño |
+| Guardián | Desafío → Rey de la Montaña | Devuelve 60% |
+| Forjador | Martillazo → Hierro al Rojo | Quemadura 2 turnos más |
+| Forjador | Armadura Templada → Placas con Púas | Escudo +10% |
+| Berserker | Hachazo → Hacha del Fin | +30% daño |
+| Berserker | Pacto de Sangre → Festín de Batalla | Cura el doble |
+
+## PHASE 50: BOSS FIGHTS — NEW VIEW, BOSS BAR, NEW MOVES
+**New view for bosses (Gruk, dragon):** instead of the side-on screen, the camera looks down from above: the **boss big at the top** of the screen (2.5× a normal enemy picture, slow idle breathing), its adds small next to it, **the party small at the bottom** in its two rows, backs to the camera. Attacks fly up the screen; boss attacks come down. Normal fights keep the current view.
+
+**Boss bar:** wide HP bar across the top with the boss name and a title ("Rey Trasgo Gruk · Señor del Robledal", "Dragón de Ceniza · El que quema el cielo"). **Captains** get a thinner one with their name. **Intro card:** at the start, the name and title slam in for 1.5 s with a short shake.
+
+**Phase banners:** big text when a phase starts ("¡Gruk está furioso!", "¡El dragón alza el vuelo!", "¡El aire arde!").
+
+**Gruk phase 2 (under 50%) — Garrotazo:** telegraphed one round before ("Va a aplastar a la primera fila"). Hits **everyone in the front row** x2.2 and leaves them Aturdido 1 turn. The back row is safe. Every 3 rounds in phase 2.
+
+**Dragon:**
+- **Calor is the threat:** in phase 3 Calor rises +20 every round as now, and 2 **cool springs** (cool rock squares) appear at the bottom of the arena; a player standing in the back row there loses 15 Calor per round instead.
+- **New phase 3 move — Aliento del Fin:** telegraphed one round before. Hits everyone for 90% of their max HP; **Defender or being in the back row** halves it (both: a quarter). Every 3 rounds in phase 3.
+- Phase banners on 60% and 30%.
+
+## PHASE 51: MORE REQUIRED STEPS AND OPTIONAL CONTENT
+**Valderroble:** the Bosque portal opens only after the **elder's quest**: talk to the elder, then finish **2 small requests** in the Aldea (two of the named villagers ask for one thing each: find something in the Aldea, beat 2 goblins at the edge). Quest tracker and the portal label show what's missing.
+
+**Solceniza floors:** to open the stairs down, besides the captain or the levers, **rescue a survivor** on every floor: a trapped NPC somewhere off the main path (behind lava, in a side room, under rubble). Talk to them → a short fight or a small task → they walk back to the floor's start (or the floor 3 camp) and the stairs open. 5 different survivors with names, each with 2-3 lines about Sir Aldric's army. They later stand in the floor 3 camp.
+
+**Optional Solceniza:**
+- **2 hunts** on a hunt board in the floor 3 camp (one on floor 2, one on floor 4; a big named monster with 2 friends, like Garrarroja).
+- **Villager requests** from Garrick and the rescued survivors (3-4, rewards gold + materials).
+- **1 secret room** (hidden wall on floor 4 or 5) with a rare reward and a lore note.
+
+## PHASE 52: ITEMS — EXCLUSIVOS UP, LEGENDARIOS OUT, 3 AMULETS, BOSS SETS
+**Legendarios off:** legendary items stop dropping and are hidden from shops, chests, the slot and the Grimorio. Items players already have are **refunded** on load: removed, and they get gold + materials (the value of the item: its sell price ×2 + 3 materials of its world) with a message.
+
+**Exclusivos (exotic, gold) become as strong as the old legendarios:** base stats = the old legendario numbers, and their traits get stronger (about +50%). Their traits can use the new systems (examples to add: "+10 maná por Atacar", "Desde atrás haces +15%", "Tus combos de estado hacen +30%").
+
+**3 amulet slots,** unlocked at level 1, 10 and 20. Two kinds of amulets:
+- **Pasivo:** one clear rule, always on (all existing amulets).
+- **Activo:** a button in the fight, once per fight (new ones: "Recupera 50 de maná", "Te cambia de fila sin gastar turno", "Quita tus estados malos"…). At least 4 new active amulets from Valderroble and Solceniza drops/recipes.
+
+**Boss sets (new, separate from gear):**
+- Each boss has a 3-piece set (Gruk: Corona, Garrote, Cuerno; Dragón: Escama, Garra, Corazón). They **don't use the weapon, armour or amulet slots**: a new **"Trofeos de jefe"** sub-menu in the Q menu holds them, and they all count at once.
+- **Getting them:** beating the boss unlocks the set's **blueprint** in the Herrería; each piece is crafted from that boss's material (Gruk needs a new one: `diente_gruk`) + materials of its world.
+- **Bonuses:** 2 pieces = a stat bonus (+8% Vida / +8% daño); 3 pieces = a big effect tied to the boss:
+  - **Gruk:** your Atacar steals 2 gold per hit and gives +5 extra mana.
+  - **Dragón:** you don't gain Calor during fights and your Quemaduras last 1 more turn.
+- Sets stack: a player with both full sets has both effects.
+
+## PHASE 53: MAP PICTURES FOR BOSSES, CAPTAINS AND HUNTS
+Add the sheet `bosses-1` (3×3, magenta) to `SHEET_LIST` with these ids, in order: `gruk`, `dragon_ceniza`, `colmillo_alfa`, `capataz_trasgo`, `rey_escorpion`, `capitan_brand`, `matriarca_salamandra`, `garrarroja`, `muelapiedra`. The boss, captain and hunt squares on the map draw that picture (with a soft red glow and a slow bob) instead of the emoji; the emoji stays only when the picture isn't uploaded. Their combat portraits use it too if they don't have one.
