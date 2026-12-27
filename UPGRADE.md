@@ -705,3 +705,9 @@ The Grimorio shows each enemy's profile as 3 small bars (Vida, Daño, Defensa).
 
 ## PHASE 53: MAP PICTURES FOR BOSSES, CAPTAINS AND HUNTS
 Add the sheet `bosses-1` (3×3, magenta) to `SHEET_LIST` with these ids, in order: `gruk`, `dragon_ceniza`, `colmillo_alfa`, `capataz_trasgo`, `rey_escorpion`, `capitan_brand`, `matriarca_salamandra`, `garrarroja`, `muelapiedra`. The boss, captain and hunt squares on the map draw that picture (with a soft red glow and a slow bob) instead of the emoji; the emoji stays only when the picture isn't uploaded. Their combat portraits use it too if they don't have one.
+
+## PHASE 47: SHADERS AND CHROMEBOOK SPEED (done, client only)
+- The map is drawn with WebGL when there is a real graphics card; without one, or after it fails once, the plain canvas is used (`?render=canvas` / `?render=webgl` compares them).
+- `view.ts`: the game thinks in view pixels and the canvas has the pixels of the screen. `crispCamera.ts` scales the drawing, so use `cam.scrollX/Y` with `VIEW_WIDTH/HEIGHT` as always.
+- `shaders.ts`: ground shader (water, lava, wind, clouds) on every quality with no extra pass; screen shader (glow, sun rays, colour) on Media and Alta. `sunShadows.ts`: baked shadows, never for the houses.
+- `pace.ts`: when a map runs under 48 FPS it takes away pixels, then the screen shader, then lowers the quality.

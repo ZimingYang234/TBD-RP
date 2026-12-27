@@ -8,6 +8,7 @@ import { EmberLayer } from './emberLayer';
 import { LavaLayer } from './lavaLayer';
 import type { MapAtlas } from './mapAtlas';
 import { SkyLayer } from './skyLayer';
+import { hasShaders } from './shaders';
 import { WaterLayer } from './waterLayer';
 import { WeatherLayer } from './weatherLayer';
 
@@ -19,7 +20,7 @@ export class LivingMap {
   private readonly weather: WeatherLayer;
   private readonly critters: CritterLayer;
 
-  constructor(scene: Phaser.Scene) {
+  constructor(private readonly scene: Phaser.Scene) {
     this.sky = new SkyLayer(scene);
     this.water = new WaterLayer(scene);
     this.lava = new LavaLayer(scene);
@@ -36,7 +37,9 @@ export class LivingMap {
   build(map: RegionMap, quality: GraphicsQuality, calm: boolean, atlas: MapAtlas): void {
     const q = calm ? 'low' : quality;
     this.sky.build(map, serverNow(), q !== 'low');
-    this.water.build(map, q);
+    // Phase 47: the graphics card draws better waves
+    if (hasShaders(this.scene)) this.water.clear();
+    else this.water.build(map, q);
     this.lava.build(map, q);
     this.embers.build(map, q);
     this.weather.build(map, q, serverNow());
