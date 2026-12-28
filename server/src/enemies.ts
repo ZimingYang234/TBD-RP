@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {
+  ACT_BRUISER_HEAVY_EVERY,
   BOSS_DMG_PARTY_FACTOR,
   BOSS_HP_PARTY_FACTOR,
   ENEMY_COUNT_BY_PARTY,
@@ -141,7 +142,8 @@ export function spawnFromTemplates(
       role: tpl.role,
       attacksMade: 0,
       special,
-      heavyEvery,
+      heavyEvery: tpl.act === 'bruiser' ? Math.min(ACT_BRUISER_HEAVY_EVERY, heavyEvery) : heavyEvery,
+      ...(tpl.act ? { act: tpl.act } : {}),
       ...(tpl.tell ? { tellMove: tpl.tell } : {}),
       ...(tpl.miniBoss ? { miniBoss: true } : {}),
       ...(tpl.hitWeak ? { hitWeak: true } : {}),

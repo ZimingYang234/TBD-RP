@@ -17,3 +17,4 @@ export * from './living.js';
 export * from './decorDraw.js';
 export * from './palettes.js';
 export * from './groundBlend.js';
+export * from './rows.js';

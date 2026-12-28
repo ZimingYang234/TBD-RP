@@ -17,6 +17,9 @@ import {
   curseLiftCost,
   damageReduction,
   defaultLoadout,
+  playerRow,
+  ROW_INFO,
+  type CombatRow,
   learnedActions,
   skillActionArt,
   heatDefense,
@@ -47,6 +50,8 @@ export interface CharacterModalCallbacks {
   onUnequip: (slot: EquipSlot) => void;
   /** Phase 45: the skills for the fights, in order. */
   onLoadout: (skills: string[]) => void;
+  /** Phase 48: Delante or Detrás. */
+  onRow: (row: CombatRow) => void;
   onTitle: (title: string) => void;
   onRedeem: (code: string) => void;
   /** The window was just built: fill in the buttons. */
@@ -271,6 +276,13 @@ export class CharacterModal {
       <h3>Habilidades de combate</h3>
       <div class="cm-skills">${skills}</div>
       ${this.skillSlot === null ? '<p class="cm-note">Toca un hueco para cambiar la habilidad. Cada pelea empieza con estas.</p>' : this.skillPickerHtml(me, loadout, this.skillSlot)}
+      <h3>Fila en combate</h3>
+      <div class="cm-rows">${(Object.keys(ROW_INFO) as CombatRow[])
+        .map((r) => {
+          const on = playerRow(me) === r;
+          return `<button type="button" class="cm-row${on ? ' active' : ''}" data-row="${r}" aria-pressed="${on}"><strong>${ROW_INFO[r].icon} ${ROW_INFO[r].name}</strong><span>${ROW_INFO[r].desc}</span></button>`;
+        })
+        .join('')}</div>
       <h3>Colección <small>${have}/${COLLECTION_ITEM_IDS.length}</small></h3>
       <div class="gb-bar"><span style="width:${(have / COLLECTION_ITEM_IDS.length) * 100}%"></span></div>
       <p class="cm-note">${next ? `Próximo premio al ${next.pct}%: ${next.gold} monedas.` : '¡Todos los premios conseguidos!'}</p>
@@ -350,7 +362,8 @@ export class CharacterModal {
     } else if (d.skill !== undefined) {
       const me = this.room?.players.find((p) => p.id === this.myId);
       if (me) this.pickSkill(me, d.skill);
-    } else if (d.title) this.cb.onTitle(d.title);
+    } else if (d.row) this.cb.onRow(d.row as CombatRow);
+    else if (d.title) this.cb.onTitle(d.title);
     else if (btn.id === 'hud-code-btn') this.redeem();
     else if (d.slot) {
       this.slot = this.slot === d.slot ? null : (d.slot as EquipSlot);

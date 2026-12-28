@@ -507,6 +507,8 @@ export interface PlayerState {
   loadout?: string[];
   /** Phase 45: skills learned when the loadout was chosen. Only newer ones fill an empty slot by themselves. */
   loadoutKnown?: string[];
+  /** Phase 48: row chosen in the Q menu (none = the one of the race and class). */
+  row?: CombatRow;
   /** Phase 40: title chosen (none = the newest one). */
   title?: string;
   /** Phase 11: collection reward steps already paid (0-4). */
@@ -624,6 +626,11 @@ export interface CombatStatus {
   fresh?: boolean;
 }
 
+/** Phase 48: where a fighter stands. */
+export type CombatRow = 'front' | 'back';
+/** Phase 48: what an enemy does in a fight, besides attacking (ENEMY_ACTS). */
+export type EnemyAct = 'healer' | 'guard' | 'archer' | 'bruiser';
+
 export interface CombatEnemy {
   id: string;
   name: string;
@@ -669,6 +676,12 @@ export interface CombatEnemy {
   intent?: EnemyIntent | null;
   /** Phase 8: Formación role (3-enemy fights without an elite). */
   formation?: FormationRole;
+  /** Phase 48: its job in the fight. It also says its row. */
+  act?: EnemyAct;
+  /** Phase 48: round of the next heal of a Sanador. */
+  healRound?: number;
+  /** Phase 48: card line of that heal. Recomputed each update. */
+  healText?: string | null;
   /** Phase 13: move this enemy telegraphs one round ahead (Valderroble goblins). */
   tellMove?: EnemyTellKind;
   /** Phase 13: telegraphed move in progress. */
@@ -864,6 +877,8 @@ export interface CombatState {
   cooldownsByPlayer: Record<string, Record<string, number>>;
   /** Phase 47: Maná of each player (level 5+). Who is missing here still has what the fight started with. */
   manaByPlayer?: Record<string, number>;
+  /** Phase 48: row of each player in this fight (PvE). */
+  rows?: Record<string, CombatRow>;
   /** Suerte wins in a row, per player. Ends with the fight. */
   luckStreakByPlayer: Record<string, number>;
   /** Boss: players still to be attacked this round. */
@@ -1378,6 +1393,8 @@ export interface ClientToServerEvents {
   set_title: (payload: { title: string }) => void;
   respec_talents: () => void;
   set_loadout: (payload: { skills: string[] }) => void;
+  /** Phase 48 */
+  set_row: (payload: { row: CombatRow }) => void;
   /** Phase 45: my player saw the whole cutscene. */
   scene_done: () => void;
   choose_subclass: (payload: { subclassId: SubclassId }) => void;

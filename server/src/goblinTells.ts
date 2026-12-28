@@ -87,7 +87,7 @@ export function initTells(combat: CombatState): void {
  * Round start: covers that ran out end, new moves are announced (one round ahead).
  * Returns the log lines to add.
  */
-export function onRoundStart(combat: CombatState, players: PlayerState[], pickTarget: () => string | null): string[] {
+export function onRoundStart(combat: CombatState, players: PlayerState[], pickTarget: (enemy: CombatEnemy) => string | null): string[] {
   if (combat.mode !== 'pve') return [];
   const lines: string[] = [];
   const round = combat.round;
@@ -113,7 +113,8 @@ export function onRoundStart(combat: CombatState, players: PlayerState[], pickTa
       dueRound: round + (e.tellMove === 'bomb' ? TELL_BOMB_ROUNDS : 1),
     };
     if (AIMED.has(e.tellMove)) {
-      const target = alive.find((p) => p.id === e.intentTargetId) ? e.intentTargetId ?? null : pickTarget();
+      // Phase 48: a Tirador looks again for who has the least life
+      const target = e.act !== 'archer' && alive.some((p) => p.id === e.intentTargetId) ? e.intentTargetId ?? null : pickTarget(e);
       tell.targetId = target;
       e.intentTargetId = target;
     }

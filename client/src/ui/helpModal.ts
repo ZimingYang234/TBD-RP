@@ -29,6 +29,7 @@ const HOW_TO: string[] = [
   '<b>Explora</b>: abre cofres, busca lugares secretos y habla con los aldeanos. Los que tienen ❗ dan misiones.',
   '<b>Combate</b>: empieza al tocar un enemigo o su casilla. En su turno, esquiva cuando la marca esté en la zona verde.',
   `<b>Maná</b> 💧: desde el nivel ${MANA.fromLevel}, tus habilidades gastan Maná. Cada pelea empieza con ${MANA.start} y Atacar da +${MANA.attack}.`,
+  '<b>Filas</b>: elige en Personaje (Q) si luchas Delante (haces y recibes +15% de daño) o Detrás (recibes -25%, pero de cerca pegas -15%).',
   '<b>Jefes</b>: su casilla pide 2 llaves de monstruo, que sueltan los enemigos de ese reino.',
   '<b>Misiones</b>: están arriba a la derecha. La principal abre reinos nuevos.',
   '<b>Calor</b>: en Solceniza sube al caminar. Baja con Agua fresca, cerca de una fuente o en Roca fría.',

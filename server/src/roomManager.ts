@@ -9,6 +9,9 @@ import {
   heatDefense,
   heatLevel,
   isRangedAction,
+  playerRow,
+  enemyRow,
+  type CombatRow,
   monsterKeyRegion,
   ATK_PER_LEVEL,
   DISABLED_REGIONS,
@@ -380,6 +383,7 @@ import * as traits from './traits.js';
 import * as regionTraits from './regionTraits.js';
 import * as guide from './combatGuide.js';
 import * as party from './party.js';
+import * as roles from './roles.js';
 import * as tells from './goblinTells.js';
 import * as statuses from './statuses.js';
 import * as treeSkills from './treeSkills.js';
@@ -971,6 +975,7 @@ export class RoomManager {
             unlockedSkills: Array.isArray(p.unlockedSkills) ? [...p.unlockedSkills] : [],
             talents: cleanTalents(p, p.talents),
             scrolls: cleanScrolls(p.scrolls),
+            row: p.row === 'front' || p.row === 'back' ? p.row : undefined,
             loadoutKnown: Array.isArray(p.loadoutKnown) ? p.loadoutKnown.filter((x) => typeof x === 'string') : undefined,
             loadout: Array.isArray(p.loadout) ? p.loadout.filter((x) => typeof x === 'string').slice(0, LOADOUT_MAX) : [],
             luckBonus: typeof p.luckBonus === 'number' && Number.isFinite(p.luckBonus) ? Math.max(0, p.luckBonus) : 0,
@@ -1600,6 +1605,7 @@ export class RoomManager {
     const turn = combat.turnOrder[combat.turnIndex];
     guide.refreshIntents(combat, room.players, turn?.kind === 'enemy' ? turn.id : null);
     tells.refreshTellTexts(combat, room.players);
+    roles.refreshHealTexts(combat);
     const reductions: Record<string, DamageReductionInfo> = {};
     for (const p of room.players) reductions[p.id] = this.reductionInfo(room, p);
     return { ...combat, guide: guide.buildGuide(combat, room.players), reductions, prep: this.publicPrep(combat) };
@@ -1621,6 +1627,7 @@ export class RoomManager {
     if (regionMult !== 1) add(regionTraits.globalDamageNote(combat)?.split(' ')[0] ?? 'Mapa', regionMult);
     const p8 = party.incomingMult(combat, room.players, player);
     if (p8.mult !== 1) add(p8.notes.map((n) => n.split(/ [x-]/)[0]).join(' + ') || 'Equipo', p8.mult);
+    add(roles.rowLabel(combat, player), roles.playerTakenMult(combat, player));
     if ((combat?.raphaelChargeByPlayer?.[player.id] ?? 0) > 0) add('Raphael', 0.7);
     if (combat?.godlyCurse) add('Maldición', 0.1);
     add('Estados', statuses.takenMult(combat?.playerStatuses?.[player.id]));
@@ -3433,6 +3440,8 @@ export class RoomManager {
                   ...(mapPool.eliteChance !== undefined ? { eliteChance: mapPool.eliteChance / 100 } : {}),
                 })
               : spawnEnemiesForParty(poolRegion, partySize, world);
+    // Phase 48: the front row first, as on the screen
+    enemies.sort((a, b) => Number(enemyRow(a) === 'back') - Number(enemyRow(b) === 'back'));
     const turnEntries: CombatTurnEntry[] = [];
 
     for (const p of room.players) {
@@ -3460,6 +3469,8 @@ export class RoomManager {
     }
 
     turnEntries.sort((a, b) => b.initiative - a.initiative || b.initiativeRoll - a.initiativeRoll);
+    // Phase 48: a Bruto acts last
+    turnEntries.splice(0, turnEntries.length, ...roles.bruisersLast(turnEntries, enemies));
     // Phase 4: a Veloz elite always acts first
     const fast = enemies.find((e) => hasElite(e, 'veloz'));
     if (fast) {
@@ -3490,7 +3501,7 @@ export class RoomManager {
       e.weakness = guide.rollWeakness(room.players);
       e.maxHp = Math.max(1, Math.round(e.maxHp * (1 + WEAKNESS_HP_BONUS)));
       e.hp = e.maxHp;
-      e.intentTargetId = guide.pickIntentTarget(room.players);
+      e.intentTargetId = guide.pickIntentTarget(room.players, undefined, e);
     }
     const captain = enemies.find((e) => e.captainOf);
     if (captain?.captainOf) {
@@ -3499,8 +3510,9 @@ export class RoomManager {
     }
     const hunted = enemies.find((e) => e.huntOf);
     if (hunted) phase4Log.push(`¡Caza! ${hunted.name} es más fuerte de lo normal. Si lo vencéis: un pergamino de habilidad para cada uno.`);
-    // Phase 8: Formación, one of 3 enemies gets a role (not with an elite)
-    if (!isBoss && !isBlueCreature && enemies.length === 3 && !enemies.some((e) => e.elite)) {
+    // Phase 8: Formación, one of 3 enemies gets a role (not with an elite). Phase 48: not where enemies have roles of their own
+    const ownRoles = [...(REGION_ENEMIES[poolRegion] ?? []), ...enemies].some((e) => e.act);
+    if (!ownRoles && !isBoss && !isBlueCreature && enemies.length === 3 && !enemies.some((e) => e.elite)) {
       const roles: FormationRole[] = ['guardian', 'tirador', 'sanador'];
       const role = roles[Math.floor(Math.random() * roles.length)];
       const e = enemies[Math.floor(Math.random() * enemies.length)];
@@ -3554,6 +3566,7 @@ export class RoomManager {
       ...(gm?.bossEventId ? { gmBossEventId: gm.bossEventId } : {}),
       round: 1,
       enemies,
+      rows: Object.fromEntries(room.players.map((p) => [p.id, playerRow(p)])),
       turnOrder: turnEntries,
       turnIndex: 0,
       defendingIds: [],
@@ -3581,6 +3594,7 @@ export class RoomManager {
     this.discover(room, enemies.map((e) => enemyDiscoverId(e.name)));
     // Phase 13: telegraphs (first ones are announced now, for round 1)
     tells.initTells(room.combat);
+    roles.initRoles(room.combat);
     this.announceTells(room);
     this.refreshAllAlerts(room);
     room.phase = 'combat';
@@ -3608,7 +3622,7 @@ export class RoomManager {
   private aimNext(room: InternalRoom, enemy: CombatEnemy): void {
     const combat = room.combat as CombatState;
     const aimed = room.players.find((p) => p.hp > 0 && p.id === enemy.tell?.targetId);
-    enemy.intentTargetId = aimed?.id ?? guide.pickIntentTarget(room.players, combat);
+    enemy.intentTargetId = aimed?.id ?? guide.pickIntentTarget(room.players, combat, enemy);
     enemy.onVillager = this.goalVillager(combat) !== null && Math.random() < GOAL_VILLAGER_AIM;
   }
 
@@ -5523,6 +5537,8 @@ export class RoomManager {
     const plan = this.planEnemyAttack(room);
     if (!plan) return null;
     const enemy = room.combat.enemies.find((e) => e.id === plan.enemyId);
+    // Phase 48: nothing to dodge, it heals
+    if (enemy && plan.turnStart && roles.healsNow(room.combat, enemy)) return null;
     const target = room.players.find((p) => p.id === plan.targetId);
     const note = enemy ? this.telegraphNote(room, plan, enemy) : undefined;
     return {
@@ -5556,8 +5572,9 @@ export class RoomManager {
     let area = false;
     let special: EnemyAttackPlan['special'] | null = null;
     // Phase 7: the target was planned in advance (shown on the enemy card); plan again if it fell
-    if (!enemy.intentTargetId || !livingPlayers.some((p) => p.id === enemy.intentTargetId)) {
-      enemy.intentTargetId = guide.pickIntentTarget(room.players, combat);
+    const looksAgain = enemy.act === 'archer' && !enemy.tell?.targetId;
+    if (!enemy.intentTargetId || looksAgain || !livingPlayers.some((p) => p.id === enemy.intentTargetId)) {
+      enemy.intentTargetId = guide.pickIntentTarget(room.players, combat, enemy);
     }
     // Phase 9: Provocar, every enemy attacks only the dwarf
     const taunter = combat.mode === 'pve' ? traits.tauntOf({ combat, players: room.players }) : null;
@@ -5770,6 +5787,7 @@ export class RoomManager {
       return act('¡Bajo tierra!', `🪱 ${enemy.name} se mueve bajo el suelo.`);
     }
     if (due) {
+      if (enemy.healRound !== undefined && enemy.healRound <= combat.round) enemy.healRound = combat.round + 1;
       tells.finishTell(combat, enemy);
       if (due.kind === 'horn') {
         this.blowHorn(room, enemy);
@@ -5931,7 +5949,7 @@ export class RoomManager {
           if (!safe) statuses.apply(combat, target.id, { kind: 'burn', turns: STATUS_TURNS });
           this.pushLog(combat, `☄️ El suelo arde bajo ${target.name}${safe ? `, pero ${safe}` : `: Quemadura (${STATUS_TURNS})`}.`);
         }
-        this.pushLog(combat, tells.markNextFire(combat, enemy, guide.pickIntentTarget(room.players, combat), room.players));
+        this.pushLog(combat, tells.markNextFire(combat, enemy, guide.pickIntentTarget(room.players, combat, enemy), room.players));
       } else if (due.kind === 'burrow' || due.kind === 'smoke' || due.kind === 'strike' || due.kind === 'oath') {
         const target = livingPlayers.find((p) => p.id === due.targetId);
         if (target) plan.targetId = target.id;
@@ -5960,6 +5978,12 @@ export class RoomManager {
         });
       }
       this.refreshAllAlerts(room);
+    }
+
+    // Phase 48: a Sanador heals instead of attacking (after a move of its own, it waits one more round)
+    const heal = plan.turnStart && !due ? roles.takeHeal(combat, enemy) : null;
+    if (heal) {
+      return act(`¡Cura ${heal.amount} a ${heal.target.name}!`, `✚ ${enemy.name} cura ${heal.amount} de vida a ${heal.target.name}.`);
     }
 
     // Phase 33: the villager takes the hit
@@ -6282,7 +6306,8 @@ export class RoomManager {
   private announceTells(room: InternalRoom): void {
     const combat = room.combat;
     if (!combat) return;
-    const lines = tells.onRoundStart(combat, room.players, () => guide.pickIntentTarget(room.players, combat));
+    const lines = tells.onRoundStart(combat, room.players, (e) => guide.pickIntentTarget(room.players, combat, e));
+    lines.push(...roles.announceHeals(combat));
     for (const line of lines) this.pushLog(combat, line);
   }
 
@@ -6297,7 +6322,7 @@ export class RoomManager {
     const index = combat.enemies.filter((e) => e.summoned).length;
     const add = spawnGoblinAdd(room.players.length, this.worldSpawn(room, room.regionId), index);
     add.weakness = guide.rollWeakness(room.players);
-    add.intentTargetId = guide.pickIntentTarget(room.players, combat);
+    add.intentTargetId = guide.pickIntentTarget(room.players, combat, add);
     add.nextTellRound = combat.round + 1;
     combat.enemies.push(add);
     this.discover(room, [enemyDiscoverId(add.name)]);
@@ -6341,6 +6366,10 @@ export class RoomManager {
       d *= p8.mult;
       for (const n of p8.notes) if (!ctx.notes.includes(n)) ctx.notes.push(n);
     }
+    // Phase 48: Delante and Detrás
+    const row = roles.outgoing(combat, player, enemy, actionType);
+    d *= row.mult;
+    for (const n of row.notes) if (!ctx.notes.includes(n)) ctx.notes.push(n);
     // Phase 7: hitting the weakness = +25%, then the weakness changes (never the same twice)
     // Phase 9: Ojo Certero (+35%), Disparo Certero always counts as the weakness
     if (combat.mode === 'pve' && (ctx.forceWeak || guide.hitsWeakness(enemy, actionType))) {
@@ -6390,6 +6419,12 @@ export class RoomManager {
       const heat = this.heatUp(room, player, TELL_MAGMA_HEAT);
       if (heat > 0) ctx.notes.push(`🌋 Calor +${heat}`);
     }
+    // Phase 48: a Guardia takes half of it
+    if (row.guard) {
+      const share = d * roles.GUARD_SHARE;
+      d -= share;
+      this.hitGuard(room, row.guard, enemy, share, actionType, ctx.notes);
+    }
     const guarded = statuses.absorb(combat, enemy.id, Math.max(1, Math.round(d * bite)));
     if (guarded.absorbed > 0) ctx.notes.push(`Escudo de ${enemy.name} absorbe ${guarded.absorbed}`);
     const dealt = Math.round(guarded.damage / bite);
@@ -6416,6 +6451,18 @@ export class RoomManager {
       this.pushLog(combat, `${player.name} golpea a ${enemy.name} a tiempo: ¡la congelación se cancela!`);
     }
     return real;
+  }
+
+  /** Phase 48: the part of a hit that a Guardia takes for an ally. */
+  private hitGuard(room: InternalRoom, guard: CombatEnemy, ally: CombatEnemy, share: number, actionType: string, notes: string[]): void {
+    const combat = room.combat as CombatState;
+    const before = guard.hp;
+    guard.hp = Math.max(0, guard.hp - statuses.absorb(combat, guard.id, Math.max(1, Math.round(share))).damage);
+    const real = before - guard.hp;
+    regionTraits.storeDamage(combat, real);
+    tells.onEnemyHurt(guard, real);
+    notes.push(`🛡️ ${guard.name} recibe ${real} por ${ally.name}`);
+    if (guard.hp <= 0) regionTraits.tryRevive(this.traitWorld(room), guard, actionType);
   }
 
   /** Phase 5: map damage multiplier of one player action; notes it once. */
@@ -6674,7 +6721,7 @@ export class RoomManager {
     const regionMult = regionTraits.globalDamageMult(combat);
     // Phase 8: Aprendiz takes less, Cubrir
     const p8 = party.incomingMult(combat, room.players, player);
-    let damage = raw * (1 - dr) * (defending ? defendMult : 1) * regionMult * p8.mult;
+    let damage = raw * (1 - dr) * (defending ? defendMult : 1) * regionMult * p8.mult * roles.incomingMult(combat, player, attacker);
     // Phase 21: Furia, Débil, Congelado
     const mine = combat?.playerStatuses?.[player.id];
     damage *= statuses.dealtMult(attacker?.statuses) * statuses.takenMult(mine);
@@ -9070,6 +9117,16 @@ export class RoomManager {
     return { room: bound.room };
   }
 
+  /** Phase 48: Delante or Detrás, from the Q menu. A fight keeps the rows it started with. */
+  public setRow(socketId: string, row: CombatRow): { room: InternalRoom } | { error: string } {
+    const bound = this.playerOf(socketId);
+    if ('error' in bound) return bound;
+    if (bound.room.phase === 'combat') return { error: 'La fila se cambia fuera de combate.' };
+    bound.player.row = row;
+    this.scheduleSave();
+    return { room: bound.room };
+  }
+
   public learnTalent(socketId: string, skillId: string): Answer {
     const bound = this.playerOf(socketId);
     if ('error' in bound) return bound;
@@ -9326,6 +9383,7 @@ export class RoomManager {
       scr: player.scrolls ?? [],
       ld: player.loadout ?? [],
       ...(player.loadoutKnown ? { ldk: player.loadoutKnown } : {}),
+      ...(player.row ? { rw: player.row } : {}),
       ti: player.title ?? '',
       lk: roundLuck((player.luckBonus ?? 0) - (boost?.luck ?? 0)),
       cb: player.critBonus ?? 0,
@@ -9429,6 +9487,7 @@ export class RoomManager {
         ? (parsed.ld as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, LOADOUT_MAX)
         : [];
       player.loadoutKnown = Array.isArray(parsed.ldk) ? (parsed.ldk as unknown[]).filter((x): x is string => typeof x === 'string') : undefined;
+      player.row = parsed.rw === 'front' || parsed.rw === 'back' ? parsed.rw : undefined;
       // Phase 40: the title chosen (old codes: the newest one)
       player.title = this.cleanTitle(player.level, parsed.ti);
       player.luckBonus = Math.max(0, Number(parsed.lk) || 0);
@@ -9540,6 +9599,7 @@ export class RoomManager {
     player.scrolls = [];
     player.loadout = [];
     player.loadoutKnown = undefined;
+    player.row = undefined;
     player.luckBonus = race === 'Elf' ? ELF_LUCK_BONUS : 0;
     player.inventory = {};
     player.shopUpgrades = {};

@@ -18,6 +18,7 @@ import type {
   WeaknessKind,
   FormationRole,
   EnemyTellKind,
+  EnemyAct,
   TrapKind,
   GmEventKind,
   CombatStatus,
@@ -1165,17 +1166,17 @@ export const NORMAL_DMG_PARTY_FACTOR = [0.9, 1, 1.08, 1.45];
  */
 export const NORMAL_DMG_TUNING: Record<string, number[]> = {
   valderroble: [1, 1.1, 0.95, 0.95],
-  'valderroble-bosque': [1, 1.12, 1.07, 1.08],
-  'valderroble-mina': [1, 1.03, 0.75, 0.73],
-  'valderroble-campamento': [1, 1.08, 0.9, 0.86],
-  solceniza: [1.08, 1.04, 0.85, 0.85],
+  'valderroble-bosque': [1, 1.14, 1.03, 1.06],
+  'valderroble-mina': [1, 0.88, 0.73, 0.69],
+  'valderroble-campamento': [1.04, 1.02, 0.8, 0.81],
+  solceniza: [1.12, 1, 0.83, 0.81],
 };
 /** The same for an elite, over a normal enemy: a group wins about 75%. Captains and hunts are not in here. */
 export const ELITE_TUNING: Record<string, { hp: number[]; dmg: number[] }> = {
-  valderroble: { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1, 1.12, 1.3, 1.5] },
-  'valderroble-bosque': { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1, 1.19, 1.19, 1.19] },
-  'valderroble-mina': { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1, 1.05, 1.6, 1.35] },
-  solceniza: { hp: [1.03, 1.1, 1.2, 1.2], dmg: [1, 1, 1.08, 1.04] },
+  valderroble: { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1.04, 1.01, 1.11, 1.11] },
+  'valderroble-bosque': { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1.07, 1.1, 1.08, 1.05] },
+  'valderroble-mina': { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1.04, 0.98, 1.15, 1.1] },
+  solceniza: { hp: [1.03, 1.1, 1.2, 1.2], dmg: [0.98, 0.96, 0.91, 0.9] },
 };
 /** Boss HP on top of bossHp(x, players). */
 export const BOSS_HP_PARTY_FACTOR = [1, 1, 1.3, 1.2];
@@ -1770,6 +1771,8 @@ export interface EnemyTemplateDef {
   special?: EnemySpecial;
   /** Phase 13: move it telegraphs one round ahead. */
   tell?: EnemyTellKind;
+  /** Phase 48: its job in the fight (none = in front, only attacks). */
+  act?: EnemyAct;
   /** Phase 33: how often it comes, next to the others of its area (missing = 1). */
   weight?: number;
   /** Phase 33: much tougher than the others; only one in each fight. */
@@ -1785,31 +1788,31 @@ export function isGoblin(name: string): boolean {
 }
 
 // Phase 46: every enemy has its own profile (hp, dmg, def on top of its role). One player of its level with rare gear wins about 90% (npm run sim)
-const SAQUEADOR: EnemyTemplateDef = { name: 'Trasgo Saqueador', initiativeMod: 3, role: 'glass', hp: 1.1, dmg: 1.55, def: 0.9, special: 'plain', tell: 'steal' };
-const LOBO: EnemyTemplateDef = { name: 'Lobo Huargo', initiativeMod: 4, role: 'normal', hp: 0.9, dmg: 1.25, def: 0.8, special: 'poison', tell: 'howl' };
-const BANDIDO: EnemyTemplateDef = { name: 'Bandido del Robledal', initiativeMod: 1, role: 'tank', hp: 1.2, dmg: 0.96, def: 1.2, special: 'plain', tell: 'cover' };
-const ARQUERO: EnemyTemplateDef = { name: 'Trasgo Arquero', initiativeMod: 3, role: 'glass', hp: 0.95, dmg: 1.22, def: 0.8, special: 'plain', tell: 'aim' };
-const MINERO: EnemyTemplateDef = { name: 'Trasgo Minero', initiativeMod: 1, role: 'normal', hp: 1, dmg: 1, def: 1.1, special: 'plain', tell: 'bomb' };
+const SAQUEADOR: EnemyTemplateDef = { name: 'Trasgo Saqueador', initiativeMod: 3, role: 'glass', hp: 1.23, dmg: 1.52, def: 0.9, special: 'plain', tell: 'steal' };
+const LOBO: EnemyTemplateDef = { name: 'Lobo Huargo', initiativeMod: 4, role: 'normal', hp: 1.01, dmg: 1.23, def: 0.8, special: 'poison', tell: 'howl' };
+const BANDIDO: EnemyTemplateDef = { name: 'Bandido del Robledal', initiativeMod: 1, role: 'tank', hp: 1.2, dmg: 0.89, def: 1.2, special: 'plain', tell: 'cover', act: 'guard' };
+const ARQUERO: EnemyTemplateDef = { name: 'Trasgo Arquero', initiativeMod: 3, role: 'glass', hp: 0.8, dmg: 1.05, def: 0.8, special: 'plain', tell: 'aim', act: 'archer' };
+const MINERO: EnemyTemplateDef = { name: 'Trasgo Minero', initiativeMod: 1, role: 'normal', hp: 1.12, dmg: 0.98, def: 1.1, special: 'plain', tell: 'bomb' };
 
 // Phase 33: new Valderroble enemies, each with one move and one clear answer (TELL_INFO)
-const CHAMAN: EnemyTemplateDef = { name: 'Chamán Trasgo', initiativeMod: 3, role: 'glass', hp: 1.1, dmg: 1.42, def: 0.9, special: 'weaken', tell: 'chant' };
-const JABALI: EnemyTemplateDef = { name: 'Jabalí Acorazado', initiativeMod: 0, role: 'normal', hp: 1.05, dmg: 0.87, def: 1.15, special: 'plain', tell: 'charge' };
-const ARANA: EnemyTemplateDef = { name: 'Araña de la Mina', initiativeMod: 3, role: 'normal', hp: 1, dmg: 1.5, def: 0.9, special: 'poison', tell: 'web' };
-const LANZABOMBAS: EnemyTemplateDef = { name: 'Trasgo Lanzabombas', initiativeMod: 1, role: 'normal', hp: 1.1, dmg: 1.35, def: 0.9, special: 'plain', tell: 'lob' };
-const MURCIELAGO: EnemyTemplateDef = { name: 'Murciélago Vampiro', initiativeMod: 5, role: 'glass', hp: 0.95, dmg: 1.28, def: 0.7, special: 'plain', tell: 'bite' };
+const CHAMAN: EnemyTemplateDef = { name: 'Chamán Trasgo', initiativeMod: 3, role: 'glass', hp: 0.9, dmg: 1.31, def: 0.9, special: 'weaken', tell: 'chant', act: 'healer' };
+const JABALI: EnemyTemplateDef = { name: 'Jabalí Acorazado', initiativeMod: 0, role: 'normal', hp: 1.05, dmg: 0.81, def: 1.15, special: 'plain', tell: 'charge', act: 'guard' };
+const ARANA: EnemyTemplateDef = { name: 'Araña de la Mina', initiativeMod: 3, role: 'normal', hp: 1.12, dmg: 1.47, def: 0.9, special: 'poison', tell: 'web' };
+const LANZABOMBAS: EnemyTemplateDef = { name: 'Trasgo Lanzabombas', initiativeMod: 1, role: 'normal', hp: 0.92, dmg: 1.22, def: 0.9, special: 'plain', tell: 'lob', act: 'archer' };
+const MURCIELAGO: EnemyTemplateDef = { name: 'Murciélago Vampiro', initiativeMod: 5, role: 'glass', hp: 1.06, dmg: 1.25, def: 0.7, special: 'plain', tell: 'bite' };
 /** Mini-boss: a scout of Sir Aldric. */
-const CABALLERO: EnemyTemplateDef = { name: 'Caballero Hueco', initiativeMod: 2, role: 'normal', hp: 1.5, dmg: 1.2, def: 1.2, special: 'plain', tell: 'shadow', weight: 0.35, miniBoss: true, hitWeak: true };
+const CABALLERO: EnemyTemplateDef = { name: 'Caballero Hueco', initiativeMod: 2, role: 'normal', hp: 1.5, dmg: 1.2, def: 1.2, special: 'plain', tell: 'shadow', weight: 0.35, miniBoss: true, hitWeak: true, act: 'bruiser' };
 
 // Phase 36: Solceniza, the same way
-const ESCORPION: EnemyTemplateDef = { name: 'Escorpión de Ceniza', initiativeMod: 2, role: 'glass', hp: 0.9, dmg: 0.94, def: 1.1, special: 'poison' };
-const SALAMANDRA: EnemyTemplateDef = { name: 'Salamandra Ígnea', initiativeMod: 3, role: 'tank', hp: 1.1, dmg: 0.9, def: 1, special: 'burn' };
-const DIABLILLO: EnemyTemplateDef = { name: 'Diablillo de Brasa', initiativeMod: 5, role: 'glass', hp: 0.85, dmg: 1.03, def: 0.7, special: 'burn', tell: 'swell' };
-const GOLEM: EnemyTemplateDef = { name: 'Gólem de Magma', initiativeMod: 0, role: 'tank', hp: 0.8, dmg: 0.78, def: 1.2, special: 'plain', tell: 'magma' };
-const SACERDOTISA: EnemyTemplateDef = { name: 'Sacerdotisa de la Llama', initiativeMod: 2, role: 'glass', hp: 0.95, dmg: 1.38, def: 0.9, special: 'burn', tell: 'blessing' };
-const GUSANO: EnemyTemplateDef = { name: 'Gusano de Lava', initiativeMod: 1, role: 'normal', hp: 1.05, dmg: 1.08, def: 1, special: 'plain', tell: 'burrow' };
-const HUMO: EnemyTemplateDef = { name: 'Espíritu de Humo', initiativeMod: 5, role: 'glass', hp: 0.9, dmg: 1.03, def: 0.6, special: 'plain', tell: 'smoke' };
+const ESCORPION: EnemyTemplateDef = { name: 'Escorpión de Ceniza', initiativeMod: 2, role: 'glass', hp: 1.01, dmg: 0.92, def: 1.1, special: 'poison' };
+const SALAMANDRA: EnemyTemplateDef = { name: 'Salamandra Ígnea', initiativeMod: 3, role: 'tank', hp: 1.23, dmg: 0.88, def: 1, special: 'burn', act: 'bruiser' };
+const DIABLILLO: EnemyTemplateDef = { name: 'Diablillo de Brasa', initiativeMod: 5, role: 'glass', hp: 0.95, dmg: 1.01, def: 0.7, special: 'burn', tell: 'swell' };
+const GOLEM: EnemyTemplateDef = { name: 'Gólem de Magma', initiativeMod: 0, role: 'tank', hp: 0.8, dmg: 0.7, def: 1.2, special: 'plain', tell: 'magma', act: 'guard' };
+const SACERDOTISA: EnemyTemplateDef = { name: 'Sacerdotisa de la Llama', initiativeMod: 2, role: 'glass', hp: 0.8, dmg: 1.21, def: 0.9, special: 'burn', tell: 'blessing', act: 'healer' };
+const GUSANO: EnemyTemplateDef = { name: 'Gusano de Lava', initiativeMod: 1, role: 'normal', hp: 1.18, dmg: 1.06, def: 1, special: 'plain', tell: 'burrow', act: 'bruiser' };
+const HUMO: EnemyTemplateDef = { name: 'Espíritu de Humo', initiativeMod: 5, role: 'glass', hp: 1.01, dmg: 1.01, def: 0.6, special: 'plain', tell: 'smoke' };
 /** Mini-boss: a burned soldier of the old royal army. */
-const CALCINADO: EnemyTemplateDef = { name: 'Caballero Calcinado', initiativeMod: 2, role: 'normal', hp: 1.3, dmg: 1.15, def: 1.2, special: 'burn', tell: 'strike', weight: 0.35, miniBoss: true };
+const CALCINADO: EnemyTemplateDef = { name: 'Caballero Calcinado', initiativeMod: 2, role: 'normal', hp: 1.3, dmg: 1.15, def: 1.2, special: 'burn', tell: 'strike', weight: 0.35, miniBoss: true, act: 'bruiser' };
 
 export const REGION_ENEMIES: Record<string, EnemyTemplateDef[]> = {
   valderroble: [
@@ -2120,17 +2123,17 @@ export const CAPTAIN_DMG_MULT = 1.15;
  * captains and hunts 70%, mini-bosses 75% (they count as elites).
  */
 export const BIG_FIGHT_TUNING: Record<string, { hp?: number[]; dmg?: number[] }> = {
-  'Rey Trasgo Gruk': { hp: [1, 0.9, 0.85, 0.85], dmg: [0.61, 0.65, 0.6, 0.59] },
-  'Dragón de Ceniza': { hp: [1, 1, 0.9, 0.9], dmg: [0.93, 0.86, 0.74, 0.75] },
-  'Colmillo Alfa': { dmg: [0.7, 1.05, 1.01, 0.94] },
-  'Capataz Trasgo': { dmg: [0.83, 1, 1.25, 1.27] },
-  'Rey Escorpión': { hp: [0.8, 0.9, 0.9, 0.9], dmg: [0.7, 0.72, 0.62, 0.57] },
-  'Capitán Brand el Calcinado': { hp: [0.85, 0.82, 0.82, 0.82], dmg: [0.61, 0.54, 0.56, 0.57] },
-  'Matriarca Salamandra': { hp: [0.85, 0.85, 0.95, 0.95], dmg: [0.69, 0.65, 0.62, 0.65] },
-  Garrarroja: { dmg: [0.76, 1.14, 1.12, 1.14] },
-  Muelapiedra: { hp: [0.9, 0.9, 0.9, 0.9], dmg: [0.74, 1.04, 0.7, 0.64] },
-  'Caballero Hueco': { hp: [0.9, 1, 1, 1], dmg: [0.71, 0.92, 1.02, 1.11] },
-  'Caballero Calcinado': { hp: [0.85, 0.95, 0.95, 0.95], dmg: [0.51, 0.51, 0.62, 0.7] },
+  'Rey Trasgo Gruk': { hp: [1.17, 1.05, 0.99, 0.99], dmg: [0.61, 0.63, 0.55, 0.56] },
+  'Dragón de Ceniza': { hp: [1.17, 1.17, 1.05, 1.05], dmg: [0.86, 0.81, 0.71, 0.71] },
+  'Colmillo Alfa': { hp: [1.13, 1.13, 1.13, 1.13], dmg: [0.63, 0.83, 0.71, 0.71] },
+  'Capataz Trasgo': { hp: [1.13, 1.13, 1.13, 1.13], dmg: [0.78, 0.95, 0.75, 0.83] },
+  'Rey Escorpión': { hp: [0.9, 1.02, 1.02, 1.02], dmg: [0.74, 0.76, 0.59, 0.61] },
+  'Capitán Brand el Calcinado': { hp: [0.96, 0.93, 0.93, 0.93], dmg: [0.57, 0.51, 0.41, 0.44] },
+  'Matriarca Salamandra': { hp: [0.96, 0.96, 1.07, 1.07], dmg: [0.68, 0.62, 0.42, 0.46] },
+  Garrarroja: { hp: [1.13, 1.13, 1.13, 1.13], dmg: [0.76, 1, 1.03, 1.05] },
+  Muelapiedra: { hp: [1.02, 1.02, 1.02, 1.02], dmg: [0.74, 0.96, 0.68, 0.62] },
+  'Caballero Hueco': { hp: [1.02, 1.13, 1.13, 1.13], dmg: [0.64, 0.79, 0.83, 0.9] },
+  'Caballero Calcinado': { hp: [0.96, 1.07, 1.07, 1.07], dmg: [0.52, 0.53, 0.57, 0.66] },
 };
 export function bigMult(name: string, by: 'hp' | 'dmg', players: number): number {
   return BIG_FIGHT_TUNING[name]?.[by]?.[Math.max(1, players) - 1] ?? 1;

@@ -61,6 +61,7 @@ import {
   ELITE_CHANCE_BY_TIER,
   ELITE_TRAITS,
   ENEMY_ROLES,
+  enemyRow,
   ENEMY_SPECIAL_LABELS,
   EVENT_REPEAT_REWARD_MS,
   EVENT_TILE_COOLDOWN_MS,
@@ -71,6 +72,9 @@ import {
   FORGE_SUCCESS_PCT,
   FORGE_WEAPON_DMG_PER_LEVEL,
   FORMATION_ROLES,
+  ENEMY_ACTS,
+  ROW,
+  ROW_INFO,
   FREE_POTIONS_PER_FIGHT,
   GIFT_GOLD_PRESETS,
   GRUK_HORN_EVERY,
@@ -253,7 +257,7 @@ export const RARITY_ORDER: ItemRarity[] = ['comun', 'raro', 'epico', 'legendario
 export const UNKNOWN = '???';
 /** Item group that does not count for the collection. */
 export const CONSUMABLES = 'Consumibles';
-const MAX_LINES = 3;
+const MAX_LINES = 4;
 const NEUTRAL = '#64748b';
 const GOLD = RARITY_COLORS.legendario;
 const TIER_COLORS = [RARITY_COLORS.comun, RARITY_COLORS.raro, RARITY_COLORS.epico, RARITY_COLORS.legendario, RARITY_COLORS.maldita];
@@ -431,13 +435,14 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       name,
       line: tell ? `${tell.icon} ${tell.name}: ${tell.counter}.` : `${heavy}.`,
       lines: [
+        ...(e.act ? [`${ENEMY_ACTS[e.act].icon} ${ENEMY_ACTS[e.act].name}: ${ENEMY_ACTS[e.act].desc}`] : []),
         ...(tell ? [`${tell.icon} ${tell.warn}. Qué hacer: ${tell.counter}.`] : []),
         `💢 ${heavy}.`,
         ...(e.hitWeak ? ['💔 Cada golpe suyo deja Débil a quien no use Defender.'] : []),
         ...(e.miniBoss ? ['🛡️ Mini-jefe: mucha más vida y mejor botín. Aparece poco.'] : []),
         ...(maps.length > 0 ? [`📍 ${maps.map(mapName).join(', ')}.`] : []),
       ],
-      chips: [...fightChips(home, { ...e, hp: (e.hp ?? 1) * bigMult(e.name, 'hp', 1), dmg: (e.dmg ?? 1) * bigMult(e.name, 'dmg', 1) }), chip('🎭', ROLE_LABEL[e.role], 'Tipo')],
+      chips: [...fightChips(home, { ...e, hp: (e.hp ?? 1) * bigMult(e.name, 'hp', 1), dmg: (e.dmg ?? 1) * bigMult(e.name, 'dmg', 1) }), chip('🎭', ROLE_LABEL[e.role], 'Tipo'), chip(e.act ? ENEMY_ACTS[e.act].icon : ROW_INFO.front.icon, `${e.act ? `${ENEMY_ACTS[e.act].name} · ` : ''}${ROW_INFO[enemyRow(e)].name}`, 'Rol y fila')],
       bars: profileBarsHtml(e),
     });
   }
@@ -893,7 +898,14 @@ function addRules(
     chip('🛡️', `-${pct(GOAL_VILLAGER_GUARD)}`, 'Daño al aldeano si alguien usa Defender'),
     chip('✨', `+${pct(GOAL_XP_BONUS)}`, 'EXP'),
   ]);
-  for (const r of Object.values(FORMATION_ROLES)) rule(C, r.icon, `Formación: ${r.name}`, [r.desc]);
+  rule(C, '↕️', 'Filas', [
+    `${ROW_INFO.front.name}: ${ROW_INFO.front.desc}`,
+    `${ROW_INFO.back.name}: ${ROW_INFO.back.desc}`,
+    'Eliges la tuya en Personaje (Q). En los duelos no cuentan.',
+  ], [chip('⚔️', '2 de cada 3', 'Ataques enemigos que van Delante'), chip('🛡️', `-${pct(1 - ROW.backTaken)}`, 'Daño que recibes Detrás')]);
+  for (const a of Object.values(ENEMY_ACTS)) rule(C, a.icon, `Rol: ${a.name}`, [a.desc, `Lucha ${ROW_INFO[a.row].name}.`]);
+  // The worlds whose enemies have no roles of their own
+  if (Object.keys(REGION_ENEMIES).some((rid) => !DISABLED_REGIONS.has(rid) && !REGION_ENEMIES[rid].some((e) => e.act) && !REGION_ENEMIES[rootWorld(rid)]?.some((e) => e.act))) for (const r of Object.values(FORMATION_ROLES)) rule(C, r.icon, `Formación: ${r.name}`, [r.desc]);
   rule(C, '🌟', 'Élites', ['Nombre dorado y un rasgo extra. Dan mejor botín.', 'La probabilidad sube con la dificultad del mundo.'], [
     chip('🎲', `${ELITE_CHANCE_BY_TIER.map((c) => pct(c)).join(' / ')}`, 'Probabilidad por dificultad del mundo'),
   ]);
