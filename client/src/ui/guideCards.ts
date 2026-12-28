@@ -175,10 +175,12 @@ import {
   milestoneChest,
   normalEnemyDmg,
   normalEnemyHp,
+  manaFightMults,
   respecCost,
   sellPrice,
   skillArt,
-  rechargeText,
+  MANA,
+  baseManaCost,
   skillText,
   slotCost,
   traitArt,
@@ -330,19 +332,20 @@ function fightChips(rid: string, kind: Pick<EnemyTemplateDef, 'role' | 'hp' | 'd
   const mults = worldTierMults(lv.tier);
   const at = (level: number): { hp: number; dmg: number; def: number } => {
     const x = level - 1;
+    const mana = manaFightMults(level, 1);
     const def = Math.round(damageReduction(Math.round(enemyDefense(level) * (kind === 'boss' ? 1 : kind.def ?? 1))) * 100);
     if (kind === 'boss') {
       const big = (by: 'hp' | 'dmg'): number => bigMult(REGION_BOSSES[rid]?.name ?? '', by, 1);
       return {
-        hp: Math.round(bossHp(x, 1) * BOSS_HP_PARTY_FACTOR[0] * mults.bossHp * (BOSS_HP_MULT_BY_REGION[rid] ?? 1) * big('hp')),
-        dmg: Math.round(bossDmg(x) * BOSS_DMG_PARTY_FACTOR[0] * mults.bossDmg * (BOSS_DMG_MULT_BY_REGION[rid] ?? 1) * big('dmg')),
+        hp: Math.round(bossHp(x, 1) * mana.hp * BOSS_HP_PARTY_FACTOR[0] * mults.bossHp * (BOSS_HP_MULT_BY_REGION[rid] ?? 1) * big('hp')),
+        dmg: Math.round(bossDmg(x) * mana.dmg * BOSS_DMG_PARTY_FACTOR[0] * mults.bossDmg * (BOSS_DMG_MULT_BY_REGION[rid] ?? 1) * big('dmg')),
         def,
       };
     }
     const role = ENEMY_ROLES[kind.role];
     return {
-      hp: Math.round(normalEnemyHp(x) * role.hp * mults.hp * NORMAL_HP_PARTY_FACTOR[0] * (kind.hp ?? 1)),
-      dmg: Math.round(normalEnemyDmg(x) * role.dmg * mults.dmg * NORMAL_DMG_PARTY_FACTOR[0] * (kind.dmg ?? 1)),
+      hp: Math.round(normalEnemyHp(x) * mana.hp * role.hp * mults.hp * NORMAL_HP_PARTY_FACTOR[0] * (kind.hp ?? 1)),
+      dmg: Math.round(normalEnemyDmg(x) * mana.dmg * role.dmg * mults.dmg * NORMAL_DMG_PARTY_FACTOR[0] * (kind.dmg ?? 1)),
       def,
     };
   };
@@ -609,7 +612,9 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
   }
 
   // ---------------- Habilidades
-  const turns = (n: number): GuideChip => chip('⏳', `${n} turnos`, 'Recarga');
+  /** Phase 47: Maná from level 5, and the cooldown for what can be used before. */
+  const turns = (n: number): GuideChip => chip('⏳', `${n} turnos`, `Recarga antes del nivel ${MANA.fromLevel}`);
+  const mana = (action: string): GuideChip => chip('💧', String(baseManaCost(action)), 'Coste de Maná');
   for (const c of PLAYER_CLASS_LIST) {
     const info = PLAYER_CLASSES[c];
     add({
@@ -621,7 +626,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       rarity: 'comun',
       line: `${info.specialDesc}.`,
       lines: [`${info.specialDesc}.`, `Especial de ${info.name}.`],
-      chips: [turns(SKILL_COOLDOWNS.special)],
+      chips: [mana('special'), turns(SKILL_COOLDOWNS.special)],
     });
   }
   for (const r of RACE_LIST) {
@@ -635,7 +640,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       rarity: 'comun',
       line: capital(text),
       lines: [capital(text), `Habilidad de ${RACES[r].name}.`],
-      chips: [turns(RACE_SKILL[r].cooldown)],
+      chips: [mana('skill_race'), turns(RACE_SKILL[r].cooldown)],
       links: [`race:${r}`],
     });
   }
@@ -654,7 +659,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       chips: [
         chip(BRANCH_EMOJI[n.branch] ?? '✨', n.branch, 'Rama'),
         chip('⭐', `${n.cost} ${n.cost === 1 ? 'punto' : 'puntos'}`, 'Coste en puntos de habilidad'),
-        cooldown ? turns(cooldown) : chip('♾️', 'Pasiva', 'Siempre activa'),
+        ...(n.combatAction && cooldown ? [mana(n.combatAction), turns(cooldown)] : [chip('♾️', 'Pasiva', 'Siempre activa')]),
       ],
       links: ['rule:puntos-habilidad'],
     });
@@ -695,7 +700,8 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       ],
       chips: [
         ...nums.flatMap(([icon, text, title]) => (text ? [chip(icon, text, title)] : [])),
-        s.once ? chip('⏳', rechargeText(s), 'Recarga') : turns(s.cooldown),
+        mana(`tree:${s.id}`),
+        ...(s.once ? [chip('1️⃣', '1 vez por combate', 'Usos')] : s.subclass ? [] : [turns(s.cooldown)]),
         ...(s.subclass ? [chip('🌿', TREE_PATHS[s.subclass]?.[s.path] ?? '', 'Camino')] : []),
       ],
     };
@@ -852,7 +858,12 @@ function addRules(
   rule(C, '✨', 'Habilidades en combate', [
     `Antes de pelear eliges hasta ${LOADOUT_MAX} habilidades en ${LOADOUT_MS / 1000} segundos.`,
     'Si no eliges, llevas las últimas.',
-    'La recarga son turnos tuyos hasta poder repetirla.',
+    `Desde el nivel ${MANA.fromLevel} gastan Maná. Antes tienen recarga: turnos tuyos hasta poder repetirlas.`,
+  ]);
+  rule(C, '💧', 'Maná', [`Desde el nivel ${MANA.fromLevel}, cada habilidad gasta Maná. Las más raras cuestan más.`, 'Atacar lo recarga, aunque falles. No pasa de una pelea a otra.'], [
+    chip('▶️', String(MANA.start), 'Al empezar cada pelea'),
+    chip('⚔️', `+${MANA.attack}`, 'Por cada Atacar'),
+    chip('🔝', String(MANA.max), 'Máximo'),
   ]);
   rule(C, '📊', 'Estadísticas', [
     `Ataque: +${pct(DMG_PER_ATK)} de daño por punto.`,

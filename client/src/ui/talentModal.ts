@@ -8,6 +8,7 @@ import {
   TREE_SKILLS_BY_ID,
   lockedBy,
   rechargeText,
+  skillActionInfo,
   respecCost,
   skillRank,
   skillText,
@@ -197,7 +198,7 @@ export class TalentModal {
         <div class="tal-detail-head">
           <strong>${skillHtml(s)} ${escapeHtml(s.name)}</strong>
           <span class="shop-cat-pill" style="color:${color}; border-color:${color}55">${RARITY_LABELS[s.rarity]}</span>
-          <span class="tal-note">${s.subclass ? `Rango ${rank}/${max} · ` : ''}${rechargeText(s)}</span>
+          <span class="tal-note">${s.subclass ? `Rango ${rank}/${max} · ` : ''}${rechargeText(skillActionInfo(`tree:${s.id}`, me))}</span>
         </div>
         <div>${escapeHtml(skillText(s, Math.max(1, rank)))}</div>
         ${s.extra ? `<div class="tal-extra">✨ ${escapeHtml(s.extra)}</div>` : ''}

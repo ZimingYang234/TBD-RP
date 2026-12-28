@@ -15,6 +15,7 @@ import {
   ENEMY_COUNT_BY_PARTY,
   HEAVY_MULT,
   HUNTS,
+  MANA,
   ITEMS_BY_ID,
   MAX_PLAYERS,
   REGION_BOSSES,
@@ -25,6 +26,7 @@ import {
   learnedActions,
   mapLevels,
   partyFactor,
+  skillReady,
   talentError,
   talentPointsLeft,
   treeOf,
@@ -177,7 +179,11 @@ function fight(mapId: string, foe: Foe, level: number, size: number, mode: 'simp
   const act = (p: PlayerState, socket: string): Step => {
     if (!chosen.has(p.id)) {
       const all = learnedActions(p);
+      // With a full bar, or the dearest skills would show no numbers
+      const mana = combat.manaByPlayer;
+      combat.manaByPlayer = { ...mana, [p.id]: MANA.max };
       const previews = guideFor(p, all);
+      combat.manaByPlayer = mana;
       combat.loadouts = { ...combat.loadouts, [p.id]: [...all].sort((a, b) => score(previews, b).value - score(previews, a).value).slice(0, 4) };
       chosen.add(p.id);
     }
@@ -198,9 +204,8 @@ function fight(mapId: string, foe: Foe, level: number, size: number, mode: 'simp
     if (p.hp < p.maxHp * POTION_UNDER && (combat.potionsLeftByPlayer[p.id] ?? 0) > 0) choice = 'potion';
     else if (said?.action === 'defend' && !guarded.has(p.id)) choice = 'defend';
     else {
-      const cds = combat.cooldownsByPlayer[p.id] ?? {};
       for (const a of combat.loadouts?.[p.id] ?? []) {
-        if ((cds[a] ?? 0) > 0) continue;
+        if (!skillReady(combat, p, a)) continue;
         const s = score(previews, a);
         if (s.value > best.value) {
           best = s;

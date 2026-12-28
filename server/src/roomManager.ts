@@ -344,6 +344,12 @@ import {
   type TavernResultPayload,
   type DamageReductionInfo,
   LOADOUT_MAX,
+  MANA,
+  MANA_PER_CD_TURN,
+  manaCost,
+  manaOf,
+  missingMana,
+  usesMana,
   LOADOUT_MS,
   SCROLL_DROP,
   SCROLL_RARITY_WEIGHTS,
@@ -4037,10 +4043,14 @@ export class RoomManager {
     if (treeSkill?.once && traits.wasUsed(combat, player.id, onceKey(treeSkill.id))) {
       return { error: `${treeSkill.name} solo se puede usar una vez por combate.` };
     }
+    // Phase 47: from level 5 skills cost Maná. Only a boss can still leave one without use for some turns
+    const onMana = usesMana(player);
     if (cooldownKey && (myCooldowns[cooldownKey] ?? 0) > 0) {
       const left = myCooldowns[cooldownKey];
-      return { error: `Esa habilidad se está recargando (${left} turno${left === 1 ? '' : 's'}).` };
+      return { error: `Esa habilidad ${onMana ? 'está bloqueada' : 'se está recargando'} (${left} turno${left === 1 ? '' : 's'}).` };
     }
+    const short = cooldownKey ? missingMana(combat, player, action) : 0;
+    if (short > 0) return { error: `No tienes Maná: te faltan ${short}. Atacar da +${MANA.attack}.` };
     if (action === 'skill_safe' || action === 'skill_shield' || action === 'skill_pierce') {
       const node = SKILL_TREE.find((n) => n.combatAction === action);
       if (!node || !(player.unlockedSkills ?? []).includes(node.id)) {
@@ -4183,8 +4193,10 @@ export class RoomManager {
     let roll: DiceRollBreakdown;
     /** Phase 23: extra spirit hits asked by a talent. */
     let spiritCalls = 0;
-    /** Phase 40: the Legendario just used does not start its cooldown. */
+    /** Phase 40: the Legendario just used gives its Maná back. */
     let refunded = false;
+    /** Phase 47: Maná this action gives to who uses it. */
+    let manaGain = action === 'attack' ? MANA.attack : 0;
 
     if (action === 'attack') {
       const target = resolveTarget();
@@ -4647,7 +4659,12 @@ export class RoomManager {
         }
         if (treeSkill.guard && !combat.defendingIds.includes(ally.id)) combat.defendingIds.push(ally.id);
         if (rank.reflect) traits.readyReflect(world, ally, rank.reflect);
-        if (rank.cdCut) {
+        // Phase 47: Maná for who pays with it, shorter cooldowns for who does not yet
+        if (rank.cdCut && usesMana(ally)) {
+          const gain = rank.cdCut * MANA_PER_CD_TURN;
+          if (ally.id === player.id) manaGain += gain;
+          else this.setMana(combat, ally.id, manaOf(combat, ally.id) + gain);
+        } else if (rank.cdCut) {
           const cds = ally.id === player.id ? myCooldowns : { ...(combat.cooldownsByPlayer[ally.id] ?? {}) };
           for (const key of Object.keys(cds)) {
             if (key !== 'relay') cds[key] = Math.max(0, cds[key] - rank.cdCut);
@@ -4660,7 +4677,7 @@ export class RoomManager {
         if (rank.shield) parts.push(`Escudo ${Math.round(rank.shield * 100)}%`);
         for (const kind of treeSkill.grant ?? []) if (kind !== 'shield') parts.push(STATUS_DEFS[kind].name);
         if (treeSkill.guard) parts.push('en guardia');
-        if (rank.cdCut) parts.push(`recargas -${rank.cdCut}`);
+        if (rank.cdCut) parts.push(`+${rank.cdCut * MANA_PER_CD_TURN} de Maná`);
         if (rank.reflect) parts.push(`devuelve ${Math.round(rank.reflect * 100)}%`);
         if (treeSkill.self && rank.shield) extras.push(`Escudo ${Math.round(rank.shield * 100)}%`);
         if (treeSkill.self && treeSkill.guard) extras.push('en guardia');
@@ -4671,8 +4688,8 @@ export class RoomManager {
         if (coop && room.players.length > 1) parts.push(`todos atacan a ${player.name}`);
       }
       if (refunded) {
-        parts.push('recargada');
-        extras.push(`${treeSkill.name} vuelve a estar lista`);
+        parts.push('recuperas su Maná');
+        extras.push(`recuperas el Maná de ${treeSkill.name}`);
       }
       if (foes.length > 0 && extras.length > 0) traits.feed(world, extras.join(' · '));
       if (rank.duo && room.players.length > 1 && coop) {
@@ -5011,11 +5028,17 @@ export class RoomManager {
       };
     }
 
+    // Phase 47: the skill is paid first, so what it gives is not lost at the top of the bar
+    if (onMana) {
+      const paid = cooldownKey && !refunded ? manaCost(player, action) : 0;
+      if (paid || manaGain) this.setMana(combat, player.id, manaOf(combat, player.id) - paid + manaGain);
+    }
+
     // Cooldowns: the used skill starts its cooldown, then this own turn counts down every skill.
     // An action taken through a Relevo is not the player's own turn, so nothing counts down.
     const nextCooldowns: Record<string, number> = { ...myCooldowns };
     if (treeSkill?.once) traits.useOnce(world, player, onceKey(treeSkill.id));
-    else if (cooldownKey && !refunded) {
+    else if (cooldownKey && !onMana && !refunded) {
       const baseCd = treeSkill
         ? treeSkill.cooldown
         : cooldownKey === 'skill_race'
@@ -5363,6 +5386,10 @@ export class RoomManager {
   /** Phase 40: one hit before the target's defense: hitBase (shared, Poder) * (1 + bonuses) * a random ±10%. */
   private rollPlayerDamage(player: PlayerState, bonuses: number): { raw: number } {
     return { raw: Math.max(1, hitBase(player) * Math.max(0, 1 + bonuses) * damageSpread()) };
+  }
+
+  private setMana(combat: CombatState, playerId: string, mana: number): void {
+    combat.manaByPlayer = { ...combat.manaByPlayer, [playerId]: Math.max(0, Math.min(MANA.max, mana)) };
   }
 
   private countDownCooldowns(cooldowns: Record<string, number>): Record<string, number> {

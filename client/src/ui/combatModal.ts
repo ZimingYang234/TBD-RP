@@ -51,6 +51,10 @@ import {
   needsSlot,
   onceKey,
   rechargeText,
+  MANA,
+  manaOf,
+  missingMana,
+  usesMana,
   skillActionInfo,
   characterArt,
   enemyArt,
@@ -107,6 +111,10 @@ interface SubItem {
   color?: string;
   tip?: string;
   wait?: string;
+  /** Phase 47: its cost in Maná. */
+  mana?: number;
+  /** Not enough Maná for it. */
+  poor?: boolean;
 }
 
 /** Phase 14: sub-menus. Luchar holds Atacar, Suerte and the skills of this fight. */
@@ -383,6 +391,7 @@ export class CombatModal {
           </div>
           ${titleOf(p) ? `<div class="player-title">${titleOf(p)}</div>` : ''}
           <div class="hp-bar"><div class="hp-fill${foe ? ' enemy-hp' : ''}${hpCls(pct)}" style="width:${pct}%"></div></div>
+          ${usesMana(p) && !isDead ? this.manaBarHtml(manaOf(combat, p.id)) : ''}
           ${this.statusIconsHtml(statuses)}
           <div class="bt-hp-text">${ICON_HEART} ${p.hp}/${p.maxHp} · <span title="${this.escapeHtml(this.defenseLabel(heatDefense(p.ac, p.heat)))}">${ICON_SHIELD} ${heatDefense(p.ac, p.heat)}</span>${foe ? ` · ${ICON_SWORD} ${p.attackMod}` : ''}${isDefending ? ' · 🛡️ Defiende' : ''}</div>
           ${isDead ? '<div class="target-tag dead-tag">Derrotado</div>' : ''}
@@ -691,7 +700,6 @@ export class CombatModal {
     const pv = (act: string, key: string): ActionPreview | undefined => guide?.previews[act]?.[key];
     const advice = guide && this.adviceOn(me.level ?? 1) ? guide.advice : null;
     const items = this.groupItems(room, combat, me, guide);
-    const cds = combat.cooldownsByPlayer?.[me.id] ?? {};
     const trap = combat.region?.trap ?? null;
     const trappedGroup = (g: CombatGroup): boolean =>
       Boolean(trap) &&
@@ -755,6 +763,7 @@ export class CombatModal {
       return `<button type="button" class="cc-sub-btn${it.color !== undefined ? ' bt-sub-tree' : ''}${sel}${adv}${subTrap ? ' cc-trapped' : ''}" ${it.color ? `style="--rar:${it.color}"` : ''} data-act="${it.action}" data-key="${it.targeted ? target : it.key}" data-targeted="${it.targeted ? 1 : 0}" title="${this.escapeHtml(tip)}" data-tip="${this.escapeHtml(tip)}" ${it.wait ? 'disabled' : ''}>
         <span class="cc-key">${i + 1}</span>
         <span class="cc-sub-title">${subTrap ? '🪤 ' : ''}${it.icon} ${this.escapeHtml(it.label)}</span>
+        ${it.mana ? `<span class="mana-cost${it.poor ? ' poor' : ''}" aria-label="Cuesta ${it.mana} de Maná">💧 ${it.mana}</span>` : ''}
         ${sub ? `<span class="cc-big-sub">${this.escapeHtml(sub)}</span>` : ''}
       </button>`;
     };
@@ -809,6 +818,7 @@ export class CombatModal {
             <span class="cc-key">${i + 1}</span>
             ${fresh ? '<span class="cc-new-tag">¡Nuevo!</span>' : ''}
             <span class="cc-sub-title">${trapped ? '🪤 ' : ''}${info.icon} ${info.label}</span>
+            ${g === 'attack' && usesMana(me) ? `<span class="mana-cost gain" aria-label="Da ${MANA.attack} de Maná">+${MANA.attack} 💧</span>` : ''}
           </button>`;
         });
       for (const it of items.skills) btns.push(subBtn(it, btns.length));
@@ -1026,6 +1036,7 @@ export class CombatModal {
     for (const act of combat.loadouts?.[me.id] ?? []) {
       const info = skillActionInfo(act, me);
       const cd = cds[act] ?? 0;
+      const poor = missingMana(combat, me, act) > 0;
       const spent = Boolean(info.once && combat.traitState?.[me.id]?.[onceKey(act.slice('tree:'.length))]);
       out.skills.push({
         action: act as PendingAction['action'],
@@ -1035,7 +1046,9 @@ export class CombatModal {
         icon: artHtml(skillActionArt(act, me), info.icon),
         color: info.rarity ? RARITY_COLORS[info.rarity] : '',
         tip: info.text,
-        ...(spent ? { wait: 'Ya usada' } : cd > 0 ? { wait: `En ${cd} turno${cd === 1 ? '' : 's'}` } : has(act) ? {} : { wait: 'Ahora no' }),
+        mana: info.mana,
+        poor,
+        ...(spent ? { wait: 'Ya usada' } : cd > 0 ? { wait: `En ${cd} turno${cd === 1 ? '' : 's'}` } : poor ? { wait: 'Falta Maná' } : has(act) ? {} : { wait: 'Ahora no' }),
       });
     }
     for (const id of MYTHICS_ENABLED ? (['uriel', 'raphael'] as MythicId[]) : []) {
@@ -1769,8 +1782,9 @@ export class CombatModal {
     return `Defensa ${def} (-${Math.round(damageReduction(def) * 100)}%)`;
   }
 
-  private cooldownText(turns: number): string {
-    return `Recargando: ${turns} turno${turns === 1 ? '' : 's'}`;
+  /** Phase 47: under the life bar. */
+  private manaBarHtml(mana: number): string {
+    return `<div class="bt-mana" title="Maná: lo gastan las habilidades. Atacar da +${MANA.attack}." aria-label="Maná ${mana} de ${MANA.max}"><span class="mana-bar"><i style="width:${(mana / MANA.max) * 100}%"></i></span><b>${mana}</b></div>`;
   }
 
   private renderOutcome(outcome: CombatEndedPayload): void {

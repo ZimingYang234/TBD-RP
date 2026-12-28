@@ -13,7 +13,9 @@ import {
   WORLD_LEVELS,
   isHidden,
   isTreeAction,
+  onceKey,
   skillRank,
+  skillReady,
   talentError,
   talentPointsLeft,
   treeActionId,
@@ -130,10 +132,10 @@ function fight(level: number, sub: SubclassId, must: TreeSkill | null, mode: Mod
     if (mode === 'alone' && p === b) choice = 'defend';
     else if (p.hp < p.maxHp * 0.35 && (combat.potionsLeftByPlayer[p.id] ?? 0) > 0) choice = 'potion';
     else {
-      const cds = combat.cooldownsByPlayer[p.id] ?? {};
-      const ready = (combat.loadouts?.[p.id] ?? []).filter((x) => !(cds[x] > 0)).filter((x) => {
+      const ready = (combat.loadouts?.[p.id] ?? []).filter((x) => skillReady(combat, p, x)).filter((x) => {
         if (!isTreeAction(x)) return true;
         const s = TREE_SKILLS_BY_ID[treeActionId(x)];
+        if (s.once && combat.traitState?.[p.id]?.[onceKey(s.id)]) return false;
         const r = s.ranks[skillRank(p, s.id) - 1];
         // Heals wait until somebody needs them, and nobody pays the last of their life
         return !(r.heal && !r.dmg && !r.duo && low > 0.75) && !(r.cost && p.hp < p.maxHp * (r.cost + 0.1));

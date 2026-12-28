@@ -4117,6 +4117,12 @@ body:has(.dialogue-box) .map-npc-hint {
 .bt-plate .hp-fill.enemy-hp { background: linear-gradient(90deg, #37a165, #57d18c); transition: width 0.4s ease; }
 .bt-plate .hp-fill.hp-mid { background: linear-gradient(90deg, #d99a2b, #f2c14e); }
 .bt-plate .hp-fill.hp-low { background: linear-gradient(90deg, #b5302a, #e0574a); }
+/* Phase 47: Maná */
+.bt-mana { display: flex; align-items: center; gap: 5px; margin: 2px 0; font-size: 0.66rem; line-height: 1; color: #8fdcff; }
+.bt-mana .mana-bar { position: relative; flex: 1; height: 6px; border-radius: 999px; background: rgba(0, 0, 0, 0.5); overflow: hidden; }
+.bt-mana .mana-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; transition: width 0.4s ease; }
+.mana-cost { padding: 1px 7px; border-radius: 999px; background: rgba(6, 26, 48, 0.75); color: #a6e4ff; font-size: 0.76rem; font-weight: 800; white-space: nowrap; }
+.mana-cost.poor { color: #ff9d94; }
 .bt-hp-text { font-size: 0.72rem; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bt-hp-text .ui-icon { width: 11px; height: 11px; vertical-align: -1px; }
 .bt-plate .status-tags-row { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; max-height: 36px; overflow: hidden; }
@@ -5351,6 +5357,8 @@ button.pf:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px;
 .pf-hp i { background: linear-gradient(90deg, #2f8c54, #44b878); }
 .pf-hp.low i { background: linear-gradient(90deg, #b5302a, #e0574a); }
 .pf-hp b { position: absolute; inset: 0; font-size: 0.66rem; line-height: 13px; text-align: center; text-shadow: 0 1px 2px #000, 0 0 2px #000; }
+.mana-bar i { background: linear-gradient(90deg, #1f8fd6, #56d0ff); }
+.pf-bar.mana-bar { height: 5px; }
 .pf-xp { height: 4px; }
 .pf-xp i { background: linear-gradient(90deg, #4b7be0, #7fb0ff); }
 .pf-heat { display: flex; align-items: center; gap: 5px; font-size: 0.7rem; line-height: 1; }

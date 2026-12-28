@@ -331,7 +331,7 @@ const GEAR_LIST: ItemDef[] = [
   gear('armor_eternal', 'Égida Eterna', 'armor', 'legendario', 'Una vez por combate sobrevives a un golpe mortal con 1 de vida.'),
   gear('armor_leviathan', 'Escamas del Leviatán', 'armor', 'legendario', 'El 25% del daño que recibes cura al aliado más débil.'),
   gear('weapon_astral', 'Matadragones', 'weapon', 'legendario', '+25% de daño a jefes.'),
-  gear('amulet_emperor_eye', 'Ojo del Emperador', 'amulet', 'legendario', 'Recargas de habilidades -1 (mínimo 2).'),
+  gear('amulet_emperor_eye', 'Ojo del Emperador', 'amulet', 'legendario', 'Tus habilidades cuestan 10 menos de Maná (mínimo 20).'),
   // Maldita
   gear('weapon_reaper', 'Segadora', 'weapon', 'maldita', '+60% de daño, pero cada ataque te cuesta un 6% de tu vida máx.'),
   gear('armor_damned', 'Piel del Condenado', 'armor', 'maldita', '-35% de daño recibido, pero no puedes curarte en combate.'),
@@ -361,7 +361,7 @@ const CRAFTED_TRAITS: Record<string, string> = {
   capa_ignifuga: 'Tu Calor sube un 43% más despacio. +1 Defensa.',
   brasa_eterna: 'Tus Quemaduras duran 1 turno más.',
   weapon_titan_hammer: 'Cada 3er ataque golpea a todos los enemigos al 85%.',
-  amulet_emperor_eye: 'Recargas de habilidades -1 (mínimo 3).',
+  amulet_emperor_eye: 'Tus habilidades cuestan 8 menos de Maná (mínimo 20).',
 };
 
 /** Phase 37: the version of an item made at the workshop: 85% of the good stats, and the bad ones in full. */
@@ -651,6 +651,9 @@ export const TRAIT = {
   dragonBossDmg: 0.25,
   emperorCdCut: 1,
   emperorCdMin: 2,
+  /** Phase 47: the same amulet for who pays with Maná. */
+  emperorManaCut: 10,
+  emperorManaMin: 20,
   reaperDmg: 0.6,
   reaperCostPct: 0.06,
   damnedCut: 0.35,
@@ -853,7 +856,7 @@ export const SKILL_TREE: SkillNodeDef[] = [
     cost: 2,
     requires: 'martial_1',
     combatAction: 'skill_safe',
-    description: 'Activa (recarga 4 turnos): Nunca falla. Inflige x1.5 de tu daño.',
+    description: 'Activa (recarga 4 turnos; desde el nivel 5, 30 de Maná): Nunca falla. Inflige x1.5 de tu daño.',
   },
   {
     id: 'guard_1',
@@ -873,7 +876,7 @@ export const SKILL_TREE: SkillNodeDef[] = [
     cost: 2,
     requires: 'guard_1',
     combatAction: 'skill_shield',
-    description: 'Activa (recarga 5 turnos): Cura al grupo según tu Vida y reduce un 20% el daño que recibe hasta su próximo turno. Da un Escudo del 5% de la vida.',
+    description: 'Activa (recarga 5 turnos; desde el nivel 5, 30 de Maná): Cura al grupo según tu Vida y reduce un 20% el daño que recibe hasta su próximo turno. Da un Escudo del 5% de la vida.',
   },
   {
     id: 'focus_1',
@@ -893,7 +896,7 @@ export const SKILL_TREE: SkillNodeDef[] = [
     cost: 2,
     requires: 'focus_1',
     combatAction: 'skill_pierce',
-    description: 'Activa (recarga 4 turnos): Nunca falla. Inflige x1.4 de tu daño e ignora la Defensa. 25% de Aturdir (jefes 10%).',
+    description: 'Activa (recarga 4 turnos; desde el nivel 5, 30 de Maná): Nunca falla. Inflige x1.4 de tu daño e ignora la Defensa. 25% de Aturdir (jefes 10%).',
   },
   {
     id: 'martial_3',
@@ -1036,7 +1039,7 @@ export const TEST_BOOST = { stats: 2, xp: 3 };
 
 export const HUMAN_XP_MULT = 1.1;
 
-/** Skill cooldowns, counted in the player's own turns. */
+/** Skill cooldowns, counted in the player's own turns. Only below level 5: from there skills cost Maná (mana.ts). */
 export type SkillCooldownKey = 'special' | 'skill_safe' | 'skill_pierce' | 'skill_shield' | 'skill_race';
 export const SKILL_COOLDOWNS: Record<SkillCooldownKey, number> = {
   special: 3,
@@ -1172,7 +1175,7 @@ export const ELITE_TUNING: Record<string, { hp: number[]; dmg: number[] }> = {
   valderroble: { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1, 1.12, 1.3, 1.5] },
   'valderroble-bosque': { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1, 1.19, 1.19, 1.19] },
   'valderroble-mina': { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1, 1.05, 1.6, 1.35] },
-  solceniza: { hp: [1.03, 1.1, 1.2, 1.2], dmg: [1, 1, 1.13, 1.08] },
+  solceniza: { hp: [1.03, 1.1, 1.2, 1.2], dmg: [1, 1, 1.08, 1.04] },
 };
 /** Boss HP on top of bossHp(x, players). */
 export const BOSS_HP_PARTY_FACTOR = [1, 1, 1.3, 1.2];
@@ -2117,16 +2120,16 @@ export const CAPTAIN_DMG_MULT = 1.15;
  * captains and hunts 70%, mini-bosses 75% (they count as elites).
  */
 export const BIG_FIGHT_TUNING: Record<string, { hp?: number[]; dmg?: number[] }> = {
-  'Rey Trasgo Gruk': { hp: [1, 0.9, 0.85, 0.85], dmg: [0.61, 0.62, 0.59, 0.61] },
-  'Dragón de Ceniza': { hp: [1, 1, 0.9, 0.9], dmg: [0.96, 0.88, 0.81, 0.81] },
+  'Rey Trasgo Gruk': { hp: [1, 0.9, 0.85, 0.85], dmg: [0.61, 0.65, 0.6, 0.59] },
+  'Dragón de Ceniza': { hp: [1, 1, 0.9, 0.9], dmg: [0.93, 0.86, 0.74, 0.75] },
   'Colmillo Alfa': { dmg: [0.7, 1.05, 1.01, 0.94] },
   'Capataz Trasgo': { dmg: [0.83, 1, 1.25, 1.27] },
   'Rey Escorpión': { hp: [0.8, 0.9, 0.9, 0.9], dmg: [0.7, 0.72, 0.62, 0.57] },
-  'Capitán Brand el Calcinado': { hp: [0.85, 0.82, 0.82, 0.82], dmg: [0.59, 0.54, 0.58, 0.59] },
+  'Capitán Brand el Calcinado': { hp: [0.85, 0.82, 0.82, 0.82], dmg: [0.61, 0.54, 0.56, 0.57] },
   'Matriarca Salamandra': { hp: [0.85, 0.85, 0.95, 0.95], dmg: [0.69, 0.65, 0.62, 0.65] },
-  Garrarroja: { dmg: [0.8, 1.14, 1.12, 1.14] },
-  Muelapiedra: { hp: [0.9, 0.9, 0.9, 0.9], dmg: [0.77, 1.04, 0.7, 0.64] },
-  'Caballero Hueco': { hp: [0.9, 1, 1, 1], dmg: [0.74, 0.92, 1.05, 1.11] },
+  Garrarroja: { dmg: [0.76, 1.14, 1.12, 1.14] },
+  Muelapiedra: { hp: [0.9, 0.9, 0.9, 0.9], dmg: [0.74, 1.04, 0.7, 0.64] },
+  'Caballero Hueco': { hp: [0.9, 1, 1, 1], dmg: [0.71, 0.92, 1.02, 1.11] },
   'Caballero Calcinado': { hp: [0.85, 0.95, 0.95, 0.95], dmg: [0.51, 0.51, 0.62, 0.7] },
 };
 export function bigMult(name: string, by: 'hp' | 'dmg', players: number): number {

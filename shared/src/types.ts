@@ -862,6 +862,8 @@ export interface CombatState {
   potionsLeftByPlayer: Record<string, number>;
   /** Turns left before each skill is ready again, per player. Key: special | skill_safe | skill_pierce | skill_shield. */
   cooldownsByPlayer: Record<string, Record<string, number>>;
+  /** Phase 47: Maná of each player (level 5+). Who is missing here still has what the fight started with. */
+  manaByPlayer?: Record<string, number>;
   /** Suerte wins in a row, per player. Ends with the fight. */
   luckStreakByPlayer: Record<string, number>;
   /** Boss: players still to be attacked this round. */

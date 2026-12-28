@@ -66,6 +66,10 @@ import {
   isRangedAction,
   isTreeAction,
   onceKey,
+  MANA,
+  missingMana,
+  skillActionInfo,
+  skillReady,
   rechargeText,
   skillRank,
   skillText,
@@ -334,7 +338,12 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     previews[action] = previews[action] ?? {};
     previews[action][key] = p;
   };
-  const cds = combat.cooldownsByPlayer?.[me.id] ?? {};
+  const ready = (act: string): boolean => skillReady(combat, me, act);
+  /** "Cuesta 45 de Maná.", or its cooldown below level 5. */
+  const useText = (act: string): string => {
+    const info = skillActionInfo(act, me);
+    return info.mana ? `Cuesta ${info.mana} de Maná${info.once ? ', 1 vez por combate' : ''}.` : info.once ? `${rechargeText(info)}.` : `${rechargeText(info)} turnos.`;
+  };
   const base = avgPlayerDamage(me, ctx.bonus);
   const relayNote = inRelay ? ' Incluye +30% del Relevo.' : '';
 
@@ -429,7 +438,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
   // Habilidades. Phase 22: only the ones chosen for this fight
   const slots = combat.loadouts?.[me.id];
   const inSlots = (a: string): boolean => !slots || slots.includes(a);
-  if (inSlots('special') && (cds.special ?? 0) <= 0) {
+  if (inSlots('special') && ready('special')) {
     const cls = PLAYER_CLASSES[me.playerClass];
     if (me.playerClass === 'Fighter' && coop && targets.length > 1) {
       let sum = 0;
@@ -446,7 +455,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
   const unlocked = me.unlockedSkills ?? [];
   for (const node of SKILL_TREE) {
     const act = node.combatAction;
-    if (!act || !inSlots(act) || !unlocked.includes(node.id) || (cds[act] ?? 0) > 0) continue;
+    if (!act || !inSlots(act) || !unlocked.includes(node.id) || !ready(act)) continue;
     if (act === 'skill_shield') {
       const heal = 8 + Math.round(me.maxHp * 0.2);
       put(act, '_', { short: `Cura ~${heal} al grupo`, detail: `${node.name}: cura ~${heal} a cada aliado vivo y todos reciben -20% de daño hasta su turno, con un Escudo del ${Math.round(STATUS_TUNING.groupShieldHp * 100)}% de su vida.` });
@@ -463,10 +472,10 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
   for (const act of (slots ?? []).filter(isTreeAction)) {
     const skill = TREE_SKILLS_BY_ID[treeActionId(act)];
     const lvl = skill ? skillRank(me, skill.id) : 0;
-    if (!skill || lvl <= 0 || (cds[act] ?? 0) > 0) continue;
+    if (!skill || lvl <= 0 || !ready(act)) continue;
     if (skill.once && traits.wasUsed(combat, me.id, onceKey(skill.id))) continue;
     const r = skill.ranks[lvl - 1];
-    const detail = `${skill.name}: ${skillText(skill, lvl)}${skill.extra ? ` ${skill.extra}` : ''} ${skill.once ? rechargeText(skill) : `${rechargeText(skill)} turnos`}.`;
+    const detail = `${skill.name}: ${skillText(skill, lvl)}${skill.extra ? ` ${skill.extra}` : ''} ${useText(act)}`;
     if (skill.target === 'enemy' || skill.target === 'enemies') {
       const hitOn = (t: HitTarget): { dmg: number; weak: boolean } => {
         const intent = t.enemy?.intent;
@@ -509,25 +518,25 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
   }
 
   // Phase 9: race skill (PvE only)
-  if (coop && inSlots('skill_race') && (cds.skill_race ?? 0) <= 0) {
+  if (coop && inSlots('skill_race') && ready('skill_race')) {
     const race = me.race ?? 'Human';
     const name = RACE_SKILL[race].name;
-    const cd = RACE_SKILL[race].cooldown;
+    const cd = useText('skill_race');
     const solo = players.length <= 1;
     if (race === 'Elf') {
       for (const t of targets) {
         const h = estimateHit(ctx, base * RACE_TUNING.elfShotMult, t, 'skill_race', false, true);
-        put('skill_race', t.id, dmgPreview(h.dmg, t, true, `${name}: x${RACE_TUNING.elfShotMult} de daño que siempre da en el punto débil. Nunca falla. Recarga ${cd} turnos.`));
+        put('skill_race', t.id, dmgPreview(h.dmg, t, true, `${name}: x${RACE_TUNING.elfShotMult} de daño que siempre da en el punto débil. Nunca falla. ${cd}`));
       }
     } else if (race === 'Human') {
       const heal = Math.min(me.maxHp - me.hp, Math.round(me.maxHp * RACE_TUNING.shoutSoloHeal));
       put('skill_race', '_', solo
-        ? { short: `+20% daño y cura ~${Math.max(0, heal)}`, detail: `${name}: haces +20% de daño hasta el final de la ronda siguiente y te curas el 10% de tu vida. Recarga ${cd} turnos.` }
-        : { short: '+20% daño al grupo', detail: `${name}: todos los aliados vivos hacen +20% de daño hasta el final de la ronda siguiente y la barra Dúo sube +${RACE_TUNING.shoutDuo}. Recarga ${cd} turnos.` });
+        ? { short: `+20% daño y cura ~${Math.max(0, heal)}`, detail: `${name}: haces +20% de daño hasta el final de la ronda siguiente y te curas el 10% de tu vida. ${cd}` }
+        : { short: '+20% daño al grupo', detail: `${name}: todos los aliados vivos hacen +20% de daño hasta el final de la ronda siguiente y la barra Dúo sube +${RACE_TUNING.shoutDuo}. ${cd}` });
     } else {
       put('skill_race', '_', solo
-        ? { short: '-30% daño y devuelves 30%', detail: `${name}: hasta tu próximo turno recibes -30% de daño y devuelves el 30% del daño que recibes. Recarga ${cd} turnos.` }
-        : { short: `Te atacan a ti, -30%`, detail: `${name}: todos los enemigos te atacan solo a ti hasta tu próximo turno y recibes -30% de daño${me.subclass === 'guardian' ? ' (tus aliados -15%)' : ''}. Los ataques en área del jefe siguen golpeando a todos. Recarga ${cd} turnos.` });
+        ? { short: '-30% daño y devuelves 30%', detail: `${name}: hasta tu próximo turno recibes -30% de daño y devuelves el 30% del daño que recibes. ${cd}` }
+        : { short: `Te atacan a ti, -30%`, detail: `${name}: todos los enemigos te atacan solo a ti hasta tu próximo turno y recibes -30% de daño${me.subclass === 'guardian' ? ' (tus aliados -15%)' : ''}. Los ataques en área del jefe siguen golpeando a todos. ${cd}` });
     }
   }
 
@@ -549,7 +558,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
         }
       }
     }
-    const relayCd = cds.relay ?? 0;
+    const relayCd = combat.cooldownsByPlayer?.[me.id]?.relay ?? 0;
     if (!inRelay && relayCd <= 0) {
       for (const a of allies.filter((x) => x.hp > 0 && x.connected)) {
         put('relay', a.id, { short: `${a.name} actúa +30%`, detail: `Relevo: cedes tu turno a ${a.name}, que actúa ahora con +30% de daño y conserva su turno.` });
@@ -643,7 +652,9 @@ function buildAdvice(
   if (open('skills') && readySkill) {
     return { group: 'skills', action: readySkill, reason: 'Tienes una habilidad lista' };
   }
-  return { group: 'attack', action: 'attack', reason: 'Ataca al enemigo' };
+  // Phase 47: nothing can be paid
+  const dry = open('skills') && (combat.loadouts?.[me.id] ?? []).some((a) => missingMana(combat, me, a) > 0);
+  return { group: 'attack', action: 'attack', reason: dry ? `Ataca: +${MANA.attack} de Maná` : 'Ataca al enemigo' };
 }
 
 // ---------------------------------------------------------------------------

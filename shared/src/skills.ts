@@ -23,7 +23,7 @@ export interface TreeRank {
   shield?: number;
   /** Points for the Dúo bar. */
   duo?: number;
-  /** Turns taken off the group's cooldowns. */
+  /** Turns taken off the group's cooldowns. Who pays with Maná gets MANA_PER_CD_TURN for each one instead. */
   cdCut?: number;
   /** Extra hits of the Invocador's spirit this turn (each at RACE_TUNING.summonerPct). */
   spirits?: number;
@@ -53,6 +53,7 @@ export interface TreeSkill {
   text: string;
   /** Phase 40: signature extra of a Legendario, in words (a second line under `text`). */
   extra?: string;
+  /** Only for scrolls used below level 5: from there every skill costs Maná by its rarity (mana.ts). */
   cooldown: number;
   /** Phase 46: one use in each fight, no cooldown. */
   once?: boolean;
@@ -88,7 +89,7 @@ export interface TreeSkill {
   burnTurns?: number;
   /** Statuses for 1 turn on the enemy hit, or on all of them when the skill has no single target. */
   curse?: StatusKind[];
-  /** Ready again at once, once per fight: when it kills its target or when the gamble is won. */
+  /** Its Maná comes back at once, once per fight: when it kills its target or when the gamble is won. */
   refund?: 'kill' | 'win';
   /** Winning the gamble also raises the Suerte streak. */
   streak?: boolean;
@@ -127,6 +128,9 @@ export const TALENT = {
 /** Skill scrolls: chance per player after a win (hunt = Criatura Celeste; the hunts of the board always give one). */
 export const SCROLL_DROP: Record<'boss' | 'captain' | 'hunt', number> = { boss: 0.35, captain: 0.2, hunt: 0.35 };
 export const SCROLL_RARITY_WEIGHTS: Array<[ItemRarity, number]> = [['raro', 60], ['epico', 30], ['legendario', 10]];
+
+/** Phase 47: Maná given for each turn of `cdCut`. */
+export const MANA_PER_CD_TURN = 15;
 
 /** Loadout before each fight. */
 export const LOADOUT_MAX = 4;
@@ -230,7 +234,7 @@ export const TREE_SKILLS: TreeSkill[] = [
   {
     id: 'rogue_jackpot', subclass: 'rogue', path: 2, tier: 3, name: 'Premio Gordo', emoji: '🎰', rarity: 'legendario',
     text: '{win}: {dmg} de daño y sube tu racha de Suerte. Si no, {lose}.', cooldown: 5, refund: 'win', target: 'enemy', streak: true,
-    extra: 'Si sale bien, se recarga al momento (1 vez por combate).',
+    extra: 'Si sale bien, recuperas su Maná (1 vez por combate).',
     ranks: three({ win: 0.65, dmg: 2.6, lose: 1.3 }, { win: 0.7, dmg: 2.85, lose: 1.4 }, { win: 0.75, dmg: 3.1, lose: 1.5 }),
   },
   // ------------------------------------------------------------------ Mago
@@ -278,7 +282,7 @@ export const TREE_SKILLS: TreeSkill[] = [
   },
   {
     id: 'mage_time', subclass: 'mage', path: 2, tier: 3, name: 'Tiempo Robado', emoji: '⏳', rarity: 'legendario',
-    text: 'Recargas del grupo -{cdCut} y cura un {heal} de vida.', cooldown: 5, curse: ['slow'], target: 'party',
+    text: '+{cdCut} de Maná al grupo y cura un {heal} de vida.', cooldown: 5, curse: ['slow'], target: 'party',
     extra: 'Además deja Lento a todos los enemigos 1 turno.',
     ranks: three({ cdCut: 1, heal: 0.15 }, { cdCut: 2, heal: 0.15 }, { cdCut: 2, heal: 0.24 }),
   },
@@ -425,7 +429,7 @@ export const TREE_SKILLS: TreeSkill[] = [
   },
   {
     id: 'dancer_show', subclass: 'dancer', path: 2, tier: 3, name: 'Gran Función', emoji: '🎭', rarity: 'legendario',
-    text: 'Furia al grupo ({turns}) y recargas del grupo -{cdCut}.', cooldown: 5, target: 'party', grant: ['fury'],
+    text: 'Furia al grupo ({turns}) y +{cdCut} de Maná al grupo.', cooldown: 5, target: 'party', grant: ['fury'],
     extra: 'Además llena +15 de la barra Dúo.',
     ranks: three({ turns: 2, cdCut: 1, duo: 15 }, { turns: 3, cdCut: 1, duo: 15 }, { turns: 3, cdCut: 2, duo: 15 }),
   },
@@ -470,7 +474,7 @@ export const TREE_SKILLS: TreeSkill[] = [
   {
     id: 'guardian_ram', subclass: 'guardian', path: 2, tier: 2, name: 'Embestida', emoji: '🐏', rarity: 'raro',
     text: '{dmg} de daño. +{bonus} si tienes un Escudo.', cooldown: 4, target: 'enemy', bonusIf: 'shielded',
-    ranks: three({ dmg: 1.7, bonus: 0.2 }, { dmg: 1.8, bonus: 0.25 }, { dmg: 1.9, bonus: 0.25 }),
+    ranks: three({ dmg: 1.7, bonus: 0.2 }, { dmg: 1.8, bonus: 0.25 }, { dmg: 2, bonus: 0.3 }),
   },
   {
     id: 'guardian_rockfall', subclass: 'guardian', path: 2, tier: 3, name: 'Caída de la Montaña', emoji: '🌋', rarity: 'legendario',
@@ -487,7 +491,7 @@ export const TREE_SKILLS: TreeSkill[] = [
   {
     id: 'forge_hotiron', subclass: 'forgemaster', path: 0, tier: 2, name: 'Hierro al Rojo', emoji: '♨️', rarity: 'raro', exclusive: true,
     text: '{dmg} de daño y Quemadura.', cooldown: 4, target: 'enemy', inflict: ['burn'],
-    ranks: three({ dmg: 1.6 }, { dmg: 1.75 }, { dmg: 1.85 }),
+    ranks: three({ dmg: 1.6 }, { dmg: 1.75 }, { dmg: 1.9 }),
   },
   {
     id: 'forge_anvil', subclass: 'forgemaster', path: 0, tier: 3, name: 'Yunque del Cielo', emoji: '🌩️', rarity: 'legendario',
@@ -523,7 +527,7 @@ export const TREE_SKILLS: TreeSkill[] = [
   },
   {
     id: 'forge_ancient', subclass: 'forgemaster', path: 2, tier: 3, name: 'Runa Ancestral', emoji: '🗿', rarity: 'legendario',
-    text: 'Recargas del grupo -{cdCut} y Escudo del {shield} a todos.', cooldown: 5, cleanse: true, target: 'party', grant: ['shield'],
+    text: '+{cdCut} de Maná al grupo y Escudo del {shield} a todos.', cooldown: 5, cleanse: true, target: 'party', grant: ['shield'],
     extra: 'Además quita los estados malos al grupo.',
     ranks: three({ cdCut: 1, shield: 0.15 }, { cdCut: 2, shield: 0.15 }, { cdCut: 2, shield: 0.23 }),
   },
@@ -541,7 +545,7 @@ export const TREE_SKILLS: TreeSkill[] = [
   {
     id: 'berserker_behead', subclass: 'berserker', path: 0, tier: 3, name: 'Hacha del Fin', emoji: '⚰️', rarity: 'legendario',
     text: '{dmg} de daño. +{bonus} si tienes menos de la mitad de vida.', cooldown: 5, refund: 'kill', target: 'enemy', bonusIf: 'hurt',
-    extra: 'Si lo mata, se recarga al momento (1 vez por combate).',
+    extra: 'Si lo mata, recuperas su Maná (1 vez por combate).',
     ranks: three({ dmg: 2.6, bonus: 0.2 }, { dmg: 2.85, bonus: 0.2 }, { dmg: 3.1, bonus: 0.25 }),
   },
   {
@@ -637,15 +641,12 @@ export function skillText(skill: TreeSkill, rank = 1): string {
     if (key === 'turns') return `${v} turno${v === 1 ? '' : 's'}`;
     if (key === 'spirits') return `${v} ${v === 1 ? 'vez' : 'veces'}`;
     if (key === 'dodge') return `+${v} perfecta${v === 1 ? '' : 's'}`;
-    if (key === 'duo' || key === 'cdCut') return String(v);
+    if (key === 'duo') return String(v);
+    if (key === 'cdCut') return String(v * MANA_PER_CD_TURN);
     return `${Math.round(v * 100)}%`;
   });
 }
 
-/** "Recarga 5", or once per fight. */
-export function rechargeText(s: { cooldown: number; once?: boolean }): string {
-  return s.once ? '1 vez por combate' : `Recarga ${s.cooldown}`;
-}
 /** Phase 46: where the fight keeps that a player already used a `once` skill (combat.traitState). */
 export const onceKey = (skillId: string): string => `once:${skillId}`;
 

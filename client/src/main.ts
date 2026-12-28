@@ -16,6 +16,7 @@ import {
   type NpcDialoguePayload,
   SUBCLASSES,
   SUBCLASS_MIN_LEVEL,
+  usesMana,
   SUPPORT_MIN_PLAYERS,
   combatGroupUnlocked,
   GAME_TITLE,
@@ -1237,6 +1238,9 @@ function checkHints(room: PublicRoomState): void {
   }
   if (freeTalentPoints(me) > 0) {
     hintOnce('talent-points', 'Tienes puntos de talento. Aprende habilidades en Personaje (Q), Talentos.', '#hud-char-btn');
+  }
+  if (usesMana(me)) {
+    hintOnce('mana', 'Desde ahora tus habilidades gastan Maná. Atacar lo recarga.');
   }
   if (me.subclass && SUBCLASSES[me.subclass]) {
     hintOnce('subclass', `Subclase ${SUBCLASSES[me.subclass].name}: su efecto está en el Grimorio, sección Razas.`);
