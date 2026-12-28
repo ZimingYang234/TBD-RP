@@ -22,6 +22,12 @@ import {
   BOSS_MECHANICS,
   ELITE_TRAITS,
   FORMATION_ROLES,
+  ENEMY_ACTS,
+  ROW_INFO,
+  enemyRow,
+  guardOf,
+  rowIn,
+  type CombatRow,
   SUPPORT_MIN_PLAYERS,
   FIRE_SPOT_LABELS,
   isHidden,
@@ -419,7 +425,7 @@ export class CombatModal {
         .join('');
       partyHtml = (me ? [me] : room.players).map((p) => playerUnit(p, false)).join('');
     } else {
-      foesHtml = combat.enemies
+      const foes = combat.enemies
         .map((enemy, index) => {
           const pct = hpPct(enemy.hp, enemy.maxHp);
           const isSelected = enemy.id === this.selectedTargetId && enemy.hp > 0;
@@ -461,6 +467,13 @@ export class CombatModal {
             enemy.weakness && !isDead
               ? `<span class="enemy-weak" title="Punto débil: ${WEAKNESS_LABELS[enemy.weakness]} hace +25% de daño">${WEAKNESS_ICONS[enemy.weakness]} Débil a ${WEAKNESS_LABELS[enemy.weakness]}</span>`
               : '';
+          // Phase 48: its job in the fight, and who takes half of its damage
+          const job = enemy.act && !isDead ? ENEMY_ACTS[enemy.act] : null;
+          const guard = isDead ? null : guardOf(combat.enemies, enemy);
+          const healLine = enemy.healText && !isDead ? `<div class="enemy-tell">${this.escapeHtml(enemy.healText)}</div>` : '';
+          const jobLine =
+            (job && isSelected ? `<div class="enemy-act">${job.icon} <b>${job.name}</b>: ${job.short}</div>` : '') +
+            (guard ? `<div class="enemy-act guarded" title="Recibe la mitad del daño: la otra mitad es para ${this.escapeHtml(guard.name)}.">🛡️ Lo protege ${this.escapeHtml(guard.name)}</div>` : '');
           const tags = `${weakLine}${captainBadge}${addBadge}${eliteBadge}${mechBadge}`;
           const cls = [
             'bt-unit',
@@ -478,8 +491,10 @@ export class CombatModal {
               <div class="bt-plate">
                 ${intentLine}
                 ${tellLine}
+                ${healLine}
                 ${fireLine}
                 <div class="bt-name-row">
+                  ${job ? `<span class="bt-act" title="${this.escapeHtml(`${job.name}: ${job.desc}`)}" role="img" aria-label="${job.name}">${job.icon}</span>` : ''}
                   <strong class="bt-name ${elite ? 'elite-name' : ''}">${this.escapeHtml(enemy.name)}</strong>
                   ${phaseBadge}
                   <span class="bt-lv">Nv.${enemy.level}</span>
@@ -487,6 +502,7 @@ export class CombatModal {
                 <div class="hp-bar"><div class="hp-fill enemy-hp${hpCls(pct)}" style="width:${pct}%"></div></div>
                 ${this.statusIconsHtml(statuses)}
                 <div class="bt-hp-text">${ICON_HEART} ${enemy.hp}/${enemy.maxHp} · <span title="${this.escapeHtml(this.defenseLabel(enemy.ac))}">${ICON_SHIELD} ${enemy.ac}</span></div>
+                ${jobLine}
                 ${tags ? `<div class="status-tags-row">${tags}</div>` : ''}
                 ${enemy.intent ? '' : alertLine}
                 ${isDead ? '<div class="target-tag dead-tag">Derrotado</div>' : ''}
@@ -500,10 +516,12 @@ export class CombatModal {
               </div>
             </button>
           `;
-        })
-        .join('');
-
-      partyHtml = room.players.map((p) => playerUnit(p, false)).join('') + this.villagerHtml(combat);
+        });
+      foesHtml = this.linesHtml(['front', 'back'], (row) => foes.filter((_, i) => enemyRow(combat.enemies[i]) === row));
+      partyHtml = this.linesHtml(['back', 'front'], (row) => [
+        ...(row === 'back' ? [this.villagerHtml(combat)] : []),
+        ...room.players.filter((p) => rowIn(combat, p) === row).map((p) => playerUnit(p, false)),
+      ]);
     }
 
     const myLevel = me?.level ?? 1;
@@ -2253,6 +2271,17 @@ export class CombatModal {
           ${dead ? '<div class="target-tag dead-tag">Huyó</div>' : '<div class="target-tag villager-tag">A proteger</div>'}
         </div>
       </div>`;
+  }
+
+  /** Phase 48: one side of the fight in two lines. The front one is next to the rival. */
+  private linesHtml(order: CombatRow[], unitsOf: (row: CombatRow) => string[]): string {
+    return order
+      .map((row) => {
+        const units = unitsOf(row).filter(Boolean);
+        if (units.length === 0) return '';
+        return `<div class="bt-line bt-line-${row}" style="--n:${units.length}"><span class="bt-line-name" title="${ROW_INFO[row].desc}">${ROW_INFO[row].icon} ${ROW_INFO[row].name}</span><div class="bt-line-units">${units.join('')}</div></div>`;
+      })
+      .join('');
   }
 
   /** Phase 7: what this enemy will do next, above its card. */

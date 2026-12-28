@@ -64,6 +64,7 @@ import {
   TREE_SKILLS_BY_ID,
   STATUS_TURNS,
   isRangedAction,
+  guardOf,
   isTreeAction,
   onceKey,
   MANA,
@@ -78,6 +79,7 @@ import {
 import * as traits from './traits.js';
 import * as regionTraits from './regionTraits.js';
 import * as party from './party.js';
+import * as roles from './roles.js';
 import * as tells from './goblinTells.js';
 import * as statuses from './statuses.js';
 import * as treeSkills from './treeSkills.js';
@@ -114,7 +116,7 @@ function living(players: PlayerState[]): PlayerState[] {
   return players.filter((p) => p.hp > 0);
 }
 
-export function pickIntentTarget(players: PlayerState[], combat?: CombatState): string | null {
+export function pickIntentTarget(players: PlayerState[], combat?: CombatState, enemy?: CombatEnemy): string | null {
   const alive = living(players);
   if (alive.length === 0) return null;
   // Phase 9: Provocar, every enemy targets the dwarf
@@ -122,16 +124,17 @@ export function pickIntentTarget(players: PlayerState[], combat?: CombatState): 
     const taunter = traits.tauntOf({ combat, players });
     if (taunter) return taunter.id;
   }
-  return alive[Math.floor(Math.random() * alive.length)].id;
+  return roles.aim(alive, combat, enemy).id;
 }
 
 /** Estimated damage of an enemy hit on a player, after Defense / Defender / map rule / statuses (Escudo not taken off). */
-function estimateIncoming(combat: CombatState, target: PlayerState, raw: number, defending?: boolean, players: PlayerState[] = []): number {
+function estimateIncoming(combat: CombatState, target: PlayerState, raw: number, defending?: boolean, players: PlayerState[] = [], enemy?: CombatEnemy): number {
   const dr = damageReduction(heatDefense(target.ac, target.heat));
   const def = defending ?? combat.defendingIds.includes(target.id);
   let mult =
     regionTraits.globalDamageMult(combat) *
     party.incomingMult(combat, players, target).mult *
+    roles.incomingMult(combat, target, enemy) *
     statuses.takenMult(combat.playerStatuses?.[target.id]);
   // Phase 9: Provocar -30% for the dwarf, Guardián -15% for allies
   const taunter = combat.mode === 'pve' ? traits.tauntOf({ combat, players }) : null;
@@ -167,12 +170,13 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
   for (const e of combat.enemies) {
     // Phase 21: whoever is Aturdido or Congelado will not attack (a boss in the middle of its turn still does)
     const midTurn = e.id === activeEnemyId;
-    if (e.hp <= 0 || alive.length === 0 || (losesTurn(e.statuses) && !midTurn) || tells.digging(combat, e)) {
+    if (e.hp <= 0 || alive.length === 0 || (losesTurn(e.statuses) && !midTurn) || tells.digging(combat, e) || (!midTurn && roles.healsNow(combat, e))) {
       e.intent = null;
       continue;
     }
-    if (!e.intentTargetId || !alive.some((p) => p.id === e.intentTargetId)) {
-      e.intentTargetId = pickIntentTarget(players, combat);
+    // Phase 48: a Tirador follows whoever has the least life, unless it already announced its target
+    if (!e.intentTargetId || !alive.some((p) => p.id === e.intentTargetId) || (e.act === 'archer' && !e.tell?.targetId && !midTurn)) {
+      e.intentTargetId = pickIntentTarget(players, combat, e);
     }
     // Phase 9: Provocar shows "→ {name}" at once
     if (taunter) e.intentTargetId = taunter.id;
@@ -200,7 +204,7 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
       heavy: h.heavy,
       area,
       dmg: target
-        ? Math.max(0, estimateIncoming(combat, target, raw, undefined, players) - statuses.shieldLeft(combat.playerStatuses?.[target.id]))
+        ? Math.max(0, estimateIncoming(combat, target, raw, undefined, players, e) - statuses.shieldLeft(combat.playerStatuses?.[target.id]))
         : Math.round(raw),
       ...(h.effect ? { effect: h.effect } : {}),
       ...(e.alert ? { mechanic: e.alert } : {}),
@@ -248,6 +252,9 @@ function estimateHit(ctx: PreviewCtx, raw: number, t: HitTarget, action: string,
   if (e) {
     // Phase 8: Aprendiz, Animar, Guardián
     d *= party.outgoingMult(combat, ctx.players, player, e).mult;
+    // Phase 48: rows, and the Guardia that takes half
+    const row = roles.outgoing(combat, player, e, action);
+    d *= row.mult * (row.guard ? 1 - roles.GUARD_SHARE : 1);
     // Phase 9: Caballero +25% on an enemy aiming at an ally
     if (player.subclass === 'knight' && e.intent && ((e.intent.targetId && e.intent.targetId !== player.id) || (e.intent.area && ctx.players.length > 1))) {
       d *= 1 + RACE_TUNING.knightDmg;
@@ -387,8 +394,8 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
       const phaseMult = bossRage(e);
       const raw =
         e.dmg * (e.intent?.heavy ? HEAVY_MULT : 1) * phaseMult * (e.intent?.area ? BOSS_AREA_MULT : 1) * statuses.dealtMult(e.statuses);
-      without += estimateIncoming(combat, me, raw, false, players);
-      withDef += estimateIncoming(combat, me, raw, true, players);
+      without += estimateIncoming(combat, me, raw, false, players, e);
+      withDef += estimateIncoming(combat, me, raw, true, players, e);
     }
     const myShield = statuses.shieldLeft(combat.playerStatuses?.[me.id]);
     without = Math.max(0, without - myShield);
@@ -579,6 +586,16 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     for (const e of burning) {
       const p = byTarget[e.id];
       if (p) byTarget[e.id] = { ...p, short: `${p.short} 🔥`, detail: `${p.detail} 🔥 ${e.name} está en el fuego: atacarlo de cerca te da Quemadura (${STATUS_TURNS}).` };
+    }
+  }
+
+  // Phase 48: half of the hit goes to its Guardia
+  for (const e of coop ? combat.enemies.filter((x) => x.hp > 0) : []) {
+    const guard = guardOf(combat.enemies, e);
+    if (!guard) continue;
+    for (const byTarget of Object.values(previews)) {
+      const p = byTarget[e.id];
+      if (p) byTarget[e.id] = { ...p, detail: `${p.detail} 🛡️ ${guard.name} recibe la otra mitad.` };
     }
   }
 

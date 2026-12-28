@@ -513,6 +513,9 @@ const characterModal = new CharacterModal({
   onLoadout: (skills) => {
     socket.emit('set_loadout', { skills });
   },
+  onRow: (row) => {
+    socket.emit('set_row', { row });
+  },
   onTitle: (title) => {
     socket.emit('set_title', { title });
   },

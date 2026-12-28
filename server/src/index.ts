@@ -1014,6 +1014,12 @@ io.on('connection', (socket) => {
     if ('error' in result) socket.emit('room_error', { message: result.error });
     else io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
   });
+  socket.on('set_row', (payload) => {
+    if (payload?.row !== 'front' && payload?.row !== 'back') return;
+    const result = roomManager.setRow(socket.id, payload.row);
+    if ('error' in result) socket.emit('room_error', { message: result.error });
+    else io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
+  });
   socket.on('respec_talents', () => {
     sendTalentResult(roomManager.respecTalents(socket.id));
   });
