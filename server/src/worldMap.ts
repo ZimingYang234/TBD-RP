@@ -1436,7 +1436,7 @@ export function reachableSquare(regionId: string, x: number, y: number): { x: nu
 for (const c of Object.entries(MAP_CONTENT)) {
   const [id, content] = c;
   // Phase 36: and so do the villagers of the story, who must always be there to talk
-  for (const npc of content.npcs.filter((n) => STORY_NPCS[id]?.some((s) => s.id === n.id))) {
+  for (const npc of content.npcs.filter((n) => [...(STORY_NPCS[id] ?? []), ...(SIDE_NPCS[id] ?? [])].some((s) => s.id === n.id))) {
     const map = REGIONS[id];
     const at = reachableSquare(id, npc.x, npc.y);
     // The place may be solid rock in a redrawn map: then next to where the group arrives

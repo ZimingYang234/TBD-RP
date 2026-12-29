@@ -1,9 +1,11 @@
 import {
   COLLECTIBLE_SETS,
+  DUNGEON_FLOORS,
   HUNTS,
   ITEMS_BY_ID,
   STORY,
   STORY_ITEMS,
+  SURVIVORS,
   VILLAGER_REQUESTS,
   enemyArt,
   itemArt,
@@ -21,6 +23,9 @@ import { escapeHtml } from './itemText';
 import { MAIN_QUEST, isPinned, togglePin } from './questList';
 
 type Tab = 'main' | 'side';
+
+/** Phase 51: the floors of the dungeon are a surprise until the group gets there. */
+const isKnown = (map: string, room: PublicRoomState): boolean => !DUNGEON_FLOORS[map] || (room.visitedRegions ?? []).includes(map);
 
 /** Phase 31: "Misiones": the main story and, in the second tab, everything else the group is doing. */
 export class QuestLogModal {
@@ -123,7 +128,8 @@ export class QuestLogModal {
     const chapter = now?.chapter ?? STORY[STORY.length - 1];
     const past = STORY.filter((c) => c !== chapter && c.steps.every((s) => done.includes(s.id)));
     const reward = now?.step.reward;
-    const gives = [
+    // Phase 51: a quiet step is paid by its own requests
+    const gives = now?.step.quiet ? [] : [
       `⭐ ${room.story?.xp ?? 0} EXP`,
       reward?.gold ? `🪙 ${reward.gold} oro` : '',
       reward?.item ? `${artHtml(itemArt(reward.item), '🎁')} ${escapeHtml(ITEMS_BY_ID[reward.item]?.name ?? reward.item)}` : '',
@@ -133,7 +139,7 @@ export class QuestLogModal {
         <div class="quest-now${now.locked ? ' locked' : ''}">
           <div class="quest-now-step">${escapeHtml(now.step.text)}</div>
           <div class="quest-now-next">${now.locked ? '🔒 Próximamente · ' : now.line !== now.step.text ? `⭐ ${escapeHtml(now.line)} · ` : ''}📍 ${escapeHtml(mapLabel(now.map))}</div>
-          <div class="quest-now-reward">Recompensa: ${gives.map((g) => `<span>${g}</span>`).join('')}</div>
+          <div class="quest-now-reward">Recompensa: ${gives.length ? gives.map((g) => `<span>${g}</span>`).join('') : '<span>la de cada petición</span>'}</div>
         </div>`
       : '<div class="quest-now"><div class="quest-now-step">Has completado la historia, por ahora.</div></div>';
     const finished = chapter.steps.filter((s) => done.includes(s.id));
@@ -160,13 +166,13 @@ export class QuestLogModal {
       const ready = requestStatus(q, room) === 'ready';
       const [now, total] = goal.type === 'kill' ? [side.active[q.id] ?? 0, goal.count] : [ready && goal.type !== 'talk' ? 1 : 0, 1];
       // The text says where the enemies and the item are
-      const place = ready || goal.type === 'talk' ? requestEnd(q).map : goal.type === 'find' ? goal.map : null;
+      const place = ready || goal.type === 'talk' ? requestEnd(q).map : goal.type === 'find' ? goal.map : q.spawn ? q.map : null;
       const count = goal.type === 'kill' ? `${now}/${total} · ` : '';
       return this.row(ready ? '❗' : '📜', q.title, `${count}${requestLine(q, room)}`, now / total, `${place ? `📍 ${mapLabel(place)} · ` : ''}🪙 ${rewardText(q.reward)}`, q.id);
     });
     // Where somebody still has something to ask
     const asking = new Map<string, number>();
-    for (const q of VILLAGER_REQUESTS) if (requestStatus(q, room) === 'new') asking.set(q.map, (asking.get(q.map) ?? 0) + 1);
+    for (const q of VILLAGER_REQUESTS) if (requestStatus(q, room) === 'new' && isKnown(q.map, room) && !SURVIVORS.some((s) => s.id === q.id)) asking.set(q.map, (asking.get(q.map) ?? 0) + 1);
     if (asking.size) taken.push(`<div class="quest-left">❗ Piden ayuda en: ${[...asking].map(([map, n]) => `${escapeHtml(mapLabel(map))} (${n})`).join(', ')}.</div>`);
 
     const hunts = HUNTS.filter((h) => side.active[h.id] !== undefined || side.done.includes(h.id)).map((h) => {
@@ -174,7 +180,7 @@ export class QuestLogModal {
       const icon = artHtml(enemyArt(h.name), h.emoji, 'art-lg');
       return this.row(icon, h.name, done ? '✓ Cazado' : h.poster.replace('SE BUSCA: ', ''), done ? 1 : 0, done ? '' : `🪙 ${rewardText(h.reward)} · 📜 Pergamino`, done ? undefined : h.id);
     });
-    if (!hunts.length) hunts.push('<div class="quest-left">Lee el 📋 Tablón de caza en la plaza de la aldea.</div>');
+    if (!hunts.length) hunts.push('<div class="quest-left">Lee el 📋 Tablón de caza en la plaza de la aldea o en el campamento de Solceniza.</div>');
 
     const sets = Object.entries(side.sets).map(([map, n]) => {
       const set = COLLECTIBLE_SETS[map];

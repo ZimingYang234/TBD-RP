@@ -167,6 +167,20 @@ interface Grid {
 }
 const walkable = (g: Grid, x: number, y: number): boolean =>
   x >= 0 && y >= 0 && x < g.w && y < g.h && !SOLID_CHARS.includes(g.rows[y][x]);
+/** Phase 51: the ground once every switch of the map was used: a hidden room can hold secrets and triggers. */
+function openedGrid(g: Grid, triggers: unknown): Grid {
+  const rows = g.rows.map((r) => [...r]);
+  for (const t of Array.isArray(triggers) ? triggers : []) {
+    for (const a of isObj(t) && Array.isArray(t.actions) ? t.actions : []) {
+      if (!isObj(a) || a.type !== 'switch' || !Array.isArray(a.squares) || typeof a.to !== 'string' || !SWITCH_TILES.includes(a.to)) continue;
+      for (const sq of a.squares) if (Array.isArray(sq) && isInt(sq[0], 0, g.w - 1) && isInt(sq[1], 0, g.h - 1)) rows[sq[1]][sq[0]] = a.to;
+    }
+  }
+  return { ...g, rows: rows.map((r) => r.join('')) };
+}
+/** Squares that are free now or after a switch. */
+const someday = (g: Grid, opened: Grid, x: number, y: number): boolean => usable(g, x, y) || usable(opened, x, y);
+
 /** Phase 41: where the map can put things and people: not in lava. */
 const usable = (g: Grid, x: number, y: number): boolean => walkable(g, x, y) && g.rows[y][x] !== LAVA_CHAR;
 
@@ -186,7 +200,7 @@ function parseTileEvents(raw: unknown, g: Grid, regionId: string): Record<string
   return out;
 }
 
-function parseSecrets(raw: unknown, g: Grid, regionId: string, usedIds: Set<string>): MapSecretDef[] {
+function parseSecrets(raw: unknown, g: Grid, opened: Grid, regionId: string, usedIds: Set<string>): MapSecretDef[] {
   if (!Array.isArray(raw)) throw new Error('must be a list');
   const out: MapSecretDef[] = [];
   const ids = new Set<string>();
@@ -196,7 +210,7 @@ function parseSecrets(raw: unknown, g: Grid, regionId: string, usedIds: Set<stri
     if (!/^[a-z0-9:_-]+$/i.test(id)) throw new Error(`secret id "${id}" has bad characters`);
     if (ids.has(id) || usedIds.has(id)) throw new Error(`secret id "${id}" is repeated`);
     ids.add(id);
-    if (!isInt(s.x, 0, g.w - 1) || !isInt(s.y, 0, g.h - 1) || !usable(g, s.x, s.y)) {
+    if (!isInt(s.x, 0, g.w - 1) || !isInt(s.y, 0, g.h - 1) || !someday(g, opened, s.x, s.y)) {
       throw new Error(`secret "${id}" must be on a walkable square`);
     }
     const spot: MapSecretDef = { id, x: s.x, y: s.y };
@@ -317,14 +331,14 @@ function parseAction(a: unknown, g: Grid, regionId: string, where: string): Trig
   }
 }
 
-function parseTriggers(raw: unknown, g: Grid, regionId: string, noFights: boolean): MapTrigger[] {
+function parseTriggers(raw: unknown, g: Grid, opened: Grid, regionId: string, noFights: boolean): MapTrigger[] {
   if (!Array.isArray(raw)) throw new Error('must be a list');
   const out: MapTrigger[] = [];
   for (const t of raw) {
     if (!isObj(t)) throw new Error('each trigger must be an object');
     const id = str(t.id, 40, 'trigger id')!;
     if (out.some((o) => o.id === id)) throw new Error(`trigger id "${id}" is repeated`);
-    if (!isInt(t.x, 0, g.w - 1) || !isInt(t.y, 0, g.h - 1) || !usable(g, t.x, t.y)) {
+    if (!isInt(t.x, 0, g.w - 1) || !isInt(t.y, 0, g.h - 1) || !someday(g, opened, t.x, t.y)) {
       throw new Error(`trigger "${id}" must be on a walkable square`);
     }
     if (g.rows[t.y][t.x] === 'P') throw new Error(`trigger "${id}" cannot be on a portal`);
@@ -552,11 +566,12 @@ export function readMapContent(
       console.error(`[maps] ${regionId}.json: section "${key}" ignored: ${(err as Error).message}`);
     }
   };
+  const opened = openedGrid(g, file?.triggers);
   section('tileEvents', (r) => parseTileEvents(r, g, regionId), (v) => (content.tileEvents = v));
-  section('secrets', (r) => parseSecrets(r, g, regionId, usedSecretIds), (v) => (content.secrets = v));
+  section('secrets', (r) => parseSecrets(r, g, opened, regionId, usedSecretIds), (v) => (content.secrets = v));
   section('chests', (r) => parseChests(r, g), (v) => (content.chests = v));
   section('enemies', parseEnemies, (v) => (content.enemies = v));
-  section('triggers', (r) => parseTriggers(r, g, regionId, noFights), (v) => (content.triggers = v));
+  section('triggers', (r) => parseTriggers(r, g, opened, regionId, noFights), (v) => (content.triggers = v));
   section('decor', (r) => parseDecor(r, g), (v) => (content.decor = v));
   section('npcs', (r) => parseNpcs(r, g), (v) => (content.npcs = v));
   if (!noFights) section('patrols', (r) => parsePatrols(r, g), (v) => (content.patrols = v));

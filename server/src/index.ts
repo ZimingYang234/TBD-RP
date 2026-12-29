@@ -1394,7 +1394,10 @@ const patrolInterval = setInterval(() => {
 }, PATROL_TICK_MS);
 
 const npcInterval = setInterval(() => {
-  for (const { code, regionId, npcs } of roomManager.tickNpcs()) io.to(code).emit('npcs_moved', { regionId, npcs });
+  for (const { code, regionId, npcs, changed } of roomManager.tickNpcs()) {
+    if (changed) io.to(code).emit('room_state', roomManager.toPublicRoom(changed));
+    else io.to(code).emit('npcs_moved', { regionId, npcs });
+  }
 }, NPC_STEP_MS);
 
 const blueCreatureInterval = setInterval(() => {

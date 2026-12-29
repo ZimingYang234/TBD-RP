@@ -1,9 +1,36 @@
 // Where the quests go: used by the star of the minimap and by the quest tracker (Phase 39).
-import { AREA_KEYS, BOSS_KEY_BY_REGION, areaHub, decorBlocked, isSolid, storyNow, type PublicRoomState, type RegionMap, type TileType } from '@tbd/shared';
+import {
+  AREA_KEYS,
+  BOSS_KEY_BY_REGION,
+  VILLAGER_REQUESTS,
+  areaHub,
+  decorBlocked,
+  isSolid,
+  requestEnd,
+  requestStatus,
+  requestsLeft,
+  storyNow,
+  survivorOf,
+  type PublicRoomState,
+  type RegionMap,
+  type TileType,
+  type VillagerRequest,
+} from '@tbd/shared';
 
 export interface Point {
   x: number;
   y: number;
+}
+
+/** Phase 51: where a request goes on this map: who asks or waits for it, its enemies or the lost thing. */
+export function requestTargets(q: VillagerRequest, room: PublicRoomState): Point[] {
+  const status = requestStatus(q, room);
+  const npc = (id: string, map: string): Point[] => (map === room.regionId ? (room.npcs ?? []).filter((n) => n.id === id) : []);
+  if (status === 'new') return npc(q.giver, q.map);
+  if (status === 'ready') return npc(requestEnd(q).npc, requestEnd(q).map);
+  if (status !== 'active') return [];
+  if (q.goal.type === 'find') return (room.side?.spots ?? []).filter((s) => s.kind === 'lost' && s.id === q.id);
+  return q.spawn && q.map === room.regionId ? (room.patrols ?? []).filter((p) => p.id.startsWith(`req:${q.id}:`)) : [];
 }
 
 /** Where the main story goes next on this map: a villager, a captain, a boss, a key piece... or the portal towards them. */
@@ -25,6 +52,14 @@ export function objective(room: PublicRoomState): Point | null {
         return map.secrets?.find((s) => s.id === o.secret) ?? null;
       case 'fight':
         return findTile(map, 'combat');
+      case 'requests': {
+        const next = requestsLeft(room, o.ids)[0];
+        return (next && requestTargets(next, room)[0]) ?? null;
+      }
+      case 'rescue': {
+        const q = VILLAGER_REQUESTS.find((r) => r.id === survivorOf(o.map)?.id);
+        return (q && requestTargets(q, room)[0]) ?? null;
+      }
       default:
         return null;
     }

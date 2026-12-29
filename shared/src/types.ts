@@ -1181,6 +1181,8 @@ export interface PublicRoomState {
   secretSpotsFound?: string[];
   /** Phase 35: floors whose stairs down are open, and shortcut stones found (map ids). */
   openStairs?: string[];
+  /** Phase 51: floors whose captain or switches are done. */
+  floorsBeaten?: string[];
   shortcuts?: string[];
   /** Phase 35: switches of the current floor that open its stairs. */
   floorSwitches?: { pressed: number; total: number };

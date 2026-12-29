@@ -85,6 +85,26 @@
    "stairs": "down"
   }
  ],
+ "secrets": [
+  {
+   "id": "solc4-armero",
+   "x": 53,
+   "y": 17,
+   "item": "guanteletes_de_forja"
+  },
+  {
+   "id": "solc4-oro-1",
+   "x": 51,
+   "y": 17,
+   "gold": 120
+  },
+  {
+   "id": "solc4-oro-2",
+   "x": 55,
+   "y": 17,
+   "gold": 120
+  }
+ ],
  "chests": [
   {
    "x": 31,
@@ -192,6 +212,133 @@
        "text": "Cuatro braseros apagados en las esquinas. El sello de la escalera espera.",
        "speaker": "Cartel",
        "emoji": "🪧"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "pared-hueca",
+   "x": 53,
+   "y": 11,
+   "visible": "none",
+   "once": true,
+   "actions": [
+    {
+     "type": "text",
+     "lines": [
+      {
+       "text": "El caballero caído señala la pared. La golpeas y suena a hueco...",
+       "emoji": "🧱"
+      },
+      {
+       "text": "Las piedras ceden. Detrás hay una sala que nadie pisa desde el incendio.",
+       "emoji": "🧱"
+      }
+     ]
+    },
+    {
+     "type": "switch",
+     "squares": [
+      [
+       53,
+       12
+      ],
+      [
+       53,
+       13
+      ],
+      [
+       53,
+       14
+      ],
+      [
+       51,
+       15
+      ],
+      [
+       52,
+       15
+      ],
+      [
+       53,
+       15
+      ],
+      [
+       54,
+       15
+      ],
+      [
+       55,
+       15
+      ],
+      [
+       51,
+       16
+      ],
+      [
+       52,
+       16
+      ],
+      [
+       53,
+       16
+      ],
+      [
+       54,
+       16
+      ],
+      [
+       55,
+       16
+      ],
+      [
+       51,
+       17
+      ],
+      [
+       52,
+       17
+      ],
+      [
+       53,
+       17
+      ],
+      [
+       54,
+       17
+      ],
+      [
+       55,
+       17
+      ]
+     ],
+     "to": "v"
+    }
+   ]
+  },
+  {
+   "id": "nota-incendio",
+   "x": 53,
+   "y": 15,
+   "visible": "none",
+   "once": false,
+   "actions": [
+    {
+     "type": "text",
+     "lines": [
+      {
+       "text": "Una orden con el sello de la corona, clavada en la pared.",
+       "emoji": "📜"
+      },
+      {
+       "text": "«Mil antorchas para Solceniza. Que ardan de noche. Los que huyan dirán que fue Aldric.»",
+       "speaker": "Rey Alberico",
+       "emoji": "👑"
+      },
+      {
+       "text": "Debajo, con otra letra: «Lo guardo aquí para que un día alguien lo lea. Fermín».",
+       "emoji": "✍️"
       }
      ]
     }
@@ -488,6 +635,11 @@
    "id": "wall_torch",
    "x": 44,
    "y": 21
+  },
+  {
+   "id": "knight_skeleton",
+   "x": 54,
+   "y": 11
   }
  ],
  "npcs": [],
