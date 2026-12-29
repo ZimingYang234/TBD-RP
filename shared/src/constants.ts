@@ -2,6 +2,7 @@ import { CRAFT, ENCHANT, RECIPES, craftedId } from './crafting.js';
 import { SCROLL_ITEMS } from './skills.js';
 import type {
   BossMechanic,
+  SkillFacts,
   CombatEnemy,
   EliteTrait,
   EnemySpecial,
@@ -773,10 +774,10 @@ export const SUBCLASSES: Record<
 };
 
 /** Phase 9: race skills (Habilidades menu). */
-export const RACE_SKILL: Record<Race, { name: string; cooldown: number }> = {
-  Human: { name: 'Grito de Guerra', cooldown: 5 },
-  Elf: { name: 'Disparo Certero', cooldown: 5 },
-  Dwarf: { name: 'Provocar', cooldown: 4 },
+export const RACE_SKILL: Record<Race, { name: string; cooldown: number; facts: SkillFacts }> = {
+  Human: { name: 'Grito de Guerra', cooldown: 5, facts: { target: 'party', kinds: ['status'] } },
+  Elf: { name: 'Disparo Certero', cooldown: 5, facts: { target: 'enemy', kinds: ['damage'] } },
+  Dwarf: { name: 'Provocar', cooldown: 4, facts: { target: 'self', kinds: ['shield'] } },
 };
 /** Phase 9: race and subclass numbers (all percentages). */
 export const RACE_TUNING = {
@@ -857,6 +858,7 @@ export const SKILL_TREE: SkillNodeDef[] = [
     cost: 2,
     requires: 'martial_1',
     combatAction: 'skill_safe',
+    facts: { target: 'enemy', kinds: ['damage'] },
     description: 'Activa (recarga 4 turnos; desde el nivel 5, 30 de Maná): Nunca falla. Inflige x1.5 de tu daño.',
   },
   {
@@ -877,6 +879,7 @@ export const SKILL_TREE: SkillNodeDef[] = [
     cost: 2,
     requires: 'guard_1',
     combatAction: 'skill_shield',
+    facts: { target: 'party', kinds: ['heal', 'shield'] },
     description: 'Activa (recarga 5 turnos; desde el nivel 5, 30 de Maná): Cura al grupo según tu Vida y reduce un 20% el daño que recibe hasta su próximo turno. Da un Escudo del 5% de la vida.',
   },
   {
@@ -897,6 +900,7 @@ export const SKILL_TREE: SkillNodeDef[] = [
     cost: 2,
     requires: 'focus_1',
     combatAction: 'skill_pierce',
+    facts: { target: 'enemy', kinds: ['damage', 'status'] },
     description: 'Activa (recarga 4 turnos; desde el nivel 5, 30 de Maná): Nunca falla. Inflige x1.4 de tu daño e ignora la Defensa. 25% de Aturdir (jefes 10%).',
   },
   {
@@ -938,6 +942,7 @@ export interface ClassTemplate {
   initiativeMod: number;
   specialName: string;
   specialDesc: string;
+  special: SkillFacts;
   colorHex: string;
   colorNum: number;
   shortDesc: string;
@@ -951,6 +956,7 @@ export const PLAYER_CLASSES: Record<PlayerClass, ClassTemplate> = {
     initiativeMod: 1,
     specialName: 'Tajo Sísmico',
     specialDesc: 'x1.0 a todos (x1.6 si queda uno) + Lento',
+    special: { target: 'enemies', kinds: ['damage', 'status'] },
     colorHex: '#e05a47',
     colorNum: 0xe05a47,
     shortDesc: 'Golpea a todo el grupo enemigo',
@@ -962,6 +968,7 @@ export const PLAYER_CLASSES: Record<PlayerClass, ClassTemplate> = {
     initiativeMod: 2,
     specialName: 'Bola de Fuego',
     specialDesc: 'x1.6 de daño + Quemadura',
+    special: { target: 'enemy', kinds: ['damage', 'status'] },
     colorHex: '#4a90e2',
     colorNum: 0x4a90e2,
     shortDesc: 'Poder arcano y quemaduras',
@@ -973,6 +980,7 @@ export const PLAYER_CLASSES: Record<PlayerClass, ClassTemplate> = {
     initiativeMod: 3,
     specialName: 'Golpe Furtivo',
     specialDesc: 'x1.8 de daño a un objetivo + Débil',
+    special: { target: 'enemy', kinds: ['damage', 'status'] },
     colorHex: '#48b878',
     colorNum: 0x48b878,
     shortDesc: 'Atacante ágil (+1 daño base)',

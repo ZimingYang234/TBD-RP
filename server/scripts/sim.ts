@@ -149,7 +149,6 @@ function fight(mapId: string, foe: Foe, level: number, size: number, mode: 'simp
   }
   const combat = room.combat;
   if (!combat) throw new Error(`no fight: ${foe.name}`);
-  combat.prep = null;
   const main = combat.enemies[0] as CombatEnemy;
   const cut = 1 - damageReduction(rm.playerDef(room, room.players[0]));
   const shown = { hp: main.maxHp, hit: main.dmg * cut, heavy: main.dmg * cut * HEAVY_MULT };

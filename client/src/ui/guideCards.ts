@@ -85,7 +85,6 @@ import {
   ITEM_SETS,
   LEGENDARY_BY_REGION,
   LOADOUT_MAX,
-  LOADOUT_MS,
   LUCK_CHANCE,
   LUCK_FAIL_HP_PCT,
   LUCK_PER_POINT,
@@ -861,8 +860,8 @@ function addRules(
     chip('🎁', `${FREE_POTIONS_PER_FIGHT} gratis`, 'Por combate'),
   ]);
   rule(C, '✨', 'Habilidades en combate', [
-    `Antes de pelear eliges hasta ${LOADOUT_MAX} habilidades en ${LOADOUT_MS / 1000} segundos.`,
-    'Si no eliges, llevas las últimas.',
+    `Llevas hasta ${LOADOUT_MAX}. Se eligen en el menú de Combate (C), fuera de las peleas.`,
+    'Puedes guardar 2 equipos de habilidades, cada uno con su fila.',
     `Desde el nivel ${MANA.fromLevel} gastan Maná. Antes tienen recarga: turnos tuyos hasta poder repetirlas.`,
   ]);
   rule(C, '💧', 'Maná', [`Desde el nivel ${MANA.fromLevel}, cada habilidad gasta Maná. Las más raras cuestan más.`, 'Atacar lo recarga, aunque falles. No pasa de una pelea a otra.'], [
@@ -901,7 +900,7 @@ function addRules(
   rule(C, '↕️', 'Filas', [
     `${ROW_INFO.front.name}: ${ROW_INFO.front.desc}`,
     `${ROW_INFO.back.name}: ${ROW_INFO.back.desc}`,
-    'Eliges la tuya en Personaje (Q). En los duelos no cuentan.',
+    'Eliges la tuya en el menú de Combate (C). En los duelos no cuentan.',
   ], [chip('⚔️', '2 de cada 3', 'Ataques enemigos que van Delante'), chip('🛡️', `-${pct(1 - ROW.backTaken)}`, 'Daño que recibes Detrás')]);
   for (const a of Object.values(ENEMY_ACTS)) rule(C, a.icon, `Rol: ${a.name}`, [a.desc, `Lucha ${ROW_INFO[a.row].name}.`]);
   // The worlds whose enemies have no roles of their own

@@ -132,9 +132,10 @@ export const SCROLL_RARITY_WEIGHTS: Array<[ItemRarity, number]> = [['raro', 60],
 /** Phase 47: Maná given for each turn of `cdCut`. */
 export const MANA_PER_CD_TURN = 15;
 
-/** Loadout before each fight. */
+/** Skills a player takes to the fights. */
 export const LOADOUT_MAX = 4;
-export const LOADOUT_MS = 10_000;
+/** Phase 48B: letters of the name of a build. */
+export const BUILD_NAME_MAX = 12;
 
 const three = (a: TreeRank, b: TreeRank, c: TreeRank): TreeRank[] => [a, b, c];
 

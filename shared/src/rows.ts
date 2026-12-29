@@ -12,8 +12,8 @@ export const ROW = {
   aimFront: 2 / 3,
 };
 export const ROW_INFO: Record<CombatRow, { name: string; icon: string; desc: string }> = {
-  front: { name: 'Delante', icon: '⚔️', desc: 'Haces +15% de daño y recibes +15%. Los enemigos te apuntan más.' },
-  back: { name: 'Detrás', icon: '🏹', desc: 'Recibes -25% de daño. Tus golpes de cerca hacen -15%; hechizos y disparos pegan completo.' },
+  front: { name: 'Delante', icon: '⚔️', desc: 'Haces +15% y recibes +15%. Te atacan más.' },
+  back: { name: 'Detrás', icon: '🏹', desc: 'Recibes −25%. Tus golpes de cerca hacen −15%.' },
 };
 
 /** Enemies with a job in the fight. The rest stand in front and just attack. */
@@ -34,7 +34,7 @@ export function defaultRow(p: { playerClass: PlayerClass; race?: Race | null }):
   if (p.race === 'Dwarf') return 'front';
   return p.race === 'Elf' || p.playerClass === 'Wizard' ? 'back' : 'front';
 }
-/** The row chosen in the Q menu. */
+/** The row chosen in the Combate menu. */
 export function playerRow(p: { playerClass: PlayerClass; race?: Race | null; row?: CombatRow }): CombatRow {
   return p.row ?? defaultRow(p);
 }
