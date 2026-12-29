@@ -12,6 +12,8 @@ import {
   chainBetween,
   chainPartners,
   combosWith,
+  comboText,
+  STATUS_DEFS,
   defaultLoadout,
   isRangedAction,
   learnedActions,
@@ -293,7 +295,7 @@ export class CombatMenu {
     return combosWith(action, me, others)
       .map(({ combo, partner }) => {
         const how = partner ? `con ${skillActionInfo(partner.action, partner.owner).name}${partner.owner.id === me.id ? '' : ` de ${partner.owner.name}`}` : 'ella sola';
-        const say = `${combo.emoji} ${combo.name} (${how}): ${combo.text}`;
+        const say = `${combo.emoji} ${combo.name} (${how}): ${comboText(combo, STATUS_DEFS)}`;
         return `<span class="cb-combo" role="button" style="--c:${combo.color}" data-combo="${escapeHtml(say)}" title="${escapeHtml(say)}" aria-label="Combo ${escapeHtml(combo.name)}, ${escapeHtml(how)}">${combo.emoji}</span>`;
       })
       .join('');

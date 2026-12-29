@@ -47,6 +47,9 @@ import {
   STORY,
   DISCOVER_BOSS_PREFIX,
   COMBO_LIST,
+  comboHint,
+  comboParts,
+  comboText,
   DISCOVER_COMBO_PREFIX,
   SKILL_CHAINS,
   TREE_SKILLS_BY_ID,
@@ -306,7 +309,7 @@ const STATUS_SOURCE: Record<StatusKind, string> = {
   chilled: 'Hacha de Hielo.',
   cursed: 'Enemigos de élite malditos.',
   sentenced: 'Sentencia, el Legendario de Sombra del Pícaro.',
-  exposed: 'El combo de Débil y Lento.',
+  exposed: 'Los combos que lo dejan.',
 };
 
 const pct = (n: number): string => `${Math.round(n * 1000) / 10}%`;
@@ -744,11 +747,11 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
   for (const c of COMBO_LIST) {
     const base = { type: 'combos' as const, id: `combo:${c.id}`, group: 'Combos de estados', pic: c.emoji, color: c.color };
     if (!found.has(`${DISCOVER_COMBO_PREFIX}${c.id}`)) {
-      addHidden({ ...base, color: NEUTRAL, pic: '❔' }, c.hint);
+      addHidden({ ...base, color: NEUTRAL, pic: '❔' }, comboHint(c, STATUS_DEFS));
       continue;
     }
-    const parts = c.parts.map((kinds) => kinds.map((k) => `${STATUS_DEFS[k].emoji} ${STATUS_DEFS[k].name}`).join(' o ')).join(' + ');
-    add({ ...base, name: c.name, line: parts, lines: [`${parts} en el mismo objetivo, en cualquier orden.`, c.text, 'También os puede pasar a vosotros.'], links: [...c.parts.flat(), ...(c.id === 'expuesto' ? ['exposed'] : [])].map((k) => `status:${k}`) });
+    const parts = comboParts(c, STATUS_DEFS);
+    add({ ...base, name: c.name, line: parts, lines: [`${parts} en el mismo objetivo, en cualquier orden.`, comboText(c, STATUS_DEFS), 'También os puede pasar a vosotros.'], links: [...c.parts.flat(), ...c.adds.map((a) => a.kind)].map((k) => `status:${k}`) });
   }
   for (const c of SKILL_CHAINS) {
     const [a, b] = [TREE_SKILLS_BY_ID[c.from], TREE_SKILLS_BY_ID[c.to]];
@@ -886,7 +889,7 @@ function addRules(
     chip('💥', LUCK_STREAK_MULTS.map((m) => `x${m}`).join(' '), 'Daño por racha'),
     chip('💔', `-${pct(LUCK_FAIL_HP_PCT)}`, 'Vida al fallar'),
   ]);
-  rule(C, '🔗', 'Combos y cadenas', ['Combo: dos estados que reaccionan en el mismo objetivo, los ponga quien los ponga.', 'Cadena: usa una habilidad y en tu turno siguiente la que encaja con ella. Su botón brilla con 🔗.', 'En el menú de Combate (C) ves cuáles encajan. La página Combos los guarda todos.']);
+  rule(C, '🔗', COMBO_LIST.length > 0 ? 'Combos y cadenas' : 'Cadenas', [...(COMBO_LIST.length > 0 ? ['Combo: dos estados que reaccionan en el mismo objetivo, los ponga quien los ponga.'] : []), 'Cadena: usa una habilidad y en tu turno siguiente la que encaja con ella. Su botón brilla con 🔗.', 'En el menú de Combate (C) ves cuáles encajan. Están todas en la página Combos.']);
   rule(C, '🧪', 'Poción', ['Cura parte de tu vida. Tienes algunas gratis en cada combate.'], [
     chip('💚', pct(POTION_HEAL_PCT), 'Vida curada'),
     chip('🎁', `${FREE_POTIONS_PER_FIGHT} gratis`, 'Por combate'),

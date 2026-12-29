@@ -1,3 +1,4 @@
+import type { ComboDef } from './comboRules.js';
 import type { ArtRef } from './art.js';
 import type { CraftGain, ElementId, GemId, ItemMods, MapNodeDef, MaterialId, Materials } from './crafting.js';
 import type { PublicSide } from './sidequests.js';
@@ -572,7 +573,8 @@ export type StatusKind =
   | 'sentenced'
   | 'exposed';
 /** Phase 49: two statuses that react (see combos.ts). */
-export type ComboId = 'vapor' | 'toxina' | 'expuesto';
+/** Id of a combo made in the editor. */
+export type ComboId = string;
 
 export interface StatusDef {
   id: StatusKind;
@@ -1335,6 +1337,8 @@ export interface ServerToClientEvents {
   heat_changed: (players: HeatNews[]) => void;
   portal_hint: (payload: { x: number; y: number; message: string }) => void;
   open_slot: () => void;
+  /** Phase 49: the combos made in the editor, on connect and when they change. */
+  combos: (list: ComboDef[]) => void;
   open_risk_pass: (payload: RiskPassPrompt) => void;
   slot_result: (payload: SlotSpinPayload) => void;
   slot_item_result: (payload: { summary: string; room: PublicRoomState }) => void;

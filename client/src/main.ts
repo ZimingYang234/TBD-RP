@@ -46,6 +46,7 @@ import {
   STORY_DONE_MS,
   storyNow,
   type StoryBeat,
+  setCombos,
 } from '@tbd/shared';
 import './style.css';
 import {
@@ -1407,6 +1408,8 @@ function noteInterior(room: PublicRoomState): PublicRoomState {
   if (room.map.interior && room.map.parentRegionId) registerInterior(room.map.id, room.map.parentRegionId);
   return room;
 }
+
+socket.on('combos', (list) => setCombos(list));
 
 socket.on('room_joined', (payload) => {
   lastError = null;

@@ -108,7 +108,7 @@ import {
   DISCOVER_BOSS_PREFIX,
   DISCOVER_COMBO_PREFIX,
   DISCOVER_ELITE_PREFIX,
-  COMBOS,
+  comboById,
   chainReady,
   chainedRank,
   collectionItemsFound,
@@ -3918,14 +3918,15 @@ export class RoomManager {
       const enemy = combat.enemies.find((e) => e.id === c.id);
       const unit = enemy ?? room.players.find((p) => p.id === c.id);
       if (!unit || unit.hp <= 0) continue;
-      const def = COMBOS[c.combo];
+      const def = comboById(c.combo);
+      if (!def) continue;
       const fire = regionTraits.burnMult(combat, enemy);
       const amount = Math.round(statuses.comboDamage(c, unit.maxHp, Boolean(enemy?.isBoss), fire));
       const before = unit.hp;
       unit.hp = Math.max(enemy ? 0 : 1, unit.hp - amount);
       const lost = before - unit.hp;
       statuses.pushEvent(combat, c.id, def.parts[0][0], 'combo', lost, c.combo);
-      this.pushLog(combat, `${def.emoji} ¡${def.name}! ${unit.name}${lost > 0 ? ` pierde ${lost} de vida` : ` recibe +${Math.round(STATUS_TUNING.exposedTaken * 100)}% de daño`}.`);
+      this.pushLog(combat, `${def.emoji} ¡${def.name}! ${unit.name}${lost > 0 ? ` pierde ${lost} de vida` : def.adds.length > 0 ? ` queda ${def.adds.map((a) => STATUS_DEFS[a.kind].name).join(' y ')}` : ''}.`);
       lines.push(`${def.emoji} ¡${def.name}!${lost > 0 ? ` ${lost} a` : ''} ${unit.name}`);
       if (enemy && enemy.hp <= 0) regionTraits.tryRevive(this.traitWorld(room), enemy, 'dot');
       const id = `${DISCOVER_COMBO_PREFIX}${c.combo}`;

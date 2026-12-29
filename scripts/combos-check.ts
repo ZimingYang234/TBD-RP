@@ -3,8 +3,6 @@
 import os from 'node:os';
 import path from 'node:path';
 import {
-  COMBO_LIST,
-  COMBO_TUNING,
   DISCOVER_COMBO_PREFIX,
   SKILL_CHAINS,
   STATUS_DOT_PCT,
@@ -13,6 +11,11 @@ import {
   TREE_SKILLS_BY_ID,
   chainReady,
   chainedRank,
+  comboText,
+  readCombos,
+  setCombos,
+  STATUS_DEFS,
+  type ComboDef,
   type CombatEnemy,
   type PlayerState,
   type StatusKind,
@@ -33,6 +36,14 @@ const check = (ok: boolean, msg: string): void => {
 };
 const near = (a: number, b: number, by = 0.01): boolean => Math.abs(a - b) <= Math.max(1, by * Math.abs(b));
 
+// Combos like the ones the editor makes: the game itself brings none
+const COMBO_TUNING = { vaporHp: { normal: 0.15, boss: 0.05 }, toxinMult: 1.5 };
+const base = { emoji: '💥', color: '#ffffff', hp: 0, hpBoss: 0, burst: 0, adds: [], hint: '' };
+const made: ComboDef[] = [
+  { ...base, id: 'vapor', name: 'Vapor', parts: [['burn'], ['chilled', 'frozen']], removes: true, hp: 15, hpBoss: 5, adds: [{ kind: 'slow', turns: 2 }] },
+  { ...base, id: 'toxina', name: 'Toxina', parts: [['poison'], ['burn']], removes: true, burst: 1.5 },
+  { ...base, id: 'expuesto', name: 'Expuesto', parts: [['weak'], ['slow']], removes: false, adds: [{ kind: 'exposed', turns: 2 }] },
+];
 const LIFE = 1e6;
 let serial = 0;
 function fight(subs: SubclassId[], enemies = ['Lobo Huargo', 'Lobo Huargo']) {
@@ -80,6 +91,32 @@ function fight(subs: SubclassId[], enemies = ['Lobo Huargo', 'Lobo Huargo']) {
   return { room, combat, put, kinds, settle, act, ids };
 }
 const lost = (u: { hp: number }): number => LIFE - u.hp;
+
+// The combos of the editor
+{
+  const f = fight(['mage']);
+  f.put(f.combat.enemies[0].id, 'burn', 'chilled');
+  check(f.settle().length === 0 && f.kinds(f.combat.enemies[0].id) === 'burn+chilled', 'Sin combos creados no salta ninguno');
+  const read = readCombos(made);
+  check(read.issues.length === 0 && read.combos.length === 3, 'Los combos bien hechos se aceptan');
+  const bad = (change: Partial<Record<keyof ComboDef, unknown>>): boolean => readCombos([{ ...made[0], ...change }]).combos.length === 0;
+  check(
+    bad({ name: '' }) && bad({ name: '<b>' }) && bad({ emoji: '<i>' }) && bad({ color: 'red' }) && bad({ parts: [['burn'], []] }) && bad({ parts: [['burn'], ['burn']] }) && bad({ parts: [['burn'], ['shield']] }) && bad({ hp: 80 }) && bad({ hp: -1 }) &&
+      bad({ removes: false, burst: 1 }) && bad({ adds: [{ kind: 'slow', turns: 9 }] }) && bad({ hp: 0, hpBoss: 0, adds: [] }),
+    'Los combos mal hechos se rechazan'
+  );
+  check(readCombos([made[0], made[0]]).combos.length === 1 && readCombos(null).combos.length === 0, 'Los repetidos se saltan');
+  // Two combos that feed each other must stop
+  setCombos([
+    { ...base, id: 'a', name: 'A', parts: [['burn'], ['slow']], removes: true, adds: [{ kind: 'weak', turns: 1 }, { kind: 'poison', turns: 1 }] },
+    { ...base, id: 'b', name: 'B', parts: [['weak'], ['poison']], removes: true, adds: [{ kind: 'burn', turns: 1 }, { kind: 'slow', turns: 1 }] },
+  ]);
+  const g = fight(['mage']);
+  g.put(g.combat.enemies[0].id, 'burn', 'slow');
+  check(g.settle().length === 2, 'Dos combos que se llaman uno a otro no se quedan en bucle');
+  setCombos(read.combos);
+  console.log(made.map((c) => comboText(c, STATUS_DEFS)).join('\n'));
+}
 
 // The table
 check(SKILL_CHAINS.length === 18 && SKILL_CHAINS.every((c) => TREE_SKILLS_BY_ID[c.from] && TREE_SKILLS_BY_ID[c.to]), 'Las 18 cadenas usan habilidades que existen');
@@ -216,7 +253,6 @@ for (const c of SKILL_CHAINS) {
   rm.settleCombos(duel.room);
   check(near(hp - rival.hp, rival.maxHp * COMBO_TUNING.vaporHp.normal) && !combat.lastActions, 'En los duelos valen igual y las cadenas empiezan de cero');
 }
-check(COMBO_LIST.length === 3, 'Tres combos');
 
 if (errors.length > 0) {
   console.error(`\n${errors.length} reglas mal`);

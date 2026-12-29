@@ -1,5 +1,5 @@
 import {
-  COMBOS,
+  comboById,
   chainReady,
   GOAL_VILLAGER_ID,
   GOAL_XP_BONUS,
@@ -2316,7 +2316,8 @@ export class CombatModal {
           return;
         }
         if (e.type === 'combo' && e.combo) {
-          const combo = COMBOS[e.combo];
+          const combo = comboById(e.combo);
+          if (!combo) return;
           floatNumber(portrait, `${combo.emoji} ¡${combo.name}!${e.amount > 0 ? ` -${e.amount}` : ''}`, 'combo', 0, combo.color);
           shakePortrait(portrait, true);
           shakeScreen(this.overlayEl?.querySelector<HTMLElement>('.bt-screen') ?? null);

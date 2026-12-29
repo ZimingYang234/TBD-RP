@@ -1,51 +1,19 @@
 // Phase 49: status combos (two statuses that react on the same target) and skill chains (A, then B on the next turn).
-import { STATUS_TUNING } from './constants.js';
+import type { ComboDef } from './comboRules.js';
 import { isTreeAction, treeActionId } from './loadout.js';
 import { TREE_SKILLS_BY_ID, type TreeRank } from './skills.js';
-import type { CombatState, ComboId, PublicPlayerState, StatusKind } from './types.js';
+import type { CombatState, PublicPlayerState, StatusKind } from './types.js';
 
 type Owner = Pick<PublicPlayerState, 'playerClass'>;
 
-export const COMBO_TUNING = {
-  /** Vapor: of max HP. */
-  vaporHp: { normal: 0.15, boss: 0.05 },
-  vaporSlowTurns: 2,
-  /** Toxina: of the damage both statuses still had left. */
-  toxinMult: 1.5,
-  exposedTurns: 2,
-};
-
-export interface ComboDef {
-  id: ComboId;
-  name: string;
-  emoji: string;
-  color: string;
-  /** One status of each list makes it. */
-  parts: [StatusKind[], StatusKind[]];
-  /** One line. */
-  text: string;
-  /** What the Grimorio says before it is found. */
-  hint: string;
+/** The combos of the game: made in the editor, read by the server and sent to each client. The first ones go first. */
+export let COMBO_LIST: ComboDef[] = [];
+export function setCombos(list: ComboDef[]): void {
+  COMBO_LIST = list;
 }
-const pct = (n: number): string => `${Math.round(n * 100)}%`;
-export const COMBOS: Record<ComboId, ComboDef> = {
-  vapor: {
-    id: 'vapor', name: 'Vapor', emoji: '💨', color: '#bfeaff', parts: [['burn'], ['chilled', 'frozen']],
-    text: `Quita los dos estados, hace un ${pct(COMBO_TUNING.vaporHp.normal)} de su vida (jefes ${pct(COMBO_TUNING.vaporHp.boss)}) y deja Lento ${COMBO_TUNING.vaporSlowTurns} turnos.`,
-    hint: 'Junta fuego y hielo en el mismo enemigo.',
-  },
-  toxina: {
-    id: 'toxina', name: 'Toxina', emoji: '☣️', color: '#a6f04a', parts: [['poison'], ['burn']],
-    text: `Quita los dos estados y hace de golpe todo el daño que les quedaba, x${String(COMBO_TUNING.toxinMult).replace('.', ',')}.`,
-    hint: 'Quema a un enemigo envenenado, o al revés.',
-  },
-  expuesto: {
-    id: 'expuesto', name: 'Expuesto', emoji: '🎯', color: '#ff8fb3', parts: [['weak'], ['slow']],
-    text: `Conserva los dos estados y recibe +${pct(STATUS_TUNING.exposedTaken)} de todo el daño ${COMBO_TUNING.exposedTurns} turnos.`,
-    hint: 'Deja a un enemigo sin fuerza y sin velocidad.',
-  },
-};
-export const COMBO_LIST = Object.values(COMBOS);
+export function comboById(id: string): ComboDef | undefined {
+  return COMBO_LIST.find((c) => c.id === id);
+}
 
 /** Statuses an action puts on enemies. */
 export function foeStatuses(action: string, p: Owner): StatusKind[] {

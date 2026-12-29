@@ -1,7 +1,9 @@
 // Phase 21: status effects. One place to add them, read their numbers and keep the event list
 // the screen plays. roomManager calls these; what each status is lives in STATUS_DEFS (shared).
 import {
-  COMBO_TUNING,
+  COMBO_LIST,
+  TALENT,
+  comboById,
   STATUS_DEFS,
   STATUS_DOT_PCT,
   STATUS_TUNING,
@@ -86,30 +88,39 @@ export function apply(combat: CombatState, id: string, status: CombatStatus): bo
 export interface PendingCombo {
   id: string;
   combo: ComboId;
-  /** What it took off (Toxina pays the damage they had left). */
+  /** What made it (some combos pay the damage they had left). */
   used: CombatStatus[];
   /** More of it when the target was already Expuesto. */
   mult: number;
 }
 const pending = new WeakMap<CombatState, PendingCombo[]>();
 
-/** Two statuses that react on the same target. `fresh`: the one just put was not there before. */
+/** Combos already done by the status being put: one that leaves what it needs must not start again. */
+let running: Set<ComboId> | null = null;
+
+/** Statuses that react on the same target. `fresh`: the one just put was not there before. */
 function combine(combat: CombatState, id: string, kind: StatusKind, fresh: boolean): void {
-  const list = listOf(combat, id);
-  const queue = (combo: ComboId, used: CombatStatus[]): void => {
-    for (const s of used) remove(combat, id, s.kind);
-    pending.set(combat, [...(pending.get(combat) ?? []), { id, combo, used, mult: exposedMult(list) }]);
-  };
-  const of = (...kinds: StatusKind[]): CombatStatus[] => list.filter((s) => kinds.includes(s.kind));
-  if ((kind === 'burn' || kind === 'chilled' || kind === 'frozen') && has(list, 'burn') && of('chilled', 'frozen').length > 0) {
-    queue('vapor', of('burn', 'chilled', 'frozen'));
-    // With Débil it makes Expuesto too
-    apply(combat, id, { kind: 'slow', turns: COMBO_TUNING.vaporSlowTurns });
-  } else if ((kind === 'burn' || kind === 'poison') && has(list, 'burn') && has(list, 'poison')) {
-    queue('toxina', of('burn', 'poison'));
-  } else if ((kind === 'weak' || kind === 'slow') && fresh && has(list, 'weak') && has(list, 'slow')) {
-    queue('expuesto', []);
-    apply(combat, id, { kind: 'exposed', turns: COMBO_TUNING.exposedTurns });
+  const first = running === null;
+  const done = (running ??= new Set());
+  try {
+    for (const c of COMBO_LIST) {
+      const list = listOf(combat, id);
+      if (!has(list, kind)) break;
+      const used = list.filter((s) => c.parts.flat().includes(s.kind));
+      if (done.has(c.id) || !c.parts.flat().includes(kind) || !c.parts.every((p) => p.some((k) => has(list, k)))) continue;
+      // While both stay, only a new one makes it again
+      if (!c.removes && !fresh) continue;
+      done.add(c.id);
+      pending.set(combat, [...(pending.get(combat) ?? []), { id, combo: c.id, used, mult: exposedMult(list) }]);
+      if (c.removes) for (const s of used) remove(combat, id, s.kind);
+      const hard = combat.mode === 'pvp' || Boolean(combat.enemies.find((e) => e.id === id)?.isBoss);
+      for (const a of c.adds) {
+        if (hard && (a.kind === 'stun' || a.kind === 'frozen') && Math.random() >= TALENT.controlOnBoss) continue;
+        apply(combat, id, { kind: a.kind, turns: a.turns });
+      }
+    }
+  } finally {
+    if (first) running = null;
   }
 }
 
@@ -121,9 +132,10 @@ export function takeCombos(combat: CombatState): PendingCombo[] {
 
 /** Life a combo takes. `fire`: how much more Quemadura hurts there. */
 export function comboDamage(c: PendingCombo, maxHp: number, isBoss: boolean, fire = 1): number {
-  if (c.combo === 'vapor') return c.mult * maxHp * (isBoss ? COMBO_TUNING.vaporHp.boss : COMBO_TUNING.vaporHp.normal);
-  if (c.combo !== 'toxina') return 0;
-  return c.mult * COMBO_TUNING.toxinMult * c.used.reduce((sum, s) => sum + tickAmount(s, maxHp, isBoss) * s.turns * (s.kind === 'burn' ? fire : 1), 0);
+  const def = comboById(c.combo);
+  if (!def) return 0;
+  const left = def.burst * c.used.reduce((sum, s) => sum + (s.kind === 'burn' || s.kind === 'poison' ? tickAmount(s, maxHp, isBoss) * s.turns * (s.kind === 'burn' ? fire : 1) : 0), 0);
+  return c.mult * (left + (maxHp * (isBoss ? def.hpBoss : def.hp)) / 100);
 }
 
 export function shieldStatus(maxHp: number, pct: number, turns: number): CombatStatus {
