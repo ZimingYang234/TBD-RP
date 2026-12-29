@@ -6,7 +6,7 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 The `ground` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
-`[x]` = the file exists. Done: 438/444.
+`[x]` = the file exists. Done: 438/453.
 
 ## Sheets
 
@@ -82,6 +82,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **tiles-9** (3 columns x 3 rows): brazier_lit, brazier_unlit, obsidian_spikes, obsidian_crystals, ember_vent, lava_rock, burned_banner, broken_statue, knight_skeleton
 - **critters-2** (2 columns x 2 rows): fire_bat, ember_fly, lava_lizard, ash_crow
 - **items-19** (5 columns x 1 rows): slot_moneda, slot_espada, slot_pocion, slot_gema, slot_estrella
+- **characters-back** (3 columns x 3 rows): fighter_human_back, fighter_elf_back, fighter_dwarf_back, wizard_human_back, wizard_elf_back, wizard_dwarf_back, rogue_human_back, rogue_elf_back, rogue_dwarf_back
 
 ## Characters (class_race)
 
@@ -94,6 +95,15 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `characters/rogue_human.png` — Pícaro Humano — human rogue with a dark hood and mask, two daggers
 - [x] `characters/rogue_elf.png` — Pícaro Elfo — elf ranger with a green hood, bow and quiver
 - [x] `characters/rogue_dwarf.png` — Pícaro Enano — dwarf scoundrel with a black beard, leather hood, throwing knives
+- [ ] `characters/fighter_human_back.png` — Guerrero Humano de espaldas — human knight in steel armor with a red cape and a sword on the back, seen from behind, bust, facing away from the camera
+- [ ] `characters/fighter_elf_back.png` — Guerrero Elfo de espaldas — elf warrior with long blond hair, green cape and a curved blade on the back, seen from behind, bust, facing away from the camera
+- [ ] `characters/fighter_dwarf_back.png` — Guerrero Enano de espaldas — stout dwarf warrior with red hair, horned helmet, brown cape and a battle axe on the back, seen from behind, bust, facing away from the camera
+- [ ] `characters/wizard_human_back.png` — Mago Humano de espaldas — human mage in a blue robe with a staff, seen from behind, bust, facing away from the camera
+- [ ] `characters/wizard_elf_back.png` — Mago Elfo de espaldas — elf mage with blond hair, purple robe and a staff, seen from behind, bust, facing away from the camera
+- [ ] `characters/wizard_dwarf_back.png` — Mago Enano de espaldas — old dwarf mage with white hair, brown robe and a staff, seen from behind, bust, facing away from the camera
+- [ ] `characters/rogue_human_back.png` — Pícaro Humano de espaldas — human rogue with a dark grey hood and two crossed daggers on the back, seen from behind, bust, facing away from the camera
+- [ ] `characters/rogue_elf_back.png` — Pícaro Elfo de espaldas — elf rogue with a green hood and two crossed daggers on the back, seen from behind, bust, facing away from the camera
+- [ ] `characters/rogue_dwarf_back.png` — Pícaro Enano de espaldas — dwarf rogue with a brown hood and two crossed daggers on the back, seen from behind, bust, facing away from the camera
 
 ## NPCs
 

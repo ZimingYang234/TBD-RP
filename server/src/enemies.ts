@@ -12,6 +12,7 @@ import {
   BOSS_HP_MULT_BY_REGION,
   BOSS_DMG_MULT_BY_REGION,
   CAPTAIN_DMG_MULT,
+  BOSS_BIG_MOVE_BY_REGION,
   BOSS_TELL_BY_REGION,
   AREA_CAPTAINS,
   GRUK_ADD,
@@ -293,6 +294,7 @@ export function spawnBossForRegion(regionId: string, partySize: number, world: W
   );
   // Phase 13: Gruk blows his horn
   if (BOSS_TELL_BY_REGION[key]) boss.tellMove = BOSS_TELL_BY_REGION[key];
+  if (BOSS_BIG_MOVE_BY_REGION[key]) boss.bigMove = BOSS_BIG_MOVE_BY_REGION[key];
   return boss;
 }
 

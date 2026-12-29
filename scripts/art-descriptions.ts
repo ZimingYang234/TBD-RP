@@ -4,6 +4,16 @@ import type { ArtType } from '../shared/dist/index.js';
 
 export const ART_DESCRIPTIONS: Record<ArtType, Record<string, string>> = {
   characters: {
+    // Phase 50: seen from behind
+    fighter_human_back: 'human knight in steel armor with a red cape and a sword on the back, seen from behind, bust, facing away from the camera',
+    fighter_elf_back: 'elf warrior with long blond hair, green cape and a curved blade on the back, seen from behind, bust, facing away from the camera',
+    fighter_dwarf_back: 'stout dwarf warrior with red hair, horned helmet, brown cape and a battle axe on the back, seen from behind, bust, facing away from the camera',
+    wizard_human_back: 'human mage in a blue robe with a staff, seen from behind, bust, facing away from the camera',
+    wizard_elf_back: 'elf mage with blond hair, purple robe and a staff, seen from behind, bust, facing away from the camera',
+    wizard_dwarf_back: 'old dwarf mage with white hair, brown robe and a staff, seen from behind, bust, facing away from the camera',
+    rogue_human_back: 'human rogue with a dark grey hood and two crossed daggers on the back, seen from behind, bust, facing away from the camera',
+    rogue_elf_back: 'elf rogue with a green hood and two crossed daggers on the back, seen from behind, bust, facing away from the camera',
+    rogue_dwarf_back: 'dwarf rogue with a brown hood and two crossed daggers on the back, seen from behind, bust, facing away from the camera',
     fighter_human: 'human knight in steel armor with a red plume, sword and shield',
     fighter_elf: 'elf warrior with long blond hair, light green armor, curved blade',
     fighter_dwarf: 'stout dwarf warrior with a braided red beard, horned helmet, battle axe',

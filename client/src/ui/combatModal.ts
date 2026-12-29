@@ -1,4 +1,6 @@
 import {
+  DOOM_HP_PCT,
+  TELL_INFO,
   comboById,
   chainReady,
   GOAL_VILLAGER_ID,
@@ -61,6 +63,7 @@ import {
   usesMana,
   skillActionInfo,
   characterArt,
+  characterBackArt,
   enemyArt,
   skillActionArt,
   statusArt,
@@ -84,8 +87,9 @@ import { ICON_HEART, ICON_LUCK, ICON_POTION, ICON_RAPHAEL, ICON_SHIELD, ICON_SWO
 import { craftGainHtml } from './itemText';
 import { statBarsHtml } from './statBars';
 import { artHtml, characterHtml, itemBoxHtml, itemHtml, materialHtml, preloadArt, statusHtml } from './art';
-import { actionEffect, dazeInner, floatNumber, lostTurnEffect, fxReduced, lunge, shakePortrait, shakeScreen, showBanner, type ActionFx, type FloatKind } from './combatFx';
+import { actionEffect, dazeInner, floatNumber, lostTurnEffect, flyTo, fxReduced, lunge, shakePortrait, shakeScreen, showBanner, type ActionFx, type FloatKind } from './combatFx';
 import { CombatRule } from './regionRule';
+import { BossShow, arenaStyle, bossBarHtml, bossOf, characterBackHtml, springsHtml } from './bossView';
 
 /** Phase 7: the 4 big + 2 small buttons (same place and color every turn). */
 const GROUP_INFO: Record<CombatGroup, { label: string; icon: string; tip: string }> = {
@@ -208,6 +212,7 @@ export class CombatModal {
   private lostUntil = new Map<string, number>();
   private lastCombatRoom: PublicRoomState | null = null;
   private bossBannerUntil = 0;
+  private readonly bossShow = new BossShow();
   // Phase 14: battle screen
   private turnBannerKey: string | null = null;
   private logExpanded = false;
@@ -312,6 +317,8 @@ export class CombatModal {
   ): void {
     const overlay = this.ensureOverlay();
     this.preloadFight(room, combat);
+    this.bossShow.begin(combat);
+    const boss = bossOf(combat);
     const isPvp = combat.mode === 'pvp';
     const activeTurn = combat.turnOrder[combat.turnIndex];
     const relay = combat.relay && activeTurn?.id === combat.relay.giverId ? combat.relay : null;
@@ -399,7 +406,7 @@ export class CombatModal {
       const stage = `
         <div class="bt-stage">
           <span class="bt-ground" aria-hidden="true"></span>
-          ${this.playerPortraitHtml(p, statuses)}
+          ${this.playerPortraitHtml(p, statuses, Boolean(boss))}
           ${this.dazeHtml(statuses)}
           ${this.sentenceHtml(statuses)}
           ${isMe && !foe ? '<span class="bt-me-tag">Tú</span>' : ''}
@@ -425,7 +432,6 @@ export class CombatModal {
           const isSelected = enemy.id === this.selectedTargetId && enemy.hp > 0;
           const isDead = enemy.hp <= 0;
           const statuses = isDead ? [] : enemy.statuses ?? [];
-          const phaseBadge = (enemy.bossPhase ?? 1) > 1 ? `<span class="status-tag tag-fury">FASE ${enemy.bossPhase}</span>` : '';
           const elite = enemy.elite ? ELITE_TRAITS[enemy.elite] : null;
           const elite2 = enemy.elite2 ? ELITE_TRAITS[enemy.elite2] : null;
           const eliteBadge = elite
@@ -473,6 +479,8 @@ export class CombatModal {
             'bt-unit',
             'bt-foe',
             enemy.isBoss ? 'bt-boss' : '',
+            // Phase 50: a goblin of the horn that fell leaves the floor after its last number
+            boss && enemy.summoned && isDead && !this.fxHp.get(enemy.id) ? 'bt-gone' : '',
             isSelected ? 'selected' : '',
             isDead ? 'dead' : '',
             !isDead && isHidden(combat.enemies, enemy) ? 'bt-buried' : '',
@@ -490,7 +498,6 @@ export class CombatModal {
                 <div class="bt-name-row">
                   ${job ? `<span class="bt-act" title="${this.escapeHtml(`${job.name}: ${job.desc}`)}" role="img" aria-label="${job.name}">${job.icon}</span>` : ''}
                   <strong class="bt-name ${elite ? 'elite-name' : ''}">${this.escapeHtml(enemy.name)}</strong>
-                  ${phaseBadge}
                   <span class="bt-lv">Nv.${enemy.level}</span>
                 </div>
                 <div class="hp-bar"><div class="hp-fill enemy-hp${hpCls(pct)}" style="width:${pct}%"></div></div>
@@ -511,7 +518,9 @@ export class CombatModal {
             </button>
           `;
         });
-      foesHtml = this.linesHtml(['front', 'back'], (row) => foes.filter((_, i) => enemyRow(combat.enemies[i]) === row));
+      foesHtml = boss
+        ? `<div class="bt-line bt-line-front"><div class="bt-line-units"><div class="boss-adds">${foes.filter((_, i) => combat.enemies[i] !== boss).join('')}</div>${foes[combat.enemies.indexOf(boss)]}</div></div>`
+        : this.linesHtml(['front', 'back'], (row) => foes.filter((_, i) => enemyRow(combat.enemies[i]) === row));
       partyHtml = this.linesHtml(['back', 'front'], (row) => [
         ...(row === 'back' ? [this.villagerHtml(combat)] : []),
         ...room.players.filter((p) => rowIn(combat, p) === row).map((p) => playerUnit(p, false)),
@@ -535,7 +544,10 @@ export class CombatModal {
       const bannerKey = `${combat.id}:${combat.round}:${combat.turnIndex}:${relay ? relay.receiverId : ''}`;
       if (bannerKey !== this.turnBannerKey) {
         this.turnBannerKey = bannerKey;
-        showBanner(relay ? '¡Relevo! Tu turno (+30%)' : '¡Tu turno!', 'turn', FX_TURN_BANNER_MS);
+        const say = (): void => showBanner(relay ? '¡Relevo! Tu turno (+30%)' : '¡Tu turno!', 'turn', FX_TURN_BANNER_MS);
+        const wait = this.bossShow.introLeft();
+        if (wait > 0) window.setTimeout(() => this.turnBannerKey === bannerKey && this.overlayEl && say(), wait);
+        else say();
       }
       // Consejo: aim at the enemy it talks about
       const adv = guide?.advice;
@@ -576,7 +588,7 @@ export class CombatModal {
 
     overlay.className = 'modal-overlay bt-overlay';
     overlay.innerHTML = `
-      <div class="bt-screen bt-theme-${theme}${isMyTurn ? ' bt-my-turn' : ''}${fxReduced() ? ' bt-reduced' : ''}" role="dialog" aria-modal="true" aria-labelledby="combat-title">
+      <div class="bt-screen bt-theme-${theme}${isMyTurn ? ' bt-my-turn' : ''}${boss ? ' bt-boss-view' : ''}${boss?.bigTell ? ` bt-big-${boss.bigTell.kind}` : ''}${fxReduced() ? ' bt-reduced' : ''}" role="dialog" aria-modal="true" aria-labelledby="combat-title">
         <div class="bt-top">
           <div class="bt-round" title="${this.escapeHtml(kind)}">${isPvp ? '⚔️' : combat.isBoss ? '👑' : '⚔'} R${combat.round}</div>
           <div class="bt-turns" aria-label="Orden de turnos">${turnChipsHtml}</div>
@@ -585,10 +597,12 @@ export class CombatModal {
             <button type="button" id="cc-info-btn" class="btn btn-sm btn-secondary cc-info-btn" title="Grimorio (G)" aria-label="Abrir el Grimorio">i</button>
           </div>
         </div>
+        ${bossBarHtml(combat)}
         ${this.renderGoalBanner(combat)}
         ${this.renderSupportBanner(combat)}
 
-        <div class="bt-scene">
+        <div class="bt-scene"${boss ? ` style="${arenaStyle(room.regionId)}"` : ''}>
+          ${boss ? springsHtml(boss) : ''}
           ${this.renderRule(combat)}
           <div class="bt-foes" data-count="${isPvp ? room.players.length - 1 : combat.enemies.length}">${foesHtml}</div>
           <div class="bt-party" data-count="${isPvp ? 1 : room.players.length}">${partyHtml}</div>
@@ -608,7 +622,8 @@ export class CombatModal {
     this.lastCombatRoom = room;
     this.playHitFx(room, combat);
     this.rule.bind(overlay);
-    this.rule.play(combat.id, combat.round, combat.region, (id) => this.unitCard(id), overlay.querySelector('.bt-scene'));
+    this.rule.play(combat.id, combat.round, combat.region, (id) => this.unitCard(id), overlay.querySelector('.bt-scene'), this.bossShow.introLeft());
+    this.bossShow.play(combat, overlay.querySelector<HTMLElement>('.bt-screen'));
 
     overlay.querySelector<HTMLButtonElement>('.bt-dr-badge')?.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -928,6 +943,7 @@ export class CombatModal {
     this.preloadedCombatId = combat.id;
     preloadArt([
       ...room.players.map((p) => characterArt(p.playerClass, p.race)),
+      ...(bossOf(combat) ? room.players.map((p) => characterBackArt(p.playerClass, p.race)) : []),
       ...combat.enemies.map((e) => enemyArt(e.name)),
       ...room.players.flatMap((p) => (combat.loadouts?.[p.id] ?? []).map((act) => skillActionArt(act, p))),
       ...(Object.keys(STATUS_DEFS) as StatusKind[]).map(statusArt),
@@ -1551,10 +1567,11 @@ export class CombatModal {
     return this.portraitHtml(artHtml(enemyArt(enemy.name), enemyEmoji(enemy.name), 'art-face'), frame, enemy.hp <= 0, '', '', this.glowOf(statuses));
   }
 
-  private playerPortraitHtml(p: PublicPlayerState, statuses: CombatStatus[]): string {
+  /** `back`: seen from behind (Phase 50). */
+  private playerPortraitHtml(p: PublicPlayerState, statuses: CombatStatus[], back = false): string {
     const color = PLAYER_CLASSES[p.playerClass]?.colorHex ?? '';
     const badge = p.race ? RACE_EMOJI[p.race] ?? '' : '';
-    return this.portraitHtml(characterHtml(p, undefined, 'art-face'), 'player', p.hp <= 0, badge, color, this.glowOf(statuses));
+    return this.portraitHtml(back ? characterBackHtml(p) : characterHtml(p, undefined, 'art-face'), 'player', p.hp <= 0, badge, color, this.glowOf(statuses));
   }
 
   /** Compare HP and gold with the last render: float numbers over whoever changed. */
@@ -1675,6 +1692,19 @@ export class CombatModal {
     } else if (roll.hit !== false) {
       kind = 'slash';
       at = target;
+    }
+    // Phase 50: against a boss the attacks fly up and down the screen
+    if (lunges && overlay.querySelector('.bt-boss-view')) {
+      const enemy = roll.actorKind === 'enemy';
+      const reach = roll.big === 'smash' ? '.bt-party .bt-line-front .bt-ally' : enemy ? '.bt-party .bt-ally:not(.dead)' : '.bt-foe:not(.dead)';
+      const hit = target ? [target] : Array.from(overlay.querySelectorAll<HTMLElement>(reach));
+      const shown = kind ?? 'slash';
+      if (roll.hit === false) return;
+      for (const to of hit) {
+        const ms = flyTo(portrait(actor), portrait(to), enemy ? 'boss' : shown);
+        window.setTimeout(() => actionEffect(portrait(to), shown), ms);
+      }
+      return;
     }
     if (!kind || !at) return;
     const fxKind = kind;
@@ -2213,15 +2243,17 @@ export class CombatModal {
     const lost = it ? null : losesTurn(enemy.statuses);
     if (lost) return `<div class="enemy-intent lost">${statusHtml(lost)} Pierde el turno</div>`;
     if (!it) return '';
-    const who = it.area ? 'todos' : it.targetId === myPlayerId ? 'Tú' : it.targetName;
-    const parts = [`→ ${this.escapeHtml(who)} ~${it.dmg}`];
+    const who = it.area ? it.targetName : it.targetId === myPlayerId ? 'Tú' : it.targetName;
+    const parts = [`→ ${this.escapeHtml(who)}${it.big === 'doom' ? ` −${DOOM_HP_PCT * 100}% de vida` : it.dmg > 0 ? ` ~${it.dmg}` : ''}`];
     if (it.effect) parts.push(this.escapeHtml(it.effect));
-    const icon = it.heavy ? '💥' : it.area ? '🌀' : '🗡';
+    const icon = it.big ? TELL_INFO[it.big].icon : it.heavy ? '💥' : it.area ? '🌀' : '🗡';
     const cls = `enemy-intent${it.heavy ? ' heavy' : ''}${it.targetId === myPlayerId || it.area ? ' at-me' : ''}`;
-    const tip = it.heavy
+    const tip = it.big
+      ? `${TELL_INFO[it.big].name}: ${TELL_INFO[it.big].warn}. ${TELL_INFO[it.big].counter}.`
+      : it.heavy
       ? `Próximo ataque: GOLPE PESADO a ${it.targetName}, ~${it.dmg} de daño. Defender lo reduce.`
       : `Próximo ataque: ${it.area ? 'a todo el grupo' : it.targetName}, ~${it.dmg} de daño.`;
-    return `<div class="${cls}" title="${this.escapeHtml(tip)}">${icon} ${it.heavy ? '<strong>¡PESADO!</strong> ' : ''}${parts.join(' · ')}${
+    return `<div class="${cls}" title="${this.escapeHtml(tip)}">${icon} ${it.heavy && !it.big ? '<strong>¡PESADO!</strong> ' : ''}${parts.join(' · ')}${
       it.mechanic ? `<div class="enemy-intent-mech">${this.escapeHtml(it.mechanic)}</div>` : ''
     }</div>`;
   }

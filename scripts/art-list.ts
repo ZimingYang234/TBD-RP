@@ -38,6 +38,7 @@ import {
   SUBCLASSES,
   TREE_SKILLS,
   characterArt,
+  characterBackArt,
   enemyArt,
   itemArt,
   npcArt,
@@ -81,6 +82,8 @@ const add = (ref: ArtRef, name: string): void => {
 };
 
 for (const c of PLAYER_CLASS_LIST) for (const r of RACE_LIST) add(characterArt(c, r), `${PLAYER_CLASSES[c].name} ${RACES[r].name}`);
+// Phase 50
+for (const c of PLAYER_CLASS_LIST) for (const r of RACE_LIST) add(characterBackArt(c, r), `${PLAYER_CLASSES[c].name} ${RACES[r].name} de espaldas`);
 
 add(npcArt('Mercader'), 'Mercader del Reino');
 for (const [id, p] of Object.entries(NPC_PICS)) add({ type: 'npcs', id }, p.name);

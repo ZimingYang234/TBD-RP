@@ -63,6 +63,11 @@ export function characterArt(playerClass: PlayerClass, race: Race | null | undef
   return { type: 'characters', id: `${playerClass}_${race ?? 'Human'}`.toLowerCase() };
 }
 
+/** Phase 50: the same character from behind, for the fights against bosses. */
+export function characterBackArt(playerClass: PlayerClass, race: Race | null | undefined): ArtRef {
+  return { type: 'characters', id: `${characterArt(playerClass, race).id}_back` };
+}
+
 export function npcArt(speaker: string): ArtRef {
   return { type: 'npcs', id: artSlug(speaker) };
 }
@@ -609,6 +614,15 @@ const SHEET_LIST: ArtSheet[] = [
     id: 'items-19', type: 'items', cols: 5, rows: 1,
     ids: [
       'slot_moneda', 'slot_espada', 'slot_pocion', 'slot_gema', 'slot_estrella',
+    ],
+  },
+  {
+    // Phase 50: the party from behind
+    id: 'characters-back', type: 'characters', cols: 3, rows: 3,
+    ids: [
+      'fighter_human_back', 'fighter_elf_back', 'fighter_dwarf_back',
+      'wizard_human_back', 'wizard_elf_back', 'wizard_dwarf_back',
+      'rogue_human_back', 'rogue_elf_back', 'rogue_dwarf_back',
     ],
   },
 ];

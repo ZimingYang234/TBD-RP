@@ -5592,3 +5592,177 @@ button.cb-unit { pointer-events: auto; cursor: pointer; }
   .cb-filter { flex: 1 1 auto; min-height: 36px; padding: 0 5px; font-size: 0.78rem; }
   .cb-list { grid-template-columns: minmax(0, 1fr); gap: 7px; }
 }
+
+/* ---------------------------------------------------------------------------
+   Phase 50: fights against a boss, seen from above
+   --------------------------------------------------------------------------- */
+.boss-bar { flex: 0 0 auto; padding: 5px 14px 7px; background: linear-gradient(180deg, #1d0a0d, #12070a); border-bottom: 2px solid #f2c14e; }
+.boss-bar-head { display: flex; align-items: baseline; gap: 10px; min-width: 0; font-size: 0.82rem; white-space: nowrap; }
+.boss-bar-head strong { font-size: 1.12rem; color: #ffe2a0; text-shadow: 0 2px 0 #000; }
+.boss-bar-head span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #e7b9a4; font-style: italic; }
+.boss-bar-head em { margin-left: auto; font-style: normal; font-weight: 800; }
+.boss-bar-phase { padding: 0 7px; border-radius: 999px; background: #b5302a; font-size: 0.7rem; line-height: 1.6; }
+.boss-bar-track { position: relative; height: 16px; margin-top: 3px; border-radius: 5px; border: 2px solid rgba(242, 193, 78, 0.65); background: #050305; overflow: hidden; }
+.boss-bar-fill { height: 100%; background: linear-gradient(180deg, #ff7a5c 0%, #d2362c 45%, #8f1c1c 100%); transition: width 0.4s ease; }
+.boss-bar-mark { position: absolute; top: 0; bottom: 0; width: 2px; background: #ffe2a0; }
+.boss-bar.captain { padding: 3px 14px 4px; border-bottom-width: 1px; }
+.boss-bar.captain .boss-bar-head strong { font-size: 0.86rem; }
+.boss-bar.captain .boss-bar-head { font-size: 0.72rem; }
+.boss-bar.captain .boss-bar-track { height: 8px; margin-top: 1px; border-width: 1px; }
+.boss-warn { flex: 0 0 auto; padding: 4px 12px; text-align: center; font-size: 0.95rem; font-weight: 900; color: #fff; background: #a3211c; animation: boss-warn 0.8s ease-in-out infinite alternate; }
+@keyframes boss-warn { to { background: #d9402f; } }
+
+.bt-boss-view .bt-scene {
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 6px;
+  background:
+    radial-gradient(ellipse 62% 75% at 50% 46%, transparent 40%, rgba(5, 4, 8, 0.78) 100%),
+    var(--arena, none) 50% 0 / 64px 64px,
+    var(--ground2);
+  image-rendering: pixelated;
+}
+/* The boss in the middle of the top, its goblins small on its left, its card on its right */
+.bt-boss-view { --pt-boss: calc(var(--pt-foe) * 2.5); }
+.bt-boss-view .bt-foes { justify-self: center; width: 100%; justify-content: center; }
+.bt-boss-view .bt-foes .bt-line { flex: 1 1 auto; }
+.bt-boss-view .bt-foes .bt-line-front { padding-top: 0; }
+.bt-boss-view .bt-foes .bt-line-name { display: none; }
+.bt-boss-view .bt-foes .bt-line-units { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; }
+.bt-boss-view .bt-boss { grid-column: 2; grid-row: 1; flex: none; --pt: var(--pt-boss); }
+.bt-boss-view .bt-boss .bt-stage { width: calc(var(--pt) * 1.1); height: calc(var(--pt) * 1.04); max-width: none; }
+.bt-boss-view .bt-boss .bt-ground { width: calc(var(--pt) * 1.1); }
+.bt-boss-view .bt-boss .cc-portrait { margin-bottom: calc(var(--pt) * 0.03); border-color: transparent; background: none; box-shadow: none; overflow: visible; }
+.bt-boss-view .bt-boss .cc-portrait-emoji { animation: boss-breathe 3.6s ease-in-out infinite; transform-origin: 50% 100%; filter: drop-shadow(0 6px 5px rgba(0, 0, 0, 0.55)); }
+.bt-boss-view .bt-boss .art-img.art-face { width: var(--pt); height: var(--pt); image-rendering: pixelated; }
+.bt-boss-view .bt-boss.bt-acting .cc-portrait-emoji { filter: drop-shadow(0 0 12px rgba(255, 107, 91, 0.95)); }
+@keyframes boss-breathe { 50% { transform: scale(1.035, 1.055); } }
+.bt-boss-view .bt-boss .bt-plate { position: absolute; left: calc(100% + 8px); top: 4px; width: 236px; }
+/* Its name and life are in the bar */
+.bt-boss-view .bt-boss .bt-name-row,
+.bt-boss-view .bt-boss .hp-bar,
+.bt-boss-view .bt-boss .bt-hp-text { display: none; }
+.bt-boss-view .bt-foe:not(.bt-boss) { --pt: calc(var(--pt-foe) * 0.8); flex: 0 1 216px; flex-direction: row-reverse; align-items: flex-start; }
+.bt-boss-view .bt-foe:not(.bt-boss) .bt-stage { flex: none; width: calc(var(--pt) * 1.15); }
+.bt-boss-view .bt-foe:not(.bt-boss) .bt-hp-text { display: none; }
+.bt-boss-view .bt-foe:not(.bt-boss) .status-tags-row { display: none; }
+.bt-boss-view .bt-gone { display: none; }
+.bt-boss-view .bt-foe.bt-acting .bt-stage { transform: translateY(8px) scale(1.05); }
+.bt-boss-view .boss-adds { grid-column: 1; grid-row: 1; display: flex; justify-content: flex-end; gap: 8px; min-width: 0; }
+
+/* The party, small, in its two lines */
+.bt-boss-view .bt-party { justify-self: center; width: auto; max-width: 100%; flex-direction: column-reverse; align-items: center; gap: 6px; z-index: 1; }
+.bt-boss-view .bt-party .bt-line { flex: none; max-width: 100%; flex-direction: row; gap: 8px; padding: 3px 8px; border-radius: 10px; border: 2px solid transparent; }
+.bt-boss-view .bt-party .bt-line-units { gap: 12px; align-items: center; }
+.bt-boss-view .bt-line-back .bt-stage { transform: none; }
+.bt-boss-view .bt-ally,
+.bt-boss-view .bt-ally.bt-me { --pt: clamp(38px, 7.4vh, 60px); flex: 0 1 218px; flex-direction: row; align-items: center; gap: 4px; }
+.bt-boss-view .bt-ally .bt-stage { flex: none; width: calc(var(--pt) * 1.12); }
+.bt-boss-view .bt-ally .cc-portrait { background: none; box-shadow: none; border-color: transparent; overflow: visible; }
+.bt-boss-view .bt-ally .art-face,
+.bt-boss-view .bt-back { display: block; width: var(--pt); height: var(--pt); }
+.bt-boss-view .bt-ally .cc-portrait-badge { display: none; }
+.bt-boss-view .bt-ally.bt-acting .bt-stage { transform: translateY(-8px) scale(1.08); }
+.bt-boss-view .bt-ally.bt-acting .bt-back { filter: drop-shadow(0 0 6px #ffd166); }
+.bt-boss-view .bt-ally.bt-defending .bt-back { filter: drop-shadow(0 0 6px #6ebeff); }
+.bt-boss-view .bt-dr-badge { font-size: 0.62rem; padding: 0 5px; min-height: 0; bottom: -9px; }
+/* Next to the party, not over it */
+.bt-boss-view .bt-scene .bt-feedback { left: auto; right: 14px; top: 58%; max-width: min(26%, 340px); transform: translateY(-50%); animation: none; }
+/* Who the big move reaches */
+.bt-big-smash .bt-party .bt-line-front,
+.bt-big-doom .bt-party .bt-line { border-color: #ff4b3a; background: rgba(190, 30, 20, 0.34); animation: boss-danger 0.7s ease-in-out infinite alternate; }
+@keyframes boss-danger { to { background: rgba(230, 50, 30, 0.12); } }
+/* The cool springs */
+.bt-springs { position: absolute; inset: auto 0 10px; display: flex; justify-content: space-between; padding: 0 7%; pointer-events: none; }
+.bt-spring { width: 128px; height: 80px; padding: 13px 16px; border-radius: 46%; background: url('/art/ground/cool_rock.png') 0 0 / 48px 48px #5c7488; box-shadow: 0 0 26px rgba(110, 220, 255, 0.55); }
+.bt-spring i { display: block; height: 100%; border-radius: 50%; background: radial-gradient(ellipse, #e2fbff 0%, #6fd6f2 35%, #2a8fc0 100%); animation: boss-spring 2.4s ease-in-out infinite; }
+@keyframes boss-spring { 50% { transform: scale(0.93); filter: brightness(1.18); } }
+
+.fx-boss-intro {
+  position: fixed; left: 0; right: 0; top: 36%; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 18px 16px; text-align: center; color: #fff;
+  background: linear-gradient(90deg, transparent, rgba(20, 5, 8, 0.94) 22%, rgba(20, 5, 8, 0.94) 78%, transparent);
+  animation: boss-intro 1.5s ease-out forwards;
+}
+.fx-boss-intro strong { font-size: clamp(1.9rem, 6vw, 4rem); line-height: 1.05; color: #ffd98a; text-shadow: 0 4px 0 #6b1414, 0 0 30px rgba(255, 90, 50, 0.7); }
+.fx-boss-intro span { font-size: clamp(1rem, 2.4vw, 1.5rem); font-style: italic; color: #f3c9b4; }
+@keyframes boss-intro {
+  0% { opacity: 0; transform: scale(2.6); }
+  13% { opacity: 1; transform: scale(1); }
+  86% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.fx-banner-phase { top: 25%; width: max-content; max-width: 94vw; font-size: 2.3rem; color: #fff; background: linear-gradient(90deg, #7a1210, #e0442a, #7a1210); border: 3px solid #ffcf6b; text-shadow: 0 3px 0 #000; box-shadow: 0 0 34px rgba(255, 90, 40, 0.75); }
+.fx-fly { position: fixed; left: 0; top: 0; width: 16px; height: 42px; border-radius: 50% 50% 45% 45%; background: linear-gradient(180deg, #fff, #ffd166 40%, transparent); filter: drop-shadow(0 0 6px #ffd166); }
+.fx-fly-flash, .fx-fly-shield { background: linear-gradient(180deg, #fff, #7cc4ff 40%, transparent); filter: drop-shadow(0 0 6px #7cc4ff); }
+.fx-fly-sparkle { background: linear-gradient(180deg, #fff, #7cf0a8 40%, transparent); filter: drop-shadow(0 0 6px #7cf0a8); }
+.fx-fly-boss { width: 30px; height: 66px; background: linear-gradient(180deg, #fff2b0, #ff6a2c 40%, transparent); filter: drop-shadow(0 0 10px #ff4b1f); }
+.fx-boss-intro.fx-static,
+.bt-reduced .boss-warn,
+.bt-reduced .bt-boss .cc-portrait-emoji,
+.bt-reduced .bt-party .bt-line,
+.bt-reduced .bt-spring i { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .fx-boss-intro, .boss-warn, .bt-boss-view .bt-boss .cc-portrait-emoji, .bt-boss-view .bt-party .bt-line, .bt-spring i { animation: none !important; }
+}
+@media (min-width: 1200px) and (min-height: 900px) {
+  .bt-boss-view .bt-foe.bt-boss:has(.art-face) { --pt: min(320px, 32vh); }
+  .bt-boss-view .bt-foe:not(.bt-boss):has(.art-face),
+  .bt-boss-view .bt-ally:has(.art-face) { --pt: 64px; }
+}
+@media (max-width: 760px) {
+  .fx-banner-phase { font-size: 1.5rem; }
+  .boss-bar { padding: 4px 8px 5px; }
+  .boss-bar-head strong { font-size: 0.98rem; }
+  .boss-bar-track { height: 12px; }
+  .boss-warn { padding: 3px 8px; font-size: 0.8rem; }
+  .bt-boss-view .bt-scene { gap: 2px; }
+  .bt-boss-view .bt-foes .bt-line { flex: 1 1 auto; }
+  .bt-boss-view .bt-foes .bt-line-units { grid-template-columns: minmax(0, 1fr); gap: 6px; justify-items: center; }
+  .bt-boss-view .bt-boss { grid-column: 1; max-width: none; }
+  /* Alone: its card below. With goblins: its card on the right, and they stand below */
+  .bt-boss-view .bt-boss .bt-plate { position: static; order: 2; width: min(300px, 84vw); }
+  .bt-boss-view .boss-adds { grid-row: 2; justify-content: center; gap: 5px; width: 100%; }
+  .bt-boss-view .boss-adds:not(:has(.bt-foe:not(.bt-gone))) { display: none; }
+  .bt-boss-view .boss-adds:has(.bt-foe:not(.bt-gone)) + .bt-boss { flex-direction: row-reverse; width: 100%; justify-content: center; gap: 8px; }
+  .bt-boss-view .boss-adds:has(.bt-foe:not(.bt-gone)) + .bt-boss .bt-plate { flex: 0 1 190px; width: auto; }
+  .bt-boss-view .bt-foe:not(.bt-boss) { flex: 0 1 180px; width: auto; min-width: 0; }
+  .bt-boss-view .bt-foe:not(.bt-boss) .bt-stage { height: var(--pt); }
+  .bt-boss-view .bt-party { width: 100%; gap: 2px; }
+  .bt-boss-view .bt-party .bt-line { gap: 4px; padding: 2px 4px; }
+  .bt-boss-view .bt-party .bt-line-name { font-size: 0; padding: 1px 4px; }
+  .bt-boss-view .bt-party .bt-line-name::first-letter { font-size: 0.8rem; }
+  .bt-boss-view .bt-party .bt-line-units { gap: 5px; }
+  .bt-boss-view .bt-ally, .bt-boss-view .bt-ally.bt-me { --pt: clamp(30px, 5vh, 44px); flex: 0 1 170px; gap: 2px; }
+  .bt-boss-view .bt-party .player-title { display: none; }
+  .bt-spring { width: 92px; height: 58px; padding: 9px 11px; }
+  .bt-springs { padding: 0 3%; }
+}
+/* Phone sideways: there is no height for both, so the party stands on the right */
+@media (max-height: 520px) {
+  .bt-boss-view .bt-scene { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 6px; }
+  .bt-boss-view .bt-foes { grid-column: 1; grid-row: 1; align-self: center; }
+  .bt-boss-view .bt-party { grid-column: 2; grid-row: 1; align-self: center; width: 100%; gap: 2px; }
+  .bt-boss-view .bt-foes .bt-line-units { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; }
+  .bt-boss-view .boss-adds { flex: 0 1 auto; flex-direction: column; gap: 3px; }
+  .bt-boss-view .boss-adds:not(:has(.bt-foe:not(.bt-gone))) { display: none; }
+  .bt-boss-view .bt-boss { --pt: min(104px, 26vh); flex-direction: row-reverse; gap: 6px; }
+  .bt-boss-view .bt-boss .bt-stage { flex: none; }
+  .bt-boss-view .bt-boss .bt-plate { position: static; flex: 0 1 170px; width: auto; }
+  .bt-boss-view .bt-foe:not(.bt-boss) { --pt: 24px; flex: none; width: 130px; }
+  .bt-boss-view .bt-foe:not(.bt-boss) .bt-statuses { display: none; }
+  .bt-boss-view .bt-party .bt-line { padding: 0 4px; border-width: 1px; }
+  .bt-boss-view .bt-ally, .bt-boss-view .bt-ally.bt-me { --pt: 26px; flex: 0 1 150px; }
+  .bt-boss-view .bt-ally .bt-hp-text, .bt-boss-view .bt-party .player-title, .bt-boss-view .bt-dr-badge { display: none; }
+  .bt-boss-view .rule-chip .rule-live { display: none; }
+  .bt-boss-view .bt-scene { padding-left: 52px; }
+  .bt-boss-view .bt-menu, .bt-boss-view.bt-screen .bt-menu { max-height: 42vh; }
+  .bt-spring { width: 60px; height: 36px; padding: 6px 8px; }
+  .bt-springs { left: 50%; padding: 0; }
+  .boss-bar { padding: 1px 10px 3px; }
+  .boss-bar-head strong { font-size: 0.86rem; }
+  .boss-bar-track { height: 8px; margin-top: 0; }
+  .boss-warn { padding: 0 8px; font-size: 0.76rem; }
+}
+/* On a computer the rule chip waits at the left side, so it never covers the goblins Gruk calls */
+@media (min-width: 761px) and (min-height: 521px) {
+  .bt-boss-view .rule-chip { top: 50%; }
+}

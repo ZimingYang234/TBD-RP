@@ -1,6 +1,7 @@
 import { CRAFT, ENCHANT, RECIPES, craftedId } from './crafting.js';
 import { SCROLL_ITEMS } from './skills.js';
 import type {
+  BossBigMove,
   BossMechanic,
   SkillFacts,
   CombatEnemy,
@@ -1448,13 +1449,41 @@ export const BOSS_MECHANICS: Record<BossMechanic, { name: string; desc: string }
   mirror: { name: 'Espejo', desc: 'En las rondas pares refleja un 20% del daño de Suerte y habilidades.' },
   dragon: {
     name: 'Tres fases',
-    desc: 'Hasta el 60% de vida lanza ráfagas de alas que dejan Lento. Del 60% al 30% arden 2 de los 3 sitios. Por debajo del 30% el Calor de todos sube 20 cada ronda.',
+    desc: 'Hasta el 60% de vida lanza ráfagas de alas que dejan Lento. Del 60% al 30% arden 2 de los 3 sitios. Por debajo del 30% el Calor sube 20 cada ronda a quien está Delante y baja 15 a quien está Detrás, y cada 3 rondas lanza su Aliento del Fin.',
   },
   shifting: { name: 'Cambiante', desc: 'Cada 25% de vida perdida cambia a la mecánica de otro jefe.' },
 };
 /** Phase 36 Dragón de Ceniza: HP parts where phases 2 and 3 start, and Calor per round in the last one. */
 export const DRAGON_PHASES_AT = [0.6, 0.3];
 export const DRAGON_HEAT = 20;
+/** Phase 50: Calor that whoever stands Detrás, next to the springs, loses instead. */
+export const DRAGON_SPRING_COOL = 15;
+/** Phase 50: the big move of a boss: from which phase and every how many rounds. Announced one round before. */
+export const BOSS_BIG_MOVES: Record<BossBigMove, { phase: 2 | 3; every: number }> = {
+  smash: { phase: 2, every: 3 },
+  doom: { phase: 3, every: 3 },
+};
+export const BOSS_BIG_MOVE_BY_REGION: Record<string, BossBigMove> = { valderroble: 'smash', solceniza: 'doom' };
+/** Garrotazo: to everybody Delante. */
+export const SMASH_MULT = 2.2;
+/** Aliento del Fin: part of the maximum life. Defender and Detrás halve it, each. */
+export const DOOM_HP_PCT = 0.9;
+export const DOOM_CUT = 0.5;
+/** Phase 50: under the name in the boss bar and the intro card. */
+export const BOSS_TITLES: Record<string, string> = {
+  'Rey Trasgo Gruk': 'Señor del Robledal',
+  'Dragón de Ceniza': 'El que quema el cielo',
+};
+/** Phase 50: big text when a phase starts. */
+export function bossPhaseText(name: string, phase: number): string {
+  if (name === 'Rey Trasgo Gruk') return '¡Gruk está furioso!';
+  if (name === 'Dragón de Ceniza') return phase === 2 ? '¡El dragón alza el vuelo!' : '¡El aire arde!';
+  return `¡${name} se enfurece!`;
+}
+/** Life parts where the phases of a boss start. */
+export function bossPhasesAt(e: { mechanic?: BossMechanic }): number[] {
+  return e.mechanic === 'dragon' ? DRAGON_PHASES_AT : [BOSS_PHASE2_AT];
+}
 /** Damage multiplier of a boss from its second phase on (the dragon: only in its last one, its fire already hurts). */
 export function bossRage(e: { isBoss?: boolean; bossPhase?: number; mechanic?: BossMechanic }): number {
   return e.isBoss && (e.bossPhase ?? 1) >= (e.mechanic === 'dragon' ? 3 : 2) ? BOSS_PHASE2_DMG_MULT : 1;
@@ -1754,6 +1783,10 @@ export function enemyEmoji(name: string): string {
 /** Floating combat numbers and big moments (ms). */
 export const FX_FLOAT_MS = 900;
 export const FX_BOSS_BANNER_MS = 1500;
+/** Phase 50: name of the boss at the start of the fight, and the text of a new phase. */
+export const FX_BOSS_INTRO_MS = 1500;
+export const FX_BOSS_PHASE_MS = 1800;
+export const FX_FLY_MS = 300;
 export const FX_LEVEL_BANNER_MS = 1400;
 /** Phase 20: full-screen level-up banner (a tap closes it), longer when there is a chest to read. */
 export const FX_LEVEL_UP_MS = 4500;
@@ -2134,8 +2167,8 @@ export const CAPTAIN_DMG_MULT = 1.15;
  * captains and hunts 70%, mini-bosses 75% (they count as elites).
  */
 export const BIG_FIGHT_TUNING: Record<string, { hp?: number[]; dmg?: number[] }> = {
-  'Rey Trasgo Gruk': { hp: [1.17, 1.05, 0.99, 0.99], dmg: [0.61, 0.63, 0.55, 0.56] },
-  'Dragón de Ceniza': { hp: [1.17, 1.17, 1.05, 1.05], dmg: [0.86, 0.81, 0.71, 0.71] },
+  'Rey Trasgo Gruk': { hp: [1.17, 1.05, 0.99, 0.99], dmg: [0.56, 0.63, 0.51, 0.53] },
+  'Dragón de Ceniza': { hp: [0.99, 0.99, 0.89, 0.89], dmg: [0.52, 0.53, 0.44, 0.47] },
   'Colmillo Alfa': { hp: [1.13, 1.13, 1.13, 1.13], dmg: [0.63, 0.83, 0.71, 0.71] },
   'Capataz Trasgo': { hp: [1.13, 1.13, 1.13, 1.13], dmg: [0.78, 0.95, 0.75, 0.83] },
   'Rey Escorpión': { hp: [0.9, 1.02, 1.02, 1.02], dmg: [0.74, 0.76, 0.59, 0.61] },
@@ -2204,6 +2237,8 @@ export const TELL_INFO: Record<EnemyTellKind, { icon: string; name: string; warn
   oath: { icon: '🔥', name: 'Tajo Calcinado', warn: 'Tajo muy fuerte a uno con Quemadura', counter: 'Defender: no ardes y él queda Aturdido' },
   kindle: { icon: '☄️', name: 'Llamada del fuego', warn: 'Cada ronda hace arder el suelo bajo un jugador', counter: 'quien está marcado usa Defender' },
   gust: { icon: '🌬️', name: 'Ráfaga de alas', warn: 'Ráfaga contra todos: Lento 2 turnos', counter: 'Defender para que no te frene' },
+  smash: { icon: '🏏', name: 'Garrotazo', warn: 'Aplasta a todos los que están Delante y los deja Aturdidos', counter: 'Detrás estás a salvo; Delante, usa Defender' },
+  doom: { icon: '☠️', name: 'Aliento del Fin', warn: 'Quita a todos el 90% de su vida máxima', counter: 'Defender o estar Detrás lo parte por la mitad; las dos cosas, a un cuarto' },
 };
 /** Phase 36: moves of Solceniza. */
 export const TELL_SWELL_MULT = 0.8;
