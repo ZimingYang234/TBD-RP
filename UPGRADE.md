@@ -555,7 +555,7 @@ Tell the players what changed.
 - The pre-fight loadout screen starts with the Q-menu selection. If its timer runs out, it uses exactly the skills equipped in the Q menu (not a random or empty set).
 
 ---
-# ROADMAP 3: LONGER, HARDER, MORE DIFFERENT FIGHTS (Phases 46-53, with 48B)
+# ROADMAP 3: LONGER, HARDER, MORE DIFFERENT FIGHTS (Phases 46-54, with 48B)
 Goal: Valderroble + Solceniza take a new player **3-4 h** (now a speedrun is ~1 h). Levelling speed stays as it is: fights get longer and maps get more required steps. Do the phases in order. After each one: build, run the checks it names, push to `gran-actualizacion`, add its lines to `client/public/updates/v2.0.json`.
 
 **Tuning tool (do it first, in Phase 46):** `server/scripts/sim.ts` (`npm run sim`). For a world, a level and 1-4 players it builds a typical player (rare weapon and armour of that level, average talents, Defensa) and prints, for every enemy, captain, hunt and boss: HP, hit, heavy hit, and **the average number of rounds to win** with a simple AI (Atacar + best skill when ready, potion under 35%). Every phase that changes numbers prints this table in its commit message.
@@ -737,3 +737,40 @@ Why: choosing skills is a small corner of the Q menu plus a rushed 10 s list bef
 
 ## PHASE 53: MAP PICTURES FOR BOSSES, CAPTAINS AND HUNTS
 Add the sheet `bosses-1` (3×3, magenta) to `SHEET_LIST` with these ids, in order: `gruk`, `dragon_ceniza`, `colmillo_alfa`, `capataz_trasgo`, `rey_escorpion`, `capitan_brand`, `matriarca_salamandra`, `garrarroja`, `muelapiedra`. The boss, captain and hunt squares on the map draw that picture (with a soft red glow and a slow bob) instead of the emoji; the emoji stays only when the picture isn't uploaded. Their combat portraits use it too if they don't have one.
+
+## PHASE 54: BATTLE BACKGROUNDS (pictures)
+The two-colour gradient behind the fights becomes a detailed pixel-art picture for each place. It can be done at any time after Phase 46; the two `_arriba` pictures are only used once Phase 50 (boss view) exists.
+
+**1. Pictures.** They use the existing `scenes` art type: `client/public/art/scenes/<id>.png`, 16:9, 960×540, saved with the editor (Arte → Escena) or committed. Add these ids to `SCENE_ART` so the editor lists them:
+
+| Id | Place | Used in |
+|---|---|---|
+| `fight_aldea`, `fight_aldea_noche` | Aldea | `valderroble` and its interiors |
+| `fight_bosque`, `fight_bosque_noche` | Bosque | `valderroble-bosque` |
+| `fight_mina` | Mina | `valderroble-mina` |
+| `fight_campamento`, `fight_campamento_noche` | Campamento trasgo | `valderroble-campamento` |
+| `fight_claro`, `fight_claro_noche` | Claro Secreto | `santuario-roble` |
+| `fight_solceniza_1` … `fight_solceniza_5` | Solceniza floors 1-5 | `solceniza`, `solceniza-2` … `solceniza-5` |
+| `fight_duelo` | Duel arena | every PvP fight |
+| `fight_gruk_arriba` | Gruk's throne, seen from above | the fight with Gruk (Phase 50 view) |
+| `fight_dragon_arriba` | Dragon's chamber, seen from above | the fight with the dragon (Phase 50 view) |
+
+One table in `shared/` maps the map id (and PvP / boss) to its picture. Before Phase 50, Gruk uses `fight_campamento` and the dragon `fight_solceniza_5`.
+
+**2. Day and night.** Use `dayPhase()`: `night` shows the `_noche` picture when there is one. Decide it when the fight starts and keep it until it ends. Dawn and dusk use the day picture with a light orange tint.
+
+**3. Drawing it.**
+- A layer inside `.bt-scene`, behind everything, `object-fit: cover`, anchored to the bottom so the ground is always under the fighters. No `image-rendering: pixelated` when it is enlarged by a size that is not whole; check which looks better.
+- If a picture is missing or fails to load, today's gradient stays (also under the picture while it loads). Never delay the fight for it.
+- Preload the picture of the current map when the group enters it, not every picture. Serve WebP if it is simple to do in the build; otherwise PNG.
+- **Readable:** name plates, HP, intents and the rule card keep a solid or dark see-through background. Each fighter has a soft dark ellipse under it. Check white text over the bright pictures (Aldea, duelo) and dark pictures (Solceniza).
+- **Phone sideways and upright:** the picture is cropped at the sides, never stretched.
+
+**4. Movement** (only these two):
+- **Slow drift:** the picture is about 4% bigger than its box and moves slowly side to side (20-30 s each way), with `transform` only.
+- **Lava and fire glow:** a soft orange light that pulses (3-4 s) over the lava or fire, as 1-3 radial gradients per picture, only changing `opacity`. Positions in the same table as the pictures, in %. For Solceniza 1-5, the dragon, the camp at night, Gruk's torches and the mine's lanterns.
+- Both are off with `fxReduced()` / `prefers-reduced-motion`. Check with the F3 overlay that a fight doesn't lose FPS on a Chromebook.
+
+**Changelog:** add a line to `client/public/updates/v2.0.json` ("Nuevo"): every place has its own battle background, with day and night.
+
+**Check:** one fight on each map, by day and by night; PvP; a missing picture shows the gradient; 1366×768, 390×844 and 844×390.
