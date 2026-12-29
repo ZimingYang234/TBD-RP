@@ -1,4 +1,4 @@
-import { FX_EFFECT_MS, FX_FLOAT_MS, FX_LUNGE_MS } from '@tbd/shared';
+import { FX_EFFECT_MS, FX_FLOAT_MS, FX_FLY_MS, FX_LUNGE_MS } from '@tbd/shared';
 import { getSavedQuality } from './quality';
 
 /** Phase 12: combat effects. Numbers live in a fixed layer on document.body so renderCombat() can rebuild freely. */
@@ -87,7 +87,7 @@ export function dazeInner(kind: 'stun' | 'frozen'): string {
 }
 
 /** Big banner in the middle of the screen. `flash` adds a white screen flash (not on low quality). */
-export function showBanner(text: string, kind: 'boss' | 'level' | 'turn', ms: number, flash = false): void {
+export function showBanner(text: string, kind: 'boss' | 'level' | 'turn' | 'phase', ms: number, flash = false): void {
   const reduced = fxReduced();
   const root = layer();
   if (flash && !reduced) {
@@ -102,6 +102,44 @@ export function showBanner(text: string, kind: 'boss' | 'level' | 'turn', ms: nu
   b.style.animationDuration = `${ms}ms`;
   root.appendChild(b);
   window.setTimeout(() => b.remove(), ms);
+}
+
+/** Phase 50: the name and the title of a boss slam in at the start of the fight. */
+export function bossIntro(name: string, title: string, ms: number): void {
+  const reduced = fxReduced();
+  const el = document.createElement('div');
+  el.className = `fx-boss-intro${reduced ? ' fx-static' : ''}`;
+  el.style.animationDuration = `${ms}ms`;
+  const big = document.createElement('strong');
+  big.textContent = name;
+  const small = document.createElement('span');
+  small.textContent = title;
+  el.append(big, small);
+  layer().appendChild(el);
+  // When the name lands
+  if (!reduced) window.setTimeout(() => shakeScreen(document.querySelector<HTMLElement>('.bt-screen')), 200);
+  window.setTimeout(() => el.remove(), ms);
+}
+
+/** Phase 50: seen from above, an attack flies from one side to the other. Returns the ms it takes. */
+export function flyTo(from: Element | null, to: Element | null, kind: ActionFx | 'boss'): number {
+  if (!from || !to || fxReduced()) return 0;
+  const a = centerOf(from);
+  const b = centerOf(to);
+  if (!a || !b) return 0;
+  const el = document.createElement('div');
+  el.className = `fx-fly fx-fly-${kind}`;
+  layer().appendChild(el);
+  const turn = `rotate(${Math.round((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI) + 90}deg)`;
+  el.animate(
+    [
+      { transform: `translate(${a.x}px, ${a.y}px) translate(-50%, -50%) ${turn} scale(0.6)` },
+      { transform: `translate(${b.x}px, ${b.y}px) translate(-50%, -50%) ${turn} scale(1.1)` },
+    ],
+    { duration: FX_FLY_MS, easing: 'ease-in', fill: 'forwards' }
+  );
+  window.setTimeout(() => el.remove(), FX_FLY_MS + 20);
+  return FX_FLY_MS;
 }
 
 /** Phase 14: effect kinds, one per action. */

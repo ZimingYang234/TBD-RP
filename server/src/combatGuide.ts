@@ -32,6 +32,8 @@ import {
   PLAYER_CLASSES,
   RACE_SKILL,
   RACE_TUNING,
+  SMASH_MULT,
+  rowIn,
   RELAY_DMG_BONUS,
   RESCUE_HP_PCT,
   SKILL_PIERCE_MULT,
@@ -211,6 +213,20 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
       ...(h.effect ? { effect: h.effect } : {}),
       ...(e.alert ? { mechanic: e.alert } : {}),
     };
+    // Phase 50: its next turn is the big move
+    if (e.bigTell && !midTurn && tells.bigComes(combat, e)) {
+      const smash = e.bigTell.kind === 'smash';
+      const front = smash ? alive.filter((p) => rowIn(combat, p) === 'front') : [];
+      Object.assign(intent, {
+        targetId: null,
+        targetName: smash ? 'la primera fila' : 'todos',
+        heavy: true,
+        area: true,
+        dmg: front.length > 0 ? estimateIncoming(combat, front[0], e.dmg * SMASH_MULT * phaseMult * statuses.dealtMult(e.statuses), undefined, players, e) : 0,
+        big: e.bigMove,
+      });
+      delete intent.effect;
+    }
     e.intent = intent;
   }
 }
@@ -637,8 +653,11 @@ function buildAdvice(
       return { group: 'skills', action: 'skill_race', reason: `Provocar: protege a ${danger.intent?.targetName ?? 'tu aliado'} del golpe pesado` };
     }
   }
-  const heavyAtMe = combat.mode === 'pve' && combat.enemies.some((e) => e.hp > 0 && ((e.intent?.heavy && (e.intent.area || e.intent.targetId === me.id)) || tells.wantsDefence(e, me.id)));
-  if (open('defend') && heavyAtMe) return { group: 'defend', action: 'defend', reason: 'Viene un golpe pesado' };
+  const heavyAtMe = combat.mode === 'pve' && combat.enemies.some((e) => e.hp > 0 && (e.intent?.big !== 'smash' || rowIn(combat, me) === 'front') && ((e.intent?.heavy && (e.intent.area || e.intent.targetId === me.id)) || tells.wantsDefence(e, me.id)));
+  if (open('defend') && heavyAtMe) {
+    const doom = combat.enemies.some((e) => e.hp > 0 && e.intent?.big === 'doom');
+    return { group: 'defend', action: 'defend', reason: doom ? '¡Viene el Aliento del Fin!' : 'Viene un golpe pesado' };
+  }
   if (open('team') && has('duo')) return { group: 'team', action: 'duo', reason: '¡La barra Dúo está llena!' };
   // Phase 9: Disparo Certero when a target has under 25% HP left
   if (open('skills') && has('skill_race') && race === 'Elf') {

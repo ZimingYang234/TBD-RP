@@ -200,7 +200,11 @@ function fight(mapId: string, foe: Foe, level: number, size: number, mode: 'simp
         if ('type' in both) return both as Step;
       }
     }
-    if (p.hp < p.maxHp * POTION_UNDER && (combat.potionsLeftByPlayer[p.id] ?? 0) > 0) choice = 'potion';
+    // Phase 50: a warning across the whole screen, so everybody gets ready for it
+    refreshIntents(combat, room.players, null);
+    const doom = combat.enemies.some((e) => e.hp > 0 && e.intent?.big === 'doom');
+    if (doom) choice = 'defend';
+    else if (p.hp < p.maxHp * POTION_UNDER && (combat.potionsLeftByPlayer[p.id] ?? 0) > 0) choice = 'potion';
     else if (said?.action === 'defend' && !guarded.has(p.id)) choice = 'defend';
     else {
       for (const a of combat.loadouts?.[p.id] ?? []) {
@@ -213,7 +217,7 @@ function fight(mapId: string, foe: Foe, level: number, size: number, mode: 'simp
       }
     }
     // Never two turns in a row: whoever only defends does not win
-    if (choice === 'defend') guarded.add(p.id);
+    if (choice === 'defend' && !doom) guarded.add(p.id);
     else guarded.delete(p.id);
     const target = best.target ?? combat.enemies.find((e) => e.hp > 0)?.id;
     const res = manager.performCombatAction(socket, choice as 'attack', target, pick([0, 1, 2, 3]));
@@ -297,7 +301,7 @@ if (maps.length === 0) {
 }
 const sizes = sizeArg ? [Math.max(1, Math.min(MAX_PLAYERS, Number(sizeArg)))] : [1, 2];
 if (!process.env.SIM_CHILD) {
-  console.log(`${FIGHTS} combates por fila. Jugador medio: arma y armadura raras (+${forgeAt(1)} a +${forgeAt(15)}), talentos al azar, Atacar + su mejor habilidad, poción por debajo del ${pct(POTION_UNDER)}.`);
+  console.log(`${FIGHTS} combates por fila. Jugador medio: arma y armadura raras (+${forgeAt(1)} a +${forgeAt(15)}), talentos al azar, Atacar + su mejor habilidad, poción por debajo del ${pct(POTION_UNDER)}, Defender ante el Aliento del Fin.`);
   console.log('Golpe y Fuerte: lo que pierde el jugador con su Defensa. Rondas: lo que se tarda en ganar. "Gana si se cuida": esquiva bien y usa Defender, Dúo y Rescate cuando lo dice el Consejo.');
 }
 const jobs = sizes.flatMap((size) =>

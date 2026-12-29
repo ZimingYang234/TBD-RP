@@ -84,6 +84,8 @@ import {
   ROW_INFO,
   FREE_POTIONS_PER_FIGHT,
   GIFT_GOLD_PRESETS,
+  BOSS_BIG_MOVES,
+  BOSS_BIG_MOVE_BY_REGION,
   GRUK_HORN_EVERY,
   GUIDE_REGION_ORDER,
   HEAVY_MULT,
@@ -198,6 +200,7 @@ import {
   worldTierMults,
   type CombatGroup,
   type EliteTrait,
+  type BossBigMove,
   type EnemyTellKind,
   type EnemyTemplateDef,
   type ItemDef,
@@ -328,6 +331,13 @@ function sentences(text: string): string[] {
 }
 
 /** Main map of any map: the hub of an area, the parent of a mini world. */
+/** Phase 50: the big move of a boss. */
+function bigLine(move: BossBigMove): string {
+  const { phase, every } = BOSS_BIG_MOVES[move];
+  const { icon, name, warn, counter } = TELL_INFO[move];
+  return `${icon} ${name} (fase ${phase}, cada ${every} rondas): ${warn}. ${counter}.`;
+}
+
 export function rootWorld(rid: string): string {
   return WORLD_LEVELS[rid]?.parent ?? rid;
 }
@@ -545,6 +555,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
         ...(BOSS_TELL_BY_REGION[rid] === 'horn'
           ? [`📯 Cada ${GRUK_HORN_EVERY} rondas llama a un Trasgo Saqueador y enfurece a sus trasgos.`]
           : []),
+        ...(BOSS_BIG_MOVE_BY_REGION[rid] ? [bigLine(BOSS_BIG_MOVE_BY_REGION[rid])] : []),
       ],
       chips: [
         ...fightChips(rid, 'boss'),
@@ -920,9 +931,9 @@ function addRules(
       t === 'aim' ? 'Apunta a un jugador con un disparo muy fuerte.' : `${TELL_INFO[t].warn}.`,
       `Qué hacer: ${TELL_INFO[t].counter}.`,
     ], [], { worlds });
-  for (const t of ['steal', 'howl', 'aim', 'cover', 'bomb', 'chant', 'charge', 'web', 'lob', 'bite', 'shadow'] as const) tellRule(t);
+  for (const t of ['steal', 'howl', 'aim', 'cover', 'bomb', 'chant', 'charge', 'web', 'lob', 'bite', 'shadow', 'smash'] as const) tellRule(t);
   if (!DISABLED_REGIONS.has(DUNGEON_ENTRY)) {
-    for (const t of ['swell', 'magma', 'blessing', 'burrow', 'smoke', 'strike', 'venom', 'oath', 'kindle', 'gust'] as const) tellRule(t, [DUNGEON_ENTRY]);
+    for (const t of ['swell', 'magma', 'blessing', 'burrow', 'smoke', 'strike', 'venom', 'oath', 'kindle', 'gust', 'doom'] as const) tellRule(t, [DUNGEON_ENTRY]);
   }
   rule(C, '🎯', 'Peleas con objetivo', [
     'En Valderroble, 1 de cada 6 peleas pide algo más: proteger a un aldeano o aguantar unas rondas.',

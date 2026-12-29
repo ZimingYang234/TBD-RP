@@ -37,7 +37,13 @@ import {
   BOSS_PHASE2_AT,
   BOSS_PHASE2_DMG_MULT,
   DRAGON_HEAT,
-  DRAGON_PHASES_AT,
+  TELL_INFO,
+  rowIn,
+  DRAGON_SPRING_COOL,
+  DOOM_CUT,
+  DOOM_HP_PCT,
+  SMASH_MULT,
+  bossPhasesAt,
   bossRage,
   TELL_BLESSING_REGEN_TURNS,
   TELL_BURROW_DEFENDED_MULT,
@@ -323,6 +329,7 @@ import {
   type CombatGroup,
   type LevelUpPayload,
   type MilestoneReward,
+  type BossBigMove,
   type BossMechanic,
   type CombatEnemy,
   type EliteTrait,
@@ -847,7 +854,7 @@ interface EnemyAttackPlan {
   /** First attack of this enemy's turn (statuses tick, Raphael heals). */
   turnStart: boolean;
   /** Phase 4 boss move that replaces this turn's attacks. */
-  special?: 'charging' | 'breath' | 'wave';
+  special?: 'charging' | 'breath' | 'wave' | BossBigMove;
   /** Phase 33: against the villager of the goal. */
   villager?: boolean;
 }
@@ -3964,10 +3971,14 @@ export class RoomManager {
     regionTraits.onRoundStart(this.regionWorld(room));
     // Phase 21: Lento acts last
     statuses.sendSlowLast(combat);
-    // Phase 36: the last phase of the Dragón de Ceniza
+    // Phase 36: the last phase of the Dragón de Ceniza. Phase 50: Detrás, the springs cool down instead
     const dragon = combat.enemies.find((e) => e.mechanic === 'dragon' && e.bossPhase === 3 && e.hp > 0);
     if (dragon) {
-      const hotter = room.players.filter((p) => p.hp > 0 && this.heatUp(room, p, DRAGON_HEAT) > 0);
+      const back = (p: PlayerState): boolean => rowIn(combat, p) === 'back';
+      const hotter = room.players.filter((p) => p.hp > 0 && !back(p) && this.heatUp(room, p, DRAGON_HEAT) > 0);
+      const cooler = room.players.filter((p) => p.hp > 0 && back(p) && (p.heat ?? 0) > 0);
+      for (const p of cooler) this.setHeat(room, p, (p.heat ?? 0) - DRAGON_SPRING_COOL);
+      if (cooler.length > 0) this.pushLog(combat, `💧 Las fuentes refrescan a quien está Detrás (${cooler.map((p) => `${p.name} ${p.heat}`).join(', ')}).`);
       if (hotter.length > 0) this.pushLog(combat, `🌡️ ${dragon.name} arde: sube el Calor (${hotter.map((p) => `${p.name} ${p.heat}`).join(', ')}).`);
     }
     this.announceTells(room);
@@ -5508,7 +5519,7 @@ export class RoomManager {
     for (const e of combat.enemies) {
       if (!e.isBoss || e.hp <= 0) continue;
       const dragon = e.mechanic === 'dragon';
-      const phase = (1 + (dragon ? DRAGON_PHASES_AT : [BOSS_PHASE2_AT]).filter((at) => e.hp <= e.maxHp * at).length) as 1 | 2 | 3;
+      const phase = (1 + bossPhasesAt(e).filter((at) => e.hp <= e.maxHp * at).length) as 1 | 2 | 3;
       if (phase <= (e.bossPhase ?? 1)) continue;
       e.bossPhase = phase;
       if (!dragon) {
@@ -5520,9 +5531,9 @@ export class RoomManager {
       e.tell = null;
       if (phase === 2) {
         regionTraits.markDragonFire(combat);
-        this.pushLog(combat, `¡FASE 2! ${e.name} cae al suelo y lo hace arder: desde la próxima ronda arden 2 de los 3 sitios.`);
+        this.pushLog(combat, `¡FASE 2! ${e.name} alza el vuelo y escupe fuego: desde la próxima ronda arden 2 de los 3 sitios.`);
       } else {
-        this.pushLog(combat, `¡FASE 3! ${e.name} arde entero: cada ronda sube ${DRAGON_HEAT} el Calor de todos y ataca a todo el grupo (daño x${BOSS_PHASE2_DMG_MULT}). ¡Acabad rápido!`);
+        this.pushLog(combat, `¡FASE 3! ${e.name} arde entero: cada ronda sube ${DRAGON_HEAT} el Calor y ataca a todo el grupo (daño x${BOSS_PHASE2_DMG_MULT}). Brotan 2 fuentes: Detrás os refrescáis.`);
       }
     }
   }
@@ -5602,7 +5613,7 @@ export class RoomManager {
     return {
       enemyName: enemy?.name ?? 'Enemigo',
       targetPlayerId: plan.area || plan.villager ? '' : plan.targetId,
-      targetPlayerName: plan.area ? 'todo el grupo' : plan.villager ? this.goalVillager(room.combat)?.name ?? '' : target?.name ?? '',
+      targetPlayerName: plan.special === 'smash' ? 'la primera fila' : plan.area ? 'todo el grupo' : plan.villager ? this.goalVillager(room.combat)?.name ?? '' : target?.name ?? '',
       heavy: plan.heavy && enemy?.special !== 'shield',
       area: plan.area,
       ...(note ? { note } : {}),
@@ -5642,7 +5653,7 @@ export class RoomManager {
     const villager = !taunter && !enemy.isBoss && Boolean(enemy.onVillager) && this.goalVillager(combat) !== null && !tells.dueTell(combat, enemy);
 
     if (enemy.isBoss && (combat.bossQueue ?? []).length === 0) {
-      special = this.bossPlanSpecial(room, enemy);
+      special = tells.dueBig(combat, enemy)?.kind as BossBigMove | undefined ?? this.bossPlanSpecial(room, enemy);
     }
     if (special) {
       // The special move replaces every attack of this turn
@@ -5824,10 +5835,10 @@ export class RoomManager {
     const act = (headline: string, summary: string, extra: Partial<DiceRollBreakdown> = {}): CombatStepOutcome =>
       endCustom({ actorId: enemy.id, actorName: enemy.name, actorKind: 'enemy', actionType: 'skip', headline, summary, ...extra });
     /** Every living player takes a hit of this size; `after` runs for whoever is still standing. */
-    const hitAll = (mult: number, after: (p: PlayerState) => void): { total: number; blocked: number } => {
+    const hitAll = (mult: number, after: (p: PlayerState) => void, who = livingPlayers): { total: number; blocked: number } => {
       const sum = { total: 0, blocked: 0 };
       const notes: string[] = [];
-      for (const lp of livingPlayers) {
+      for (const lp of who) {
         const raw = enemy.dmg * mult * (ENEMY_HIT_MIN + Math.random() * (ENEMY_HIT_MAX - ENEMY_HIT_MIN));
         const hit = this.resolveIncomingDamage(room, lp, raw, 0, enemy);
         sum.blocked += hit.blocked;
@@ -5841,6 +5852,51 @@ export class RoomManager {
       return sum;
     };
     const defends = (p: PlayerState): boolean => combat.defendingIds.includes(p.id);
+    // Phase 50: the big move takes the place of the whole turn
+    if (plan.special === 'smash' || plan.special === 'doom') {
+      tells.finishBig(combat, enemy);
+      combat.bossQueue = [];
+      const say = (name: string, reached: string, total: number, blocked: number, after: string): CombatStepOutcome => {
+        const { icon } = TELL_INFO[plan.special as BossBigMove];
+        return act(`¡${name}! ${total} en total`, `${icon} ${enemy.name}: ¡${name}! ${reached} (${total} de daño en total).${after}`, {
+          targetName: plan.special === 'smash' ? 'la primera fila' : 'todo el grupo',
+          actionType: 'attack',
+          hit: true,
+          critical: true,
+          damageTotal: total,
+          big: plan.special as BossBigMove,
+          plain: `${blocked > 0 ? `Defender paró ${blocked} de daño · ` : ''}${icon} ¡${name}! ${total} daño.${after}`,
+        });
+      };
+      if (plan.special === 'smash') {
+        const front = livingPlayers.filter((p) => rowIn(combat, p) === 'front');
+        if (front.length === 0) {
+          return act('¡Garrotazo al suelo!', `🏏 ${enemy.name} aplasta la primera fila, pero no hay nadie: todos están Detrás.`, { big: 'smash' });
+        }
+        const dazed: string[] = [];
+        const { total, blocked } = hitAll(
+          SMASH_MULT * bossRage(enemy),
+          (p) => {
+            if (statuses.apply(combat, p.id, { kind: 'stun', turns: 1 })) dazed.push(p.name);
+          },
+          front
+        );
+        return say('Garrotazo', 'Aplasta a la primera fila', total, blocked, dazed.length > 0 ? ` 💫 Aturdido: ${dazed.join(', ')}.` : '');
+      }
+      const sum = { total: 0, blocked: 0 };
+      const notes: string[] = [];
+      for (const lp of livingPlayers) {
+        const cut = rowIn(combat, lp) === 'back' ? DOOM_CUT : 1;
+        const hit = this.resolveIncomingDamage(room, lp, lp.maxHp * DOOM_HP_PCT * cut, 0, enemy, { fixed: true, defendMult: DOOM_CUT });
+        sum.blocked += hit.blocked;
+        sum.total += hit.damage;
+        lp.hp = Math.max(0, lp.hp - hit.damage);
+        this.reflectUriel(room, hit.reflected);
+        this.onEnemyHitPlayer(room, enemy, lp, hit.damage, notes);
+      }
+      traits.onKill(world);
+      return say('Aliento del Fin', 'Arrasa a todo el grupo', sum.total, sum.blocked, '');
+    }
     if (enemy.tell?.kind === 'burrow' && !due) {
       return act('¡Bajo tierra!', `🪱 ${enemy.name} se mueve bajo el suelo.`);
     }
@@ -6354,7 +6410,7 @@ export class RoomManager {
       alert = this.mirrorActive(combat) ? 'Espejo activo: refleja Suerte y habilidades' : 'Espejo inactivo esta ronda';
     } else if (mech === 'dragon') {
       const phase = enemy.bossPhase ?? 1;
-      alert = phase === 1 ? 'Vuela: ráfagas de alas' : phase === 2 ? 'Arden 2 de los 3 sitios' : `Calor +${DRAGON_HEAT} cada ronda`;
+      alert = phase === 1 ? 'Ráfagas de alas' : phase === 2 ? 'En el aire: arden 2 de los 3 sitios' : `Calor cada ronda: Delante +${DRAGON_HEAT}, Detrás −${DRAGON_SPRING_COOL}`;
     } else if (mech === 'gold_thief') {
       alert = 'Roba oro con cada golpe';
     }
@@ -6757,6 +6813,8 @@ export class RoomManager {
   private telegraphNote(room: InternalRoom, plan: EnemyAttackPlan, enemy: CombatEnemy): string | undefined {
     if (plan.special === 'charging') return `${enemy.name} empieza a cargar su aliento. ¡Hacedle un 12% de su vida para cancelarlo!`;
     if (plan.special === 'breath') return '¡ALIENTO DE CENIZA! x1.5 a todo el grupo';
+    if (plan.special === 'smash') return '¡GARROTAZO! Aplasta a la primera fila';
+    if (plan.special === 'doom') return '¡ALIENTO DEL FIN! 90% de la vida de todos';
     if (plan.special === 'wave') return '¡OLA! Ignora la Defensa; Defender la reduce a la mitad';
     const notes: string[] = [];
     if (plan.heavy && !enemy.isBoss) notes.push(ENEMY_SPECIAL_LABELS[enemy.special ?? 'plain']);
@@ -6771,7 +6829,8 @@ export class RoomManager {
     raw: number,
     dodgeIn: number | { pct: number; perfect: boolean; elfPerfects?: number },
     attacker?: CombatEnemy,
-    opts: { ignoreDef?: boolean; defendMult?: number } = {}
+    /** `fixed`: only Defender changes it (and what absorbs or stops a hit). */
+    opts: { ignoreDef?: boolean; defendMult?: number; fixed?: boolean } = {}
   ): { damage: number; notes: string; reflected: number; blocked: number } {
     const combat = room.combat;
     const dr = opts.ignoreDef ? 0 : damageReduction(this.playerDef(room, player));
@@ -6780,12 +6839,13 @@ export class RoomManager {
     const regionMult = regionTraits.globalDamageMult(combat);
     // Phase 8: Aprendiz takes less, Cubrir
     const p8 = party.incomingMult(combat, room.players, player);
-    let damage = raw * (1 - dr) * (defending ? defendMult : 1) * regionMult * p8.mult * roles.incomingMult(combat, player, attacker);
+    let damage = raw * (defending ? defendMult : 1);
+    if (!opts.fixed) damage *= (1 - dr) * regionMult * p8.mult * roles.incomingMult(combat, player, attacker);
     // Phase 21: Furia, Débil, Congelado
     const mine = combat?.playerStatuses?.[player.id];
-    damage *= statuses.dealtMult(attacker?.statuses) * statuses.takenMult(mine);
-    const notes: string[] = [...p8.notes, ...statuses.hitNotes(attacker?.statuses, mine)];
-    const regionNote = regionTraits.globalDamageNote(combat);
+    if (!opts.fixed) damage *= statuses.dealtMult(attacker?.statuses) * statuses.takenMult(mine);
+    const notes: string[] = opts.fixed ? [] : [...p8.notes, ...statuses.hitNotes(attacker?.statuses, mine)];
+    const regionNote = opts.fixed ? '' : regionTraits.globalDamageNote(combat);
     if (regionNote) notes.push(regionNote);
     if (defending) notes.push(`Defendiendo, -${Math.round((1 - defendMult) * 100)}%`);
     const dodge = typeof dodgeIn === 'number' ? { pct: dodgeIn, perfect: false } : dodgeIn;

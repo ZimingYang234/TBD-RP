@@ -722,6 +722,14 @@ export interface CombatEnemy {
   nextTellRound?: number;
   /** Phase 13: card line for the telegraph ("Va a robar una poción: golpéalo esta ronda"). Recomputed each update. */
   tellText?: string | null;
+  /** Phase 50: big move of a boss in its last phase. It has its own warning, so it does not wait for the others. */
+  bigMove?: BossBigMove;
+  /** Phase 50: the big move announced now. */
+  bigTell?: EnemyTell | null;
+  /** Phase 50: first round in which the next big move can be announced. */
+  nextBigRound?: number;
+  /** Phase 50: card line of the big move. Recomputed each update. */
+  bigText?: string | null;
   /** Phase 13: summoned by a boss (no monster keys). */
   summoned?: boolean;
   /** Phase 13: area captain (area id) that gives a key piece. */
@@ -747,7 +755,12 @@ export type CombatGoal =
 export type EnemyTellKind =
   | 'steal' | 'howl' | 'aim' | 'cover' | 'bomb' | 'horn' | 'chant' | 'charge' | 'web' | 'lob' | 'bite' | 'shadow'
   // Phase 36: Solceniza
-  | 'swell' | 'magma' | 'blessing' | 'burrow' | 'smoke' | 'strike' | 'venom' | 'oath' | 'kindle' | 'gust';
+  | 'swell' | 'magma' | 'blessing' | 'burrow' | 'smoke' | 'strike' | 'venom' | 'oath' | 'kindle' | 'gust'
+  // Phase 50: the big moves of the bosses
+  | BossBigMove;
+
+/** Phase 50: Garrotazo (Gruk) and Aliento del Fin (Dragón de Ceniza). */
+export type BossBigMove = 'smash' | 'doom';
 
 export interface EnemyTell {
   kind: EnemyTellKind;
@@ -777,6 +790,8 @@ export interface EnemyIntent {
   area: boolean;
   /** Estimated damage to the target (after its Defense). */
   dmg: number;
+  /** Phase 50: the big move comes in its next turn. */
+  big?: BossBigMove;
   /** Short effect text (Veneno, Quemadura, Escudo...). */
   effect?: string;
   /** Boss: next mechanic. */
@@ -852,6 +867,8 @@ export interface DiceRollBreakdown {
   partner2Id?: string;
   partner2Name?: string;
   luckOutcome?: 'jackpot' | 'backfire';
+  /** Phase 50: big move of a boss, to show who it reaches. */
+  big?: BossBigMove;
   headline?: string;
   d20?: number;
   targetAc?: number;
