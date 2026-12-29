@@ -325,6 +325,7 @@ export const ART_DESCRIPTIONS: Record<ArtType, Record<string, string>> = {
     chilled: 'pale blue shivering snowflake',
     cursed: 'purple cursed eye with smoke',
     sentenced: 'white skull over a red hourglass running out',
+    exposed: 'pink target mark over a cracked shield',
   },
   traits: {
     suelo_ardiente: 'cracked dark ground with flames rising from the cracks',

@@ -106,7 +106,11 @@ import {
   SUBCLASS_MIN_LEVEL,
   COLLECTION_REWARDS,
   DISCOVER_BOSS_PREFIX,
+  DISCOVER_COMBO_PREFIX,
   DISCOVER_ELITE_PREFIX,
+  COMBOS,
+  chainReady,
+  chainedRank,
   collectionItemsFound,
   collectionStepsReached,
   SAVE_VERSION,
@@ -3744,7 +3748,7 @@ export class RoomManager {
     let fatal: string | null = null;
     for (const st of statuses.listOf(combat, entry.id)) {
       const fire = st.kind === 'burn' ? regionTraits.burnMult(combat, enemy) : 1;
-      const amount = Math.round(statuses.tickAmount(st, unit.maxHp, Boolean(enemy?.isBoss)) * fire);
+      const amount = Math.round(statuses.tickAmount(st, unit.maxHp, Boolean(enemy?.isBoss)) * fire * (st.kind === 'regen' ? 1 : statuses.exposedMult(statuses.listOf(combat, entry.id))));
       if (amount <= 0) continue;
       const def = STATUS_DEFS[st.kind];
       const before = unit.hp;
@@ -3904,6 +3908,33 @@ export class RoomManager {
     this.checkBossPhase(combat);
     this.afterEnemyDamage(room);
     traits.onKill(this.traitWorld(room));
+  }
+
+  /** Phase 49: the combos of this action do their damage. They never kill a player. Returns a short line for each one. */
+  private settleCombos(room: InternalRoom): string[] {
+    const combat = room.combat as CombatState;
+    const lines: string[] = [];
+    for (const c of statuses.takeCombos(combat)) {
+      const enemy = combat.enemies.find((e) => e.id === c.id);
+      const unit = enemy ?? room.players.find((p) => p.id === c.id);
+      if (!unit || unit.hp <= 0) continue;
+      const def = COMBOS[c.combo];
+      const fire = regionTraits.burnMult(combat, enemy);
+      const amount = Math.round(statuses.comboDamage(c, unit.maxHp, Boolean(enemy?.isBoss), fire));
+      const before = unit.hp;
+      unit.hp = Math.max(enemy ? 0 : 1, unit.hp - amount);
+      const lost = before - unit.hp;
+      statuses.pushEvent(combat, c.id, def.parts[0][0], 'combo', lost, c.combo);
+      this.pushLog(combat, `${def.emoji} ¡${def.name}! ${unit.name}${lost > 0 ? ` pierde ${lost} de vida` : ` recibe +${Math.round(STATUS_TUNING.exposedTaken * 100)}% de daño`}.`);
+      lines.push(`${def.emoji} ¡${def.name}!${lost > 0 ? ` ${lost} a` : ''} ${unit.name}`);
+      if (enemy && enemy.hp <= 0) regionTraits.tryRevive(this.traitWorld(room), enemy, 'dot');
+      const id = `${DISCOVER_COMBO_PREFIX}${c.combo}`;
+      if (room.players.some((p) => !(p.discovered ?? []).includes(id))) {
+        this.discover(room, [id]);
+        this.roomNotices.push({ code: room.code, kind: 'party', message: `Grimorio: combo nuevo · ${def.emoji} ${def.name}` });
+      }
+    }
+    return lines;
   }
 
   private startRound(room: InternalRoom, combat: CombatState): void {
@@ -4586,7 +4617,12 @@ export class RoomManager {
       }
     } else if (treeSkill) {
       // Phase 22: talents and scrolls. Everything comes from the skill's data (shared/src/skills.ts)
-      const rank = treeSkill.ranks[treeRank - 1];
+      const chain = chainReady(combat, player.id, action);
+      const rank = chainedRank(treeSkill.ranks[treeRank - 1], chain);
+      if (chain) {
+        traitNotes.push(`🔗 ${chain.text}`);
+        traits.feed(world, `🔗 Cadena: ${chain.text}`);
+      }
       let foes: ResolvedTarget[] = [];
       if (treeSkill.target === 'enemy') {
         const target = resolveTarget();
@@ -4598,7 +4634,7 @@ export class RoomManager {
       const parts: string[] = [];
       let sum = 0;
       let healSum = 0;
-      const user = treeSkills.userState(combat, player);
+      const user = treeSkills.userState(combat, player, chain);
 
       if (foes.length > 0) {
         if (treeSkill.sureWeak) hitCtx.forceWeak = true;
@@ -4608,7 +4644,7 @@ export class RoomManager {
         const dmg = this.rollPlayerDamage(player, tb.bonus);
         const inflicted = new Set<StatusKind>();
         for (const t of foes) {
-          const mult = treeSkills.damageMult(
+          const mult = (chain?.bonus.crit ? CRIT_MULTIPLIER : 1) * treeSkills.damageMult(
             treeSkill,
             rank,
             { hp: t.info.hp, maxHp: t.info.maxHp, statuses: statuses.listOf(combat, t.id), aimsAlly: Boolean(t.info.intentAlly), ...user },
@@ -4630,7 +4666,7 @@ export class RoomManager {
             if (control && Math.random() >= treeSkills.controlChance(rank, Boolean(t.enemy?.isBoss) || Boolean(t.rival))) continue;
             const status = traits.makeStatus(player, kind);
             if (control) status.turns = 1;
-            else if (kind === 'burn') status.turns = Math.max(status.turns, treeSkill.burnTurns ?? 0);
+            else if (kind === 'burn') status.turns = Math.max(status.turns, treeSkill.burnTurns ?? 0) + (chain?.bonus.burnTurns ?? 0);
             else if (rank.turns) status.turns = rank.turns;
             if (statuses.apply(combat, t.id, status)) inflicted.add(kind);
           }
@@ -4756,6 +4792,7 @@ export class RoomManager {
         headline,
         hit: true,
         ...(foes.length > 0 ? { damageTotal: sum } : {}),
+        ...(chain?.bonus.crit ? { critical: true } : {}),
         ...(healSum > 0 ? { healAmount: healSum } : {}),
         summary: `${headline} — ${player.name} usa ${treeSkill.emoji} ${treeSkill.name}${single ? ` contra ${single.name}` : helped && helped.id !== player.id ? ` en ${helped.name}` : ''}.`,
       };
@@ -5081,6 +5118,7 @@ export class RoomManager {
     }
     if (action === 'relay') nextCooldowns.relay = RELAY_COOLDOWN;
     regionTraits.recordAction(combat, player.id, action);
+    combat.lastActions = { ...combat.lastActions, [player.id]: action };
     combat.cooldownsByPlayer[player.id] = inRelay ? nextCooldowns : this.countDownCooldowns(nextCooldowns);
 
     // Duo bar: every player hit that deals damage fills it (not solo, not PvP)
@@ -5161,6 +5199,7 @@ export class RoomManager {
 
     if (!inRelay && action !== 'relay') traits.forgetDodge(world, player);
 
+    for (const line of this.settleCombos(room)) traits.feed(world, line);
     if (hitCtx.weakBonus > 0) {
       roll.weakBonus = hitCtx.weakBonus;
       traitNotes.push(`¡Punto débil! +${hitCtx.weakBonus}`);
@@ -5534,6 +5573,8 @@ export class RoomManager {
       combat.cooldownsByPlayer[activeTurn.id] ?? {}
     );
     combat.defendingIds = combat.defendingIds.filter((id) => id !== activeTurn.id);
+    // Phase 49: a lost turn breaks the chain
+    delete combat.lastActions?.[activeTurn.id];
     combat.lastRoll = roll;
     combat.log = [...combat.log, roll.summary].slice(-20);
     return this.nextTurn(room, roll);
@@ -5767,7 +5808,7 @@ export class RoomManager {
     let tellNote = '';
     const due = combat.mode === 'pve' && plan.turnStart ? tells.dueTell(combat, enemy) : null;
     const endCustom = (custom: DiceRollBreakdown): CombatStepOutcome => {
-      custom.plain = custom.plain ?? custom.summary;
+      custom.plain = [custom.plain ?? custom.summary, ...this.settleCombos(room)].join(' · ');
       this.aimNext(room, enemy);
       combat.lastRoll = custom;
       combat.log = [...combat.log, custom.summary].slice(-20);
@@ -6214,6 +6255,7 @@ export class RoomManager {
       }
     }
 
+    for (const line of this.settleCombos(room)) traits.feed(world, line);
     traits.onKill(world);
     this.checkBossPhase(combat);
     roll.plain = (shieldMove ? `${enemy.name} gana Escudo (${statuses.shieldLeft(enemy.statuses)}) · ` : '') + (plan.area && roll.hit

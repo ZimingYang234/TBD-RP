@@ -1,6 +1,7 @@
 // Phase 21: status effects. One place to add them, read their numbers and keep the event list
 // the screen plays. roomManager calls these; what each status is lives in STATUS_DEFS (shared).
 import {
+  COMBO_TUNING,
   STATUS_DEFS,
   STATUS_DOT_PCT,
   STATUS_TUNING,
@@ -9,6 +10,7 @@ import {
   type CombatEnemy,
   type CombatState,
   type CombatStatus,
+  type ComboId,
   type StatusEvent,
   type StatusKind,
 } from '@tbd/shared';
@@ -41,11 +43,12 @@ export function pushEvent(
   targetId: string,
   kind: StatusKind,
   type: StatusEvent['type'],
-  amount = 0
+  amount = 0,
+  combo?: ComboId
 ): void {
   const events = combat.statusEvents ?? [];
   const seq = (events[events.length - 1]?.seq ?? 0) + 1;
-  combat.statusEvents = [...events, { seq, targetId, kind, type, amount }].slice(-EVENTS_KEPT);
+  combat.statusEvents = [...events, { seq, targetId, kind, type, amount, ...(combo ? { combo } : {}) }].slice(-EVENTS_KEPT);
 }
 
 /**
@@ -71,7 +74,56 @@ export function apply(combat: CombatState, id: string, status: CombatStatus): bo
   if (def.counts === 'end' && combat.turnOrder[combat.turnIndex]?.id === id) next.fresh = true;
   setList(combat, id, regionTraits.addStatus(combat, cur, next));
   if (status.kind === 'slow') delayThisRound(combat, id);
+  combine(combat, id, status.kind, !old);
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 49: combos
+// ---------------------------------------------------------------------------
+
+/** A combo that just happened. Its damage waits for roomManager, that knows the life of everybody. */
+export interface PendingCombo {
+  id: string;
+  combo: ComboId;
+  /** What it took off (Toxina pays the damage they had left). */
+  used: CombatStatus[];
+  /** More of it when the target was already Expuesto. */
+  mult: number;
+}
+const pending = new WeakMap<CombatState, PendingCombo[]>();
+
+/** Two statuses that react on the same target. `fresh`: the one just put was not there before. */
+function combine(combat: CombatState, id: string, kind: StatusKind, fresh: boolean): void {
+  const list = listOf(combat, id);
+  const queue = (combo: ComboId, used: CombatStatus[]): void => {
+    for (const s of used) remove(combat, id, s.kind);
+    pending.set(combat, [...(pending.get(combat) ?? []), { id, combo, used, mult: exposedMult(list) }]);
+  };
+  const of = (...kinds: StatusKind[]): CombatStatus[] => list.filter((s) => kinds.includes(s.kind));
+  if ((kind === 'burn' || kind === 'chilled' || kind === 'frozen') && has(list, 'burn') && of('chilled', 'frozen').length > 0) {
+    queue('vapor', of('burn', 'chilled', 'frozen'));
+    // With Débil it makes Expuesto too
+    apply(combat, id, { kind: 'slow', turns: COMBO_TUNING.vaporSlowTurns });
+  } else if ((kind === 'burn' || kind === 'poison') && has(list, 'burn') && has(list, 'poison')) {
+    queue('toxina', of('burn', 'poison'));
+  } else if ((kind === 'weak' || kind === 'slow') && fresh && has(list, 'weak') && has(list, 'slow')) {
+    queue('expuesto', []);
+    apply(combat, id, { kind: 'exposed', turns: COMBO_TUNING.exposedTurns });
+  }
+}
+
+export function takeCombos(combat: CombatState): PendingCombo[] {
+  const list = pending.get(combat) ?? [];
+  pending.delete(combat);
+  return list;
+}
+
+/** Life a combo takes. `fire`: how much more Quemadura hurts there. */
+export function comboDamage(c: PendingCombo, maxHp: number, isBoss: boolean, fire = 1): number {
+  if (c.combo === 'vapor') return c.mult * maxHp * (isBoss ? COMBO_TUNING.vaporHp.boss : COMBO_TUNING.vaporHp.normal);
+  if (c.combo !== 'toxina') return 0;
+  return c.mult * COMBO_TUNING.toxinMult * c.used.reduce((sum, s) => sum + tickAmount(s, maxHp, isBoss) * s.turns * (s.kind === 'burn' ? fire : 1), 0);
 }
 
 export function shieldStatus(maxHp: number, pct: number, turns: number): CombatStatus {
@@ -113,10 +165,15 @@ export function dealtMult(list: CombatStatus[] | undefined): number {
   return (has(list, 'fury') ? 1 + STATUS_TUNING.furyDealt : 1) * (has(list, 'weak') ? 1 - STATUS_TUNING.weakDealt : 1);
 }
 
-/** Damage taken multiplier (Furia, and Congelado on the first hit). */
+/** Phase 49: Expuesto raises everything, statuses and combos too. */
+export function exposedMult(list: CombatStatus[] | undefined): number {
+  return has(list, 'exposed') ? 1 + STATUS_TUNING.exposedTaken : 1;
+}
+
+/** Damage taken multiplier (Furia, Expuesto, and Congelado on the first hit). */
 export function takenMult(list: CombatStatus[] | undefined): number {
   const ice = (list ?? []).some((s) => s.kind === 'frozen' && !s.cracked);
-  return (has(list, 'fury') ? 1 + STATUS_TUNING.furyTaken : 1) * (ice ? 1 + STATUS_TUNING.frozenTaken : 1);
+  return (has(list, 'fury') ? 1 + STATUS_TUNING.furyTaken : 1) * (ice ? 1 + STATUS_TUNING.frozenTaken : 1) * exposedMult(list);
 }
 
 export function shieldLeft(list: CombatStatus[] | undefined): number {
@@ -130,6 +187,7 @@ export function hitNotes(attacker: CombatStatus[] | undefined, victim: CombatSta
   if (has(attacker, 'fury')) notes.push(`Furia +${pct(STATUS_TUNING.furyDealt)}%`);
   if (has(attacker, 'weak')) notes.push(`Débil -${pct(STATUS_TUNING.weakDealt)}%`);
   if (has(victim, 'fury')) notes.push(`Objetivo con Furia +${pct(STATUS_TUNING.furyTaken)}%`);
+  if (has(victim, 'exposed')) notes.push(`Expuesto +${pct(STATUS_TUNING.exposedTaken)}%`);
   if ((victim ?? []).some((s) => s.kind === 'frozen' && !s.cracked)) {
     notes.push(`Congelado +${pct(STATUS_TUNING.frozenTaken)}%`);
   }

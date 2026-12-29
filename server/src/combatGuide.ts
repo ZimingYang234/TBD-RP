@@ -6,6 +6,8 @@ import {
   BOSS_ARMOR_CUT,
   BOSS_AREA_MULT,
   CRIT_MULTIPLIER,
+  chainReady,
+  chainedRank,
   BOMB_POWER,
   DEFEND_DAMAGE_MULT,
   DUO_BAR_MAX,
@@ -481,8 +483,9 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     const lvl = skill ? skillRank(me, skill.id) : 0;
     if (!skill || lvl <= 0 || !ready(act)) continue;
     if (skill.once && traits.wasUsed(combat, me.id, onceKey(skill.id))) continue;
-    const r = skill.ranks[lvl - 1];
-    const detail = `${skill.name}: ${skillText(skill, lvl)}${skill.extra ? ` ${skill.extra}` : ''} ${useText(act)}`;
+    const chain = chainReady(combat, me.id, act);
+    const r = chainedRank(skill.ranks[lvl - 1], chain);
+    const detail = `${skill.name}: ${skillText(skill, lvl)}${skill.extra ? ` ${skill.extra}` : ''} ${useText(act)}${chain ? ` 🔗 En cadena: ${chain.text}.` : ''}`;
     if (skill.target === 'enemy' || skill.target === 'enemies') {
       const hitOn = (t: HitTarget): { dmg: number; weak: boolean } => {
         const intent = t.enemy?.intent;
@@ -491,9 +494,9 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
           maxHp: t.enemy?.maxHp ?? players.find((p) => p.id === t.id)?.maxHp ?? t.hp,
           statuses: statuses.listOf(combat, t.id),
           aimsAlly: Boolean(intent && ((intent.targetId && intent.targetId !== me.id) || (intent.area && players.length > 1))),
-          ...treeSkills.userState(combat, me),
+          ...treeSkills.userState(combat, me, chain),
         });
-        return estimateHit(ctx, base * mult, t, act, skill.pierce, coop && skill.sureWeak, skill.breakShield);
+        return estimateHit(ctx, base * mult * (chain?.bonus.crit ? CRIT_MULTIPLIER : 1), t, act, skill.pierce, coop && skill.sureWeak, skill.breakShield);
       };
       if (skill.target === 'enemies' && targets.length > 1) {
         const sum = targets.reduce((a, t) => a + hitOn(t).dmg, 0);

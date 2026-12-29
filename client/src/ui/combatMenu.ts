@@ -9,6 +9,9 @@ import {
   ROW_INFO,
   SUBCLASSES,
   buildName,
+  chainBetween,
+  chainPartners,
+  combosWith,
   defaultLoadout,
   isRangedAction,
   learnedActions,
@@ -76,6 +79,8 @@ export class CombatMenu {
   /** The click that ends a drag is not a tap. */
   private skipClick = false;
   private msgTimer: number | null = null;
+  /** Skill under the mouse or the finger: the ones that chain with it light up. */
+  private hot: string | null = null;
 
   constructor(private readonly cb: CombatMenuCallbacks) {}
 
@@ -86,7 +91,7 @@ export class CombatMenu {
   public show(room: PublicRoomState, myPlayerId: string | null): void {
     if (this.el) return;
     this.filter = 'all';
-    this.friendId = this.reading = null;
+    this.friendId = this.reading = this.hot = null;
     this.renaming = false;
     this.fresh.clear();
     this.painted.clear();
@@ -113,6 +118,11 @@ export class CombatMenu {
       </div>`;
     el.addEventListener('click', this.onClick);
     el.addEventListener('pointerdown', this.onDown);
+    el.addEventListener('pointerover', (e) => this.light((e.target as HTMLElement).closest<HTMLElement>('[data-tap]')?.dataset.tap ?? null));
+    el.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse') this.light(null);
+    });
+    el.addEventListener('focusin', (e) => this.light((e.target as HTMLElement).closest<HTMLElement>('[data-tap]')?.dataset.tap ?? null));
     el.addEventListener('contextmenu', (e) => {
       if ((e.target as HTMLElement).closest('[data-drag]')) e.preventDefault();
     });
@@ -173,8 +183,15 @@ export class CombatMenu {
     this.paint('tabs', this.tabsHtml(me));
     this.paint('slots', this.slotsHtml(me, worn));
     this.paint('filters', this.filtersHtml(me, all));
-    this.paint('list', this.listHtml(me, all, worn));
+    this.paint('list', this.listHtml(me, all, worn, room.players));
+    this.light(this.hot);
     this.paintField(this.fieldHtml(me, room.players));
+  }
+
+  private light(action: string | null): void {
+    this.hot = action;
+    const linked = action ? chainPartners(action) : [];
+    this.el?.querySelectorAll<HTMLElement>('[data-tap]').forEach((b) => b.classList.toggle('linked', linked.includes(b.dataset.tap ?? '')));
   }
 
   private me(): PublicPlayerState | undefined {
@@ -243,7 +260,7 @@ export class CombatMenu {
   }
 
   private slotsHtml(me: PublicPlayerState, worn: string[]): string {
-    return Array.from({ length: LOADOUT_MAX }, (_, i) => {
+    const slots = Array.from({ length: LOADOUT_MAX }, (_, i) => {
       const action = worn[i];
       if (!action) return `<div class="cb-slot empty" data-slot="${i}">Hueco libre</div>`;
       const name = escapeHtml(skillActionInfo(action, me).name);
@@ -254,6 +271,32 @@ export class CombatMenu {
         ${action === 'skill_race' ? '<small>No en duelos</small>' : ''}
       </div>`;
     }).join('');
+    return slots + this.chainsHtml(worn, me);
+  }
+
+  /** Phase 49: a line that joins the slots of two skills that chain, with the bonus under it. */
+  private chainsHtml(worn: string[], me: PublicPlayerState): string {
+    return worn
+      .flatMap((from, a) => worn.flatMap((to, b) => {
+        const chain = chainBetween(from, to);
+        if (!chain) return [];
+        const [left, right] = [Math.min(a, b), Math.max(a, b)];
+        const names = `${skillActionInfo(from, me).name} → ${skillActionInfo(to, me).name}`;
+        return [`<div class="cb-chain${worn.slice(left, right + 1).includes('skill_race') ? ' low' : ''}" style="grid-column: ${left + 1} / ${right + 2}; --n: ${right - left + 1}"><i aria-hidden="true"><b>🔗</b></i><span>${escapeHtml(names)}: <strong>${escapeHtml(chain.text)}</strong></span></div>`];
+      }))
+      .join('');
+  }
+
+  /** Phase 49: combos this skill helps to make with the ones equipped by me or by a friend. */
+  private combosHtml(action: string, me: PublicPlayerState, players: PublicPlayerState[]): string {
+    const others = [me, ...players.filter((p) => p.id !== me.id)].flatMap((owner) => defaultLoadout(owner).map((a) => ({ action: a, owner }))).filter((o) => o.owner.id !== me.id || o.action !== action);
+    return combosWith(action, me, others)
+      .map(({ combo, partner }) => {
+        const how = partner ? `con ${skillActionInfo(partner.action, partner.owner).name}${partner.owner.id === me.id ? '' : ` de ${partner.owner.name}`}` : 'ella sola';
+        const say = `${combo.emoji} ${combo.name} (${how}): ${combo.text}`;
+        return `<span class="cb-combo" role="button" style="--c:${combo.color}" data-combo="${escapeHtml(say)}" title="${escapeHtml(say)}" aria-label="Combo ${escapeHtml(combo.name)}, ${escapeHtml(how)}">${combo.emoji}</span>`;
+      })
+      .join('');
   }
 
   private filtersHtml(me: PublicPlayerState, all: string[]): string {
@@ -263,7 +306,7 @@ export class CombatMenu {
     }).join('');
   }
 
-  private listHtml(me: PublicPlayerState, all: string[], worn: string[]): string {
+  private listHtml(me: PublicPlayerState, all: string[], worn: string[], players: PublicPlayerState[]): string {
     if (all.length === 0) return `<p class="cb-none">Tus primeras habilidades llegan al nivel ${COMBAT_GROUP_UNLOCK.skills}.</p>`;
     const { filter } = this;
     const shown = filter === 'all' ? all : all.filter((a) => skillFacts(a, me).kinds.includes(filter));
@@ -280,7 +323,7 @@ export class CombatMenu {
           <span class="cb-card-main">
             <span class="cb-card-top"><strong>${escapeHtml(info.name)}</strong>${on ? '<em class="cb-on">✓ Equipada</em>' : this.fresh.has(action) ? '<em class="cb-new">NUEVA</em>' : ''}</span>
             <span class="cb-text">${escapeHtml(info.text.replace(/\.$/, '').replace(/^\p{L}(?!\d)/u, (c) => c.toUpperCase()))}${info.extra ? `. ${escapeHtml(info.extra.replace(/\.$/, ''))}` : ''}</span>
-            <span class="cb-tags"><b class="cb-cost">${this.cost(action, me)}</b><i>${TARGETS[facts.target]}</i>${ranged ? '<i>A distancia</i>' : ''}${weaker ? `<i class="cb-weak">−${Math.round((1 - ROW.backMelee) * 100)}% desde atrás</i>` : ''}</span>
+            <span class="cb-tags"><b class="cb-cost">${this.cost(action, me)}</b><i>${TARGETS[facts.target]}</i>${ranged ? '<i>A distancia</i>' : ''}${weaker ? `<i class="cb-weak">−${Math.round((1 - ROW.backMelee) * 100)}% desde atrás</i>` : ''}${this.combosHtml(action, me, players)}</span>
           </span>
         </button>`;
       })
@@ -367,11 +410,12 @@ export class CombatMenu {
     this.wear(list);
   }
 
-  private say(text: string): void {
+  private say(text: string, info = false): void {
     const box = this.el?.querySelector('.cb-msg');
     if (box) box.textContent = text;
+    box?.classList.toggle('info', info);
     if (this.msgTimer !== null) window.clearTimeout(this.msgTimer);
-    this.msgTimer = text ? window.setTimeout(() => this.say(''), 3500) : null;
+    this.msgTimer = text ? window.setTimeout(() => this.say(''), info ? 7000 : 3500) : null;
   }
 
   private refuse(text: string): void {
@@ -399,6 +443,9 @@ export class CombatMenu {
       this.skipClick = false;
       return;
     }
+    // The icon sits inside the card: reading it does not equip the skill
+    const combo = (e.target as HTMLElement).closest<HTMLElement>('[data-combo]')?.dataset.combo;
+    if (combo) return this.say(combo, true);
     const btn = (e.target as HTMLElement).closest<HTMLElement>('button');
     if (!btn) return;
     const d = btn.dataset;

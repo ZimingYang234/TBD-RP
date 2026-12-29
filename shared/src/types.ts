@@ -569,7 +569,10 @@ export type StatusKind =
   | 'regen'
   | 'chilled'
   | 'cursed'
-  | 'sentenced';
+  | 'sentenced'
+  | 'exposed';
+/** Phase 49: two statuses that react (see combos.ts). */
+export type ComboId = 'vapor' | 'toxina' | 'expuesto';
 
 export interface StatusDef {
   id: StatusKind;
@@ -593,8 +596,10 @@ export interface StatusEvent {
   /** Player or enemy id. */
   targetId: string;
   kind: StatusKind;
-  type: 'damage' | 'heal' | 'absorb' | 'lost-turn';
+  type: 'damage' | 'heal' | 'absorb' | 'lost-turn' | 'combo';
   amount: number;
+  /** Phase 49: which one, when `type` is combo. `amount` is the life it took. */
+  combo?: ComboId;
 }
 
 /** Phase 4: effect of an enemy's every-3rd heavy attack. */
@@ -942,6 +947,8 @@ export interface CombatState {
   guide?: CombatGuide | null;
   /** Phase 22: skills each player brought to this fight (combat actions). */
   loadouts?: Record<string, string[]>;
+  /** Phase 49: last action of each player, for the skill chains. */
+  lastActions?: Record<string, string>;
   /** Phase 9: short race/subclass lines for the plain feedback of the current action. */
   raceFeed?: string[];
   /** Damage reduction of each player right now (only in public state). */

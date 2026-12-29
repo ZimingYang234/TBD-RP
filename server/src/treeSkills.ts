@@ -1,5 +1,5 @@
 // Phase 22: numbers of the tree and scroll skills in a fight, shared by the real action and its preview.
-import { TALENT, type CombatState, type CombatStatus, type PlayerState, type StatusKind, type TreeRank, type TreeSkill } from '@tbd/shared';
+import { TALENT, type SkillChain, type CombatState, type CombatStatus, type PlayerState, type StatusKind, type TreeRank, type TreeSkill } from '@tbd/shared';
 import * as statuses from './statuses.js';
 import * as traits from './traits.js';
 
@@ -43,9 +43,9 @@ export function bonusActive(skill: TreeSkill, t: TreeHitTarget): boolean {
 }
 
 /** What the `bonusIf` rules need to know about the attacker. */
-export function userState(combat: CombatState, p: PlayerState): Pick<TreeHitTarget, 'dodged' | 'shielded' | 'hurt'> {
+export function userState(combat: CombatState, p: PlayerState, chain?: SkillChain): Pick<TreeHitTarget, 'dodged' | 'shielded' | 'hurt'> {
   return {
-    dodged: traits.dodgedWell(combat, p.id),
+    dodged: Boolean(chain?.bonus.perfects) || traits.dodgedWell(combat, p.id),
     shielded: statuses.shieldLeft(combat.playerStatuses?.[p.id]) > 0,
     hurt: p.hp < p.maxHp * TALENT.hurtBelow,
   };

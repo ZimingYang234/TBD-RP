@@ -1100,6 +1100,8 @@ export const STATUS_TUNING = {
   furyTaken: 0.15,
   weakDealt: 0.25,
   frozenTaken: 0.2,
+  /** Phase 49: Expuesto, from hits, statuses and combos. */
+  exposedTaken: 0.25,
   regenHp: { normal: 0.05, boss: 0.015 },
   /** Enemy "Se escuda". */
   enemyShieldHp: 0.1,
@@ -1130,7 +1132,7 @@ export const STATUS_DEFS: Record<StatusKind, StatusDef> = {
   poison: { id: 'poison', name: 'Veneno', emoji: '☠️', color: '#5fd35f', text: `Pierde un ${sPct(STATUS_DOT_PCT.poison.normal)} de vida al empezar su turno.`, stacks: true, maxTurns: 3, counts: 'start', strength: 6 },
   stun: { id: 'stun', name: 'Aturdido', emoji: '💫', color: '#ffe14d', text: 'Pierde su próximo turno.', maxTurns: 1, counts: 'start', strength: 11 },
   frozen: { id: 'frozen', name: 'Congelado', emoji: '❄️', color: '#8fe3ff', text: `Pierde su próximo turno. El próximo golpe le hace +${sPct(STATUS_TUNING.frozenTaken)}.`, maxTurns: 1, counts: 'start', strength: 10 },
-  fury: { id: 'fury', name: 'Furia', emoji: '😡', color: '#ff4d4d', text: `Hace +${sPct(STATUS_TUNING.furyDealt)} de daño y recibe +${sPct(STATUS_TUNING.furyTaken)}.`, maxTurns: 3, counts: 'end', strength: 9 },
+  fury: { id: 'fury', name: 'Furia', emoji: '😡', color: '#ff4d4d', text: `Hace +${sPct(STATUS_TUNING.furyDealt)} de daño y recibe +${sPct(STATUS_TUNING.furyTaken)}.`, maxTurns: 4, counts: 'end', strength: 9 },
   weak: { id: 'weak', name: 'Débil', emoji: '💔', color: '#c39bff', text: `Hace -${sPct(STATUS_TUNING.weakDealt)} de daño.`, maxTurns: 3, counts: 'end', strength: 5 },
   slow: { id: 'slow', name: 'Lento', emoji: '🐌', color: '#d0a16b', text: 'Actúa el último de la ronda.', maxTurns: 3, counts: 'end', strength: 4 },
   shield: { id: 'shield', name: 'Escudo', emoji: '🛡️', color: '#5aa9ff', text: 'Absorbe daño hasta gastar sus puntos.', maxTurns: 3, counts: 'start', strength: 8 },
@@ -1138,6 +1140,7 @@ export const STATUS_DEFS: Record<StatusKind, StatusDef> = {
   chilled: { id: 'chilled', name: 'Helado', emoji: '🧊', color: '#b9ecff', text: 'Su próximo golpe hace -30%.', maxTurns: 3, counts: 'start', strength: 2 },
   cursed: { id: 'cursed', name: 'Maldito', emoji: '💜', color: '#b05cff', text: 'Recibe la mitad de curación.', maxTurns: 3, counts: 'start', strength: 1 },
   sentenced: { id: 'sentenced', name: 'Sentenciado', emoji: '💀', color: '#e0486b', text: `Cuando la cuenta llega a 0 cae. Los jefes, capitanes, cazas y mini-jefes pierden el ${sPct(STATUS_TUNING.sentenceHardHp)} de su vida.`, maxTurns: STATUS_TUNING.sentenceRounds, counts: 'round', strength: 12 },
+  exposed: { id: 'exposed', name: 'Expuesto', emoji: '🎯', color: '#ff8fb3', text: `Recibe +${sPct(STATUS_TUNING.exposedTaken)} de todo el daño.`, maxTurns: 3, counts: 'end', strength: 9.5 },
 };
 /** Statuses that make the owner lose the next turn. */
 export function losesTurn(statuses: CombatStatus[] | undefined): StatusKind | null {
@@ -2290,6 +2293,8 @@ export const GUIDE_REGION_ORDER = Object.keys(REGION_INFO);
 /** Phase 11: collection (Grimorio). Discovered ids: item ids, `boss:<regionId>`, `elite:<trait>`; Phase 26: `enemy:<picture id>`. */
 export const DISCOVER_BOSS_PREFIX = 'boss:';
 export const DISCOVER_ELITE_PREFIX = 'elite:';
+/** Phase 49 */
+export const DISCOVER_COMBO_PREFIX = 'combo:';
 export const DISCOVER_ENEMY_PREFIX = 'enemy:';
 /** Items that count for the collection (all gear). */
 export const COLLECTION_ITEM_IDS: string[] = Object.keys(ITEMS_BY_ID).filter((id) => isGear(ITEMS_BY_ID[id]) && !ITEMS_BY_ID[id].crafted);
