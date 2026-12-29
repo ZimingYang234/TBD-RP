@@ -1,4 +1,4 @@
-// Phase 47: watches the frames per second all the time and takes pixels and effects away, step by step, when the computer is slow.
+// Phase 55: watches the frames per second all the time and takes pixels and effects away, step by step, when the computer is slow.
 const WINDOW_MS = 2500;
 const MIN_FPS = 48;
 /** Longer than this between two frames: the tab was hidden or a window was open. */

@@ -1010,7 +1010,7 @@ function startPhaser(host: HTMLElement): void {
   });
 }
 
-/** Phase 47: the graphics card failed: the same game goes on with the plain canvas. */
+/** Phase 55: the graphics card failed: the same game goes on with the plain canvas. */
 function restartPhaser(host: HTMLElement): void {
   if (!phaserGame || !host.isConnected) return;
   phaserGame.destroy(true);

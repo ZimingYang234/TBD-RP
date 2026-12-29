@@ -1,4 +1,4 @@
-// Phase 47: the game thinks in pixels of the view and the canvas has another size: only the drawing is scaled.
+// Phase 55: the game thinks in pixels of the view and the canvas has another size: only the drawing is scaled.
 import Phaser from 'phaser';
 import { VIEW_HEIGHT, VIEW_SCALE, VIEW_WIDTH, canvasHeight, canvasWidth } from './view';
 

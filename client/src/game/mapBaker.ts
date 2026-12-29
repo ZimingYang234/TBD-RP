@@ -277,7 +277,7 @@ export class MapBaker {
     this.made += 1;
     chunk.texture = `bake-${map.id}-${this.made}`;
     this.scene.textures.addCanvas(chunk.texture, canvas);
-    // Phase 47: the graphics card has it now, so the copy of the page can go (half the memory)
+    // Phase 55: the graphics card has it now, so the copy of the page can go (half the memory)
     if (hasShaders(this.scene)) canvas.width = canvas.height = 0;
     this.show(chunk);
     // The old look under it is not needed any more

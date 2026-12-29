@@ -7,7 +7,7 @@ import { setupPerfOverlay } from './perfOverlay';
 
 const NO_WEBGL_KEY = 'tbd_no_webgl';
 
-/** Phase 47: a real graphics card (a pretended one is slower than the plain canvas), and one that never failed in this tab. */
+/** Phase 55: a real graphics card (a pretended one is slower than the plain canvas), and one that never failed in this tab. */
 function hasGraphicsCard(): boolean {
   // To compare them: ?render=webgl or ?render=canvas
   const asked = new URLSearchParams(window.location.search).get('render');
@@ -83,7 +83,7 @@ export function createPhaserGame(
     game.scale.setGameSize(canvasWidth(), canvasHeight());
     if (redraw) scene.viewChanged();
   };
-  // Phase 47: only the pixels of the canvas change, the map stays as it is
+  // Phase 55: only the pixels of the canvas change, the map stays as it is
   scene.setPixelsHandler(() => {
     if (fit()) resize(false);
   });

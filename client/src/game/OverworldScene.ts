@@ -136,7 +136,7 @@ export class OverworldScene extends Phaser.Scene {
   /** Phase 34: covers the map until it is drawn. Nobody walks under it. */
   private veil: { el: HTMLDivElement | null; since: number } | null = null;
   private readonly pace = new Pace();
-  /** Phase 47: water and light of the graphics card. */
+  /** Phase 55: water and light of the graphics card. */
   private shaders: MapShaders | null = null;
   private onPixels: (() => void) | null = null;
   private onSlow: (() => void) | null = null;
@@ -1199,7 +1199,7 @@ export class OverworldScene extends Phaser.Scene {
     this.onSlow = onSlow;
   }
 
-  /** Phase 47: who gives the canvas another size when the quality or the pace change. */
+  /** Phase 55: who gives the canvas another size when the quality or the pace change. */
   public setPixelsHandler(onPixels: () => void): void {
     this.onPixels = onPixels;
   }
@@ -1213,7 +1213,7 @@ export class OverworldScene extends Phaser.Scene {
     return this.pace.level.share;
   }
 
-  /** Phase 47: a slow map loses pixels and effects first; the quality goes down only when that was not enough. */
+  /** Phase 55: a slow map loses pixels and effects first; the quality goes down only when that was not enough. */
   private keepPace(): void {
     const slow = this.pace.frame(!this.inputBlocked && !this.veil);
     if (slow === 'end' && this.quality !== 'low') this.onSlow?.();

@@ -37,7 +37,7 @@ export class LivingMap {
   build(map: RegionMap, quality: GraphicsQuality, calm: boolean, atlas: MapAtlas): void {
     const q = calm ? 'low' : quality;
     this.sky.build(map, serverNow(), q !== 'low');
-    // Phase 47: the graphics card draws better waves
+    // Phase 55: the graphics card draws better waves
     if (hasShaders(this.scene)) this.water.clear();
     else this.water.build(map, q);
     this.lava.build(map, q);

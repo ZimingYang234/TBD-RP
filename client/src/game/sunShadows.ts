@@ -1,4 +1,4 @@
-// Phase 47: what stands on the map throws its own shape on the ground, away from the sun. Baked, so it costs nothing while playing.
+// Phase 55: what stands on the map throws its own shape on the ground, away from the sun. Baked, so it costs nothing while playing.
 import { DECOR_BY_ID, TILE_SIZE, hasSky, type RegionMap } from '@tbd/shared';
 import type { MapAtlas } from './mapAtlas';
 

@@ -50,7 +50,7 @@ const DUSK: SkyLight = { r: 255, g: 104, b: 48, alpha: 0.2, lamps: 0.45 };
 /** Under the ground there is no sky: always the same soft dark, with the torches lit. */
 const CAVE: SkyLight = { r: 8, g: 10, b: 28, alpha: 0.34, lamps: 0.8 };
 
-/** Phase 47: Solceniza is red already, and the orange of the afternoon made it look on fire: always the same light, a bit cold. */
+/** Phase 55: Solceniza is red already, and the orange of the afternoon made it look on fire: always the same light, a bit cold. */
 const VOLCANO: SkyLight = { r: 14, g: 14, b: 38, alpha: 0.3, lamps: 0.8 };
 
 const SKY: Array<[number, SkyLight]> = [

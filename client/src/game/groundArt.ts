@@ -54,7 +54,7 @@ function painterFor(map: RegionMap): GroundPainter {
   return painter;
 }
 
-/** Phase 47: main colour of a ground in a world, 0-1 (the shader looks for it). */
+/** Phase 55: main colour of a ground in a world, 0-1 (the shader looks for it). */
 export function groundColor(type: GroundArtId, theme: RegionTheme): [number, number, number] {
   const px = pictures.get(type);
   // The pictures are made for the green world; the others give them their own colour

@@ -1,4 +1,4 @@
-// Phase 47: compares the frames per second of two builds in the Bosque, without the 60 FPS limit and with a processor 6 times slower.
+// Phase 55: compares the frames per second of two builds in the Bosque, without the 60 FPS limit and with a processor 6 times slower.
 // node scripts/fps-bench.cjs <folder before> <folder after>   (both built; needs playwright-core and Chrome; Q=low,medium,high picks the qualities)
 const { chromium } = require('playwright-core');
 const { spawn } = require('child_process');

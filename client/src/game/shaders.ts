@@ -1,4 +1,4 @@
-// Phase 47: light and water drawn by the graphics card (WebGL only; without it the map looks as before).
+// Phase 55: light and water drawn by the graphics card (WebGL only; without it the map looks as before).
 // The ground shader costs no extra pass, so every quality has it. The screen shader is one more pass: medium and high.
 import Phaser from 'phaser';
 import { TILE_SIZE, hasSky, skyLight, type RegionMap } from '@tbd/shared';

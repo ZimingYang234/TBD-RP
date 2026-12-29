@@ -1,5 +1,5 @@
 // Phase 43: how much of the map fits in the game view, in pixels of the map. It has the shape of its place on the page.
-// Phase 47: the canvas has the pixels of the screen, not the ones of the view: sharper, and up to half the pixels to draw.
+// Phase 55: the canvas has the pixels of the screen, not the ones of the view: sharper, and up to half the pixels to draw.
 import type { GraphicsQuality } from '../ui/quality';
 
 /** Pixels drawn in every shape: a wider view shows more to the sides and a bit less up and down. */
