@@ -1,3 +1,4 @@
+import type { ComboDef } from './comboRules.js';
 import type { ArtRef } from './art.js';
 import type { CraftGain, ElementId, GemId, ItemMods, MapNodeDef, MaterialId, Materials } from './crafting.js';
 import type { PublicSide } from './sidequests.js';
@@ -569,7 +570,11 @@ export type StatusKind =
   | 'regen'
   | 'chilled'
   | 'cursed'
-  | 'sentenced';
+  | 'sentenced'
+  | 'exposed';
+/** Phase 49: two statuses that react (see combos.ts). */
+/** Id of a combo made in the editor. */
+export type ComboId = string;
 
 export interface StatusDef {
   id: StatusKind;
@@ -593,8 +598,10 @@ export interface StatusEvent {
   /** Player or enemy id. */
   targetId: string;
   kind: StatusKind;
-  type: 'damage' | 'heal' | 'absorb' | 'lost-turn';
+  type: 'damage' | 'heal' | 'absorb' | 'lost-turn' | 'combo';
   amount: number;
+  /** Phase 49: which one, when `type` is combo. `amount` is the life it took. */
+  combo?: ComboId;
 }
 
 /** Phase 4: effect of an enemy's every-3rd heavy attack. */
@@ -942,6 +949,8 @@ export interface CombatState {
   guide?: CombatGuide | null;
   /** Phase 22: skills each player brought to this fight (combat actions). */
   loadouts?: Record<string, string[]>;
+  /** Phase 49: last action of each player, for the skill chains. */
+  lastActions?: Record<string, string>;
   /** Phase 9: short race/subclass lines for the plain feedback of the current action. */
   raceFeed?: string[];
   /** Damage reduction of each player right now (only in public state). */
@@ -1328,6 +1337,8 @@ export interface ServerToClientEvents {
   heat_changed: (players: HeatNews[]) => void;
   portal_hint: (payload: { x: number; y: number; message: string }) => void;
   open_slot: () => void;
+  /** Phase 49: the combos made in the editor, on connect and when they change. */
+  combos: (list: ComboDef[]) => void;
   open_risk_pass: (payload: RiskPassPrompt) => void;
   slot_result: (payload: SlotSpinPayload) => void;
   slot_item_result: (payload: { summary: string; room: PublicRoomState }) => void;

@@ -18,3 +18,5 @@ export * from './decorDraw.js';
 export * from './palettes.js';
 export * from './groundBlend.js';
 export * from './rows.js';
+export * from './combos.js';
+export * from './comboRules.js';

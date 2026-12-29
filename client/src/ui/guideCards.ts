@@ -46,6 +46,13 @@ import {
   REGION_FIRE_BURN_BONUS,
   STORY,
   DISCOVER_BOSS_PREFIX,
+  COMBO_LIST,
+  comboHint,
+  comboParts,
+  comboText,
+  DISCOVER_COMBO_PREFIX,
+  SKILL_CHAINS,
+  TREE_SKILLS_BY_ID,
   DISCOVER_ELITE_PREFIX,
   DMG_PER_ATK,
   NIGHT_STARTS,
@@ -206,7 +213,7 @@ import { artHtml, itemHtml, skillHtml, statusHtml } from './art';
 import { escapeHtml } from './itemText';
 import { STAT_INFO, barHtml, statBarsHtml } from './statBars';
 
-export type CardType = 'reglas' | 'enemigos' | 'jefes' | 'objetos' | 'habilidades' | 'estados' | 'razas' | 'mapas';
+export type CardType = 'reglas' | 'enemigos' | 'jefes' | 'objetos' | 'habilidades' | 'estados' | 'combos' | 'razas' | 'mapas';
 
 export const CARD_TYPES: Array<{ id: CardType; label: string; icon: string }> = [
   { id: 'reglas', label: 'Reglas', icon: '📜' },
@@ -215,6 +222,7 @@ export const CARD_TYPES: Array<{ id: CardType; label: string; icon: string }> = 
   { id: 'objetos', label: 'Objetos', icon: '🎒' },
   { id: 'habilidades', label: 'Habilidades', icon: '✨' },
   { id: 'estados', label: 'Estados', icon: '🔥' },
+  { id: 'combos', label: 'Combos', icon: '🔗' },
   { id: 'razas', label: 'Razas', icon: '🧝' },
   { id: 'mapas', label: 'Mapas', icon: '🗺️' },
 ];
@@ -301,6 +309,7 @@ const STATUS_SOURCE: Record<StatusKind, string> = {
   chilled: 'Hacha de Hielo.',
   cursed: 'Enemigos de élite malditos.',
   sentenced: 'Sentencia, el Legendario de Sombra del Pícaro.',
+  exposed: 'Los combos que lo dejan.',
 };
 
 const pct = (n: number): string => `${Math.round(n * 1000) / 10}%`;
@@ -734,6 +743,31 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
     });
   }
 
+  // ---------------- Combos (Phase 49)
+  for (const c of COMBO_LIST) {
+    const base = { type: 'combos' as const, id: `combo:${c.id}`, group: 'Combos de estados', pic: c.emoji, color: c.color };
+    if (!found.has(`${DISCOVER_COMBO_PREFIX}${c.id}`)) {
+      addHidden({ ...base, color: NEUTRAL, pic: '❔' }, comboHint(c, STATUS_DEFS));
+      continue;
+    }
+    const parts = comboParts(c, STATUS_DEFS);
+    add({ ...base, name: c.name, line: parts, lines: [`${parts} en el mismo objetivo, en cualquier orden.`, comboText(c, STATUS_DEFS), 'También os puede pasar a vosotros.'], links: [...c.parts.flat(), ...c.adds.map((a) => a.kind)].map((k) => `status:${k}`) });
+  }
+  for (const c of SKILL_CHAINS) {
+    const [a, b] = [TREE_SKILLS_BY_ID[c.from], TREE_SKILLS_BY_ID[c.to]];
+    add({
+      type: 'combos',
+      id: `chain:${c.from}`,
+      group: 'Cadenas de habilidades',
+      name: `${a.name} → ${b.name}`,
+      pic: skillHtml(b),
+      rarity: b.rarity,
+      line: `${b.subclass ? `${SUBCLASSES[b.subclass].name}: ` : ''}${c.text}`,
+      lines: [`Usa ${a.name} y, en tu turno siguiente, ${b.name}.`, `Premio: ${c.text}.`],
+      links: [`skill:${a.id}`, `skill:${b.id}`],
+    });
+  }
+
   // ---------------- Razas y subclases
   for (const r of RACE_LIST) {
     const base = RACE_BASE_STATS[r];
@@ -855,6 +889,7 @@ function addRules(
     chip('💥', LUCK_STREAK_MULTS.map((m) => `x${m}`).join(' '), 'Daño por racha'),
     chip('💔', `-${pct(LUCK_FAIL_HP_PCT)}`, 'Vida al fallar'),
   ]);
+  rule(C, '🔗', COMBO_LIST.length > 0 ? 'Combos y cadenas' : 'Cadenas', [...(COMBO_LIST.length > 0 ? ['Combo: dos estados que reaccionan en el mismo objetivo, los ponga quien los ponga.'] : []), 'Cadena: usa una habilidad y en tu turno siguiente la que encaja con ella. Su botón brilla con 🔗.', 'En el menú de Combate (C) ves cuáles encajan. Están todas en la página Combos.']);
   rule(C, '🧪', 'Poción', ['Cura parte de tu vida. Tienes algunas gratis en cada combate.'], [
     chip('💚', pct(POTION_HEAL_PCT), 'Vida curada'),
     chip('🎁', `${FREE_POTIONS_PER_FIGHT} gratis`, 'Por combate'),

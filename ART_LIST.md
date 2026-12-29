@@ -6,7 +6,7 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 The `ground` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
-`[x]` = the file exists. Done: 438/443.
+`[x]` = the file exists. Done: 438/444.
 
 ## Sheets
 
@@ -41,6 +41,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **statuses-1** (3 columns x 3 rows): burn, poison, stun, frozen, fury, weak, slow, shield, regen
 - **statuses-2** (2 columns x 1 rows): chilled, cursed
 - **statuses-3** (1 columns x 1 rows): sentenced
+- **statuses-4** (1 columns x 1 rows): exposed
 - **traits-1** (4 columns x 2 rows): trampas_trasgas, sol_abrasador, viento_helado, inversion_astral, bruma_toxica, ecos_de_las_ruinas, mareas, cristales_del_abismo
 - **tiles-1** (3 columns x 3 rows): oak, pine, bush, flowers_red, flowers_yellow, flowers_blue, rock_small, rock_big, tall_grass
 - **tiles-2** (3 columns x 3 rows): mushrooms, log, stump, house_small_red, house_small_blue, house_small_straw, house_big_red, house_big_blue, house_big_straw
@@ -412,6 +413,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `statuses/chilled.png` — Helado — pale blue shivering snowflake
 - [x] `statuses/cursed.png` — Maldito — purple cursed eye with smoke
 - [ ] `statuses/sentenced.png` — Sentenciado — white skull over a red hourglass running out
+- [ ] `statuses/exposed.png` — Expuesto — pink target mark over a cracked shield
 
 ## Map traits
 

@@ -1,4 +1,6 @@
 import {
+  comboById,
+  chainReady,
   GOAL_VILLAGER_ID,
   GOAL_XP_BONUS,
   MYTHICS,
@@ -82,7 +84,7 @@ import { ICON_HEART, ICON_LUCK, ICON_POTION, ICON_RAPHAEL, ICON_SHIELD, ICON_SWO
 import { craftGainHtml } from './itemText';
 import { statBarsHtml } from './statBars';
 import { artHtml, characterHtml, itemBoxHtml, itemHtml, materialHtml, preloadArt, statusHtml } from './art';
-import { actionEffect, dazeInner, floatNumber, lostTurnEffect, fxReduced, lunge, shakePortrait, showBanner, type ActionFx, type FloatKind } from './combatFx';
+import { actionEffect, dazeInner, floatNumber, lostTurnEffect, fxReduced, lunge, shakePortrait, shakeScreen, showBanner, type ActionFx, type FloatKind } from './combatFx';
 import { CombatRule } from './regionRule';
 
 /** Phase 7: the 4 big + 2 small buttons (same place and color every turn). */
@@ -117,6 +119,8 @@ interface SubItem {
   mana?: number;
   /** Not enough Maná for it. */
   poor?: boolean;
+  /** Phase 49: bonus of the chain it would finish now. */
+  chain?: string;
 }
 
 /** Phase 14: sub-menus. Luchar holds Atacar, Suerte and the skills of this fight. */
@@ -765,8 +769,9 @@ export class CombatModal {
       const subTrap = trap && trapOfAction(it.action) === trap;
       const tip = `${subTrap ? '🪤 Trampa: cuesta un 10% de tu vida máxima. ' : ''}${p?.detail ?? it.tip ?? it.label}`;
       const sub = it.wait ?? p?.short;
-      return `<button type="button" class="cc-sub-btn${it.color !== undefined ? ' bt-sub-tree' : ''}${sel}${adv}${subTrap ? ' cc-trapped' : ''}" ${it.color ? `style="--rar:${it.color}"` : ''} data-act="${it.action}" data-key="${it.targeted ? target : it.key}" data-targeted="${it.targeted ? 1 : 0}" title="${this.escapeHtml(tip)}" data-tip="${this.escapeHtml(tip)}" ${it.wait ? 'disabled' : ''}>
+      return `<button type="button" class="cc-sub-btn${it.color !== undefined ? ' bt-sub-tree' : ''}${it.chain ? ' chained' : ''}${sel}${adv}${subTrap ? ' cc-trapped' : ''}" ${it.color ? `style="--rar:${it.color}"` : ''} data-act="${it.action}" data-key="${it.targeted ? target : it.key}" data-targeted="${it.targeted ? 1 : 0}" title="${this.escapeHtml(tip)}" data-tip="${this.escapeHtml(tip)}" ${it.wait ? 'disabled' : ''}>
         <span class="cc-key">${i + 1}</span>
+        ${it.chain ? `<span class="cc-chain" role="img" aria-label="En cadena: ${this.escapeHtml(it.chain)}">🔗</span>` : ''}
         <span class="cc-sub-title">${subTrap ? '🪤 ' : ''}${it.icon} ${this.escapeHtml(it.label)}</span>
         ${it.mana ? `<span class="mana-cost${it.poor ? ' poor' : ''}" aria-label="Cuesta ${it.mana} de Maná">💧 ${it.mana}</span>` : ''}
         ${sub ? `<span class="cc-big-sub">${this.escapeHtml(sub)}</span>` : ''}
@@ -981,6 +986,7 @@ export class CombatModal {
         icon: artHtml(skillActionArt(act, me), info.icon),
         color: info.rarity ? RARITY_COLORS[info.rarity] : '',
         tip: info.text,
+        chain: chainReady(combat, me.id, act)?.text,
         mana: info.mana,
         poor,
         ...(spent ? { wait: 'Ya usada' } : cd > 0 ? { wait: `En ${cd} turno${cd === 1 ? '' : 's'}` } : poor ? { wait: 'Falta Maná' } : has(act) ? {} : { wait: 'Ahora no' }),
@@ -1575,7 +1581,7 @@ export class CombatModal {
       const events = this.takeStatusEvents(combat.statusEvents);
       const byStatus = new Map<string, number>();
       for (const e of events) {
-        if (e.type !== 'damage' && e.type !== 'heal') continue;
+        if (e.type !== 'damage' && e.type !== 'heal' && e.type !== 'combo') continue;
         byStatus.set(e.targetId, (byStatus.get(e.targetId) ?? 0) + (e.type === 'heal' ? e.amount : -e.amount));
       }
       let hitShown = false;
@@ -2307,6 +2313,14 @@ export class CombatModal {
           floatNumber(portrait, 'Pierde el turno', 'status', 0, def.color);
           shakePortrait(portrait, false);
           lostTurnEffect(portrait, e.kind === 'frozen' ? 'frozen' : 'stun', FX_LOST_TURN_MS);
+          return;
+        }
+        if (e.type === 'combo' && e.combo) {
+          const combo = comboById(e.combo);
+          if (!combo) return;
+          floatNumber(portrait, `${combo.emoji} ¡${combo.name}!${e.amount > 0 ? ` -${e.amount}` : ''}`, 'combo', 0, combo.color);
+          shakePortrait(portrait, true);
+          shakeScreen(this.overlayEl?.querySelector<HTMLElement>('.bt-screen') ?? null);
           return;
         }
         floatNumber(portrait, `${e.type === 'heal' ? '+' : '-'}${e.amount} ${def.emoji}`, 'status', 0, def.color);

@@ -33,11 +33,15 @@ import {
   type EventOutcomePayload,
   type LogEntry,
   type ServerToClientEvents,
+  COMBO_LIST,
+  STATUS_DEFS,
+  readCombos,
 } from '@tbd/shared';
 import { RoomManager } from './roomManager.js';
 import { editorSnapshot } from './worldMap.js';
 import { gainList } from './crafting.js';
 import { loadSchedule } from './gmSchedule.js';
+import { loadCombos, tryCombos } from './combos.js';
 import type { DmEvent } from './aiDm.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -85,11 +89,27 @@ app.get('/editor', editorAuth, (_req, res) => {
   res.sendFile(EDITOR_FILE);
 });
 // Phase 27: the list and the drawings of the decorations (and, Phase 30, the ground) are the same files the game uses
-for (const file of ['decor.js', 'decorDraw.js', 'groundBlend.js', 'palettes.js']) {
+for (const file of ['decor.js', 'decorDraw.js', 'groundBlend.js', 'palettes.js', 'comboRules.js']) {
   app.get(`/editor/${file}`, editorAuth, (_req, res) => {
     res.sendFile(path.resolve(__dirname, '../../shared/dist', file));
   });
 }
+// Phase 49: on your own PC the combos can be tried without saving them on GitHub. Render only takes what is on GitHub
+const CAN_TRY = !process.env.RENDER;
+app.post('/editor/api/combos', editorAuth, (req, res) => {
+  if (!CAN_TRY) {
+    res.status(403).json({ issues: ['Aquí solo se guardan en GitHub.'] });
+    return;
+  }
+  const { combos, issues } = readCombos((req.body as { combos?: unknown })?.combos);
+  if (issues.length > 0) {
+    res.status(400).json({ issues });
+    return;
+  }
+  tryCombos(combos);
+  io.emit('combos', COMBO_LIST);
+  res.json({ ok: true });
+});
 app.get('/editor/api/maps', editorAuth, (_req, res) => {
   // Phase 19: the timed events the server is using now, for the "Eventos programados" tab
   res.json({
@@ -99,6 +119,10 @@ app.get('/editor/api/maps', editorAuth, (_req, res) => {
     scenes: SCENE_ART,
     sceneSize: { w: SCENE_WIDTH, h: SCENE_HEIGHT },
     schedule: loadSchedule(),
+    // Phase 49: the "Combos" tab
+    combos: COMBO_LIST,
+    statusNames: STATUS_DEFS,
+    canTry: CAN_TRY,
     scheduleLimits: { invasionMax: GM_INVASION_MAX, elitePctMax: GM_ELITE_PCT_MAX, treasureMax: GM_TREASURE_MAX },
   });
 });
@@ -132,6 +156,7 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(server, {
   perMessageDeflate: { threshold: 4096, serverNoContextTakeover: true, clientNoContextTakeover: true },
 });
 
+loadCombos();
 const roomManager = new RoomManager(DATA_DIR);
 /** Phase 19: sockets that typed the GM password (until they disconnect) and their wrong tries. */
 const gmSockets = new Set<string>();
@@ -337,6 +362,7 @@ async function triggerAndBroadcastEvent(params: {
 }
 
 io.on('connection', (socket) => {
+  socket.emit('combos', COMBO_LIST);
   socket.on('create_room', (payload) => {
     const result = roomManager.createRoom(socket.id, payload.playerName, payload.race);
     if ('error' in result) {

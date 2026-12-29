@@ -1333,7 +1333,7 @@ function readInterior(id: string, data: Record<string, unknown>): RegionConfig {
 
 for (const file of fs.existsSync(MAPS_DIR) ? fs.readdirSync(MAPS_DIR).sort() : []) {
   const id = file.replace(/\.json$/, '');
-  if (id === file || id === 'schedule' || REGIONS[id]) continue;
+  if (id === file || id === 'schedule' || id === 'combos' || REGIONS[id]) continue;
   const data = readMapFile(id);
   if (data?.type !== 'interior') continue;
   try {

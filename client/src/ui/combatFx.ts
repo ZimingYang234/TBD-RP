@@ -3,7 +3,7 @@ import { getSavedQuality } from './quality';
 
 /** Phase 12: combat effects. Numbers live in a fixed layer on document.body so renderCombat() can rebuild freely. */
 
-export type FloatKind = 'hit' | 'crit' | 'miss' | 'heal' | 'gold-loss' | 'gold-gain' | 'status' | 'rule';
+export type FloatKind = 'hit' | 'crit' | 'miss' | 'heal' | 'gold-loss' | 'gold-gain' | 'status' | 'rule' | 'combo';
 
 const LAYER_ID = 'combat-fx-layer';
 
@@ -39,12 +39,14 @@ export function floatNumber(target: Element | null, text: string, kind: FloatKin
   if (color) el.style.color = color;
   el.style.left = `${rect.left + rect.width / 2}px`;
   el.style.top = `${rect.top + Math.min(rect.height / 2, 40) - stack * 26}px`;
-  el.style.animationDuration = `${FX_FLOAT_MS}ms`;
+  // The name of a combo stays longer
+  const ms = kind === 'combo' ? FX_FLOAT_MS * 1.8 : FX_FLOAT_MS;
+  el.style.animationDuration = `${ms}ms`;
   layer().appendChild(el);
   // A long text stays inside the screen
   const half = el.offsetWidth / 2 + 8;
   el.style.left = `${Math.max(half, Math.min(window.innerWidth - half, rect.left + rect.width / 2))}px`;
-  window.setTimeout(() => el.remove(), FX_FLOAT_MS + 100);
+  window.setTimeout(() => el.remove(), ms + 100);
 }
 
 /** Portrait shake + red flash. Skipped on low quality / reduced motion. */
@@ -54,6 +56,12 @@ export function shakePortrait(portrait: Element | null, crit: boolean): void {
   portrait.classList.remove('fx-shake', 'fx-shake-crit');
   void (portrait as HTMLElement).offsetWidth;
   portrait.classList.add(cls);
+}
+
+/** Phase 49: the whole fight shakes for a moment (a combo). */
+export function shakeScreen(el: HTMLElement | null): void {
+  if (!el || fxReduced()) return;
+  el.animate([0, -7, 6, -4, 3, 0].map((x, i) => ({ transform: `translate(${x}px, ${i % 2 ? 3 : -2}px)` })), { duration: 300, easing: 'ease-out' });
 }
 
 /** Phase 21: stars or ice over a portrait that just lost its turn. */
