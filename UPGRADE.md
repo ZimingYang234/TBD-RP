@@ -555,7 +555,7 @@ Tell the players what changed.
 - The pre-fight loadout screen starts with the Q-menu selection. If its timer runs out, it uses exactly the skills equipped in the Q menu (not a random or empty set).
 
 ---
-# ROADMAP 3: LONGER, HARDER, MORE DIFFERENT FIGHTS (Phases 46-53)
+# ROADMAP 3: LONGER, HARDER, MORE DIFFERENT FIGHTS (Phases 46-53, with 48B)
 Goal: Valderroble + Solceniza take a new player **3-4 h** (now a speedrun is ~1 h). Levelling speed stays as it is: fights get longer and maps get more required steps. Do the phases in order. After each one: build, run the checks it names, push to `gran-actualizacion`, add its lines to `client/public/updates/v2.0.json`.
 
 **Tuning tool (do it first, in Phase 46):** `server/scripts/sim.ts` (`npm run sim`). For a world, a level and 1-4 players it builds a typical player (rare weapon and armour of that level, average talents, Defensa) and prints, for every enemy, captain, hunt and boss: HP, hit, heavy hit, and **the average number of rounds to win** with a simple AI (Atacar + best skill when ready, potion under 35%). Every phase that changes numbers prints this table in its commit message.
@@ -612,7 +612,7 @@ The Grimorio shows each enemy's profile as 3 small bars (Vida, Daño, Defensa).
 - **Max 100. Every fight starts at 50.** **Atacar gives +25.** Nothing else gives mana unless a skill, combo or item says so.
 - Costs: **Común 25, Raro 35, Épico 45, Legendario 60**. Class special 40, race skill 30, old tree skills (Golpe Seguro, Escudo de Grupo, Descarga Certera) 30, scrolls by their rarity.
 - Skills that cut cooldowns (Tiempo Robado, Gran Función, Runa Ancestral) give the group **+15 mana per turn they used to cut** instead.
-- UI: a blue mana bar under the HP bar in the party frames and in the fight; each skill button shows its cost and greys out when you can't pay; Atacar shows "+25 💧". The pre-fight loadout and the Q menu show costs instead of cooldowns.
+- UI: a blue mana bar under the HP bar in the party frames and in the fight; each skill button shows its cost and greys out when you can't pay; Atacar shows "+25 💧". The pre-fight loadout and the Q menu show costs instead of cooldowns (Phase 48B replaces both screens: keep this change small).
 - PvP uses mana the same way.
 - Help screen (H) and a first-time tip at level 5: "Desde ahora tus habilidades gastan Maná. Atacar lo recarga."
 - **Check:** a level 5 Pícaro can't use Sentencia on turn 1 (50 < 60), can after one Atacar.
@@ -621,7 +621,7 @@ The Grimorio shows each enemy's profile as 3 small bars (Vida, Daño, Defensa).
 **Rows (players and enemies).**
 - **Front (Delante):** +15% damage dealt, +15% damage taken, enemies aim at the front row 2 times out of 3 when there is someone in it.
 - **Back (Detrás):** melee hits from the back row do −15%; it takes −25%. Spells and ranged skills (`ranged`, Mago and Invocador skills, scrolls marked ranged) do full damage from the back.
-- Players choose their row in the **Q menu** (saved, default: Guerrero and Enano front, Mago and Elfo back, Pícaro front). Shown in the fight: two lines of portraits.
+- Each player has a saved row (`row: 'front' | 'back'`). Default: Mago and Elfo back, everyone else front; if class and race disagree, the class decides for Guerrero (front) and Mago (back), the race for Pícaro. It can't change during a fight. Players choose it in the **Combate menu of Phase 48B**: do 48B right after this phase, and don't build a row picker in the Q menu. Shown in the fight: two lines of portraits.
 - Enemies get their row from their role (below). The fight screen draws enemies in two lines too.
 
 **Enemy roles that act** (new field `act` on the template):
@@ -632,6 +632,38 @@ The Grimorio shows each enemy's profile as 3 small bars (Vida, Daño, Defensa).
 - The rest: front row, no special act.
 - Their tells and statuses stay. The Grimorio and the tap-on-enemy card show the role with an icon and one line.
 
+## PHASE 48B: COMBATE MENU (skills, row, builds) — do it right after Phase 48
+Why: choosing skills is a small corner of the Q menu plus a rushed 10 s list before every fight. There is not enough time to read, skills are hard to compare, it is hidden, and it is not clear what is equipped. One calm menu replaces both.
+
+**1. The pre-fight screen goes away.** Remove `renderPrepHtml`, `combat.prep`, `LOADOUT_MS` and their timers, server and client. Every fight (normal, boss, PvP) starts at once with the saved skills and row. The prep screen also preloaded the fight's pictures: do that when the fight starts, without holding the first turn.
+- PvP uses the same skills. The race skill is not allowed in duels: its slot stays empty there and the menu says so in small text under that skill.
+
+**2. Opening it.** Key **C** ("Combate"), full screen, closes with C or Esc. The "Habilidades de combate" section of the Q menu becomes one button, "Combate (C)", which is also how phones open it. Add C to the help screen (H). During a fight it can't be opened.
+
+**3. Layout** (one screen on a Chromebook, 1366×768; on a phone the blocks stack and only the skill list scrolls):
+- **Top: "Llevas"** — 4 big slots with picture, name, cost and rarity colour, always visible. Empty slots say "Hueco libre". Next to them, the 2 build tabs.
+- **Left: all learned skills** as cards in a grid: picture, name, one line of what it does with the real numbers of its rank, cost, target (1 enemigo, todos, tú, grupo) and a "a distancia" mark when it is ranged. Equipped cards have a thick border and "✓ Equipada".
+- **Right: the battlefield** (point 5).
+
+**4. Equipping.** Tap a skill: it goes to the first free slot. Tap an equipped skill (card or slot): it comes out. Dragging a card to a slot, or a slot onto another, also works. With 4 equipped, tapping a fifth makes the slots shake with "Quita una primero o arrástrala a un hueco". At least 1 skill stays equipped. Everything saves by itself; no "Listo" button.
+- **Filters** above the list: Todas, Daño, Curar, Escudo, Estados. A skill can be in several (Meteorito: Daño and Estados). Work it out from the skill's data, not from a list by hand.
+- A newly learned skill still fills a free slot by itself; with no free slot, the card shows "NUEVA" until the menu is opened once.
+
+**5. Row: a small battlefield.** The enemy side at the top (grey shapes), below it two lines, **Delante** and **Detrás**, with the whole group's portraits where they really stand. Tap a line to move your own portrait there (it walks to it). Each line shows its rule in one line: "Haces +15% y recibes +15%. Te atacan más." / "Recibes −25%. Tus golpes de cerca hacen −15%."
+- Next to each skill card, a small note only when the row changes it: "−15% desde atrás" on melee skills while you are in the back.
+
+**6. The group.** Tap a friend's portrait on the battlefield: a card with their 4 skills (tap one to read it), class and level. It updates live when they change something. View only.
+
+**7. Two saved builds.** Tabs "1" and "2", which the player can rename (12 characters). Each keeps 4 skills **and** the row. Changing tab equips it at once. Build 1 starts with what the player has today; build 2 starts as a copy. Saved in the player's save and in the exported code; old saves and codes load into build 1. After a respec, skills no longer learned leave both builds.
+
+**8. Combos and chains** (the data comes in Phase 49; leave the place ready): see Phase 49.
+
+**9. First time.** The first time a player has more than 4 skills, a tip: "Pulsa C para elegir tus habilidades y tu sitio en el combate."
+
+**Changelog:** in `client/public/updates/v2.0.json`, replace the line about choosing skills in the Q menu with one about the Combate menu.
+
+**Check:** a fight starts with no waiting screen; skills and row survive leaving and coming back; both builds survive export and import; an old save loads; a friend sees the change live; server refuses skill, row and build changes during a fight; PvP with the race skill equipped works; everything fits at 1366×768 and works by touch at 390×844.
+
 ## PHASE 49: STATUS COMBOS AND SKILL CHAINS
 **Status combos** — when a hit puts the second status on an enemy (or player) that already has the first:
 - **💨 Vapor** = Quemadura + (Helado or Congelado): removes both, deals 15% of its max HP (bosses 5%) and Lento 2 turns.
@@ -639,7 +671,7 @@ The Grimorio shows each enemy's profile as 3 small bars (Vida, Daño, Defensa).
 - **🎯 Expuesto** = Débil + Lento: keeps both and adds Expuesto (takes +25% from everything, 2 turns).
 - Big floating name in the combo's colour + a short screen shake. Grimorio has a Combos page. Each first discovery gives a Grimorio entry.
 
-**Skill chains** — the same player uses skill A and then skill B on their next turn: B gets the bonus. Shown as a glowing chain icon on B's button when A was your last action. Data table `SKILL_CHAINS` (the owner will edit these; start with them):
+**Skill chains** — the same player uses skill A and then skill B on their next turn: B gets the bonus. Shown as a glowing chain icon on B's button when A was your last action. **In the Combate menu (48B):** two equipped skills that chain are joined by a glowing 🔗 line between their slots, with the bonus written under it; when you touch or hover a skill, the ones that chain with it light up; skills that help make a status combo (yours or with a friend's equipped skills) show the combo's icon, tap for one line. Data table `SKILL_CHAINS` (the owner will edit these; start with them):
 
 | Subclase | A → B | Bonus de B |
 |---|---|---|

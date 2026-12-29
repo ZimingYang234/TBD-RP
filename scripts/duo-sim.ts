@@ -114,7 +114,6 @@ function fight(level: number, sub: SubclassId, must: TreeSkill | null, mode: Mod
   manager.startCombatForRoom(room.code, undefined, undefined, boss);
   const combat = room.combat;
   if (!combat) throw new Error('no fight');
-  combat.prep = null;
   // The skill under test always goes in, the rest is random
   for (const p of room.players) {
     const known = Object.keys(p.talents ?? {}).map((id) => `tree:${id}`);

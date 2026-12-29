@@ -39,7 +39,6 @@ function fight(subs: SubclassId[], enemies: string[], rows: Array<CombatRow | un
   });
   manager.startCombatForRoom(room.code, undefined, undefined, false, false, { enemies });
   const combat = room.combat!;
-  combat.prep = null;
   combat.goal = undefined;
   combat.region = null;
   for (const e of combat.enemies) {

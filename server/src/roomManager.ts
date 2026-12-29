@@ -11,6 +11,8 @@ import {
   isRangedAction,
   playerRow,
   enemyRow,
+  type BuildIndex,
+  type CombatBuild,
   type CombatRow,
   monsterKeyRegion,
   ATK_PER_LEVEL,
@@ -353,7 +355,8 @@ import {
   manaOf,
   missingMana,
   usesMana,
-  LOADOUT_MS,
+  BUILD_NAME_MAX,
+  buildsOf,
   SCROLL_DROP,
   SCROLL_RARITY_WEIGHTS,
   SCROLL_SKILLS,
@@ -816,7 +819,6 @@ const SKILL_NODE_STATS: Partial<Record<SkillNodeId, { atk?: number; def?: number
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const BOSS_AREA_TOKEN = '__area__';
-const PREP_ERROR = 'El grupo está eligiendo habilidades.';
 
 /** Phase 20: a level-up waiting to be sent to its player. */
 export interface LevelUpNotice {
@@ -844,6 +846,21 @@ interface EnemyAttackPlan {
   special?: 'charging' | 'breath' | 'wave';
   /** Phase 33: against the villager of the goal. */
   villager?: boolean;
+}
+
+/** Phase 48B: lists of combat actions and builds from a save. */
+function cleanActions(raw: unknown, max = 100): string[] | undefined {
+  return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string').slice(0, max) : undefined;
+}
+function cleanBuild(raw: unknown): CombatBuild | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const b = raw as Record<string, unknown>;
+  return { loadout: cleanActions(b.loadout, LOADOUT_MAX) ?? [], loadoutKnown: cleanActions(b.loadoutKnown), row: b.row === 'front' || b.row === 'back' ? b.row : undefined };
+}
+function cleanBuildNames(raw: unknown): [string, string] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const name = (x: unknown): string => (typeof x === 'string' ? [...x.replace(/[\p{C}<>]/gu, '').trim()].slice(0, BUILD_NAME_MAX).join('').trim() : '');
+  return [name(raw[0]), name(raw[1])];
 }
 
 export class RoomManager {
@@ -976,8 +993,12 @@ export class RoomManager {
             talents: cleanTalents(p, p.talents),
             scrolls: cleanScrolls(p.scrolls),
             row: p.row === 'front' || p.row === 'back' ? p.row : undefined,
-            loadoutKnown: Array.isArray(p.loadoutKnown) ? p.loadoutKnown.filter((x) => typeof x === 'string') : undefined,
-            loadout: Array.isArray(p.loadout) ? p.loadout.filter((x) => typeof x === 'string').slice(0, LOADOUT_MAX) : [],
+            loadoutKnown: cleanActions(p.loadoutKnown),
+            loadout: cleanActions(p.loadout, LOADOUT_MAX) ?? [],
+            build: p.build === 1 ? 1 : 0,
+            otherBuild: cleanBuild(p.otherBuild),
+            buildNames: cleanBuildNames(p.buildNames),
+            skillsSeen: cleanActions(p.skillsSeen),
             luckBonus: typeof p.luckBonus === 'number' && Number.isFinite(p.luckBonus) ? Math.max(0, p.luckBonus) : 0,
             inventory: cleanInv,
             shopUpgrades: upgrades,
@@ -1018,7 +1039,6 @@ export class RoomManager {
           room.combat.luckStreakByPlayer = room.combat.luckStreakByPlayer ?? {};
           room.combat.bossQueue = [];
           room.combat.duoRequest = null;
-          room.combat.prep = null;
           statuses.cleanSaved(room.combat);
         }
 
@@ -1608,7 +1628,7 @@ export class RoomManager {
     roles.refreshHealTexts(combat);
     const reductions: Record<string, DamageReductionInfo> = {};
     for (const p of room.players) reductions[p.id] = this.reductionInfo(room, p);
-    return { ...combat, guide: guide.buildGuide(combat, room.players), reductions, prep: this.publicPrep(combat) };
+    return { ...combat, guide: guide.buildGuide(combat, room.players), reductions };
   }
 
   /** Same factors as resolveIncomingDamage, before the hit (item effects that trigger on the hit are not included). */
@@ -3598,7 +3618,7 @@ export class RoomManager {
     this.announceTells(room);
     this.refreshAllAlerts(room);
     room.phase = 'combat';
-    this.startPrep(room);
+    this.bringSkills(room);
     this.scheduleSave();
     return room;
   }
@@ -3687,14 +3707,14 @@ export class RoomManager {
     room.combat.resists = traits.resistsOf(room.players);
     this.startHot(room, room.combat);
     room.phase = 'combat';
-    this.startPrep(room);
+    this.bringSkills(room);
     this.scheduleSave();
     return { room };
   }
 
   public isEnemyTurnActive(roomCode: string): boolean {
     const room = this.rooms.get(roomCode);
-    if (!room || room.phase !== 'combat' || !room.combat || room.combat.prep) return false;
+    if (!room || room.phase !== 'combat' || !room.combat) return false;
     const entry = room.combat.turnOrder[room.combat.turnIndex];
     return entry?.kind === 'enemy';
   }
@@ -3950,7 +3970,6 @@ export class RoomManager {
     if (!room || room.phase !== 'combat' || !room.combat) {
       return { error: 'No hay un combate activo.' };
     }
-    if (room.combat.prep) return { error: PREP_ERROR };
     if (room.combat.duoRequest) {
       return { error: 'Esperando la respuesta al Dúo.' };
     }
@@ -5207,7 +5226,6 @@ export class RoomManager {
     const room = this.rooms.get(binding.roomCode);
     const combat = room?.combat;
     if (!room || room.phase !== 'combat' || !combat) return { error: 'No hay un combate activo.' };
-    if (combat.prep) return { error: PREP_ERROR };
     if (combat.mode !== 'pve') return { error: 'El Dúo solo existe en combates cooperativos.' };
     if (this.actingPlayerId(combat) !== binding.playerId) return { error: 'Aún no es tu turno.' };
     if (combat.duoRequest) return { error: 'Ya hay una invitación de Dúo pendiente.' };
@@ -5353,7 +5371,6 @@ export class RoomManager {
     const room = this.rooms.get(binding.roomCode);
     const combat = room?.combat;
     if (!room || room.phase !== 'combat' || !combat) return { error: 'No hay un combate activo.' };
-    if (combat.prep) return { error: PREP_ERROR };
     if (combat.mode !== 'pve' || room.players.length < SUPPORT_MIN_PLAYERS) {
       return { error: 'Apoyo solo existe en combates de 3 o más jugadores.' };
     }
@@ -5479,7 +5496,6 @@ export class RoomManager {
       return { error: 'No hay un combate activo.' };
     }
 
-    if (room.combat.prep) return { error: PREP_ERROR };
     if (room.hostId !== binding.playerId) {
       return { error: 'Solo el líder del grupo puede saltar un turno.' };
     }
@@ -9117,7 +9133,7 @@ export class RoomManager {
     return { room: bound.room };
   }
 
-  /** Phase 48: Delante or Detrás, from the Q menu. A fight keeps the rows it started with. */
+  /** Phase 48: Delante or Detrás, from the Combate menu. A fight keeps the rows it started with. */
   public setRow(socketId: string, row: CombatRow): { room: InternalRoom } | { error: string } {
     const bound = this.playerOf(socketId);
     if ('error' in bound) return bound;
@@ -9153,6 +9169,7 @@ export class RoomManager {
     if ((player.gold ?? 0) < cost) return { error: `Reiniciar los talentos cuesta ${cost} monedas.` };
     player.gold = (player.gold ?? 0) - cost;
     player.talents = {};
+    this.forgetSkills(player);
     this.scheduleSave();
     return { room };
   }
@@ -9174,61 +9191,71 @@ export class RoomManager {
     return { ...drop, learned: true };
   }
 
-  /** A fight starts: who has more than 4 skills chooses; the rest bring everything they know. */
-  private startPrep(room: InternalRoom): void {
+  /** A fight starts: everybody brings the skills equipped in the Combate menu. */
+  private bringSkills(room: InternalRoom): void {
     const combat = room.combat;
     if (!combat) return;
-    const pvp = combat.mode === 'pvp';
-    combat.loadouts = {};
-    const readyIds: string[] = [];
-    for (const p of room.players) {
-      combat.loadouts[p.id] = defaultLoadout(p, pvp);
-      if (!p.connected || learnedActions(p, pvp).length <= LOADOUT_MAX) readyIds.push(p.id);
-    }
-    combat.prep = readyIds.length < room.players.length ? { expiresAt: Date.now() + LOADOUT_MS, readyIds } : null;
-  }
-
-  private publicPrep(combat: CombatState): CombatState['prep'] {
-    return combat.prep ? { ...combat.prep, leftMs: Math.max(0, combat.prep.expiresAt - Date.now()) } : null;
-  }
-
-  /** ms until the choice ends by itself, or null when nobody is choosing. */
-  public prepLeft(roomCode: string): { combatId: string; ms: number } | null {
-    const combat = this.rooms.get(roomCode)?.combat;
-    return combat?.prep ? { combatId: combat.id, ms: Math.max(0, combat.prep.expiresAt - Date.now()) } : null;
+    combat.loadouts = Object.fromEntries(room.players.map((p) => [p.id, defaultLoadout(p, combat.mode === 'pvp')]));
   }
 
   public setLoadout(socketId: string, skills: string[]): { room: InternalRoom } | { error: string } {
     const bound = this.playerOf(socketId);
     if ('error' in bound) return bound;
     const { room, player } = bound;
-    const combat = room.combat;
-    if (room.phase === 'combat' && (!combat?.prep || combat.prep.readyIds.includes(player.id))) return { error: 'Ya no se pueden cambiar las habilidades.' };
-    const pvp = combat?.mode === 'pvp';
-    const known = learnedActions(player, pvp);
+    if (room.phase === 'combat') return { error: 'Las habilidades se cambian fuera de combate.' };
+    const known = learnedActions(player);
     const picked = [...new Set(skills)].filter((a) => known.includes(a)).slice(0, LOADOUT_MAX);
-    if (picked.length === 0) return { error: 'Elige al menos una habilidad.' };
-    // A duel does not have every skill: what is chosen for it is only for it
-    if (!pvp) {
-      player.loadout = picked;
-      player.loadoutKnown = known;
-    }
+    if (picked.length === 0) return { error: 'Lleva al menos una habilidad.' };
+    player.loadout = picked;
+    player.loadoutKnown = known;
     this.scheduleSave();
-    if (!combat?.prep) return { room };
-    combat.loadouts = { ...(combat.loadouts ?? {}), [player.id]: picked };
-    combat.prep.readyIds = [...combat.prep.readyIds, player.id];
-    const ready = combat.prep.readyIds;
-    if (room.players.every((p) => ready.includes(p.id) || !p.connected)) combat.prep = null;
     return { room };
   }
 
-  /** Time is up: whoever did not press Listo plays with exactly the skills equipped in the Q menu. */
-  public endPrep(roomCode: string, combatId: string): InternalRoom | null {
-    const room = this.rooms.get(roomCode);
-    if (!room?.combat?.prep || room.combat.id !== combatId) return null;
-    room.combat.prep = null;
+  /** Phase 48B: puts on the skills and the row of the other build. */
+  public setBuild(socketId: string, build: BuildIndex): { room: InternalRoom } | { error: string } {
+    const bound = this.playerOf(socketId);
+    if ('error' in bound) return bound;
+    const { room, player } = bound;
+    if (room.phase === 'combat') return { error: 'Tus equipos de habilidades se cambian fuera de combate.' };
+    if ((player.build ?? 0) === build) return { room };
+    const builds = buildsOf(player);
+    player.otherBuild = builds[build === 0 ? 1 : 0];
+    Object.assign(player, { row: undefined, loadoutKnown: undefined }, builds[build], { build });
     this.scheduleSave();
-    return room;
+    return { room };
+  }
+
+  public renameBuild(socketId: string, build: BuildIndex, name: string): { room: InternalRoom } | { error: string } {
+    const bound = this.playerOf(socketId);
+    if ('error' in bound) return bound;
+    if (bound.room.phase === 'combat') return { error: 'El nombre se cambia fuera de combate.' };
+    const names: [string, string] = [...(bound.player.buildNames ?? ['', ''])];
+    names[build] = name;
+    bound.player.buildNames = cleanBuildNames(names);
+    this.scheduleSave();
+    return { room: bound.room };
+  }
+
+  /** Phase 48B: the Combate menu was opened, so no skill is new any more. */
+  public skillsSeen(socketId: string): { room: InternalRoom } | { error: string } {
+    const bound = this.playerOf(socketId);
+    if ('error' in bound) return bound;
+    bound.player.skillsSeen = learnedActions(bound.player);
+    this.scheduleSave();
+    return { room: bound.room };
+  }
+
+  /** Phase 48B: skills no longer learned leave both builds (and are new if they come back). */
+  private forgetSkills(player: PlayerState): void {
+    const known = learnedActions(player);
+    const keep = (list: string[]): string[] => list.filter((a) => known.includes(a));
+    for (const b of [player, player.otherBuild]) {
+      if (!b) continue;
+      b.loadout = keep(b.loadout ?? []);
+      if (b.loadoutKnown) b.loadoutKnown = keep(b.loadoutKnown);
+    }
+    if (player.skillsSeen) player.skillsSeen = keep(player.skillsSeen);
   }
 
   public unlockSkill(
@@ -9384,6 +9411,10 @@ export class RoomManager {
       ld: player.loadout ?? [],
       ...(player.loadoutKnown ? { ldk: player.loadoutKnown } : {}),
       ...(player.row ? { rw: player.row } : {}),
+      ...(player.build ? { bd: player.build } : {}),
+      ...(player.otherBuild ? { ob: player.otherBuild } : {}),
+      ...(player.buildNames ? { bn: player.buildNames } : {}),
+      ...(player.skillsSeen ? { sks: player.skillsSeen } : {}),
       ti: player.title ?? '',
       lk: roundLuck((player.luckBonus ?? 0) - (boost?.luck ?? 0)),
       cb: player.critBonus ?? 0,
@@ -9483,11 +9514,14 @@ export class RoomManager {
       // Phase 22: talents, scrolls and last loadout (older codes: none learned, all points free)
       player.talents = cleanTalents(player, parsed.tl);
       player.scrolls = cleanScrolls(parsed.scr);
-      player.loadout = Array.isArray(parsed.ld)
-        ? (parsed.ld as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, LOADOUT_MAX)
-        : [];
-      player.loadoutKnown = Array.isArray(parsed.ldk) ? (parsed.ldk as unknown[]).filter((x): x is string => typeof x === 'string') : undefined;
+      player.loadout = cleanActions(parsed.ld, LOADOUT_MAX) ?? [];
+      player.loadoutKnown = cleanActions(parsed.ldk);
       player.row = parsed.rw === 'front' || parsed.rw === 'back' ? parsed.rw : undefined;
+      // Phase 48B: the 2 builds (older codes: what they had is build 1)
+      player.build = parsed.bd === 1 ? 1 : 0;
+      player.otherBuild = cleanBuild(parsed.ob);
+      player.buildNames = cleanBuildNames(parsed.bn);
+      player.skillsSeen = cleanActions(parsed.sks);
       // Phase 40: the title chosen (old codes: the newest one)
       player.title = this.cleanTitle(player.level, parsed.ti);
       player.luckBonus = Math.max(0, Number(parsed.lk) || 0);
@@ -9556,6 +9590,7 @@ export class RoomManager {
       delete player.rebalanceNotice;
       this.rebalanceOldSave(player);
       this.giveMissingTraits(player);
+      this.forgetSkills(player);
 
       this.scheduleSave();
       return {
@@ -9600,6 +9635,10 @@ export class RoomManager {
     player.loadout = [];
     player.loadoutKnown = undefined;
     player.row = undefined;
+    player.build = 0;
+    player.otherBuild = undefined;
+    player.buildNames = undefined;
+    player.skillsSeen = undefined;
     player.luckBonus = race === 'Elf' ? ELF_LUCK_BONUS : 0;
     player.inventory = {};
     player.shopUpgrades = {};

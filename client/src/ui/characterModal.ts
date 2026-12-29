@@ -6,7 +6,6 @@ import {
   FORGE_MAX_LEVEL,
   FORGE_WEAPON_DMG_PER_LEVEL,
   ITEMS_BY_ID,
-  LOADOUT_MAX,
   MILESTONE_STEP,
   PLAYER_TITLES,
   RACES,
@@ -16,18 +15,10 @@ import {
   critPct,
   curseLiftCost,
   damageReduction,
-  defaultLoadout,
-  playerRow,
-  ROW_INFO,
-  type CombatRow,
-  learnedActions,
-  skillActionArt,
   heatDefense,
   hitBase,
   hitRange,
   itemStats,
-  rechargeText,
-  skillActionInfo,
   talentPointsLeft,
   titleOf,
   titlesFor,
@@ -42,16 +33,12 @@ import { elementHtml } from './itemMods';
 import { SLOT_LABELS, decimal, equippedIn, escapeHtml, setProgress, slotIcon } from './itemText';
 import { STAT_INFO, barHtml, starsHtml, statBarsHtml } from './statBars';
 
-export type MenuAction = 'quests' | 'bag' | 'skills' | 'talents';
+export type MenuAction = 'quests' | 'bag' | 'skills' | 'talents' | 'combat';
 
 export interface CharacterModalCallbacks {
   onAction: (action: MenuAction) => void;
   onEquip: (itemId: string, confirmCursed: boolean) => void;
   onUnequip: (slot: EquipSlot) => void;
-  /** Phase 45: the skills for the fights, in order. */
-  onLoadout: (skills: string[]) => void;
-  /** Phase 48: Delante or Detrás. */
-  onRow: (row: CombatRow) => void;
   onTitle: (title: string) => void;
   onRedeem: (code: string) => void;
   /** The window was just built: fill in the buttons. */
@@ -71,8 +58,6 @@ export class CharacterModal {
   /** Maldita waiting for the second click. */
   private confirming: string | null = null;
   private html = '';
-  /** Slot of the loadout being changed. */
-  private skillSlot: number | null = null;
 
   constructor(private readonly cb: CharacterModalCallbacks) {}
 
@@ -88,7 +73,6 @@ export class CharacterModal {
   public show(room: PublicRoomState, myPlayerId: string | null): void {
     if (this.el) return;
     this.slot = null;
-    this.skillSlot = null;
     this.confirming = null;
     this.html = '';
     const el = document.createElement('div');
@@ -105,6 +89,7 @@ export class CharacterModal {
           <button type="button" id="hud-bag-btn" class="btn btn-secondary" data-act="bag">Mochila</button>
           <button type="button" id="hud-skills-btn" class="btn btn-special-outline" data-act="skills">Habilidades</button>
           <button type="button" id="hud-talents-btn" class="btn btn-special-outline" data-act="talents">Talentos</button>
+          <button type="button" id="hud-combat-btn" class="btn btn-special-outline" data-act="combat" title="Combate (C)">⚔️ Combate (C)</button>
         </div>
         <div id="cm-main" class="cm-main"></div>
         <section class="cm-box cm-code">
@@ -256,15 +241,6 @@ export class CharacterModal {
   private sideHtml(me: PublicPlayerState): string {
     const level = me.level ?? 1;
     const points = treeOf(me.subclass).length > 0 ? talentPointsLeft(me) : 0;
-    const loadout = defaultLoadout(me);
-    const skills = Array.from({ length: LOADOUT_MAX }, (_, i) => {
-      const action = loadout[i];
-      const on = this.skillSlot === i;
-      const slot = `data-skill-slot="${i}" aria-expanded="${on}"`;
-      if (!action) return `<button type="button" class="cm-skill empty${on ? ' active' : ''}" ${slot}><span>+ Elegir</span></button>`;
-      const info = skillActionInfo(action, me);
-      return `<button type="button" class="cm-skill${on ? ' active' : ''}" ${slot} style="--rar:${info.rarity ? RARITY_COLORS[info.rarity] : 'var(--border)'}" title="${escapeHtml(`${info.text.replace(/\.$/, '')} · ${rechargeText(info)}`)}"><span class="cm-skill-pic">${this.skillPic(action, me)}</span><span>${escapeHtml(info.name)}</span></button>`;
-    }).join('');
     const found = new Set(me.discovered ?? []);
     const have = COLLECTION_ITEM_IDS.filter((id) => found.has(id)).length;
     const next = COLLECTION_REWARDS[me.collectionClaimed ?? 0];
@@ -273,16 +249,6 @@ export class CharacterModal {
     return `
       <h3>Talentos</h3>
       <button type="button" class="btn btn-special-outline cm-wide" data-act="talents">Abrir el árbol${points > 0 ? ` · ${points} ${points === 1 ? 'punto' : 'puntos'}` : ''}</button>
-      <h3>Habilidades de combate</h3>
-      <div class="cm-skills">${skills}</div>
-      ${this.skillSlot === null ? '<p class="cm-note">Toca un hueco para cambiar la habilidad. Cada pelea empieza con estas.</p>' : this.skillPickerHtml(me, loadout, this.skillSlot)}
-      <h3>Fila en combate</h3>
-      <div class="cm-rows">${(Object.keys(ROW_INFO) as CombatRow[])
-        .map((r) => {
-          const on = playerRow(me) === r;
-          return `<button type="button" class="cm-row${on ? ' active' : ''}" data-row="${r}" aria-pressed="${on}"><strong>${ROW_INFO[r].icon} ${ROW_INFO[r].name}</strong><span>${ROW_INFO[r].desc}</span></button>`;
-        })
-        .join('')}</div>
       <h3>Colección <small>${have}/${COLLECTION_ITEM_IDS.length}</small></h3>
       <div class="gb-bar"><span style="width:${(have / COLLECTION_ITEM_IDS.length) * 100}%"></span></div>
       <p class="cm-note">${next ? `Próximo premio al ${next.pct}%: ${next.gold} monedas.` : '¡Todos los premios conseguidos!'}</p>
@@ -291,46 +257,6 @@ export class CharacterModal {
         .map((t) => `<button type="button" class="cm-title${t === now ? ' active' : ''}" data-title="${escapeHtml(t)}" aria-pressed="${t === now}">${escapeHtml(t)}</button>`)
         .join('')}</div>
       ${titles.length < PLAYER_TITLES.length ? `<p class="cm-note">Próximo título: nivel ${(titles.length + 1) * MILESTONE_STEP}.</p>` : ''}`;
-  }
-
-  private skillPic(action: string, me: PublicPlayerState): string {
-    return artHtml(skillActionArt(action, me), skillActionInfo(action, me).icon, 'art-node');
-  }
-
-  /** Phase 45: every learned skill, for one slot. One that is in another slot changes places. */
-  private skillPickerHtml(me: PublicPlayerState, loadout: string[], slot: number): string {
-    const now = loadout[slot];
-    const cards = learnedActions(me).map((action) => {
-      const info = skillActionInfo(action, me);
-      const at = loadout.indexOf(action);
-      const btn = action === now
-        ? `<button type="button" class="btn btn-secondary btn-sm" data-skill="" ${loadout.length > 1 ? '' : 'disabled title="Lleva al menos una habilidad."'}>Quitar</button>`
-        : `<button type="button" class="btn btn-sm" data-skill="${escapeHtml(action)}">${at >= 0 && now ? 'Cambiar' : at >= 0 ? 'Mover' : 'Elegir'}</button>`;
-      return `<div class="cm-option${action === now ? ' worn' : ''}" style="--rar:${info.rarity ? RARITY_COLORS[info.rarity] : 'var(--text)'}">
-        <span class="cm-skill-pic">${this.skillPic(action, me)}</span>
-        <div class="cm-option-text"><strong>${escapeHtml(info.name)}</strong>${at >= 0 && action !== now ? ' <small>(ya elegida)</small>' : ''}<div>${escapeHtml(info.text.replace(/\.$/, ''))} · ${rechargeText(info)}</div></div>
-        ${btn}
-      </div>`;
-    });
-    return `<div class="cm-picker cm-skill-picker">${cards.join('') || '<p class="cm-note">Todavía no has aprendido ninguna habilidad.</p>'}</div>`;
-  }
-
-  private pickSkill(me: PublicPlayerState, action: string): void {
-    const slot = this.skillSlot;
-    if (slot === null) return;
-    const list = defaultLoadout(me);
-    if (!action) list.splice(slot, 1);
-    else {
-      const at = list.indexOf(action);
-      const old = list[slot];
-      if (at >= 0 && old) list[at] = old;
-      else if (at >= 0) list.splice(at, 1);
-      if (old) list[slot] = action;
-      else list.push(action);
-    }
-    this.skillSlot = null;
-    this.cb.onLoadout(list);
-    this.redraw();
   }
 
   // ---------------------------------------------------------------- actions
@@ -354,15 +280,6 @@ export class CharacterModal {
     if (!btn || btn.disabled) return;
     const d = btn.dataset;
     if (d.act) this.cb.onAction(d.act as MenuAction);
-    else if (d.skillSlot) {
-      const slot = Number(d.skillSlot);
-      this.skillSlot = this.skillSlot === slot ? null : slot;
-      this.redraw();
-      this.el?.querySelector<HTMLElement>(`[data-skill-slot="${slot}"]`)?.focus({ preventScroll: true });
-    } else if (d.skill !== undefined) {
-      const me = this.room?.players.find((p) => p.id === this.myId);
-      if (me) this.pickSkill(me, d.skill);
-    } else if (d.row) this.cb.onRow(d.row as CombatRow);
     else if (d.title) this.cb.onTitle(d.title);
     else if (btn.id === 'hud-code-btn') this.redeem();
     else if (d.slot) {

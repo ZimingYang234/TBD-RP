@@ -49,11 +49,7 @@ import {
   trapOfAction,
   ELF_DODGE_BANDS,
   ELF_DODGE_PCT,
-  LOADOUT_MAX,
-  LOADOUT_MS,
-  defaultLoadout,
   isTreeAction,
-  learnedActions,
   needsSlot,
   onceKey,
   rechargeText,
@@ -160,8 +156,6 @@ export interface CombatModalCallbacks {
   /** Phase 15: Elfo triple dodge result (perfect bars, 0-3). */
   onElfDodge: (perfects: number) => void;
   onSkipTurn: () => void;
-  /** Phase 22: skills chosen for this fight. */
-  onLoadout: (skills: string[]) => void;
   onOutcomeClosed: () => void;
   /** Phase 11: "i" button opens the Grimorio on this map or boss. */
   onOpenGuide?: () => void;
@@ -213,12 +207,7 @@ export class CombatModal {
   // Phase 14: battle screen
   private turnBannerKey: string | null = null;
   private logExpanded = false;
-  // Phase 22: skill choice before the fight
-  private prepCombatId: string | null = null;
-  private prepPick: string[] = [];
-  private prepUntil = 0;
-  private prepSent = false;
-  private prepTimer: number | null = null;
+  private preloadedCombatId: string | null = null;
 
   constructor(private readonly callbacks: CombatModalCallbacks) {}
 
@@ -318,12 +307,13 @@ export class CombatModal {
     myPlayerId: string | null
   ): void {
     const overlay = this.ensureOverlay();
+    this.preloadFight(room, combat);
     const isPvp = combat.mode === 'pvp';
     const activeTurn = combat.turnOrder[combat.turnIndex];
     const relay = combat.relay && activeTurn?.id === combat.relay.giverId ? combat.relay : null;
     const actingId = activeTurn?.kind === 'player' ? (relay ? relay.receiverId : activeTurn.id) : null;
     const duoPending = Boolean(combat.duoRequest);
-    const isMyTurn = Boolean(actingId) && actingId === myPlayerId && !duoPending && !combat.prep;
+    const isMyTurn = Boolean(actingId) && actingId === myPlayerId && !duoPending;
     const isHost = room.hostId === myPlayerId;
     const me = room.players.find((p) => p.id === myPlayerId);
     const actingName = relay
@@ -566,9 +556,7 @@ export class CombatModal {
     const feedback = roll ? roll.plain ?? roll.headline ?? roll.summary : '';
     const feedbackCls = roll?.weakBonus ? 'cc-feedback weak' : roll?.actorKind === 'enemy' ? 'cc-feedback enemy' : 'cc-feedback';
 
-    const statusText = combat.prep
-      ? 'Elige tus habilidades'
-      : isMyTurn
+    const statusText = isMyTurn
       ? relay
         ? '¡Relevo! +30% de daño'
         : 'Tu turno'
@@ -609,12 +597,11 @@ export class CombatModal {
           }
         </div>
 
-        ${combat.prep && me ? this.renderPrepHtml(room, combat, me) : this.renderActionsHtml(room, combat, me ?? null, guide, isMyTurn, unlocked, Boolean(relay), logHtml, isHost && activeTurn?.kind === 'player' && !isMyTurn, feedback ? `<div class="bt-feedback-inline ${feedbackCls}">${this.escapeHtml(feedback)}</div>` : '')}
+        ${this.renderActionsHtml(room, combat, me ?? null, guide, isMyTurn, unlocked, Boolean(relay), logHtml, isHost && activeTurn?.kind === 'player' && !isMyTurn, feedback ? `<div class="bt-feedback-inline ${feedbackCls}">${this.escapeHtml(feedback)}</div>` : '')}
       </div>
     `;
 
     this.lastCombatRoom = room;
-    this.bindPrep(overlay, combat);
     this.playHitFx(room, combat);
     this.rule.bind(overlay);
     this.rule.play(combat.id, combat.round, combat.region, (id) => this.unitCard(id), overlay.querySelector('.bt-scene'));
@@ -930,86 +917,16 @@ export class CombatModal {
       </div>`;
   }
 
-  /** Phase 22: before the first turn, up to 4 of the learned skills. The last loadout comes marked. */
-  private renderPrepHtml(room: PublicRoomState, combat: CombatState, me: PublicPlayerState): string {
-    const pvp = combat.mode === 'pvp';
-    if (this.prepCombatId !== combat.id) {
-      this.prepCombatId = combat.id;
-      this.prepPick = combat.loadouts?.[me.id] ?? defaultLoadout(me, pvp);
-      this.prepUntil = Date.now() + (combat.prep?.leftMs ?? LOADOUT_MS);
-      this.prepSent = false;
-      // Phase 25: only what this fight can show
-      preloadArt([
-        ...room.players.map((p) => characterArt(p.playerClass, p.race)),
-        ...combat.enemies.map((e) => enemyArt(e.name)),
-        ...learnedActions(me, pvp).map((act) => skillActionArt(act, me)),
-        ...(Object.keys(STATUS_DEFS) as StatusKind[]).map(statusArt),
-      ]);
-    }
-    const secs = Math.max(0, Math.ceil((this.prepUntil - Date.now()) / 1000));
-    const time = `<span id="bt-prep-time" class="bt-prep-time">${secs} s</span>`;
-    if (this.prepSent || combat.prep?.readyIds.includes(me.id)) {
-      const waiting = room.players.filter((p) => p.connected && p.id !== me.id && !combat.prep?.readyIds.includes(p.id)).map((p) => p.name);
-      return `<div class="bt-menu bt-prep"><div class="bt-prep-head"><strong>¡Listo!</strong>${time}</div>
-        <div class="bt-prep-wait">${waiting.length > 0 ? `Esperando a ${this.escapeHtml(waiting.join(', '))}...` : 'Empieza el combate...'}</div></div>`;
-    }
-    const cards = learnedActions(me, pvp)
-      .map((act) => {
-        const info = skillActionInfo(act, me);
-        const on = this.prepPick.includes(act);
-        return `<button type="button" class="bt-prep-card${on ? ' on' : ''}" data-prep="${act}" aria-pressed="${on}" ${info.rarity ? `style="--rar:${RARITY_COLORS[info.rarity]}"` : ''}>
-          <span class="bt-prep-icon">${artHtml(skillActionArt(act, me), info.icon, 'art-node')}</span>
-          <span class="bt-prep-name">${this.escapeHtml(info.name)}</span>
-          <span class="bt-prep-text">${this.escapeHtml(info.text.replace(/\.$/, ''))} · ${rechargeText(info)}</span>
-        </button>`;
-      })
-      .join('');
-    return `
-      <div class="bt-menu bt-prep">
-        <div class="bt-prep-head">
-          <strong>Elige tus habilidades</strong>
-          <span class="bt-prep-count">${this.prepPick.length}/${LOADOUT_MAX}</span>
-          ${time}
-          <button type="button" id="bt-prep-ready" class="btn" ${this.prepPick.length === 0 ? 'disabled' : ''}>Listo</button>
-        </div>
-        <div class="bt-prep-grid">${cards}</div>
-      </div>`;
-  }
-
-  private bindPrep(root: HTMLElement, combat: CombatState): void {
-    if (!combat.prep) {
-      this.stopPrepTimer();
-      return;
-    }
-    root.querySelectorAll<HTMLButtonElement>('[data-prep]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const act = btn.dataset.prep ?? '';
-        const scroll = root.querySelector('.bt-prep-grid')?.scrollTop ?? 0;
-        if (this.prepPick.includes(act)) this.prepPick = this.prepPick.filter((a) => a !== act);
-        else if (this.prepPick.length < LOADOUT_MAX) this.prepPick = [...this.prepPick, act];
-        else return;
-        this.rerender();
-        const grid = this.overlayEl?.querySelector('.bt-prep-grid');
-        if (grid) grid.scrollTop = scroll;
-      });
-    });
-    root.querySelector('#bt-prep-ready')?.addEventListener('click', () => {
-      this.prepSent = true;
-      this.callbacks.onLoadout(this.prepPick);
-      this.rerender();
-    });
-    if (this.prepTimer === null) {
-      this.prepTimer = window.setInterval(() => {
-        const el = document.querySelector('#bt-prep-time');
-        if (!el) this.stopPrepTimer();
-        else el.textContent = `${Math.max(0, Math.ceil((this.prepUntil - Date.now()) / 1000))} s`;
-      }, 250);
-    }
-  }
-
-  private stopPrepTimer(): void {
-    if (this.prepTimer !== null) window.clearInterval(this.prepTimer);
-    this.prepTimer = null;
+  /** Phase 25: only what this fight can show. It loads while the first turn is already running. */
+  private preloadFight(room: PublicRoomState, combat: CombatState): void {
+    if (this.preloadedCombatId === combat.id) return;
+    this.preloadedCombatId = combat.id;
+    preloadArt([
+      ...room.players.map((p) => characterArt(p.playerClass, p.race)),
+      ...combat.enemies.map((e) => enemyArt(e.name)),
+      ...room.players.flatMap((p) => (combat.loadouts?.[p.id] ?? []).map((act) => skillActionArt(act, p))),
+      ...(Object.keys(STATUS_DEFS) as StatusKind[]).map(statusArt),
+    ]);
   }
 
   private subMenuHtml(title: string, btns: string): string {

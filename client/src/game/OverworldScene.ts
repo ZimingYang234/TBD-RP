@@ -781,6 +781,17 @@ export class OverworldScene extends Phaser.Scene {
         S: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
         D: this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
       };
+      // Phaser keeps WASD, the arrows and space for itself: while writing in a box they are letters
+      const keyboard = this.input.keyboard;
+      const writing = (e: FocusEvent): boolean => (e.target as HTMLElement).matches?.('input, textarea') ?? false;
+      const onFocus = (e: FocusEvent): void => void (writing(e) && keyboard.disableGlobalCapture());
+      const onBlur = (e: FocusEvent): void => void (writing(e) && keyboard.enableGlobalCapture());
+      document.addEventListener('focusin', onFocus);
+      document.addEventListener('focusout', onBlur);
+      this.events.once(Phaser.Scenes.Events.DESTROY, () => {
+        document.removeEventListener('focusin', onFocus);
+        document.removeEventListener('focusout', onBlur);
+      });
     }
 
     // Only used to bake the ground

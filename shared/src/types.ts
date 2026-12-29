@@ -430,6 +430,23 @@ export interface SkillNodeDef {
   requires?: SkillNodeId;
   description: string;
   combatAction?: 'skill_safe' | 'skill_shield' | 'skill_pierce';
+  facts?: SkillFacts;
+}
+
+export type BuildIndex = 0 | 1;
+/** Phase 48B: what a build keeps. */
+export interface CombatBuild {
+  loadout: string[];
+  loadoutKnown?: string[];
+  row?: CombatRow;
+}
+
+/** Phase 48B: what a skill does, for the filters of the Combate menu. */
+export type SkillKind = 'damage' | 'heal' | 'shield' | 'status';
+/** Phase 48B: the same facts a tree skill has in its data, for the skills that are not from a tree. */
+export interface SkillFacts {
+  target: 'enemy' | 'enemies' | 'self' | 'weakest' | 'party';
+  kinds: SkillKind[];
 }
 
 export interface PlayerState {
@@ -503,12 +520,20 @@ export interface PlayerState {
   talents?: Record<string, number>;
   /** Phase 22: skills learned from scrolls. */
   scrolls?: string[];
-  /** Phase 22: last loadout (combat actions, max 4). */
+  /** Phase 22: skills equipped (combat actions, max 4). */
   loadout?: string[];
   /** Phase 45: skills learned when the loadout was chosen. Only newer ones fill an empty slot by themselves. */
   loadoutKnown?: string[];
-  /** Phase 48: row chosen in the Q menu (none = the one of the race and class). */
+  /** Phase 48: row chosen in the Combate menu (none = the one of the race and class). */
   row?: CombatRow;
+  /** Phase 48B: which of the 2 builds is in use. Its skills and row are `loadout`, `loadoutKnown` and `row`. */
+  build?: BuildIndex;
+  /** Phase 48B: the build that is not in use (none = still a copy of the one in use). */
+  otherBuild?: CombatBuild;
+  /** Phase 48B: names of the 2 builds ('' = its number). */
+  buildNames?: [string, string];
+  /** Phase 48B: skills seen in the Combate menu. The others are new. */
+  skillsSeen?: string[];
   /** Phase 40: title chosen (none = the newest one). */
   title?: string;
   /** Phase 11: collection reward steps already paid (0-4). */
@@ -915,8 +940,6 @@ export interface CombatState {
   log: string[];
   /** Phase 7: previews and advice for the acting player (only in public state). */
   guide?: CombatGuide | null;
-  /** Phase 22: choosing skills before the first turn. leftMs is only in public state. */
-  prep?: { expiresAt: number; readyIds: string[]; leftMs?: number } | null;
   /** Phase 22: skills each player brought to this fight (combat actions). */
   loadouts?: Record<string, string[]>;
   /** Phase 9: short race/subclass lines for the plain feedback of the current action. */
@@ -1387,7 +1410,7 @@ export interface ClientToServerEvents {
   give_item: (payload: { itemId: string; targetPlayerId: string; qty?: number }) => void;
   give_gold: (payload: { targetPlayerId: string; amount: number }) => void;
   unlock_skill: (payload: { skillId: SkillNodeId }) => void;
-  /** Phase 22: one more rank of a talent, respec, and the skills for this fight. */
+  /** Phase 22: one more rank of a talent, respec, and the skills for the fights. */
   learn_talent: (payload: { skillId: string }) => void;
   /** Phase 40: the title shown under the name. */
   set_title: (payload: { title: string }) => void;
@@ -1395,6 +1418,10 @@ export interface ClientToServerEvents {
   set_loadout: (payload: { skills: string[] }) => void;
   /** Phase 48 */
   set_row: (payload: { row: CombatRow }) => void;
+  /** Phase 48B: use the other build, name a build, and the Combate menu was opened (no skill is new any more). */
+  set_build: (payload: { build: BuildIndex }) => void;
+  rename_build: (payload: { build: BuildIndex; name: string }) => void;
+  skills_seen: () => void;
   /** Phase 45: my player saw the whole cutscene. */
   scene_done: () => void;
   choose_subclass: (payload: { subclassId: SubclassId }) => void;

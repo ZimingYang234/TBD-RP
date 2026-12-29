@@ -40,7 +40,6 @@ function fight(subs: SubclassId[], levels: number[], loadout: string[], pvp = fa
     if ('error' in started) throw new Error(started.error);
   } else manager.startCombatForRoom(room.code);
   const combat = room.combat!;
-  combat.prep = null;
   for (const e of combat.enemies) e.hp = e.maxHp = 1e6;
   combat.loadouts = Object.fromEntries(room.players.map((p) => [p.id, loadout]));
   /** Plays this action as if it was this player's turn. Returns the error, or null. */
