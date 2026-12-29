@@ -102,6 +102,8 @@ export const ENEMY_MATERIALS: Record<string, Array<[MaterialId, number]>> = {
   caballero_hueco: [['hierro', 0.4]],
   garrarroja: [['colmillo', 1]],
   muelapiedra: [['hierro', 1]],
+  colacandente: [['aguijon', 1]],
+  yunque: [['nucleo', 1]],
   escorpion_de_ceniza: [['aguijon', 0.3]],
   salamandra_ignea: [['escama', 0.3]],
   diablillo_de_brasa: [['brasa', 0.3]],

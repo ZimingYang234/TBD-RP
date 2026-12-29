@@ -462,6 +462,15 @@ import {
   storyNow,
   COLLECTIBLE_SETS,
   HUNTS,
+  QUEST_RESPAWN_MS,
+  npcIsHere,
+  skippedSteps,
+  survivorOf,
+  SURVIVORS,
+  CAMP_MAP,
+  trappedNpc,
+  type Survivor,
+  type QuestSpawn,
   SIDE_IDS,
   VILLAGER_REQUESTS,
   GOAL_CHANCE,
@@ -634,6 +643,8 @@ export interface InternalRoom {
   bossesBeaten?: string[];
   /** Phase 35: floors whose stairs down are open (map ids). */
   openStairs?: string[];
+  /** Phase 51: floors whose captain or switches are done (the survivor may still be missing). */
+  floorsBeaten?: string[];
   /** Phase 35: switches pressed to open stairs ("map:triggerId"). */
   floorSwitches?: string[];
   /** Phase 42: triggers that lit their braziers ("map:triggerId"). */
@@ -704,6 +715,16 @@ function cleanSide(raw: Partial<SideState>): SideState {
 const HUNT_PATROL = 'hunt:';
 const huntOfPatrol = (patrolId: string): HuntDef | undefined =>
   patrolId.startsWith(HUNT_PATROL) ? HUNTS.find((h) => h.id === patrolId.slice(HUNT_PATROL.length)) : undefined;
+
+/** A villager on the map of a room. Phase 51: `way`, the squares left for a survivor that walks away. */
+type NpcOnMap = NpcSpot & { waitUntil: number; near: boolean; way?: Array<{ x: number; y: number }> };
+/** Squares from every player where a survivor that walks away is no longer drawn. */
+const NPC_OUT_OF_SIGHT = 16;
+
+/** Phase 51: the enemies of a request that is open: "req:<id>:<which>". */
+const REQUEST_PATROL = 'req:';
+const requestOfPatrol = (patrolId: string): VillagerRequest | undefined =>
+  patrolId.startsWith(REQUEST_PATROL) ? VILLAGER_REQUESTS.find((q) => q.id === patrolId.split(':')[1]) : undefined;
 
 interface SocketBinding {
   roomCode: string;
@@ -1081,7 +1102,7 @@ export class RoomManager {
         if (!room.visitedRegions.includes('valderroble')) room.visitedRegions.push('valderroble');
         room.unlockedPortals = Array.isArray(room.unlockedPortals) ? room.unlockedPortals : [];
         room.riskPasses = Array.isArray(room.riskPasses) ? room.riskPasses : [];
-        for (const key of ['openStairs', 'floorSwitches', 'shortcuts', 'litBraziers'] as const) room[key] = cleanIds(room[key]);
+        for (const key of ['openStairs', 'floorsBeaten', 'floorSwitches', 'shortcuts', 'litBraziers'] as const) room[key] = cleanIds(room[key]);
         room.boardTasks = Array.isArray(room.boardTasks) ? room.boardTasks : [];
         room.nodesBackAt = room.nodesBackAt && typeof room.nodesBackAt === 'object' ? room.nodesBackAt : {};
         if (room.blueCreature) room.blueCreature.tier = room.blueCreature.tier ?? 1;
@@ -1260,6 +1281,20 @@ export class RoomManager {
     room.openStairs = [...new Set([...(room.openStairs ?? []), mapId])];
   }
 
+  /** Phase 51: opens the stairs down once the floor is beaten and its survivor is safe. True when they open now. */
+  private tryOpenStairs(room: InternalRoom, mapId: string): boolean {
+    const who = survivorOf(mapId);
+    if (room.openStairs?.includes(mapId) || !room.floorsBeaten?.includes(mapId) || (who && !room.side?.done.includes(who.id))) return false;
+    this.openStairs(room, mapId);
+    this.roomNotices.push({ code: room.code, kind: 'loot', message: 'Escaleras de bajada abiertas' });
+    return true;
+  }
+
+  private beatFloor(room: InternalRoom, mapId: string): boolean {
+    room.floorsBeaten = [...new Set([...(room.floorsBeaten ?? []), mapId])];
+    return this.tryOpenStairs(room, mapId);
+  }
+
   /** A switch of the floor was pressed: what to say, and the stairs when it was the last one. */
   private pressSwitch(room: InternalRoom, mapId: string, triggerId: string): { log: LogEntry[]; bubble?: string } | null {
     const id = `${mapId}:${triggerId}`;
@@ -1267,12 +1302,12 @@ export class RoomManager {
     room.floorSwitches = [...(room.floorSwitches ?? []), id];
     const { pressed, total } = this.floorSwitches(room, mapId);
     if (pressed < total) return { log: [], bubble: `🕹️ Interruptores: ${pressed}/${total}` };
-    this.openStairs(room, mapId);
+    const open = this.beatFloor(room, mapId);
     // Phase 37: some stairs hide a blueprint for everyone
     const plans = room.players.map((p) => ({ playerId: p.id, message: crafting.gainList(crafting.stairsGain(p, mapId)).join(' · ') }));
     return {
-      log: [{ kind: 'loot', message: 'Escaleras de bajada abiertas' }, ...plans.filter((p) => p.message).map((p): LogEntry => ({ kind: 'loot', ...p }))],
-      bubble: `🔓 Interruptores: ${pressed}/${total}`,
+      log: plans.filter((p) => p.message).map((p): LogEntry => ({ kind: 'loot', ...p })),
+      bubble: `${open ? '🔓' : '🕹️'} Interruptores: ${pressed}/${total}${open ? '' : '. Aún falta rescatar a alguien'}`,
     };
   }
 
@@ -1439,6 +1474,7 @@ export class RoomManager {
       keyPieces: [...(room.keyPieces ?? [])],
       secretSpotsFound: [...(room.secretSpotsFound ?? [])],
       openStairs: [...(room.openStairs ?? [])],
+      floorsBeaten: [...(room.floorsBeaten ?? [])],
       shortcuts: [...(room.shortcuts ?? [])],
       floorSwitches: this.floorSwitches(room, room.regionId),
       explored: this.exploreAround(room),
@@ -2258,7 +2294,7 @@ export class RoomManager {
       return null;
     }
     // Phase 28: nobody walks through a villager (it may have moved there a moment ago)
-    if (this.npcSpots(room).some((n) => n.x === nextX && n.y === nextY)) {
+    if (this.npcState(room).some((n) => !n.way && n.x === nextX && n.y === nextY)) {
       return { type: 'npc_blocked', room, player };
     }
 
@@ -3406,7 +3442,7 @@ export class RoomManager {
     isBoss = false,
     isBlueCreature = false,
     /** Phase 18: a trigger fight with fixed enemies (Phase 29: or a patrol, which has no square to rest). */
-    forced?: { enemies: string[]; elite?: boolean; patrol?: boolean; hunt?: HuntDef },
+    forced?: { enemies: string[]; elite?: boolean; patrol?: boolean; hunt?: HuntDef; quest?: boolean },
     /** Phase 19: game master fights (any boss, invasion elite chance). */
     gm?: { bossRegion?: string; bossEventId?: string; eliteChance?: number }
   ): InternalRoom | null {
@@ -3510,7 +3546,7 @@ export class RoomManager {
     }
     const phase4Log: string[] = [];
     // Phase 33: 1 in 6 normal fights of Valderroble has a goal
-    const normalFight = !isBoss && !isBlueCreature && !captainTile && !gm && (!forced || (forced.patrol && !forced.hunt));
+    const normalFight = !isBoss && !isBlueCreature && !captainTile && !gm && (!forced || (forced.patrol && !forced.hunt && !forced.quest));
     const goal = normalFight && Math.random() < GOAL_CHANCE ? this.makeGoal(room.regionId, enemies) : null;
     if (goal?.kind === 'survive') {
       for (const e of enemies) e.hp = e.maxHp = Math.round(e.maxHp * GOAL_SURVIVE_HP);
@@ -7075,9 +7111,9 @@ export class RoomManager {
         }
         const piece = AREA_CAPTAINS[captain.captainOf]?.piece;
         const floor = captain.captainOf;
-        const opens = DUNGEON_FLOORS[floor]?.opens === 'captain' && !room.openStairs?.includes(floor);
-        if (opens) this.openStairs(room, floor);
-        const pieceNotice = piece ? this.grantKeyPiece(room, piece) : opens ? 'Llave del piso: escaleras de bajada abiertas' : null;
+        const first = DUNGEON_FLOORS[floor]?.opens === 'captain' && !room.openStairs?.includes(floor) && !room.floorsBeaten?.includes(floor);
+        const opens = first && this.beatFloor(room, floor);
+        const pieceNotice = piece ? this.grantKeyPiece(room, piece) : first ? `Llave del piso${opens ? '' : ': aún falta rescatar a alguien'}` : null;
         if (pieceNotice) this.roomNotices.push({ code: room.code, kind: 'loot', message: pieceNotice });
         captainPart = ` ¡${captain.name} derrotado! Objeto raro para cada uno.${pieceNotice ? ` 🗝️ ${pieceNotice}.` : ''}`;
       }
@@ -8488,7 +8524,7 @@ export class RoomManager {
   private readonly patrolRest = new Map<string, Map<string, number>>();
 
   private patrolSpot(room: InternalRoom, p: Patrol): PatrolSpot {
-    const enemies = p.auto || huntOfPatrol(p.id) ? p.enemies.slice(0, partyFactor(ENEMY_COUNT_BY_PARTY, room.players.length)) : p.enemies;
+    const enemies = p.auto || huntOfPatrol(p.id) || requestOfPatrol(p.id) ? p.enemies.slice(0, partyFactor(ENEMY_COUNT_BY_PARTY, room.players.length)) : p.enemies;
     return { id: p.id, x: p.x, y: p.y, enemies, ...(p.elite ? { elite: true } : {}), ...(p.mode === 'chase' ? { chasing: true } : {}) };
   }
 
@@ -8503,6 +8539,7 @@ export class RoomManager {
     const list: Patrol[] = [];
     const state = { regionId: room.regionId, list, calmUntil: now + PATROL_CALM_MS, fighting: null };
     this.patrols.set(room.code, state);
+    this.syncRequestPatrols(room, state);
     if (!regionHasFights(room.regionId)) return state;
     const add = (id: string, route: Square[], enemies: string[], elite: boolean, auto: boolean): void => {
       const p: Patrol = { id, enemies, elite, auto, route, ...route[0], at: 0, dir: 1, mode: 'route', target: null, chased: 0, stuck: 0, nextAt: 0, blindUntil: 0, out: false };
@@ -8525,6 +8562,28 @@ export class RoomManager {
       if (route) add(`auto:${i}`, route, ...this.autoGroup(room), true);
     }
     return state;
+  }
+
+  /** Phase 51: puts on the map the enemies of the requests that are open, and takes away those that are over. */
+  private syncRequestPatrols(room: InternalRoom, state = this.patrolState(room)): void {
+    const wanted = new Map<string, QuestSpawn>();
+    for (const q of VILLAGER_REQUESTS) {
+      if (q.map === room.regionId && requestStatus(q, room) === 'active') q.spawn?.forEach((s, i) => wanted.set(`${REQUEST_PATROL}${q.id}:${i}`, s));
+    }
+    const over = state.list.filter((p) => requestOfPatrol(p.id) && !wanted.has(p.id));
+    if (over.length) state.list.splice(0, state.list.length, ...state.list.filter((p) => !over.includes(p)));
+    const now = Date.now();
+    for (const [id, s] of wanted) {
+      if (state.list.some((p) => p.id === id)) continue;
+      const at = this.closestStand(room, getRegion(room.regionId), s.x, s.y);
+      if (!at) continue;
+      const p: Patrol = { id, enemies: s.enemies, elite: false, auto: false, route: [at], ...at, at: 0, dir: 1, mode: 'route', target: null, chased: 0, stuck: 0, nextAt: 0, blindUntil: 0, out: false };
+      resetPatrol(p, now);
+      state.list.push(p);
+      p.out = this.patrolCanAppear(room, p, now, 0);
+      // Time to read what the villager says
+      state.calmUntil = Math.max(state.calmUntil, now + PATROL_CALM_MS);
+    }
   }
 
   /** The 3 enemies of a roaming group (as many as the party needs will fight) and if one is an elite. */
@@ -8593,7 +8652,7 @@ export class RoomManager {
       if (room.phase !== 'playing' || room.activeInternalEvent || !room.players.some((p) => p.connected)) {
         state.calmUntil = now + PATROL_CALM_MS;
         // The 3 minutes count from the end of the fight
-        if (state.fighting) this.restPatrol(room, state.fighting, now + PATROL_RESPAWN_MS);
+        if (state.fighting) this.restPatrol(room, state.fighting, now + (requestOfPatrol(state.fighting) ? QUEST_RESPAWN_MS : PATROL_RESPAWN_MS));
         continue;
       }
       state.fighting = null;
@@ -8647,7 +8706,7 @@ export class RoomManager {
     const patrol = state?.list.find((p) => p.id === patrolId && p.out);
     if (!before || !state || !patrol) return null;
     const { enemies, elite } = this.patrolSpot(before, patrol);
-    const room = this.startCombatForRoom(roomCode, undefined, undefined, false, false, { enemies, elite, patrol: true, hunt: huntOfPatrol(patrol.id) });
+    const room = this.startCombatForRoom(roomCode, undefined, undefined, false, false, { enemies, elite, patrol: true, hunt: huntOfPatrol(patrol.id), quest: Boolean(requestOfPatrol(patrol.id)) });
     if (!room) return null;
     patrol.out = false;
     state.fighting = patrol.id;
@@ -8659,19 +8718,27 @@ export class RoomManager {
   // Phase 28: villagers
   // ---------------------------------------------------------------------------
   /** Where the villagers of a room are (never saved: they start again at their place). */
-  private readonly npcs = new Map<string, { regionId: string; spots: Array<NpcSpot & { waitUntil: number; near: boolean }> }>();
+  private readonly npcs = new Map<string, { regionId: string; spots: NpcOnMap[] }>();
 
   private npcSpots(room: InternalRoom): NpcSpot[] {
     return this.npcState(room).map(({ id, x, y }) => ({ id, x, y }));
   }
 
-  private npcState(room: InternalRoom): Array<NpcSpot & { waitUntil: number; near: boolean }> {
+  private npcState(room: InternalRoom): NpcOnMap[] {
     const had = this.npcs.get(room.code);
     if (had?.regionId === room.regionId) return had.spots;
+    const spots: NpcOnMap[] = [];
+    this.npcs.set(room.code, { regionId: room.regionId, spots });
+    this.placeNpcs(room, spots);
+    return spots;
+  }
+
+  /** Every villager that has to be on the map and is not there yet. */
+  private placeNpcs(room: InternalRoom, spots: NpcOnMap[]): void {
     const map = getRegion(room.regionId);
-    const taken = new Set(room.players.map((p) => `${p.x},${p.y}`));
-    const spots: Array<NpcSpot & { waitUntil: number; near: boolean }> = [];
+    const taken = new Set([...room.players, ...spots].map((p) => `${p.x},${p.y}`));
     for (const def of getMapContent(map.id).npcs) {
+      if (spots.some((s) => s.id === def.id) || !npcIsHere(def.id, room.side?.done ?? [])) continue;
       // The group may have arrived on its place: the closest free square, or it comes back later
       for (let r = 0; r <= 4; r++) {
         const at = ringAround(def.x, def.y, r).find((s) => !taken.has(`${s.x},${s.y}`) && (r === 0 ? this.roomWalkable(room, map, s.x, s.y) && this.roomTileAt(room, map, s.x, s.y) !== 'lava' : this.npcCanStand(room, map, s.x, s.y)));
@@ -8681,8 +8748,32 @@ export class RoomManager {
         break;
       }
     }
-    this.npcs.set(room.code, { regionId: map.id, spots });
-    return spots;
+  }
+
+  /** Phase 51: a survivor that is free walks to the camp, or to the way it came in by. */
+  private sendHome(room: InternalRoom, who: Survivor): void {
+    const map = getRegion(room.regionId);
+    const spot = who.floor === map.id ? this.npcState(room).find((n) => n.id === trappedNpc(who)) : undefined;
+    if (!spot) return;
+    const to = map.id === CAMP_MAP ? who.camp : map.spawn;
+    const from = new Map<string, { x: number; y: number } | null>([[`${spot.x},${spot.y}`, null]]);
+    const queue: Array<{ x: number; y: number }> = [{ x: spot.x, y: spot.y }];
+    let end = queue[0];
+    for (let i = 0; i < queue.length; i++) {
+      const at = queue[i];
+      const far = Math.abs(at.x - to.x) + Math.abs(at.y - to.y);
+      if (far < Math.abs(end.x - to.x) + Math.abs(end.y - to.y)) end = at;
+      if (far === 0) break;
+      for (const s of ringAround(at.x, at.y, 1)) {
+        const key = `${s.x},${s.y}`;
+        if (from.has(key) || !this.roomWalkable(room, map, s.x, s.y) || findPortalAt(map, s.x, s.y)) continue;
+        from.set(key, at);
+        queue.push(s);
+      }
+    }
+    const way: Array<{ x: number; y: number }> = [];
+    for (let at: { x: number; y: number } | null | undefined = end; at; at = from.get(`${at.x},${at.y}`)) way.unshift(at);
+    spot.way = way.slice(1);
   }
 
   /** Plain ground without a trigger: villagers never stand on doors, fights, events or signs. */
@@ -8701,8 +8792,8 @@ export class RoomManager {
   }
 
   /** Slow walk inside their area, around players and each other; they wait a moment for whoever stops next to them. */
-  public tickNpcs(now = Date.now()): Array<{ code: string; regionId: string; npcs: NpcSpot[] }> {
-    const out: Array<{ code: string; regionId: string; npcs: NpcSpot[] }> = [];
+  public tickNpcs(now = Date.now()): Array<{ code: string; regionId: string; npcs: NpcSpot[]; changed?: InternalRoom }> {
+    const out: Array<{ code: string; regionId: string; npcs: NpcSpot[]; changed?: InternalRoom }> = [];
     for (const code of this.npcs.keys()) if (!this.rooms.has(code)) this.npcs.delete(code);
     for (const room of this.rooms.values()) {
       if (room.phase !== 'playing' || !room.players.some((p) => p.connected)) continue;
@@ -8710,7 +8801,18 @@ export class RoomManager {
       if (!map.npcs?.length) continue;
       const spots = this.npcState(room);
       let moved = false;
+      // Phase 51: the freed survivors: gone when they arrive or nobody sees them any more
+      const gone = spots.filter((n) => n.way && (n.way.length === 0 || !room.players.some((p) => Math.max(Math.abs(p.x - n.x), Math.abs(p.y - n.y)) <= NPC_OUT_OF_SIGHT)));
+      if (gone.length) {
+        spots.splice(0, spots.length, ...spots.filter((n) => !gone.includes(n)));
+        this.placeNpcs(room, spots);
+      }
       for (const n of spots) {
+        if (n.way) {
+          Object.assign(n, n.way.shift());
+          moved = true;
+          continue;
+        }
         const def = map.npcs.find((d) => d.id === n.id);
         if (!def) continue;
         const near = room.players.some((p) => p.connected && isNextTo(p, n));
@@ -8737,7 +8839,7 @@ export class RoomManager {
         n.y = to.y;
         moved = true;
       }
-      if (moved) out.push({ code: room.code, regionId: map.id, npcs: this.npcSpots(room) });
+      if (moved || gone.length) out.push({ code: room.code, regionId: map.id, npcs: this.npcSpots(room), ...(gone.length ? { changed: room } : {}) });
     }
     return out;
   }
@@ -8774,6 +8876,8 @@ export class RoomManager {
     }
     // Phase 32: a request, the hunt board... or, if not, the guide of the chapter says what comes next
     const side = npc.role === 'caza' ? this.readHuntBoard(room) : this.talkRequest(room, player, npc.id);
+    // The guide of the chapter also says it while its own request waits
+    if (side && !side.changed && now?.chapter.guide === npc.id) side.lines.push({ text: now.step.guide });
     const said = side?.lines ?? (now && now.chapter.guide === npc.id && room.story?.done.length ? [{ text: now.step.guide }] : npc.lines);
     const lines: DialogueLine[] = said.map((l) => ({ ...l, speaker: l.speaker ?? npc.name, emoji: l.emoji ?? emoji }));
     const payload: NpcDialoguePayload = { npcId, name: npc.name, pic: npc.pic, lines, ...(npc.role ? { role: npc.role } : {}) };
@@ -8855,6 +8959,11 @@ export class RoomManager {
         if (this.addItemToInventory(p, reward.item)) got.push(name);
         else gold += this.cutGold(room, 25);
       }
+      if (reward.mats) {
+        const gain = crafting.emptyGain();
+        for (const [mat, n] of materialEntries(reward.mats)) crafting.give(p, gain, mat, n);
+        got.push(crafting.gainText(gain));
+      }
       const more = extra?.(p);
       if (more?.text) got.push(more.text);
       // Phase 37: some quests teach a recipe
@@ -8906,6 +9015,12 @@ export class RoomManager {
     const gains = this.payQuest(room, id, 'sideDone', xp, reward, extra);
     this.pushBeat(room, { kind: 'done', text: title, gains, side: true });
     this.roomNotices.push({ code: room.code, kind: 'reward', message: `Misión completada: ${title}` });
+    // Phase 51: who was trapped walks away, and the stairs may open
+    const who = SURVIVORS.find((s) => s.id === id);
+    if (who) {
+      this.sendHome(room, who);
+      this.tryOpenStairs(room, who.floor);
+    }
     this.scheduleSave();
   }
 
@@ -8935,21 +9050,22 @@ export class RoomManager {
       if (q.giver !== npcId || q.map !== room.regionId) continue;
       if (status === 'new') {
         side.active[q.id] = 0;
+        this.syncRequestPatrols(room);
         this.scheduleSave();
         return say(q.ask, true);
       }
-      if (status !== 'done') waiting = q;
+      if (status !== 'done' && status !== 'locked') waiting = q;
     }
     return waiting && say([waiting.waiting], false);
   }
 
-  /** The hunt board: reading it takes every hunt. */
+  /** The hunt board: reading it takes every hunt of that board. */
   private readHuntBoard(room: InternalRoom): { lines: DialogueLine[]; changed: boolean } {
     const side = (room.side = room.side ?? emptySide());
     let changed = false;
-    const lines = HUNTS.map((h): DialogueLine => {
+    const lines = HUNTS.filter((h) => h.board === room.regionId).map((h): DialogueLine => {
       const look = { speaker: h.name, emoji: h.emoji, art: enemyArt(h.name) };
-      if (side.done.includes(h.id)) return { ...look, text: `${h.name}: ¡CAZADO! Valderroble os da las gracias.` };
+      if (side.done.includes(h.id)) return { ...look, text: `${h.name}: ¡CAZADO! Todos os dan las gracias.` };
       if (side.active[h.id] === undefined) {
         side.active[h.id] = 0;
         changed = true;
@@ -8974,6 +9090,14 @@ export class RoomManager {
       const now = Math.min(count, had + beaten.filter((e) => enemyArt(e.name).id === enemyArt(enemy).id).length);
       side.active[q.id] = now;
     }
+    // Phase 51: the group that kept a survivor from leaving
+    const guarded = requestOfPatrol(this.patrolState(room).fighting ?? '');
+    if (guarded?.goal.type === 'guards' && side.active[guarded.id] !== undefined) {
+      const who = SURVIVORS.find((s) => s.id === guarded.id);
+      if (who) this.pushBeat(room, { kind: 'scene', lines: guarded.thanks.map((text) => ({ speaker: who.name, emoji: who.emoji, art: { type: 'npcs', id: who.pic }, text })) });
+      this.finishSide(room, guarded.id, guarded.title, XP_REWARD.request(this.worldLevel(room)), guarded.reward);
+    }
+    this.syncRequestPatrols(room);
     const hunt = HUNTS.find((h) => beaten.some((e) => e.huntOf === h.id));
     if (!hunt) return;
     // Its own drop: a skill scroll, or gold for who knows them all
@@ -9006,11 +9130,13 @@ export class RoomManager {
     const story = room.story ?? { started: [], done: [], fights: 0 };
     room.story = story;
     if (story.done.includes(step.id)) return;
-    const gains = this.payQuest(room, step.id, 'storyDone', XP_REWARD.mainQuest(this.worldLevel(room)), step.reward);
+    const gains = step.quiet ? {} : this.payQuest(room, step.id, 'storyDone', XP_REWARD.mainQuest(this.worldLevel(room)), step.reward);
     story.done.push(step.id);
     story.fights = 0;
     const seal = step.gives ? STORY_ITEMS[step.gives] : undefined;
     if (step.scene) this.pushBeat(room, { kind: 'scene', lines: step.scene });
+    this.scheduleSave();
+    if (step.quiet) return;
     this.pushBeat(room, { kind: 'done', text: `${step.text}${seal ? `. Conseguís: ${seal.name}` : ''}`, gains });
     this.roomNotices.push({ code: room.code, kind: 'reward', message: `Misión principal: ${step.text}. ¡Hecho!` });
     this.scheduleSave();
@@ -9020,12 +9146,15 @@ export class RoomManager {
   private advanceStory(room: InternalRoom): void {
     this.startChapter(room);
     const story = room.story!;
+    story.done.push(...skippedSteps(story.done));
     for (let now = storyNow(room); now; now = storyNow(room)) {
       const done = storyStepDone(now.step, {
         story,
         keyPieces: room.keyPieces ?? [],
         bossKeys: room.bossKeys ?? [],
         openStairs: room.openStairs ?? [],
+        floorsBeaten: room.floorsBeaten ?? [],
+        sideDone: room.side?.done ?? [],
         secretSpotsFound: room.secretSpotsFound ?? [],
         visitedRegions: room.visitedRegions ?? [],
         hasItem: (id) => room.players.some((p) => (p.inventory?.[id] ?? 0) > 0),

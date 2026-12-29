@@ -57,6 +57,8 @@ export const PATROL_ALERT_MS = 350;
 export const PATROL_BLIND_MS = 2000;
 /** They come back this long after the fight. */
 export const PATROL_RESPAWN_MS = 3 * 60_000;
+/** Phase 51: the enemies of a request come back sooner after a lost fight. */
+export const QUEST_RESPAWN_MS = 15_000;
 /** Nobody is chased for this long after a fight, an event or a new map... */
 export const PATROL_CALM_MS = 6000;
 /** ...nor after standing still this long (reading a menu). */
@@ -1723,6 +1725,8 @@ export const ENEMY_EMOJI: Record<string, string> = {
   'Murciélago Vampiro': '🦇',
   'Caballero Hueco': '🛡️',
   Muelapiedra: '👹',
+  Colacandente: '🦂',
+  Yunque: '🗿',
   'Escorpión de Ceniza': '🦂',
   'Salamandra Ígnea': '🦎',
   'Rey Escorpión': '🦂',
@@ -2176,6 +2180,8 @@ export const BIG_FIGHT_TUNING: Record<string, { hp?: number[]; dmg?: number[] }>
   'Matriarca Salamandra': { hp: [0.96, 0.96, 1.07, 1.07], dmg: [0.68, 0.62, 0.42, 0.46] },
   Garrarroja: { hp: [1.13, 1.13, 1.13, 1.13], dmg: [0.76, 1, 1.03, 1.05] },
   Muelapiedra: { hp: [1.02, 1.02, 1.02, 1.02], dmg: [0.74, 0.96, 0.68, 0.62] },
+  Colacandente: { hp: [0.9, 0.95, 0.95, 0.95], dmg: [0.8, 0.73, 0.66, 0.66] },
+  Yunque: { hp: [0.85, 0.9, 0.95, 0.95], dmg: [0.54, 0.6, 0.71, 0.79] },
   'Caballero Hueco': { hp: [1.02, 1.13, 1.13, 1.13], dmg: [0.64, 0.79, 0.83, 0.9] },
   'Caballero Calcinado': { hp: [0.96, 1.07, 1.07, 1.07], dmg: [0.52, 0.53, 0.57, 0.66] },
 };

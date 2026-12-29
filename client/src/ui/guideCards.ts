@@ -5,6 +5,7 @@ import {
   AREA_CAPTAINS,
   COLLECTIBLE_SETS,
   HUNTS,
+  SURVIVORS,
   VILLAGER_REQUESTS,
   AREA_KEYS,
   ATTACK_CRIT_PCT,
@@ -502,7 +503,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       worlds: [rootWorld(h.map)],
     };
     if (!found.has(enemyDiscoverId(h.name))) {
-      addHidden(base, 'Lee el Tablón de caza de la aldea para saber dónde ronda.');
+      addHidden(base, `Lee el Tablón de caza ${h.board === 'valderroble' ? 'de la aldea' : 'del campamento de Solceniza'} para saber dónde ronda.`);
       continue;
     }
     const tell = TELL_INFO[h.tell];
@@ -1017,7 +1018,7 @@ function addRules(
   rule(W, '💾', 'Guardar', ['Guardar / Reiniciar crea un código TBD2-.', 'Pégalo en otra partida para recuperar tu personaje.']);
   rule(W, '📜', 'Historia y Misiones', ['J abre Misiones: el capítulo, el paso actual y su recompensa.', 'La historia es de todo el grupo. Cada personaje cobra un paso solo una vez.', 'Un aldeano con ❗ tiene algo que contaros.'], STORY.map((c) => chip('📖', `Capítulo ${c.number}`, c.title)));
   rule(W, '❗', 'Misiones secundarias', [
-    'Peticiones de aldeanos, cazas del tablón de la plaza y colecciones escondidas en cada mapa.',
+    'Peticiones de aldeanos, cazas de los tablones y colecciones escondidas en cada mapa.',
     'Se ven en la segunda pestaña de Misiones y las comparte todo el grupo.',
     'Con 📌 eliges hasta 4 para verlas sobre el mapa. L las muestra y las oculta.',
     'Lo escondido solo se ve cuando estás cerca.',
@@ -1026,6 +1027,11 @@ function addRules(
     chip('🐺', `${HUNTS.length}`, 'Cazas'),
     chip('🌰', `${Object.keys(COLLECTIBLE_SETS).length}`, 'Colecciones'),
   ]);
+  rule(W, '🔒', 'Caminos cerrados', [
+    'El Bosque se abre al hablar con el Anciano y ayudar a Pablito y al Granjero Tomás.',
+    'En Solceniza cada escalera pide dos cosas: vencer al capitán (o activar los interruptores) y rescatar a un superviviente.',
+    'El cartel del camino y las Misiones dicen lo que falta.',
+  ], [chip('🆘', `${SURVIVORS.length}`, 'Supervivientes')]);
   rule(W, '⭐', 'Objetivo y mapa', ['La estrella dorada marca tu próximo objetivo.', 'El mapa se descubre al caminar y se comparte con el grupo.']);
   rule(W, '🔓', 'Botones de combate', [
     `Se abren al subir de nivel. ${COMBAT_GROUP_NAMES.team} sale para todos si alguien tiene nivel ${TEAM_GROUP_EARLY_LEVEL}.`,

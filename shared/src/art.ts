@@ -625,6 +625,20 @@ const SHEET_LIST: ArtSheet[] = [
       'rogue_human_back', 'rogue_elf_back', 'rogue_dwarf_back',
     ],
   },
+  {
+    // Phase 51: the hunts of the camp and what the survivors lost
+    id: 'enemies-8', type: 'enemies', cols: 2, rows: 1,
+    ids: [
+      'colacandente', 'yunque',
+    ],
+  },
+  {
+    id: 'items-20', type: 'items', cols: 2, rows: 2,
+    ids: [
+      'lost_crowbar', 'lost_shackle_key',
+      'lost_canteen', 'lost_hammer',
+    ],
+  },
 ];
 
 /** Never reorder a sheet: the drawings already made follow this order. New things go to a new sheet. */

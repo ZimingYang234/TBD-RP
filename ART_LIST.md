@@ -6,7 +6,7 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 The `ground` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
-`[x]` = the file exists. Done: 438/453.
+`[x]` = the file exists. Done: 438/460.
 
 ## Sheets
 
@@ -83,6 +83,8 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **critters-2** (2 columns x 2 rows): fire_bat, ember_fly, lava_lizard, ash_crow
 - **items-19** (5 columns x 1 rows): slot_moneda, slot_espada, slot_pocion, slot_gema, slot_estrella
 - **characters-back** (3 columns x 3 rows): fighter_human_back, fighter_elf_back, fighter_dwarf_back, wizard_human_back, wizard_elf_back, wizard_dwarf_back, rogue_human_back, rogue_elf_back, rogue_dwarf_back
+- **enemies-8** (2 columns x 1 rows): colacandente, yunque
+- **items-20** (2 columns x 2 rows): lost_crowbar, lost_shackle_key, lost_canteen, lost_hammer
 
 ## Characters (class_race)
 
@@ -136,6 +138,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `npcs/maestra_ofelia.png` — Ofelia, la maestra — wise old woman teacher with long grey hair, a purple robe and round glasses
 - [x] `npcs/anciano_bartolome.png` — Bartolomé, el anciano — village elder with a long white beard, a wooden staff and a brown cloak
 - [ ] `npcs/cartel.png` — Cartel — fantasy villager
+- [ ] `npcs/rey_alberico.png` — Rey Alberico — fantasy villager
 
 ## Enemies
 
@@ -177,6 +180,8 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `enemies/matriarca_salamandra.png` — Matriarca Salamandra — huge red fire salamander with a crest of flames, guarding glowing eggs
 - [x] `enemies/garrarroja.png` — Garrarroja — big one-eyed warg with dark red claws and scars
 - [x] `enemies/muelapiedra.png` — Muelapiedra — bulky goblin with huge stone teeth, grey rocky skin and a boulder in one hand
+- [ ] `enemies/colacandente.png` — Colacandente — giant ash-grey scorpion with two raised tails, both stingers burning like torches
+- [ ] `enemies/yunque.png` — Yunque — huge golem of black iron and lava with an anvil for a head and a furnace in its chest
 
 ## Bosses
 
@@ -302,6 +307,10 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `items/collect_banner.png` — Estandarte robado — torn green village banner with an oak tree, on a broken pole
 - [x] `items/lost_top.png` — Peonza de Pablito — red wooden spinning top with a white stripe and a string
 - [x] `items/lost_axe.png` — Hacha de Iván — old woodcutter axe with a carved oak handle
+- [ ] `items/lost_crowbar.png` — Barra de hierro — long rusty iron crowbar
+- [ ] `items/lost_shackle_key.png` — Llave de los grilletes — small black iron key on a broken ring of chain
+- [ ] `items/lost_canteen.png` — Cantimplora de Nuria — round leather water canteen with a strap and a copper cap
+- [ ] `items/lost_hammer.png` — Martillo de Fermín — blacksmith hammer with a worn handle and a glowing mark on its head
 - [x] `items/key_valderroble.png` — Llave de Valderroble — big bronze key with an oak leaf handle and a green gem
 - [x] `items/key_solceniza.png` — Llave de Solceniza — big black iron key with a flame shaped handle and an orange gem
 - [x] `items/key_ventisca.png` — Llave de Ventisca — big silver key with a snowflake handle and an ice blue gem
