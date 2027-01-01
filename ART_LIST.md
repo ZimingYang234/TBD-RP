@@ -6,7 +6,7 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 The `ground` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
-`[x]` = the file exists. Done: 438/460.
+`[x]` = the file exists. Done: 438/468.
 
 ## Sheets
 
@@ -70,6 +70,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **items-16** (3 columns x 2 rows): gem_rubi, gem_zafiro, gem_esmeralda, gem_topacio, gem_onix, gem_perla
 - **items-17** (4 columns x 2 rows): capa_ignifuga, guanteletes_de_forja, amuleto_obsidiana, brasa_eterna, scroll_muro_fuego, scroll_lluvia_ceniza, escama_del_dragon, bomba_ignea
 - **items-18** (3 columns x 3 rows): antidoto_bruma, bomba_lodo, coraza_sapo, daga_lodo, te_montana, bomba_escarcha, abrigo_yeti, pocion_sanadora, bomba_racimo
+- **items-21** (4 columns x 2 rows): mat_diente_gruk, gruk_garrote, gruk_cuerno, dragon_garra, amuleto_manantial, amuleto_pluma, amuleto_purga, amuleto_escama
 - **enemies-7** (3 columns x 2 rows): diablillo_de_brasa, golem_de_magma, sacerdotisa_de_la_llama, gusano_de_lava, espiritu_de_humo, caballero_calcinado
 - **npcs-5** (1 columns x 1 rows): garrick
 - **nodes-1** (3 columns x 3 rows): vein_hierro, vein_cristal_azul, vein_obsidiana, vein_escarcha, vein_empty, plant_hierba, plant_flor_ceniza, plant_musgo, plant_empty
@@ -268,9 +269,17 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `items/guanteletes_de_forja.png` — Guanteletes de Forja — pair of heavy iron forge gauntlets with glowing orange knuckles
 - [x] `items/amuleto_obsidiana.png` — Amuleto de Obsidiana — black obsidian teardrop pendant with a sharp glassy shine on an iron chain
 - [x] `items/brasa_eterna.png` — Brasa Eterna — small ember that never goes out inside a round bronze cage pendant
+- [ ] `items/amuleto_manantial.png` — Gota de Manantial — clear blue water drop pendant on a silver chain
+- [ ] `items/amuleto_pluma.png` — Pluma de Halcón — brown and white hawk feather pendant on a leather cord
+- [ ] `items/amuleto_purga.png` — Flor de Fénix — red and gold phoenix flower pendant with a soft glow
+- [ ] `items/amuleto_escama.png` — Escama Guardiana — rounded grey dragon scale pendant shaped like a small shield
 - [x] `items/coraza_sapo.png` — Coraza de sapo ⚒ — green warty toad skin chest armor
 - [x] `items/daga_lodo.png` — Daga de lodo ⚒ — curved dagger with a blade covered in black mud
 - [x] `items/abrigo_yeti.png` — Abrigo de yeti ⚒ — thick white yeti fur coat with a leather belt
+- [ ] `items/gruk_garrote.png` — Garrote de Gruk — huge crude wooden club with iron bands and a small golden crown mark
+- [ ] `items/gruk_cuerno.png` — Cuerno de Gruk — curved goblin war horn with brass rings and a green cord
+- [x] `items/escama_del_dragon.png` — Escama del Dragón — large ash-grey dragon scale with a glowing orange oak tree mark in its centre
+- [ ] `items/dragon_garra.png` — Garra del Dragón — large black dragon claw with glowing orange cracks
 - [x] `items/sanctum_key.png` — Llave del Eclipse — black key with an engraved eclipse ring
 - [x] `items/mat_hierro.png` — Mineral de hierro — chunk of grey iron ore with rusty orange spots
 - [x] `items/mat_cristal_azul.png` — Cristal azul — cluster of bright blue crystals
@@ -293,7 +302,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `items/mat_cristal_hielo.png` — Cristal de hielo — large clear ice crystal with a cold glow
 - [x] `items/mat_esencia.png` — Esencia de capitán — small bottle with a swirling golden captain essence
 - [x] `items/mat_polvo.png` — Polvo de estrella — little open pouch of glittering star dust
-- [x] `items/escama_del_dragon.png` — Escama de dragón — large ash-grey dragon scale with a glowing orange oak tree mark in its centre
+- [ ] `items/mat_diente_gruk.png` — Diente de Gruk — big yellow chipped goblin king tooth with a gold cap
 - [x] `items/gem_rubi.png` — Rubí — cut red ruby gem
 - [x] `items/gem_zafiro.png` — Zafiro — cut deep blue sapphire gem
 - [x] `items/gem_esmeralda.png` — Esmeralda — cut green emerald gem

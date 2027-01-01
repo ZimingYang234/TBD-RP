@@ -5,7 +5,10 @@ import {
   COLLECTION_REWARDS,
   FORGE_MAX_LEVEL,
   FORGE_WEAPON_DMG_PER_LEVEL,
+  AMULET_SLOTS,
+  BOSS_SETS,
   ITEMS_BY_ID,
+  RECIPES_BY_ID,
   MILESTONE_STEP,
   PLAYER_TITLES,
   RACES,
@@ -13,12 +16,21 @@ import {
   RARITY_LABELS,
   SUBCLASSES,
   critPct,
+  baseItemId,
   curseLiftCost,
+  materialEntries,
+  MATERIALS,
   damageReduction,
   heatDefense,
   hitBase,
   hitRange,
   itemStats,
+  setPiecesOf,
+  slotKind,
+  slotLevel,
+  wornIds,
+  wornIn,
+  type BossSetId,
   talentPointsLeft,
   titleOf,
   titlesFor,
@@ -28,16 +40,16 @@ import {
   type PublicPlayerState,
   type PublicRoomState,
 } from '@tbd/shared';
-import { artHtml, characterHtml, itemBoxHtml } from './art';
+import { artHtml, characterHtml, itemBoxHtml, materialHtml } from './art';
 import { elementHtml } from './itemMods';
-import { SLOT_LABELS, decimal, equippedIn, escapeHtml, setProgress, slotIcon } from './itemText';
+import { SLOT_LABELS, amuletTag, decimal, escapeHtml, setProgress, slotIcon, trophyBonusHtml } from './itemText';
 import { STAT_INFO, barHtml, starsHtml, statBarsHtml } from './statBars';
 
 export type MenuAction = 'quests' | 'bag' | 'skills' | 'talents' | 'combat';
 
 export interface CharacterModalCallbacks {
   onAction: (action: MenuAction) => void;
-  onEquip: (itemId: string, confirmCursed: boolean) => void;
+  onEquip: (itemId: string, confirmCursed: boolean, slot: EquipSlot) => void;
   onUnequip: (slot: EquipSlot) => void;
   onTitle: (title: string) => void;
   onRedeem: (code: string) => void;
@@ -46,7 +58,6 @@ export interface CharacterModalCallbacks {
   onClosed: () => void;
 }
 
-const SLOTS: EquipSlot[] = ['weapon', 'armor', 'amulet'];
 const WEAPONS = Object.values(ITEMS_BY_ID).filter((d) => d.kind === 'weapon');
 
 export class CharacterModal {
@@ -55,6 +66,8 @@ export class CharacterModal {
   private myId: string | null = null;
   /** Slot whose items are listed. */
   private slot: EquipSlot | null = null;
+  /** Phase 52: "Trofeos de jefe" is open instead. */
+  private trophies = false;
   /** Maldita waiting for the second click. */
   private confirming: string | null = null;
   private html = '';
@@ -73,6 +86,7 @@ export class CharacterModal {
   public show(room: PublicRoomState, myPlayerId: string | null): void {
     if (this.el) return;
     this.slot = null;
+    this.trophies = false;
     this.confirming = null;
     this.html = '';
     const el = document.createElement('div');
@@ -185,13 +199,44 @@ export class CharacterModal {
           <div class="cm-level">Nivel ${level} · ${escapeHtml(kind)} · 🪙 ${me.gold ?? 0}</div>
           <div class="cm-xp" title="Experiencia"><i style="width:${Math.min(100, Math.round(((me.xp ?? 0) / need) * 100))}%"></i><span>${me.xp ?? 0}/${need} EXP</span></div>
         </div>
-        ${this.slotHtml(me, 'amulet')}
+        ${this.trophiesButton(me)}
+        <div class="cm-amulets">${AMULET_SLOTS.map((s) => this.slotHtml(me, s.slot)).join('')}</div>
       </div>
-      ${this.slot ? this.pickerHtml(me, this.slot) : '<p class="cm-note">Toca un hueco para cambiar lo que llevas.</p>'}`;
+      ${this.trophies ? this.trophiesHtml(me) : this.slot ? this.pickerHtml(me, this.slot) : '<p class="cm-note">Toca un hueco para cambiar lo que llevas.</p>'}`;
+  }
+
+  // Phase 52: trophies use no slot, so they have their own panel
+  private trophiesButton(me: PublicPlayerState): string {
+    const all = Object.keys(BOSS_SETS) as BossSetId[];
+    const have = all.reduce((n, id) => n + setPiecesOf(me, id), 0);
+    return `<button type="button" class="cm-slot cm-trophies${this.trophies ? ' active' : ''}" data-trophies aria-expanded="${this.trophies}" style="--rar:${have ? '#f2c14e' : 'var(--border)'}">
+      <span class="art-box">🏆</span><span class="cm-slot-name">Trofeos de jefe</span><span class="cm-slot-kind">${have}/${all.length * 3}</span>
+    </button>`;
+  }
+
+  private trophiesHtml(me: PublicPlayerState): string {
+    const piece = (id: string): string => {
+      const have = Boolean(me.trophies?.includes(id));
+      const known = me.recipes?.includes(id);
+      const need = materialEntries(RECIPES_BY_ID[id].mats)
+        .map(([m, n]) => `<span class="${(me.materials?.[m] ?? 0) < n ? 'missing' : ''}" title="${escapeHtml(MATERIALS[m].name)}">${materialHtml(m, 'ws-pic-s')}${n}</span>`)
+        .join('');
+      return `<div class="trophy-piece${have ? ' have' : ''}">${itemBoxHtml(id)}<strong>${escapeHtml(ITEMS_BY_ID[id].name)}</strong>${have ? '<span class="trophy-ok">✓ Conseguido</span>' : known ? `<span class="ws-needs">${need}</span>` : '<span class="cm-note">🔒 Sin plano</span>'}</div>`;
+    };
+    return `<div class="cm-trophy-list">
+      <p class="cm-note">No ocupan hueco y todos cuentan a la vez. Vence al jefe para tener sus planos y fabrícalos en la Herrería.</p>
+      ${(Object.keys(BOSS_SETS) as BossSetId[])
+        .map((id) => `<div class="trophy-set"><h4>${escapeHtml(BOSS_SETS[id].name)} <small>${setPiecesOf(me, id)}/3</small></h4><div class="trophy-pieces">${BOSS_SETS[id].pieces.map(piece).join('')}</div>${trophyBonusHtml(me, id)}</div>`)
+        .join('')}
+    </div>`;
   }
 
   private slotHtml(me: PublicPlayerState, slot: EquipSlot): string {
-    const id = equippedIn(me, slot);
+    const id = wornIn(me, slot);
+    const opens = slotLevel(slot);
+    if (!id && (me.level ?? 1) < opens) {
+      return `<div class="cm-slot cm-locked" style="--rar:var(--border)"><span class="cm-slot-kind">${SLOT_LABELS[slot]}</span><span class="art-box">🔒</span><span class="cm-slot-name">Nivel ${opens}</span></div>`;
+    }
     const def = id ? ITEMS_BY_ID[id] : undefined;
     const element = id ? me.itemMods?.[id]?.element : undefined;
     return `<button type="button" class="cm-slot cm-${slot}${this.slot === slot ? ' active' : ''}" data-slot="${slot}" style="--rar:${def ? RARITY_COLORS[def.rarity] : 'var(--border)'}" aria-expanded="${this.slot === slot}" aria-label="${SLOT_LABELS[slot]}: ${def ? escapeHtml(def.name) : 'nada'}">
@@ -204,18 +249,19 @@ export class CharacterModal {
 
   /** What can go in the slot, compared with what is there. */
   private pickerHtml(me: PublicPlayerState, slot: EquipSlot): string {
-    const wornId = equippedIn(me, slot);
+    const wornId = wornIn(me, slot);
     const worn = wornId ? ITEMS_BY_ID[wornId] : undefined;
     const stuck = Boolean(worn && worn.rarity === 'maldita' && !(me.cursesLifted ?? []).includes(worn.id));
     const cost = curseLiftCost(me.level ?? 1);
     const options = Object.entries(me.inventory ?? {})
-      .filter(([id, n]) => n > 0 && ITEMS_BY_ID[id]?.kind === slot)
+      // The same amulet can not go in 2 slots
+      .filter(([id, n]) => n > 0 && ITEMS_BY_ID[id]?.kind === slotKind(slot) && !wornIds(me).some((w) => w !== wornId && baseItemId(w) === baseItemId(id)))
       .map(([id]) => ITEMS_BY_ID[id]);
     const card = (id: string, button: string): string => {
       const def = ITEMS_BY_ID[id];
       return `<div class="cm-option" style="--rar:${RARITY_COLORS[def.rarity]}">
         ${itemBoxHtml(id)}
-        <div class="cm-option-text"><strong>${escapeHtml(def.name)}</strong> <span class="ws-rarity">${RARITY_LABELS[def.rarity]}</span>${statBarsHtml(def, me)}${def.trait ? `<div class="shop-item-desc">${escapeHtml(def.trait)}</div>` : ''}</div>
+        <div class="cm-option-text"><strong>${escapeHtml(def.name)}</strong> <span class="ws-rarity">${RARITY_LABELS[def.rarity]}</span> ${amuletTag(def)}${statBarsHtml(def, me, true, wornId)}${def.trait ? `<div class="shop-item-desc">${escapeHtml(def.trait)}</div>` : ''}</div>
         ${button}
       </div>`;
     };
@@ -282,12 +328,18 @@ export class CharacterModal {
     if (d.act) this.cb.onAction(d.act as MenuAction);
     else if (d.title) this.cb.onTitle(d.title);
     else if (btn.id === 'hud-code-btn') this.redeem();
-    else if (d.slot) {
+    else if (d.trophies !== undefined) {
+      this.trophies = !this.trophies;
+      this.slot = null;
+      this.redraw();
+      this.el?.querySelector<HTMLElement>('[data-trophies]')?.focus({ preventScroll: true });
+    } else if (d.slot) {
+      this.trophies = false;
       this.slot = this.slot === d.slot ? null : (d.slot as EquipSlot);
       this.confirming = null;
       this.redraw();
       this.el?.querySelector<HTMLElement>(`[data-slot="${d.slot}"]`)?.focus({ preventScroll: true });
-    } else if (d.unequip !== undefined && this.slot && SLOTS.includes(this.slot)) this.cb.onUnequip(this.slot);
+    } else if (d.unequip !== undefined && this.slot) this.cb.onUnequip(this.slot);
     else if (d.equip) {
       const cursed = ITEMS_BY_ID[d.equip]?.rarity === 'maldita';
       if (cursed && this.confirming !== d.equip) {
@@ -296,7 +348,7 @@ export class CharacterModal {
         return;
       }
       this.confirming = null;
-      this.cb.onEquip(d.equip, cursed);
+      if (this.slot) this.cb.onEquip(d.equip, cursed, this.slot);
     }
   }
 

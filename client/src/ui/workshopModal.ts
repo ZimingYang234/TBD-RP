@@ -13,7 +13,7 @@ import {
   RECIPES,
   SALVAGE_COUNT,
   areaHub,
-  canCraftRarity,
+  canCraftItem,
   canInfuse,
   craftResult,
   curseLiftCost,
@@ -41,13 +41,15 @@ import {
   type PublicPlayerState,
   type PublicRoomState,
   type Recipe,
+  wornIds,
+  wornSlot,
 } from '@tbd/shared';
 import { itemBoxHtml, materialHtml } from './art';
 import { ICON_COIN } from './icons';
 import { elementHtml, elementText, gearBoxHtml, gemText, modsHtml } from './itemMods';
 import { fxReduced } from './combatFx';
 import { ForgeFx } from './forgeFx';
-import { equippedIn, escapeHtml } from './itemText';
+import { escapeHtml } from './itemText';
 import { starsHtml, statBarsHtml, upgradeBarsHtml } from './statBars';
 
 export interface WorkshopCallbacks {
@@ -61,8 +63,6 @@ export interface WorkshopCallbacks {
   onLiftCurse: (slot: EquipSlot) => void;
   onClosed: () => void;
 }
-
-const SLOTS: EquipSlot[] = ['weapon', 'armor', 'amulet'];
 
 /** Phase 38: what to do with the item on the table. */
 type Tab = 'upgrade' | 'element' | 'gems';
@@ -170,17 +170,13 @@ export class WorkshopModal {
     return this.room?.players.find((p) => p.id === this.playerId);
   }
 
-  private worn(me: PublicPlayerState, id: string): EquipSlot | null {
-    return SLOTS.find((s) => equippedIn(me, s) === id) ?? null;
-  }
-
   private redraw(): void {
     const me = this.me();
     // A new state must not take the thing out of the hand that drags it
     if (!this.room || !me || this.dragging || this.forging) return;
     // What is on the table can be gone by now
     if (!hasMaterials(me.materials, this.mats)) this.mats = {};
-    if (this.itemId && !this.worn(me, this.itemId) && (me.inventory?.[this.itemId] ?? 0) <= 0) {
+    if (this.itemId && !wornSlot(me, this.itemId) && (me.inventory?.[this.itemId] ?? 0) <= 0) {
       this.itemId = null;
       this.confirmSalvage = false;
     }
@@ -228,9 +224,9 @@ export class WorkshopModal {
       })
       .join('');
     const gear = [
-      ...SLOTS.map((s) => ({ id: equippedIn(me, s), worn: true })),
-      ...Object.entries(me.inventory ?? {}).filter(([, n]) => n > 0).map(([id]) => ({ id: id as string | null, worn: false })),
-    ].filter((g): g is { id: string; worn: boolean } => Boolean(g.id && isGear(ITEMS_BY_ID[g.id])));
+      ...wornIds(me).map((id) => ({ id, worn: true })),
+      ...Object.entries(me.inventory ?? {}).filter(([, n]) => n > 0).map(([id]) => ({ id, worn: false })),
+    ].filter((g) => isGear(ITEMS_BY_ID[g.id]));
     const rows = gear
       .map(({ id, worn }) => {
         const def = ITEMS_BY_ID[id];
@@ -267,7 +263,8 @@ export class WorkshopModal {
     const ready = sumMaterials(this.mats) >= CRAFT.minToTry;
     const recipe = ready ? recipeOf(this.mats) : null;
     const known = recipe && me.recipes?.includes(recipe.id) ? recipe : null;
-    const capped = known && !canCraftRarity(ITEMS_BY_ID[known.id].rarity, this.room?.visitedRegions);
+    const capped = known && !canCraftItem(ITEMS_BY_ID[known.id], this.room?.visitedRegions);
+    const owned = Boolean(known && me.trophies?.includes(known.id));
     return `
       <div class="ws-item-slot empty" data-drop="item"><span>Arrastra o toca un objeto para mejorarlo o desguazarlo</span></div>
       <div class="ws-slots">${slots}</div>
@@ -279,9 +276,10 @@ export class WorkshopModal {
             : '<p class="ws-note">Toca materiales para ponerlos aquí, o una receta de tu libro.</p>'
       }
       ${capped ? '<p class="ws-note">Para fabricar algo épico o mejor hay que visitar un mundo más difícil.</p>' : ''}
+      ${owned ? '<p class="ws-note">Ya tienes este trofeo.</p>' : ''}
       ${this.messageHtml()}
       <div class="ws-actions">
-        ${ready && !capped ? '<button type="button" class="btn" data-do="craft">⚒️ Fabricar</button>' : ''}
+        ${ready && !capped && !owned ? '<button type="button" class="btn" data-do="craft">⚒️ Fabricar</button>' : ''}
         ${placed.length ? '<button type="button" class="btn btn-secondary" data-do="clear">Vaciar</button>' : ''}
       </div>`;
   }
@@ -373,7 +371,7 @@ export class WorkshopModal {
 
   private upgradeTab(me: PublicPlayerState, id: string, def: ItemDef, level: number): string {
     const cap = forgeCap(this.room?.visitedRegions);
-    const slot = this.worn(me, id);
+    const slot = wornSlot(me, id);
     const cursed = slot && def.rarity === 'maldita' && !(me.cursesLifted ?? []).includes(id);
     const gold = me.gold ?? 0;
     let upgrade = '';
@@ -417,7 +415,7 @@ export class WorkshopModal {
       ${upgrade}
       ${
         this.confirmSalvage
-          ? `<p class="item-curse-warn">¿Desguazar ${escapeHtml(def.name)}? El objeto desaparece. Te da ${min}-${max} materiales${def.rarity === 'legendario' ? ', 1 Polvo de estrella' : ''} y ${coins} monedas.</p>`
+          ? `<p class="item-curse-warn">¿Desguazar ${escapeHtml(def.name)}? El objeto desaparece. Te da ${min}-${max} materiales y ${coins} monedas.</p>`
           : ''
       }
       ${this.messageHtml()}
@@ -468,10 +466,11 @@ export class WorkshopModal {
         ${r.source.type === 'bruno' ? `<button type="button" class="btn btn-sm" data-buy="${r.id}" ${(me.gold ?? 0) < price ? 'disabled' : ''}>${price} monedas</button>` : ''}
       </div>`;
     }
-    const can = hasMaterials(me.materials, r.mats);
+    const owned = Boolean(me.trophies?.includes(r.id));
+    const can = !owned && hasMaterials(me.materials, r.mats);
     return `<button type="button" class="ws-recipe${can ? ' can' : ''}" data-recipe="${r.id}" style="--rar:${color}" title="${escapeHtml(def.trait ?? def.description)}">
       ${itemBoxHtml(id)}
-      <span class="ws-recipe-text"><strong>${escapeHtml(def.name)}</strong><span class="ws-needs">${this.needsHtml(me, r.mats)}</span></span>
+      <span class="ws-recipe-text"><strong>${escapeHtml(def.name)}</strong>${owned ? '<span>✓ Conseguido</span>' : `<span class="ws-needs">${this.needsHtml(me, r.mats)}</span>`}</span>
     </button>`;
   }
 
@@ -576,7 +575,7 @@ export class WorkshopModal {
     if (id && what === 'gem-out' && this.breaking !== null) return this.cb.onRemoveGem(id, this.breaking);
     if (what === 'gem-keep') this.breaking = null;
     if (id && what === 'curse') {
-      const slot = this.worn(me, id);
+      const slot = wornSlot(me, id);
       if (slot) this.cb.onLiftCurse(slot);
       return;
     }

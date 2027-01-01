@@ -20,6 +20,7 @@ import {
   isGear,
 } from './constants.js';
 import { modStats, type ItemMods } from './crafting.js';
+import { trophyDamage } from './equip.js';
 import type { ItemDef, PublicPlayerState, SubclassId } from './types.js';
 
 type Fighter = Omit<PublicPlayerState, 'catchupMult' | 'aprendiz'>;
@@ -42,9 +43,9 @@ export function weaponUpgradeBonus(p: Fighter): number {
   return level * FORGE_WEAPON_DMG_PER_LEVEL * forgeBonusMult(p.subclass);
 }
 
-/** Weakest and strongest normal hit, before the traits of the items and the defense of the enemy. */
+/** Weakest and strongest normal hit, with the trophies but before the traits of the items and the defense of the enemy. */
 export function hitRange(p: Fighter): [number, number] {
-  const avg = hitBase(p) * (1 + weaponUpgradeBonus(p));
+  const avg = hitBase(p) * (1 + weaponUpgradeBonus(p) + trophyDamage(p));
   return [Math.round(avg * (1 - DAMAGE_SPREAD)), Math.round(avg * (1 + DAMAGE_SPREAD))];
 }
 

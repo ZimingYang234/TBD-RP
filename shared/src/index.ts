@@ -3,6 +3,7 @@ export * from './crafting.js';
 export * from './constants.js';
 export * from './skills.js';
 export * from './mana.js';
+export * from './equip.js';
 export * from './loadout.js';
 export * from './stats.js';
 export * from './types.js';

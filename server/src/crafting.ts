@@ -4,6 +4,9 @@
  */
 import {
   BOSS_GEM,
+  DISCOVER_BOSS_PREFIX,
+  RETIRED_REFUND,
+  sellPrice,
   BOSS_MATERIAL,
   CAPTAIN_GEM,
   CAPTAIN_MATERIAL,
@@ -132,6 +135,7 @@ export function fightGain(p: PlayerState, fight: { enemies: CombatEnemy[]; regio
     if (own) give(p, gain, own);
     for (let i = own ? 1 : 0; i < CRAFT.bossMats; i++) give(p, gain, pick(ofWorld(hub, RARE)));
     give(p, gain, 'polvo', CRAFT.bossDust);
+    for (const r of unknown(p, (s) => s.type === 'boss' && s.hub === hub)) learn(p, gain, r);
     const [gem, chance] = BOSS_GEM[hub] ?? [pick(GEMS), ENCHANT.captainGem];
     maybeGem(p, gain, gem, chance);
   }
@@ -170,15 +174,23 @@ export function stairsGain(p: PlayerState, map: string): CraftGain {
   return gain;
 }
 
-/** Blueprints of the requests, hunts and story steps this player has already been paid for (also before Phase 37). */
+/** Blueprints of the requests, hunts and story steps this player has already been paid for, and of the bosses already beaten (also in old saves). */
 export function questGain(p: PlayerState): CraftGain {
   const gain = emptyGain();
   const done = new Set([...(p.sideDone ?? []), ...(p.storyDone ?? [])]);
-  for (const r of unknown(p, (s) => s.type === 'quest' && done.has(s.id))) learn(p, gain, r);
+  for (const r of unknown(p, (s) => (s.type === 'quest' && done.has(s.id)) || (s.type === 'boss' && Boolean(p.discovered?.includes(`${DISCOVER_BOSS_PREFIX}${s.hub}`))))) learn(p, gain, r);
   return gain;
 }
 
 const LEGENDARY_WORLD = new Map([...Object.entries(LEGENDARY_BY_REGION), ...Object.entries(EXCLUSIVE_BY_REGION)].map(([hub, id]) => [id, hub]));
+
+/** Phase 52: pays one retired legendario. Returns the gold. */
+export function refund(p: PlayerState, gain: CraftGain, itemId: string): number {
+  const gold = sellPrice(ITEMS_BY_ID[itemId].rarity) * RETIRED_REFUND.gold;
+  p.gold = (p.gold ?? 0) + gold;
+  for (let i = 0; i < RETIRED_REFUND.mats; i++) give(p, gain, pick(ofWorld(LEGENDARY_WORLD.get(baseItemId(itemId)) ?? '')));
+  return gold;
+}
 
 /** What an item turns into. `hub` is the world for items that belong to none. */
 export function salvage(p: PlayerState, itemId: string, hub: string): CraftGain {
@@ -193,8 +205,7 @@ export function salvage(p: PlayerState, itemId: string, hub: string): CraftGain 
     n -= 1;
   }
   for (; n > 0; n--) give(p, gain, pick(SALVAGE_BASIC[def.kind] ?? ['hierro']));
-  if (def.rarity === 'legendario') give(p, gain, 'polvo');
-  maybeGem(p, gain, def.rarity === 'legendario' ? 'gem_perla' : pick(GEMS), ENCHANT.salvageGem[def.rarity] ?? 0);
+  maybeGem(p, gain, pick(GEMS), ENCHANT.salvageGem[def.rarity] ?? 0);
   return gain;
 }
 

@@ -47,6 +47,7 @@ import {
   storyNow,
   type StoryBeat,
   setCombos,
+  wornIds,
 } from '@tbd/shared';
 import './style.css';
 import {
@@ -373,6 +374,9 @@ const combatModal = new CombatModal({
   onSupport: (kind) => {
     socket.emit('combat_support', { kind });
   },
+  onAmulet: (itemId) => {
+    socket.emit('use_amulet', { itemId });
+  },
   onDuoRespond: (accept) => {
     socket.emit('duo_respond', { accept });
   },
@@ -506,8 +510,8 @@ const talentModal = new TalentModal({
 // Phase 40: the big character screen. Bag, talents and skills open over it and go back to it.
 const characterModal = new CharacterModal({
   onAction: menuAction,
-  onEquip: (itemId, confirmCursed) => {
-    socket.emit('equip_item', { itemId, confirmCursed });
+  onEquip: (itemId, confirmCursed, slot) => {
+    socket.emit('equip_item', { itemId, confirmCursed, slot });
   },
   onUnequip: (slot) => {
     socket.emit('unequip_item', { slot });
@@ -1285,10 +1289,8 @@ function checkHints(room: PublicRoomState): void {
   }
   const owned = [
     ...Object.keys(me.inventory ?? {}).filter((id) => (me.inventory[id] ?? 0) > 0),
-    me.equippedWeaponId,
-    me.equippedArmorId,
-    me.equippedAmuletId,
-  ].filter((id): id is string => Boolean(id));
+    ...wornIds(me),
+  ];
   if (owned.some((id) => ITEMS_BY_ID[id]?.set)) {
     hintOnce('set-piece', 'Pieza de set: junta las 3 piezas del mismo set para ganar su bonus.');
   }

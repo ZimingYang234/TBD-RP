@@ -11,7 +11,7 @@ export type MaterialId =
   | 'obsidiana' | 'escama' | 'brasa' | 'aguijon' | 'flor_ceniza' | 'nucleo'
   | 'musgo' | 'piel_sapo' | 'lodo'
   | 'escarcha' | 'piel_yeti' | 'cristal_hielo'
-  | 'esencia' | 'polvo' | 'escama_dragon'
+  | 'esencia' | 'polvo' | 'escama_dragon' | 'diente_gruk'
   | GemId;
 
 export type Materials = Partial<Record<MaterialId, number>>;
@@ -61,14 +61,15 @@ export const MATERIAL_LIST: MaterialDef[] = [
   M('piel_yeti', '🦍', 'Piel de yeti', 'raro', 'ventisca', 'Yeti de las Cumbres'),
   M('cristal_hielo', '🧊', 'Cristal de hielo', 'epico', 'ventisca', 'Espectro de Escarcha (raro), Señor de la Escarcha'),
   M('esencia', '✨', 'Esencia de capitán', 'epico', undefined, 'Capitanes y cofres épicos'),
-  M('polvo', '🌟', 'Polvo de estrella', 'legendario', undefined, 'Jefes, Jackpot y desguazar legendarios'),
+  M('polvo', '🌟', 'Polvo de estrella', 'legendario', undefined, 'Jefes y Jackpot'),
+  M('diente_gruk', '👑', 'Diente de Gruk', 'legendario', 'valderroble', 'Rey Trasgo Gruk'),
   M('escama_dragon', '🐉', 'Escama de dragón', 'legendario', 'solceniza', 'Dragón de Ceniza'),
   G('gem_rubi', '🔴', 'Rubí', 'fuego', 'Dragón de Ceniza, Matriarca Salamandra'),
   G('gem_zafiro', '🔵', 'Zafiro', 'hielo', 'Señor de la Escarcha, Espectro de Escarcha (muy raro)'),
   G('gem_esmeralda', '🟢', 'Esmeralda', 'veneno', 'Rey Escorpión, Hidra del Pantano'),
   G('gem_topacio', '🟡', 'Topacio', 'rayo', 'Capitán Brand, Rey Trasgo Gruk (raro)'),
   G('gem_onix', '⚫', 'Ónix', 'sombra', 'Caballero Hueco, Bruja del Lodo (raro)'),
-  G('gem_perla', '⚪', 'Perla', 'luz', 'Jackpot, secretos y desguazar legendarios'),
+  G('gem_perla', '⚪', 'Perla', 'luz', 'Jackpot y secretos'),
 ];
 export const MATERIALS: Record<string, MaterialDef> = Object.fromEntries(MATERIAL_LIST.map((m) => [m.id, m]));
 
@@ -128,6 +129,7 @@ export const CAPTAIN_MATERIAL: Record<string, MaterialId> = {
   'solceniza-5': 'escama',
 };
 export const BOSS_MATERIAL: Record<string, MaterialId> = {
+  valderroble: 'diente_gruk',
   solceniza: 'escama_dragon',
   'pantano-bruma': 'lodo',
   ventisca: 'cristal_hielo',
@@ -178,6 +180,8 @@ export type RecipeSource =
   | { type: 'quest'; id: string }
   /** Opening the stairs of this floor. */
   | { type: 'stairs'; map: string }
+  /** Phase 52: beating the boss of this world. */
+  | { type: 'boss'; hub: string }
   | { type: 'secret' };
 
 export interface Recipe {
@@ -197,6 +201,8 @@ const S = 'solceniza';
 const P = 'pantano-bruma';
 const N = 'ventisca';
 const BRUNO: [RecipeSource, string] = [{ type: 'bruno' }, 'Lo vende Bruno'];
+const GRUK: [RecipeSource, string] = [{ type: 'boss', hub: V }, 'Vence al Rey Trasgo Gruk'];
+const DRAGON: [RecipeSource, string] = [{ type: 'boss', hub: S }, 'Vence al Dragón de Ceniza'];
 const SECRET: [RecipeSource, string] = [{ type: 'secret' }, 'Secreta'];
 
 export const RECIPES: Recipe[] = [
@@ -217,6 +223,11 @@ export const RECIPES: Recipe[] = [
   R(V, 'amulet_clover', { hierba: 2, retal: 1 }, { type: 'quest', id: 'pet-peonza' }, 'Pablito (petición)'),
   R(V, 'amulet_wolf', { colmillo: 1, cuero: 1 }, { type: 'quest', id: 'pet-hacha' }, 'Leñador Iván (petición)'),
   R(V, 'amulet_purse', { retal: 2, cuero: 1 }, ...BRUNO),
+  R(V, 'amuleto_manantial', { hierba: 2, cristal_azul: 2 }, { type: 'chest', map: 'valderroble-mina' }, 'Cofre de la Mina'),
+  R(V, 'amuleto_pluma', { cuero: 2, retal: 2, hierba: 1 }, { type: 'captain', map: 'valderroble-bosque' }, 'Colmillo Alfa'),
+  R(V, 'gruk_corona', { diente_gruk: 1, hierro: 3, cristal_azul: 1 }, ...GRUK),
+  R(V, 'gruk_garrote', { diente_gruk: 1, hierro: 2, cuero: 3 }, ...GRUK),
+  R(V, 'gruk_cuerno', { diente_gruk: 1, colmillo: 2, retal: 2 }, ...GRUK),
   // Solceniza
   R(S, 'agua_fresca', { flor_ceniza: 2, hierba: 1 }, { type: 'shop', map: 'solceniza-3' }, 'Mercader del Piso 3'),
   R(S, 'armor_light', { retal: 3, flor_ceniza: 1, cristal_azul: 1 }, { type: 'chest', map: 'solceniza' }, 'Cofre del Piso 1'),
@@ -232,6 +243,11 @@ export const RECIPES: Recipe[] = [
   R(S, 'amuleto_obsidiana', { obsidiana: 3, escama: 1, esencia: 1 }, { type: 'captain', map: 'solceniza' }, 'Rey Escorpión'),
   R(S, 'brasa_eterna', { brasa: 3, nucleo: 1 }, { type: 'captain', map: 'solceniza-3' }, 'Capitán Brand'),
   R(S, 'bomba_ignea', { polvora: 2, brasa: 1 }, { type: 'chest', map: 'solceniza-2' }, 'Cofre del Piso 2'),
+  R(S, 'amuleto_purga', { flor_ceniza: 3, esencia: 1 }, { type: 'chest', map: 'solceniza-2' }, 'Cofre del Piso 2'),
+  R(S, 'amuleto_escama', { escama: 2, obsidiana: 2, esencia: 1 }, { type: 'captain', map: 'solceniza-5' }, 'Matriarca Salamandra'),
+  R(S, 'dragon_escama', { escama_dragon: 1, escama: 3, obsidiana: 2 }, ...DRAGON),
+  R(S, 'dragon_garra', { escama_dragon: 1, obsidiana: 4, aguijon: 2 }, ...DRAGON),
+  R(S, 'dragon_corazon', { escama_dragon: 1, nucleo: 2, brasa: 3 }, ...DRAGON),
   // Pantano
   R(P, 'antidoto_bruma', { musgo: 2, hierba: 1 }, { type: 'shop', map: P }, 'Mercader del Pantano'),
   R(P, 'bomba_lodo', { polvora: 2, lodo: 1 }, { type: 'chest', map: P }, 'Cofre del Pantano'),
@@ -250,9 +266,6 @@ export const RECIPES: Recipe[] = [
   R('', 'elixir', { hierba: 2, flor_ceniza: 1, cristal_azul: 1, esencia: 1 }, ...SECRET),
   R('', 'pocion_sanadora', { hierba: 3, musgo: 1, flor_ceniza: 1 }, ...SECRET),
   R('', 'bomba_racimo', { polvora: 3, brasa: 1, obsidiana: 1 }, ...SECRET),
-  R('', 'weapon_astral', { hierro: 5, nucleo: 1, escama_dragon: 1, polvo: 1 }, ...SECRET),
-  R('', 'weapon_titan_hammer', { hierro: 6, obsidiana: 3, escama_dragon: 1, polvo: 1 }, ...SECRET),
-  R('', 'amulet_emperor_eye', { cristal_hielo: 1, nucleo: 1, esencia: 2, polvo: 1 }, ...SECRET),
 ];
 export const RECIPES_BY_ID: Record<string, Recipe> = Object.fromEntries(RECIPES.map((r) => [r.id, r]));
 

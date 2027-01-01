@@ -1,4 +1,6 @@
-import { COLLECTION_ITEM_IDS, COLLECTION_REWARDS, RARITY_COLORS, RARITY_LABELS, type ItemRarity, type PublicRoomState } from '@tbd/shared';
+import { COLLECTION_ITEM_IDS, COLLECTION_REWARDS, RARITY_COLORS, RARITY_LABELS, type ItemRarity, type PublicRoomState,
+  wornIds,
+} from '@tbd/shared';
 import {
   CARD_TYPES,
   CONSUMABLES,
@@ -87,7 +89,7 @@ export class GuideModal {
 
   private stateKey(): string {
     const me = this.room?.players.find((p) => p.id === this.myId);
-    return [me?.discovered, this.room?.visitedRegions, this.room?.keyPieces].map((l) => (l ?? []).length).join(':') + `:${me?.collectionClaimed ?? 0}:${me?.equippedWeaponId}:${me?.equippedArmorId}:${me?.equippedAmuletId}:${JSON.stringify(me?.itemUpgrades ?? {})}`;
+    return [me?.discovered, this.room?.visitedRegions, this.room?.keyPieces].map((l) => (l ?? []).length).join(':') + `:${me?.collectionClaimed ?? 0}:${me?.equippedWeaponId}:${me?.equippedArmorId}:${me ? wornIds(me) : ''}:${me?.trophies}:${(me?.recipes ?? []).length}:${JSON.stringify(me?.itemUpgrades ?? {})}`;
   }
 
   private card(id: string): GuideCard | undefined {

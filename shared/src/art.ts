@@ -72,10 +72,18 @@ export function npcArt(speaker: string): ArtRef {
   return { type: 'npcs', id: artSlug(speaker) };
 }
 
+/** Items that use the picture of another one. Phase 52: trophies take the ones of retired items. */
+const SHARED_ITEM_ART: Record<string, string> = {
+  mat_escama_dragon: 'escama_del_dragon',
+  dragon_escama: 'escama_del_dragon',
+  dragon_corazon: 'amulet_ash_heart',
+  gruk_corona: 'amulet_goblin_crown',
+};
+
 export function itemArt(itemId: string): ArtRef {
   // Phase 37: a crafted item uses the picture of the one enemies drop. Phase 38: gems have no "mat_"
   if (itemId.startsWith('mat_gem_')) return { type: 'items', id: itemId.slice('mat_'.length) };
-  return { type: 'items', id: itemId === 'mat_escama_dragon' ? 'escama_del_dragon' : baseItemId(itemId) };
+  return { type: 'items', id: SHARED_ITEM_ART[itemId] ?? baseItemId(itemId) };
 }
 
 export function statusArt(kind: StatusKind): ArtRef {
@@ -529,6 +537,13 @@ const SHEET_LIST: ArtSheet[] = [
       'antidoto_bruma', 'bomba_lodo', 'coraza_sapo',
       'daga_lodo', 'te_montana', 'bomba_escarcha',
       'abrigo_yeti', 'pocion_sanadora', 'bomba_racimo',
+    ],
+  },
+  {
+    id: 'items-21', type: 'items', cols: 4, rows: 2,
+    ids: [
+      'mat_diente_gruk', 'gruk_garrote', 'gruk_cuerno', 'dragon_garra',
+      'amuleto_manantial', 'amuleto_pluma', 'amuleto_purga', 'amuleto_escama',
     ],
   },
   {

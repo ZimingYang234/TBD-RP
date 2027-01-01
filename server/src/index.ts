@@ -36,6 +36,7 @@ import {
   COMBO_LIST,
   STATUS_DEFS,
   readCombos,
+  isEquipSlot,
 } from '@tbd/shared';
 import { RoomManager } from './roomManager.js';
 import { editorSnapshot } from './worldMap.js';
@@ -709,6 +710,17 @@ io.on('connection', (socket) => {
     io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
   });
 
+  // Phase 52
+  socket.on('use_amulet', (payload) => {
+    if (!payload || typeof payload.itemId !== 'string') return;
+    const result = roomManager.useAmulet(socket.id, payload.itemId);
+    if ('error' in result) {
+      socket.emit('room_error', { message: result.error });
+      return;
+    }
+    io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
+  });
+
   socket.on('skip_combat_turn', () => {
     const result = roomManager.skipCombatTurn(socket.id);
     if ('error' in result) {
@@ -792,7 +804,7 @@ io.on('connection', (socket) => {
 
   socket.on('equip_item', (payload) => {
     if (!payload || typeof payload.itemId !== 'string') return;
-    const result = roomManager.equipItem(socket.id, payload.itemId, payload.confirmCursed === true);
+    const result = roomManager.equipItem(socket.id, payload.itemId, payload.confirmCursed === true, isEquipSlot(payload.slot) ? payload.slot : undefined);
     if ('error' in result) {
       socket.emit('room_error', { message: result.error });
       return;
@@ -802,9 +814,6 @@ io.on('connection', (socket) => {
     io.to(publicRoom.code).emit('room_state', publicRoom);
     if (result.notice) tell(publicRoom.code, result.notice);
   });
-
-  const isSlot = (v: unknown): v is 'weapon' | 'armor' | 'amulet' =>
-    v === 'weapon' || v === 'armor' || v === 'amulet';
 
   const emitItemResult = (result: ReturnType<typeof roomManager.sellItem>) => {
     if ('error' in result) {
@@ -890,12 +899,12 @@ io.on('connection', (socket) => {
   });
 
   socket.on('lift_curse', (payload) => {
-    if (!payload || !isSlot(payload.slot)) return;
+    if (!payload || !isEquipSlot(payload.slot)) return;
     emitItemResult(roomManager.liftCurse(socket.id, payload.slot));
   });
 
   socket.on('unequip_item', (payload) => {
-    if (!payload || !isSlot(payload.slot)) return;
+    if (!payload || !isEquipSlot(payload.slot)) return;
     const result = roomManager.unequipItem(socket.id, payload.slot);
     if ('error' in result) {
       socket.emit('room_error', { message: result.error });

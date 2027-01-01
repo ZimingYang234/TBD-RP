@@ -79,11 +79,15 @@ export type MythicId = 'uriel' | 'raphael';
 export type SlotSymbol = 'moneda' | 'espada' | 'pocion' | 'gema' | 'estrella';
 export type SlotPrize = 'none' | 'pair' | 'moneda3' | 'espada3' | 'pocion3' | 'gema3' | 'jackpot';
 
-export type ItemKind = 'consumable' | 'weapon' | 'armor' | 'amulet' | 'upgrade';
+/** Phase 52: a trophy is a piece of a boss set: it is not worn and it is never in the bag. */
+export type ItemKind = 'consumable' | 'weapon' | 'armor' | 'amulet' | 'upgrade' | 'trophy';
 
-export type EquipSlot = 'weapon' | 'armor' | 'amulet';
+/** Phase 52: 3 amulets (see equip.ts). */
+export type EquipSlot = 'weapon' | 'armor' | 'amulet' | 'amulet2' | 'amulet3';
 
 export type ItemSetId = 'igneo' | 'glacial' | 'hermandad';
+/** Phase 52: the sets of trophies. */
+export type BossSetId = 'gruk' | 'dragon';
 
 /** One item dropped for one player after a win. */
 export interface LootDrop {
@@ -480,6 +484,13 @@ export interface PlayerState {
   equippedWeaponId: string | null;
   equippedArmorId: string | null;
   equippedAmuletId: string | null;
+  /** Phase 52: amulets of level 10 and 20 (missing = empty). */
+  equippedAmulet2Id?: string | null;
+  equippedAmulet3Id?: string | null;
+  /** Phase 52: pieces of the boss sets made so far. All of them count at once. */
+  trophies?: string[];
+  /** Phase 52: max HP added by 2 trophies of Gruk. */
+  trophyHpBonus?: number;
   /** Forge level (+1..+5) per item id. */
   itemUpgrades?: Record<string, number>;
   /** Phase 38: element, gems and traits per item id. */
@@ -1415,6 +1426,8 @@ export interface ClientToServerEvents {
   }) => void;
   duo_request: (payload: { allyId: string; targetId?: string; trio?: boolean; allyIds?: string[] }) => void;
   combat_support: (payload: { kind: 'animar' | 'cubrir' }) => void;
+  /** Phase 52: the button of an amulet, once per fight. */
+  use_amulet: (payload: { itemId: string }) => void;
   duo_respond: (payload: { accept: boolean }) => void;
   /** quality for everyone; perfects (0-3) for an Elfo target (Phase 15). */
   combat_dodge: (payload: { quality?: 'perfect' | 'medium' | 'bad'; perfects?: number }) => void;
@@ -1422,7 +1435,7 @@ export interface ClientToServerEvents {
   play_tavern_dice: (payload: { bet: number }) => void;
   buy_item: (payload: { itemId: string }) => void;
   use_item: (payload: { itemId: string }) => void;
-  equip_item: (payload: { itemId: string; confirmCursed?: boolean }) => void;
+  equip_item: (payload: { itemId: string; confirmCursed?: boolean; slot?: EquipSlot }) => void;
   unequip_item: (payload: { slot: EquipSlot }) => void;
   /** Phase 37: Bruno's workshop. */
   craft_item: (payload: { mats: Materials }) => void;

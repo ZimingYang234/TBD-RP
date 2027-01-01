@@ -5766,3 +5766,31 @@ button.cb-unit { pointer-events: auto; cursor: pointer; }
 @media (min-width: 761px) and (min-height: 521px) {
   .bt-boss-view .rule-chip { top: 50%; }
 }
+
+/* Phase 52: 3 amulets and the trophies of the bosses */
+.cm-amulets { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.cm-locked { opacity: 0.55; cursor: default; }
+.cm-locked:hover { box-shadow: none; }
+.cm-trophies .art-box { font-size: 1.6rem; }
+.cm-trophy-list { display: grid; gap: 10px; margin-top: 12px; }
+.trophy-set { padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-alt); }
+.trophy-set h4 { margin: 0 0 8px; color: #f2c14e; }
+.trophy-pieces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+.trophy-piece { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 1px dashed var(--border); border-radius: 8px; font-size: 0.78rem; text-align: center; }
+.trophy-piece > .art-box { filter: grayscale(1); opacity: 0.5; font-size: 1.5rem; }
+.trophy-piece .art-img.art-fill { width: 44px; height: 44px; }
+.trophy-piece.have { border: 1px solid #f2c14e; }
+.trophy-piece.have > .art-box { filter: none; opacity: 1; }
+.trophy-ok { color: #7ee2a8; font-weight: 700; }
+.trophy-bonus { font-size: 0.84rem; color: var(--muted); }
+.trophy-bonus.on { color: #7ee2a8; }
+.amulet-tag { padding: 1px 7px; border: 1px solid var(--border); border-radius: 999px; font-size: 0.68rem; color: var(--muted); }
+.amulet-tag.active { border-color: #5aa9ff; color: #8cc8ff; }
+.cc-amulet-btn { border-color: rgba(90, 169, 255, 0.6); background: rgba(90, 169, 255, 0.14); color: #dbeafe; }
+.cc-amulet-btn:hover:not(:disabled) { background: rgba(90, 169, 255, 0.28); }
+.cc-amulet-btn .art-img { width: 20px; height: 20px; }
+@media (max-width: 600px) {
+  .cc-support-row:has(.cc-amulet-btn) { gap: 6px; }
+  .cc-support-row:has(.cc-amulet-btn) .cc-support-label { display: none; }
+  .cc-amulet-btn { padding: 6px 8px; font-size: 0.78rem; }
+}
