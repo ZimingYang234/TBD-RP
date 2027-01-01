@@ -7,13 +7,13 @@ import {
   PLAYER_CLASSES,
   RARITY_LABELS,
   AREA_CAPTAINS,
+  bossOfMap,
   countdown,
   dungeonLock,
   DECOR_BY_ID,
   THEME_PALETTES,
   TILE_SIZE,
   decorBlocked,
-  enemyEmoji,
   groundUnder,
   hash2D,
   isCave,
@@ -57,6 +57,7 @@ import { NpcLayer, type NpcHost } from './npcLayer';
 import { NodeLayer } from './nodeLayer';
 import { QuestLayer } from './questLayer';
 import { PatrolLayer } from './patrolLayer';
+import { BOSS_RING, BOSS_SIZE, CAPTAIN_RING, CAPTAIN_SIZE, bigFoe } from './bigFoe';
 import { findPath, type Step } from './pathfinding';
 import { SceneActor } from './sceneActor';
 import { mapBanner } from '../ui/regionRule';
@@ -68,6 +69,7 @@ const BANNER_RULE_MS = 3000;
 const CANVAS_FONT_FAMILY = "'Segoe UI', Roboto, system-ui, sans-serif";
 /** Phase 16: fixed-pixel drawings were made for 64 px squares; they scale with the square size. */
 const ART_SCALE = TILE_SIZE / ART_TILE_SIZE;
+const BEATEN_ALPHA = 0.35;
 /** Phase 17: roaming monsters and the blue creature step rarely, so their glide is longer. */
 const CREATURE_GLIDE_MS = 360;
 /** Phase 17: walking bounce (art px, before ART_SCALE) and lean (degrees). */
@@ -137,6 +139,8 @@ export class OverworldScene extends Phaser.Scene {
   private onSlow: (() => void) | null = null;
   private slowTickAt = 0;
   private readonly playerSquares: Step[] = [];
+  /** Phase 53: the boss on its square. It fades while it is beaten. */
+  private bossOnMap: Phaser.GameObjects.Container | null = null;
   private propObjects: Phaser.GameObjects.GameObject[] = [];
   /** Phase 27: trees, houses, tents... */
   private readonly decor = new DecorLayer(this);
@@ -148,7 +152,7 @@ export class OverworldScene extends Phaser.Scene {
   /** Phase 28: villagers, and the one my player is walking to. */
   private readonly npcs = new NpcLayer(this, this.layerHost);
   /** Phase 29: visible enemies. */
-  private readonly patrols = new PatrolLayer(this, this.layerHost);
+  private readonly patrols = new PatrolLayer(this, this.layerHost, () => this.isCalm());
   /** Phase 32: lost things and collectibles. */
   private readonly questThings = new QuestLayer(this, () => this.isCalm());
   /** Phase 38: veins and plants, and the one my player is walking to. */
@@ -1116,6 +1120,7 @@ export class OverworldScene extends Phaser.Scene {
       obj.destroy();
     }
     this.propObjects = [];
+    this.bossOnMap = null;
     this.timedSigns = [];
     this.decor.clear();
     this.grid.clear();
@@ -1245,10 +1250,10 @@ export class OverworldScene extends Phaser.Scene {
           this.scaledMarker(wx, wy, () => this.spawnSlotMarker(0, 0));
           this.spawnSlotLabel(wx, wy);
         } else if (tile === 'boss') {
-          this.scaledMarker(wx, wy, () => this.spawnBossMarker(0, 0));
+          this.bossOnMap = this.spawnBigFoe(x, y, bossOfMap(map.id), BOSS_SIZE, BOSS_RING);
           this.spawnBossTimer(wx, wy);
         } else if (tile === 'captain') {
-          this.scaledMarker(wx, wy, () => this.spawnCaptainMarker(0, 0, map.id));
+          this.spawnBigFoe(x, y, AREA_CAPTAINS[map.id]?.name ?? '', CAPTAIN_SIZE, CAPTAIN_RING);
         } else if (tile === 'chest') {
           const chest = map.chests?.find((c) => c.x === x && c.y === y);
           this.scaledMarker(wx, wy, () => this.spawnChestMarker(0, 0, chest?.rarity ?? 'comun'));
@@ -1507,6 +1512,7 @@ export class OverworldScene extends Phaser.Scene {
   private tickBossTimers(): void {
     const left = (this.room?.bossReadyAt ?? 0) - Date.now();
     const text = left > 0 ? `💤 ${countdown(left)}` : '';
+    this.bossOnMap?.setAlpha(left > 0 ? BEATEN_ALPHA : 1);
     this.domPortalEls.forEach((el) => {
       if (!el.classList.contains('map-boss-timer')) return;
       if (el.textContent !== text) el.textContent = text;
@@ -1604,19 +1610,19 @@ export class OverworldScene extends Phaser.Scene {
     this.blueCreatureSprite.setDepth(sortDepth(creature.y, SORT_ORDER.creature));
   }
 
-  /** Phase 19: Búsqueda del tesoro chests (sparkle) and the Asalto de jefe marker (pulsing crown). */
+  /** Phase 19: Búsqueda del tesoro chests (sparkle) and the boss of the Asalto de jefe. */
   public syncGmObjects(chests: GmChest[], boss: GmBossMarker | null): void {
     if (!this.isSceneReady) return;
-    const wanted = new Map<string, { x: number; y: number; draw: () => Phaser.GameObjects.GameObject[] }>();
+    const wanted = new Map<string, { x: number; y: number; draw: () => Phaser.GameObjects.GameObject[]; boss?: boolean }>();
     for (const c of chests) {
       wanted.set(`c:${c.id}:${c.x},${c.y}`, { x: c.x, y: c.y, draw: () => this.gmChestParts(c.rarity) });
     }
     if (boss) {
-      wanted.set(`b:${boss.id}:${boss.x},${boss.y}`, { x: boss.x, y: boss.y, draw: () => this.gmBossParts(boss.name) });
+      wanted.set(`b:${boss.id}:${boss.x},${boss.y}`, { x: boss.x, y: boss.y, draw: () => bigFoe(this, boss.name, BOSS_SIZE, this.isCalm(), BOSS_RING), boss: true });
     }
     for (const [key, sprite] of this.gmSprites.entries()) {
       if (!wanted.has(key)) {
-        this.tweens.killTweensOf(sprite);
+        this.tweens.killTweensOf([sprite, ...sprite.list]);
         sprite.destroy();
         this.gmSprites.delete(key);
       }
@@ -1625,9 +1631,9 @@ export class OverworldScene extends Phaser.Scene {
       if (this.gmSprites.has(key)) continue;
       const cx = w.x * TILE_SIZE + TILE_SIZE / 2;
       const cy = w.y * TILE_SIZE + TILE_SIZE / 2;
-      const container = this.add.container(cx, cy, w.draw()).setDepth(sortDepth(w.y, SORT_ORDER.creature)).setScale(ART_SCALE);
+      const container = this.add.container(cx, cy, w.draw()).setDepth(sortDepth(w.y, SORT_ORDER.creature)).setScale(w.boss ? 1 : ART_SCALE);
       this.gmSprites.set(key, container);
-      if (this.quality !== 'low') {
+      if (this.quality !== 'low' && !w.boss) {
         this.tweens.add({
           targets: container,
           scale: { from: ART_SCALE, to: ART_SCALE * 1.1 },
@@ -1656,15 +1662,6 @@ export class OverworldScene extends Phaser.Scene {
       this.add.rectangle(0, -5, 26, 7, c.trim, 1),
       this.add.rectangle(0, 1, 5, 6, 0xfef3c7, 1),
       this.add.text(12, -22, '✨', { fontSize: '14px', fontFamily: CANVAS_FONT_FAMILY }).setOrigin(0.5),
-    ];
-  }
-
-  private gmBossParts(name: string): Phaser.GameObjects.GameObject[] {
-    return [
-      this.add.circle(0, 0, 30, 0xb91c1c, 0.3),
-      this.add.circle(0, 0, 22, 0x2a0a12, 0.95).setStrokeStyle(3, 0xf43f5e, 1),
-      this.add.text(0, 0, enemyEmoji(name), { fontSize: '24px', fontFamily: CANVAS_FONT_FAMILY }).setOrigin(0.5),
-      this.add.text(0, -28, '👑', { fontSize: '16px', fontFamily: CANVAS_FONT_FAMILY }).setOrigin(0.5),
     ];
   }
 
@@ -1730,46 +1727,13 @@ export class OverworldScene extends Phaser.Scene {
     this.propObjects.push(base, box, lid, clasp);
   }
 
-  private spawnBossMarker(cx: number, cy: number): void {
-    const base = this.add
-      .circle(cx, cy, 22, 0x2a0a12, 0.95)
-      .setStrokeStyle(3, 0xfbbf24, 1)
-      .setDepth(3);
-    const skull = this.add.graphics().setDepth(5);
-    skull.fillStyle(0xf8fafc, 1);
-    skull.fillCircle(cx, cy - 2, 8);
-    skull.fillStyle(0x1a0508, 1);
-    skull.fillCircle(cx - 3, cy - 3, 1.6);
-    skull.fillCircle(cx + 3, cy - 3, 1.6);
-    skull.fillRect(cx - 3, cy + 1, 6, 2);
-    const aura = this.add.circle(cx, cy, 28, 0x7f1d1d, 0.28).setDepth(2);
-    this.propObjects.push(base, skull, aura);
-  }
-
-  /** Phase 13: area captain (silver ring with its portrait). */
-  private spawnCaptainMarker(cx: number, cy: number, regionId: string): void {
-    const base = this.add
-      .circle(cx, cy, 22, 0x1e293b, 0.95)
-      .setStrokeStyle(3, 0xcbd5e1, 1)
-      .setDepth(3);
-    const aura = this.add.circle(cx, cy, 28, 0x94a3b8, 0.25).setDepth(2);
-    const cap = AREA_CAPTAINS[regionId];
-    const face = this.add
-      .text(cx, cy, cap ? enemyEmoji(cap.name) : '⚔️', { fontSize: '24px', fontFamily: CANVAS_FONT_FAMILY })
-      .setOrigin(0.5)
-      .setDepth(5);
-    this.propObjects.push(base, aura, face);
-    if (this.quality !== 'low') {
-      this.tweens.add({
-        targets: aura,
-        scale: { from: 0.95, to: 1.12 },
-        alpha: { from: 0.18, to: 0.38 },
-        duration: 1100,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-      });
-    }
+  /** Phase 53: the picture of a boss or a captain on its square. */
+  private spawnBigFoe(x: number, y: number, name: string, size: number, ring: number): Phaser.GameObjects.Container {
+    const foe = this.add
+      .container(x * TILE_SIZE + TILE_SIZE / 2, y * TILE_SIZE + TILE_SIZE / 2, bigFoe(this, name, size, this.isCalm(), ring))
+      .setDepth(sortDepth(y, SORT_ORDER.creature));
+    this.propObjects.push(foe);
+    return foe;
   }
 
   private spawnCombatMarker(cx: number, cy: number): void {

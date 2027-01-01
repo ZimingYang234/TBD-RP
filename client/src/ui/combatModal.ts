@@ -39,7 +39,6 @@ import {
   damageReduction,
   fireSpotOf,
   heatDefense,
-  enemyEmoji,
   RACE_EMOJI,
   FX_BOSS_BANNER_MS,
   FX_LOST_TURN_MS,
@@ -64,7 +63,7 @@ import {
   skillActionInfo,
   characterArt,
   characterBackArt,
-  enemyArt,
+  foeArts,
   skillActionArt,
   statusArt,
   type StatusKind,
@@ -91,7 +90,7 @@ import {
 import { ICON_HEART, ICON_LUCK, ICON_POTION, ICON_RAPHAEL, ICON_SHIELD, ICON_SWORD, ICON_URIEL } from './icons';
 import { craftGainHtml } from './itemText';
 import { statBarsHtml } from './statBars';
-import { artHtml, characterHtml, itemBoxHtml, itemHtml, materialHtml, preloadArt, statusHtml } from './art';
+import { artHtml, characterHtml, enemyHtml, hasArt, itemBoxHtml, itemHtml, materialHtml, preloadArt, statusHtml } from './art';
 import { actionEffect, dazeInner, floatNumber, lostTurnEffect, flyTo, fxReduced, lunge, shakePortrait, shakeScreen, showBanner, type ActionFx, type FloatKind } from './combatFx';
 import { CombatRule } from './regionRule';
 import { BossShow, arenaStyle, bossBarHtml, bossOf, characterBackHtml, springsHtml } from './bossView';
@@ -360,7 +359,7 @@ export class CombatModal {
         const player = entry.kind === 'player' ? room.players.find((p) => p.id === entry.id) : undefined;
         const enemy = entry.kind === 'enemy' ? combat.enemies.find((e) => e.id === entry.id) : undefined;
         const alive = (player?.hp ?? enemy?.hp ?? 0) > 0;
-        const face = player ? characterHtml(player) : artHtml(enemyArt(entry.name), enemyEmoji(entry.name));
+        const face = player ? characterHtml(player) : enemyHtml(entry.name);
         const isMe = entry.id === myPlayerId;
         const lost =
           alive && k > 0 && (losesTurn(player ? combat.playerStatuses?.[entry.id] : enemy?.statuses) || (this.lostUntil.get(entry.id) ?? 0) > Date.now());
@@ -958,7 +957,7 @@ export class CombatModal {
     preloadArt([
       ...room.players.map((p) => characterArt(p.playerClass, p.race)),
       ...(bossOf(combat) ? room.players.map((p) => characterBackArt(p.playerClass, p.race)) : []),
-      ...combat.enemies.map((e) => enemyArt(e.name)),
+      ...combat.enemies.flatMap((e) => foeArts(e.name, 'fight').find(hasArt) ?? []),
       ...room.players.flatMap((p) => (combat.loadouts?.[p.id] ?? []).map((act) => skillActionArt(act, p))),
       ...(Object.keys(STATUS_DEFS) as StatusKind[]).map(statusArt),
     ]);
@@ -1578,7 +1577,7 @@ export class CombatModal {
 
   private enemyPortraitHtml(enemy: CombatEnemy, statuses: CombatStatus[]): string {
     const frame = enemy.isBoss || enemy.elite ? 'gold' : (enemy.role ?? 'normal');
-    return this.portraitHtml(artHtml(enemyArt(enemy.name), enemyEmoji(enemy.name), 'art-face'), frame, enemy.hp <= 0, '', '', this.glowOf(statuses));
+    return this.portraitHtml(enemyHtml(enemy.name, 'art-face'), frame, enemy.hp <= 0, '', '', this.glowOf(statuses));
   }
 
   /** `back`: seen from behind (Phase 50). */

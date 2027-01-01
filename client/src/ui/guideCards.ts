@@ -178,10 +178,8 @@ import {
   PATROL_CHASE_SQUARES,
   PATROL_RESPAWN_MS,
   PATROL_SIGHT,
-  enemyArt,
   enemyDefense,
   enemyDiscoverId,
-  enemyEmoji,
   forgeCap,
   milestoneChest,
   normalEnemyDmg,
@@ -216,7 +214,7 @@ import {
   setPiecesOf,
   type BossSetId,
 } from '@tbd/shared';
-import { artHtml, itemHtml, skillHtml, statusHtml } from './art';
+import { artHtml, enemyHtml, itemHtml, skillHtml, statusHtml } from './art';
 import { escapeHtml } from './itemText';
 import { STAT_INFO, barHtml, statBarsHtml } from './statBars';
 
@@ -445,7 +443,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       type: 'enemigos' as const,
       id: enemyCardId(name),
       group: mapName(rootWorld(home)),
-      pic: artHtml(enemyArt(name), enemyEmoji(name)),
+      pic: enemyHtml(name),
       worlds,
     };
     if (!found.has(enemyDiscoverId(name))) {
@@ -475,7 +473,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       type: 'enemigos' as const,
       id: `captain:${areaId}`,
       group: 'Capitanes',
-      pic: artHtml(enemyArt(cap.name), enemyEmoji(cap.name)),
+      pic: enemyHtml(cap.name),
       color: RARITY_COLORS.epico,
       worlds: [rootWorld(areaId)],
     };
@@ -503,7 +501,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       type: 'enemigos' as const,
       id: `hunt:${h.id}`,
       group: 'Cazas',
-      pic: artHtml(enemyArt(h.name), enemyEmoji(h.name)),
+      pic: enemyHtml(h.name),
       color: RARITY_COLORS.epico,
       worlds: [rootWorld(h.map)],
     };
@@ -542,7 +540,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       type: 'jefes' as const,
       id: `boss:${rid}`,
       group: 'Jefes',
-      pic: artHtml(enemyArt(boss.name), enemyEmoji(boss.name)),
+      pic: enemyHtml(boss.name),
       color: GOLD,
       worlds: [rid],
     };

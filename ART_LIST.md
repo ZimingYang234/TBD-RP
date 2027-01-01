@@ -6,7 +6,7 @@ Made by `npm run art-list` from the game data: do not edit it by hand.
 
 Files go in `client/public/art/`, 64x64 PNG with a transparent background. While a file is missing the game shows the emoji.
 The `ground` pictures are different: seamless textures seen from above that fill their whole cell, with only a thin magenta gap between cells.
-`[x]` = the file exists. Done: 438/468.
+`[x]` = the file exists. Done: 438/477.
 
 ## Sheets
 
@@ -86,6 +86,7 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - **characters-back** (3 columns x 3 rows): fighter_human_back, fighter_elf_back, fighter_dwarf_back, wizard_human_back, wizard_elf_back, wizard_dwarf_back, rogue_human_back, rogue_elf_back, rogue_dwarf_back
 - **enemies-8** (2 columns x 1 rows): colacandente, yunque
 - **items-20** (2 columns x 2 rows): lost_crowbar, lost_shackle_key, lost_canteen, lost_hammer
+- **bosses-mapa** (3 columns x 3 rows): gruk, dragon_ceniza, colmillo_alfa, capataz_trasgo, rey_escorpion, capitan_brand, matriarca_salamandra, garrarroja, muelapiedra
 
 ## Characters (class_race)
 
@@ -196,6 +197,15 @@ Upload it in the map editor, "Arte" tab: it cuts the sheet and saves each file.
 - [x] `bosses/dragon_de_cristal.png` — Dragón de Cristal — dragon with translucent cyan crystal scales and prism wings
 - [x] `bosses/emperador_del_abismo.png` — Emperador del Abismo — dark emperor in black and purple armor, spiked crown, burning violet eyes
 - [x] `bosses/criatura_celeste.png` — Criatura Celeste — mysterious sky-blue spirit creature with a glowing question mark aura, big round eyes
+- [ ] `bosses/gruk.png` — Rey Trasgo Gruk en el mapa — fat goblin king with a crooked gold crown, red cape and a huge club on his shoulder
+- [ ] `bosses/dragon_ceniza.png` — Dragón de Ceniza en el mapa — big ash-grey dragon with open wings, glowing ember cracks and smoke from its mouth
+- [ ] `bosses/colmillo_alfa.png` — Colmillo Alfa en el mapa — huge grey alpha wolf with a white mane, one long fang and yellow eyes
+- [ ] `bosses/capataz_trasgo.png` — Capataz Trasgo en el mapa — stout goblin foreman with a miner helmet, a lit lamp and a big pickaxe
+- [ ] `bosses/rey_escorpion.png` — Rey Escorpión en el mapa — giant black scorpion with a golden crown, glowing orange cracks and a raised stinger
+- [ ] `bosses/capitan_brand.png` — Capitán Brand el Calcinado en el mapa — burnt armoured captain with charred skin, glowing embers and a flaming greatsword
+- [ ] `bosses/matriarca_salamandra.png` — Matriarca Salamandra en el mapa — huge red fire salamander with a crest of flames and a long curled tail
+- [ ] `bosses/garrarroja.png` — Garrarroja en el mapa — big one-eyed warg with dark red claws and scars
+- [ ] `bosses/muelapiedra.png` — Muelapiedra en el mapa — bulky goblin with huge stone teeth, grey rocky skin and a boulder in one hand
 
 ## Items
 

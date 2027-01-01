@@ -8,6 +8,8 @@ import {
   STATUS_DEFS,
   TREE_SKILLS_BY_ID,
   characterArt,
+  enemyEmoji,
+  foeArts,
   itemArt,
   skillArt,
   statusArt,
@@ -74,6 +76,11 @@ export function preloadArt(refs: ArtRef[]): void {
 
 export function characterHtml(p: Pick<PublicPlayerState, 'playerClass' | 'race'>, fallback = PLAYER_EMOJI[p.playerClass] ?? '🙂', cls = ''): string {
   return artHtml(characterArt(p.playerClass, p.race), fallback, cls);
+}
+
+/** Phase 53: an enemy's portrait, or the picture it has on the map, or its emoji. */
+export function enemyHtml(name: string, cls = ''): string {
+  return foeArts(name, 'fight').reduceRight((fallback, ref) => artHtml(ref, fallback, cls), enemyEmoji(name));
 }
 
 export function statusHtml(kind: StatusKind): string {
