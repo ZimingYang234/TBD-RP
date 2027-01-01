@@ -2190,6 +2190,11 @@ export function areaHub(regionId: string): string {
   return parent;
 }
 
+/** Phase 53: the boss that stands on the boss square of a map. */
+export function bossOfMap(mapId: string): string {
+  return (REGION_BOSSES[mapId] ?? REGION_BOSSES[WORLD_LEVELS[mapId]?.parent ?? ''] ?? REGION_BOSSES.valderroble).name;
+}
+
 /** Phase 28: the inside of a house counts as part of the map outside (levels, key quest, boss). */
 export function registerInterior(id: string, outsideId: string): void {
   const lv = WORLD_LEVELS[outsideId];

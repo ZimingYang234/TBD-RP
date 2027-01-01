@@ -387,6 +387,9 @@ export const VILLAGER_REQUESTS: VillagerRequest[] = [
 /** Phase 51: the two favours that open the way to the Bosque. */
 export const FOREST_REQUESTS = ['pet-peonza', 'pet-huerto'];
 
+/** Start of the patrol id of a hunted monster. */
+export const HUNT_PATROL = 'hunt:';
+
 export const HUNTS: HuntDef[] = [
   {
     id: 'caza-garrarroja',

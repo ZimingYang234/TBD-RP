@@ -53,6 +53,28 @@ export function enemyArt(name: string): ArtRef {
   return { type: BOSS_NAMES.has(base) ? 'bosses' : 'enemies', id: OLD_ART_IDS[id] ?? id };
 }
 
+/** Phase 53: pictures made for the map, by name: bosses, captains and hunts. */
+export const MAP_FOE_ART: Record<string, string> = {
+  'Rey Trasgo Gruk': 'gruk',
+  'Dragón de Ceniza': 'dragon_ceniza',
+  'Colmillo Alfa': 'colmillo_alfa',
+  'Capataz Trasgo': 'capataz_trasgo',
+  'Rey Escorpión': 'rey_escorpion',
+  'Capitán Brand el Calcinado': 'capitan_brand',
+  'Matriarca Salamandra': 'matriarca_salamandra',
+  Garrarroja: 'garrarroja',
+  Muelapiedra: 'muelapiedra',
+};
+
+/** Pictures of an enemy in the order they are tried. In a fight its portrait goes first; on the map, the one made for the map. */
+export function foeArts(name: string, where: 'fight' | 'map'): ArtRef[] {
+  const portrait = enemyArt(name);
+  const id = MAP_FOE_ART[name];
+  if (!id) return [portrait];
+  const onMap: ArtRef = { type: 'bosses', id };
+  return where === 'map' ? [onMap, portrait] : [portrait, onMap];
+}
+
 /** Phase 26: Grimorio id of an enemy, captain or boss the group has met. */
 export function enemyDiscoverId(name: string): string {
   return `${DISCOVER_ENEMY_PREFIX}${enemyArt(name).id}`;
@@ -127,6 +149,9 @@ export function tileArtSize(id: string): number {
   if (!d) return ART_SIZE;
   return Math.min(256, ART_SIZE * Math.ceil(Math.max(d.dw, d.dh)));
 }
+
+const MAP_FOE_IDS = Object.values(MAP_FOE_ART);
+const MAP_FOE_ART_SIZE = 128;
 
 /** Never reorder a sheet: the drawings already made follow this order. New things go to a new sheet. */
 const SHEET_LIST: ArtSheet[] = [
@@ -653,6 +678,12 @@ const SHEET_LIST: ArtSheet[] = [
       'lost_crowbar', 'lost_shackle_key',
       'lost_canteen', 'lost_hammer',
     ],
+  },
+  {
+    // Phase 53: bosses, captains and hunts on the map. They are drawn about two squares big
+    id: 'bosses-mapa', type: 'bosses', cols: 3, rows: 3,
+    ids: MAP_FOE_IDS,
+    sizes: Object.fromEntries(MAP_FOE_IDS.map((id) => [id, MAP_FOE_ART_SIZE])),
   },
 ];
 

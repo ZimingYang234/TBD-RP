@@ -480,6 +480,7 @@ import {
   storyNow,
   COLLECTIBLE_SETS,
   HUNTS,
+  HUNT_PATROL,
   QUEST_RESPAWN_MS,
   npcIsHere,
   skippedSteps,
@@ -736,7 +737,6 @@ function cleanSide(raw: Partial<SideState>): SideState {
   };
 }
 
-const HUNT_PATROL = 'hunt:';
 const huntOfPatrol = (patrolId: string): HuntDef | undefined =>
   patrolId.startsWith(HUNT_PATROL) ? HUNTS.find((h) => h.id === patrolId.slice(HUNT_PATROL.length)) : undefined;
 

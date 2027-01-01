@@ -7,7 +7,6 @@ import {
   STORY_ITEMS,
   SURVIVORS,
   VILLAGER_REQUESTS,
-  enemyArt,
   itemArt,
   mapLabel,
   requestEnd,
@@ -18,7 +17,7 @@ import {
   storyNow,
   type PublicRoomState,
 } from '@tbd/shared';
-import { artHtml } from './art';
+import { artHtml, enemyHtml } from './art';
 import { escapeHtml } from './itemText';
 import { MAIN_QUEST, isPinned, togglePin } from './questList';
 
@@ -177,7 +176,7 @@ export class QuestLogModal {
 
     const hunts = HUNTS.filter((h) => side.active[h.id] !== undefined || side.done.includes(h.id)).map((h) => {
       const done = side.done.includes(h.id);
-      const icon = artHtml(enemyArt(h.name), h.emoji, 'art-lg');
+      const icon = enemyHtml(h.name, 'art-lg');
       return this.row(icon, h.name, done ? '✓ Cazado' : h.poster.replace('SE BUSCA: ', ''), done ? 1 : 0, done ? '' : `🪙 ${rewardText(h.reward)} · 📜 Pergamino`, done ? undefined : h.id);
     });
     if (!hunts.length) hunts.push('<div class="quest-left">Lee el 📋 Tablón de caza en la plaza de la aldea o en el campamento de Solceniza.</div>');

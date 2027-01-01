@@ -18,6 +18,7 @@ import {
   MATERIAL_LIST,
   materialItemId,
   KEY_NAMES,
+  MAP_FOE_ART,
   NODE_KINDS,
   NPC_PICS,
   PLAYER_CLASSES,
@@ -104,6 +105,8 @@ for (const e of [...Object.values(REGION_ENEMIES).flat(), ...Object.values(AREA_
 for (const h of HUNTS) add(enemyArt(h.name), h.name);
 for (const b of Object.values(REGION_BOSSES)) add(enemyArt(b.name), b.name);
 add({ type: 'bosses', id: CELESTIAL_ART_ID }, 'Criatura Celeste');
+// Phase 53
+for (const [name, id] of Object.entries(MAP_FOE_ART)) add({ type: 'bosses', id }, `${name} en el mapa`);
 
 for (const i of [...Object.values(ITEMS_BY_ID), ...SHOP_ITEMS]) add(itemArt(i.id), i.name);
 for (const m of MATERIAL_LIST) add(itemArt(materialItemId(m.id)), m.name);
