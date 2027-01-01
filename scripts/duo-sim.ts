@@ -31,7 +31,7 @@ const LEVELS = [5, 15, 30].filter((l) => !process.argv[3] || Number(process.argv
 /** World of each level. */
 const WORLD: Record<number, string> = { 5: 'valderroble', 15: 'solceniza', 30: 'abismo-cristal' };
 /** Gear of each level: rarity and forge level of the weapon, armor and amulet. */
-const GEAR: Record<number, { rarity: string; forge: number }> = { 5: { rarity: 'comun', forge: 0 }, 15: { rarity: 'epico', forge: 2 }, 30: { rarity: 'legendario', forge: 4 } };
+const GEAR: Record<number, { rarity: string; forge: number }> = { 5: { rarity: 'comun', forge: 0 }, 15: { rarity: 'epico', forge: 2 }, 30: { rarity: 'exclusivo', forge: 4 } };
 /** A skill fails when its owner, with an ally who only defends, wins this much more often than without talents. */
 const MAX_EXTRA_WINS = 0.35;
 /** And no skill may win nearly always like that. */

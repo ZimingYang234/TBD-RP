@@ -10,6 +10,7 @@ import type {
   ItemDef,
   ItemRarity,
   ItemSetId,
+  BossSetId,
   MythicId,
   PlayerClass,
   Race,
@@ -243,7 +244,7 @@ export const RARITY_COLORS: Record<ItemRarity, string> = {
 export const MAX_INVENTORY_SLOTS = 12;
 
 /** Phase 40: Poder of a weapon by rarity. */
-export const POWER_BY_RARITY: Record<ItemRarity, number> = { comun: 6, raro: 7, epico: 9, maldita: 9, legendario: 11, exclusivo: 9 };
+export const POWER_BY_RARITY: Record<ItemRarity, number> = { comun: 6, raro: 7, epico: 9, maldita: 9, legendario: 11, exclusivo: 11 };
 
 /** Base stats by rarity for gear; the trait is added on top. */
 export const GEAR_BASE: Record<
@@ -255,8 +256,11 @@ export const GEAR_BASE: Record<
   epico: { weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
   maldita: { weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
   legendario: { weaponAtk: 8, armorDef: 12, armorHp: 22, amuletLuck: 6 },
-  exclusivo: { weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
+  // Phase 52: as strong as the legendarios were
+  exclusivo: { weaponAtk: 8, armorDef: 12, armorHp: 22, amuletLuck: 6 },
 };
+/** What an exclusivo gave before Phase 52: whoever wears one gets the difference (migrateForge). */
+export const OLD_EXCLUSIVO = { weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 };
 
 export const ITEM_SETS: Record<ItemSetId, { name: string; bonus: string }> = {
   igneo: { name: 'Ígneo', bonus: 'Tu especial quema a todos los enemigos.' },
@@ -327,7 +331,7 @@ const GEAR_LIST: ItemDef[] = [
   gear('weapon_sister', 'Lanza Hermana', 'weapon', 'epico', 'Tu golpe da +15% al siguiente golpe de un aliado.', { set: 'hermandad' }),
   gear('armor_twin', 'Escudo Gemelo', 'armor', 'epico', 'Recibes el 20% del daño de tus aliados por ellos.', { set: 'hermandad' }),
   gear('amulet_bond', 'Vínculo', 'amulet', 'epico', 'Tus curaciones también dan a tus aliados el 40%.', { set: 'hermandad' }),
-  // Legendario (boss drops)
+  // Legendario. Phase 52: retired. Nothing gives them; they stay here to take them out of old saves with a refund
   gear('amulet_goblin_crown', 'Corona Trasga', 'amulet', 'legendario', 'El primer fallo de Suerte de cada combate no rompe la racha.'),
   gear('amulet_ash_heart', 'Corazón de Ceniza', 'amulet', 'legendario', 'Tus quemaduras hacen el doble y saltan a otro enemigo cuando el objetivo muere.'),
   gear('armor_frost_mantle', 'Manto Helado', 'armor', 'legendario', '20% de que quien te ataca pierda su siguiente turno (jefes: 10%).'),
@@ -342,20 +346,63 @@ const GEAR_LIST: ItemDef[] = [
   gear('armor_damned', 'Piel del Condenado', 'armor', 'maldita', '-35% de daño recibido, pero no puedes curarte en combate.'),
   gear('amulet_blood_pact', 'Pacto de Sangre', 'amulet', 'maldita', 'Daño x2 por debajo del 40% de vida, pero -30% de vida máx.', { hpPenaltyPct: 30 }),
   // Exclusivo (phase 6): only drop in their own world
-  gear('weapon_warg_fang', 'Colmillo de Huargo', 'weapon', 'exclusivo', '+20% de daño si un aliado ya golpeó a ese objetivo esta ronda. En solitario: +10% siempre.'),
-  gear('weapon_ash_sting', 'Aguijón de Ceniza', 'weapon', 'exclusivo', 'Tus golpes a enemigos quemados les bajan el daño un 15% durante 1 turno.'),
-  gear('armor_yeti_hide', 'Piel de Yeti', 'armor', 'exclusivo', 'La primera vez que bajas del 50% de vida, te curas un 20%.'),
-  gear('amulet_witch_cauldron', 'Caldero de la Bruja', 'amulet', 'exclusivo', 'Cada tic de tu veneno te cura un 2% de tu vida máx.'),
-  gear('amulet_sentinel_lens', 'Lente del Centinela', 'amulet', 'exclusivo', '+15% de daño a enemigos con más % de vida que tú.'),
-  gear('armor_gargoyle_wings', 'Alas de Gárgola', 'armor', 'exclusivo', 'Tras una esquiva perfecta, el siguiente golpe que recibes hace -30%.'),
-  gear('weapon_giant_pincer', 'Pinza Gigante', 'weapon', 'exclusivo', '+25% de daño en tu primer ataque de cada combate y +10% en rondas pares.'),
-  gear('amulet_quartz_core', 'Núcleo de Cuarzo', 'amulet', 'exclusivo', 'Guarda el 10% del daño que recibes y lo suma a tu próximo especial.'),
+  gear('weapon_warg_fang', 'Colmillo de Huargo', 'weapon', 'exclusivo', '+30% de daño si un aliado ya golpeó a ese objetivo esta ronda. En solitario: +15% siempre. +10 Maná por Atacar.'),
+  gear('weapon_ash_sting', 'Aguijón de Ceniza', 'weapon', 'exclusivo', 'Tus golpes a enemigos quemados les bajan el daño un 22% durante 1 turno. Tus combos de estado hacen +30% de daño.'),
+  gear('armor_yeti_hide', 'Piel de Yeti', 'armor', 'exclusivo', 'La primera vez que bajas del 50% de vida, te curas un 30%.'),
+  gear('amulet_witch_cauldron', 'Caldero de la Bruja', 'amulet', 'exclusivo', 'Cada tic de tu veneno te cura un 3% de tu vida máx.'),
+  gear('amulet_sentinel_lens', 'Lente del Centinela', 'amulet', 'exclusivo', '+22% de daño a enemigos con más % de vida que tú. Desde Detrás haces +15% de daño.'),
+  gear('armor_gargoyle_wings', 'Alas de Gárgola', 'armor', 'exclusivo', 'Tras una esquiva perfecta, el siguiente golpe que recibes hace -45%.'),
+  gear('weapon_giant_pincer', 'Pinza Gigante', 'weapon', 'exclusivo', '+38% de daño en tu primer ataque de cada combate y +15% en rondas pares.'),
+  gear('amulet_quartz_core', 'Núcleo de Cuarzo', 'amulet', 'exclusivo', 'Guarda el 15% del daño que recibes y lo suma a tu próximo especial.'),
   // Phase 36: Solceniza
   gear('capa_ignifuga', 'Capa Ignífuga', 'armor', 'raro', 'Tu Calor sube un 50% más despacio. +2 Defensa.', { defenseBonus: 2, world: 'solceniza' }),
   gear('guanteletes_de_forja', 'Guanteletes de Forja', 'weapon', 'epico', '+25% de daño a enemigos con Escudo.', { world: 'solceniza' }),
   gear('amuleto_obsidiana', 'Amuleto de Obsidiana', 'amulet', 'epico', 'El Suelo Ardiente no te quema.', { world: 'solceniza' }),
   gear('brasa_eterna', 'Brasa Eterna', 'amulet', 'epico', 'Tus Quemaduras duran 1 turno más.', { world: 'solceniza' }),
+  // Phase 52: amulets with a button in the fight (ACTIVE_AMULETS in equip.ts)
+  gear('amuleto_manantial', 'Gota de Manantial', 'amulet', 'raro', 'Activo, 1 vez por combate: recuperas 50 de Maná.', { world: 'valderroble' }),
+  gear('amuleto_pluma', 'Pluma de Halcón', 'amulet', 'raro', 'Activo, 1 vez por combate: cambias de fila sin gastar turno.', { world: 'valderroble' }),
+  gear('amuleto_purga', 'Flor de Fénix', 'amulet', 'epico', 'Activo, 1 vez por combate: te quita todos los estados malos.', { world: 'solceniza' }),
+  gear('amuleto_escama', 'Escama Guardiana', 'amulet', 'epico', 'Activo, 1 vez por combate: un Escudo del 25% de tu vida máx.', { world: 'solceniza' }),
 ];
+
+/** Phase 52: the 3 trophies of each boss. They use no slot and all of them count at once. */
+export const BOSS_SETS: Record<BossSetId, { name: string; boss: string; hub: string; pieces: string[]; two: string; three: string }> = {
+  gruk: {
+    name: 'Trofeos de Gruk',
+    boss: 'Rey Trasgo Gruk',
+    hub: 'valderroble',
+    pieces: ['gruk_corona', 'gruk_garrote', 'gruk_cuerno'],
+    two: '+8% de Vida máx.',
+    three: 'Tu Atacar roba 2 de oro con cada golpe y da +5 de Maná.',
+  },
+  dragon: {
+    name: 'Trofeos del Dragón',
+    boss: 'Dragón de Ceniza',
+    hub: 'solceniza',
+    pieces: ['dragon_escama', 'dragon_garra', 'dragon_corazon'],
+    two: '+8% de daño.',
+    three: 'Tu Calor no sube en los combates y tus Quemaduras duran 1 turno más.',
+  },
+};
+const TROPHY_NAMES: Record<string, string> = {
+  gruk_corona: 'Corona de Gruk',
+  gruk_garrote: 'Garrote de Gruk',
+  gruk_cuerno: 'Cuerno de Gruk',
+  dragon_escama: 'Escama del Dragón',
+  dragon_garra: 'Garra del Dragón',
+  dragon_corazon: 'Corazón del Dragón',
+};
+const TROPHY_LIST: ItemDef[] = Object.values(BOSS_SETS).flatMap((s) =>
+  s.pieces.map((id): ItemDef => ({
+    id,
+    name: TROPHY_NAMES[id],
+    kind: 'trophy',
+    rarity: 'exclusivo',
+    world: s.hub,
+    description: `Trofeo de jefe: no ocupa hueco. Con 2: ${s.two} Con 3: ${s.three}`,
+  }))
+);
 
 /** Phase 37: trait texts of the crafted versions that are not just "every percent at 85%". */
 const CRAFTED_TRAITS: Record<string, string> = {
@@ -365,8 +412,7 @@ const CRAFTED_TRAITS: Record<string, string> = {
   weapon_ice: '21% de que el siguiente golpe del objetivo haga -30%.',
   capa_ignifuga: 'Tu Calor sube un 43% más despacio. +1 Defensa.',
   brasa_eterna: 'Tus Quemaduras duran 1 turno más.',
-  weapon_titan_hammer: 'Cada 3er ataque golpea a todos los enemigos al 85%.',
-  amulet_emperor_eye: 'Tus habilidades cuestan 8 menos de Maná (mínimo 20).',
+  amuleto_manantial: 'Activo, 1 vez por combate: recuperas 42 de Maná.',
 };
 
 /** Phase 37: the version of an item made at the workshop: 85% of the good stats, and the bad ones in full. */
@@ -397,7 +443,11 @@ function crafted(base: ItemDef): ItemDef {
 }
 
 /** Phase 37: every piece of equipment with a recipe has a crafted version. They never drop. */
-const CRAFTED_LIST: ItemDef[] = RECIPES.flatMap((r) => GEAR_LIST.filter((g) => g.id === r.id).map(crafted));
+const CRAFTED_LIST: ItemDef[] = [
+  ...RECIPES.flatMap((r) => GEAR_LIST.filter((g) => g.id === r.id)),
+  // Phase 52: no recipe makes them now, but old saves have them
+  ...GEAR_LIST.filter((g) => g.rarity === 'legendario'),
+].map(crafted);
 
 /** Phase 38: equipment that only exists as crafted: the base of a crafted raro plus these numbers in full. */
 function onlyCrafted(id: string, name: string, kind: 'weapon' | 'armor' | 'amulet', trait: string, extra: { defenseBonus?: number; hpBonus?: number } = {}): ItemDef {
@@ -528,7 +578,7 @@ export const ITEMS_BY_ID: Record<string, ItemDef> = {
     rarity: 'raro',
     description: 'Poder 7 más el 10% de tu Vida máx. y Congelado a un enemigo.',
   },
-  ...Object.fromEntries([...GEAR_LIST, ...CRAFTED_LIST, ...ONLY_CRAFTED].map((item) => [item.id, item])),
+  ...Object.fromEntries([...GEAR_LIST, ...CRAFTED_LIST, ...ONLY_CRAFTED, ...TROPHY_LIST].map((item) => [item.id, item])),
 };
 
 /** Phase 37: what a recipe makes: equipment with a normal version comes out as its crafted one. */
@@ -543,7 +593,15 @@ export function gearPool(rarity: ItemRarity, hub?: string): string[] {
   return GEAR_LIST.filter((item) => item.rarity === rarity && (!item.world || item.world === hub)).map((item) => item.id);
 }
 
-/** Boss legendary by region. */
+/** Phase 52: legendarios (and the ones made at the workshop) are out of the game. */
+export function isRetired(itemId: string): boolean {
+  const def = ITEMS_BY_ID[itemId];
+  return isGear(def) && def.rarity === 'legendario';
+}
+/** What a retired item pays: gold (its sell price x this) and materials of its world. */
+export const RETIRED_REFUND = { gold: 2, mats: 3 };
+
+/** World of each retired legendario. */
 export const LEGENDARY_BY_REGION: Record<string, string> = {
   valderroble: 'amulet_goblin_crown',
   solceniza: 'amulet_ash_heart',
@@ -573,8 +631,6 @@ export const EXCLUSIVE_ELITE_DROP_CHANCE = 0.2;
 
 /** Drops. */
 export const NORMAL_DROP_CHANCE = 0.35;
-/** Phase 21B: boss legendary after the room's first win (the first one is guaranteed). */
-export const BOSS_REPEAT_DROP_CHANCE = 0.1;
 /** Phase 6: rarity odds in percent (comun/raro/epico/maldita) by world tier (index = tier - 1). Phase 21B: épico halved. */
 export const DROP_RARITY_BY_TIER: Array<[number, number, number, number]> = [
   [80, 20, 0, 0],
@@ -607,8 +663,8 @@ export const FORGE_AMULET_LUCK_PER_LEVEL = 1;
 export function forgeCost(rarity: ItemRarity, nextLevel: number): number {
   return FORGE_BASE_COST[rarity] * nextLevel;
 }
-/** Phase 37: 2 = the armor on this save already counts 1.5 Defensa per level (before it was 1). */
-export const FORGE_VERSION = 2;
+/** Phase 37: 2 = the armor on this save already counts 1.5 Defensa per level (before it was 1). Phase 52: 3 = the exclusivos on it have their new stats. */
+export const FORGE_VERSION = 3;
 /** Selling pays half of the Forge base cost. */
 export function sellPrice(rarity: ItemRarity): number {
   return Math.floor(FORGE_BASE_COST[rarity] / 2);
@@ -665,17 +721,27 @@ export const TRAIT = {
   pactBelow: 0.4,
   pactMult: 2,
   // Phase 6: exclusivo
-  wargAllyHitDmg: 0.2,
-  wargSoloDmg: 0.1,
-  ashStingCut: 0.15,
+  wargAllyHitDmg: 0.3,
+  wargSoloDmg: 0.15,
+  wargMana: 10,
+  ashStingCut: 0.22,
+  ashStingCombo: 0.3,
   yetiBelow: 0.5,
-  yetiHeal: 0.2,
-  cauldronHeal: 0.02,
-  lensDmg: 0.15,
-  gargoyleCut: 0.3,
-  pincerFirstDmg: 0.25,
-  pincerEvenDmg: 0.1,
-  quartzStore: 0.1,
+  yetiHeal: 0.3,
+  cauldronHeal: 0.03,
+  lensDmg: 0.22,
+  lensBackDmg: 0.15,
+  gargoyleCut: 0.45,
+  pincerFirstDmg: 0.38,
+  pincerEvenDmg: 0.15,
+  quartzStore: 0.15,
+  // Phase 52: boss sets
+  trophyHp: 0.08,
+  trophyDmg: 0.08,
+  grukGold: 2,
+  grukMana: 5,
+  dragonBurnTurns: 1,
+  shieldTurns: 3,
   // Phase 36: Solceniza
   fireproofHeat: 0.5,
   gauntletShieldDmg: 0.25,
@@ -1131,7 +1197,7 @@ export const STATUS_TUNING = {
 const sPct = (n: number): string => `${Math.round(n * 1000) / 10}%`;
 /** Phase 21: the one table of statuses (order = Grimorio order). */
 export const STATUS_DEFS: Record<StatusKind, StatusDef> = {
-  burn: { id: 'burn', name: 'Quemadura', emoji: '🔥', color: '#ff8a3d', text: `Pierde un ${sPct(STATUS_DOT_PCT.burn.normal)} de vida al empezar su turno.`, maxTurns: 4, counts: 'start', strength: 7 },
+  burn: { id: 'burn', name: 'Quemadura', emoji: '🔥', color: '#ff8a3d', text: `Pierde un ${sPct(STATUS_DOT_PCT.burn.normal)} de vida al empezar su turno.`, maxTurns: 5, counts: 'start', strength: 7 },
   poison: { id: 'poison', name: 'Veneno', emoji: '☠️', color: '#5fd35f', text: `Pierde un ${sPct(STATUS_DOT_PCT.poison.normal)} de vida al empezar su turno.`, stacks: true, maxTurns: 3, counts: 'start', strength: 6 },
   stun: { id: 'stun', name: 'Aturdido', emoji: '💫', color: '#ffe14d', text: 'Pierde su próximo turno.', maxTurns: 1, counts: 'start', strength: 11 },
   frozen: { id: 'frozen', name: 'Congelado', emoji: '❄️', color: '#8fe3ff', text: `Pierde su próximo turno. El próximo golpe le hace +${sPct(STATUS_TUNING.frozenTaken)}.`, maxTurns: 1, counts: 'start', strength: 10 },
@@ -1145,6 +1211,8 @@ export const STATUS_DEFS: Record<StatusKind, StatusDef> = {
   sentenced: { id: 'sentenced', name: 'Sentenciado', emoji: '💀', color: '#e0486b', text: `Cuando la cuenta llega a 0 cae. Los jefes, capitanes, cazas y mini-jefes pierden el ${sPct(STATUS_TUNING.sentenceHardHp)} de su vida.`, maxTurns: STATUS_TUNING.sentenceRounds, counts: 'round', strength: 12 },
   exposed: { id: 'exposed', name: 'Expuesto', emoji: '🎯', color: '#ff8fb3', text: `Recibe +${sPct(STATUS_TUNING.exposedTaken)} de todo el daño.`, maxTurns: 3, counts: 'end', strength: 9.5 },
 };
+/** Phase 52: statuses nobody wants. */
+export const BAD_STATUSES: StatusKind[] = ['burn', 'poison', 'stun', 'frozen', 'weak', 'slow', 'chilled', 'cursed', 'sentenced', 'exposed'];
 /** Statuses that make the owner lose the next turn. */
 export function losesTurn(statuses: CombatStatus[] | undefined): StatusKind | null {
   const list = statuses ?? [];
@@ -2072,9 +2140,9 @@ export const RARO_CAP_MAX_TIER = 1;
 /** Phase 38: gold of putting an element in an item. */
 export const infuseCost = (visited: string[] | undefined): number => ENCHANT.infuseGold * highestTier(visited);
 
-/** Phase 37: can the workshop make this rarity yet? Legendarios need épico, and the materials of a boss. */
-export function canCraftRarity(rarity: ItemRarity, visited: readonly string[] | undefined): boolean {
-  return rarity === 'comun' || rarity === 'raro' || highestTier(visited) > RARO_CAP_MAX_TIER;
+/** Phase 37: can the workshop make this yet? Phase 52: the trophies of a boss, always. */
+export function canCraftItem({ kind, rarity }: Pick<ItemDef, 'kind' | 'rarity'>, visited: readonly string[] | undefined): boolean {
+  return kind === 'trophy' || rarity === 'comun' || rarity === 'raro' || highestTier(visited) > RARO_CAP_MAX_TIER;
 }
 
 /** Phase 21B: one-time rebalance of saves from before it. */
@@ -2338,7 +2406,7 @@ export const DISCOVER_ELITE_PREFIX = 'elite:';
 export const DISCOVER_COMBO_PREFIX = 'combo:';
 export const DISCOVER_ENEMY_PREFIX = 'enemy:';
 /** Items that count for the collection (all gear). */
-export const COLLECTION_ITEM_IDS: string[] = Object.keys(ITEMS_BY_ID).filter((id) => isGear(ITEMS_BY_ID[id]) && !ITEMS_BY_ID[id].crafted);
+export const COLLECTION_ITEM_IDS: string[] = Object.keys(ITEMS_BY_ID).filter((id) => isGear(ITEMS_BY_ID[id]) && !ITEMS_BY_ID[id].crafted && !isRetired(id));
 /** Rewards at 25/50/75/100% of the items found. */
 export const COLLECTION_REWARDS: Array<{ pct: number; gold: number; goldenTokens: number }> = [
   { pct: 25, gold: 100, goldenTokens: 0 },

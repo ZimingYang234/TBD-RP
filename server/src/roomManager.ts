@@ -152,7 +152,6 @@ import {
   TRIO_SPLASH_MULT,
   type FormationRole,
   type GiftReceivedPayload,
-  BOSS_REPEAT_DROP_CHANCE,
   CHEST_LEGENDARY_GOLD,
   dropOddsForTier,
   EXCLUSIVE_BY_REGION,
@@ -200,11 +199,30 @@ import {
   forgeSuccessFor,
   RACE_SKILL,
   RACE_TUNING,
-  LEGENDARY_BY_REGION,
   NORMAL_DROP_CHANCE,
   curseLiftCost,
   forgeCost,
   gearPool,
+  BAD_STATUSES,
+  ROW_INFO,
+  TRAIT,
+  BOSS_SETS,
+  EQUIP_SLOTS,
+  GEAR_BASE,
+  OLD_EXCLUSIVO,
+  activeAmulet,
+  amuletKey,
+  attackMana,
+  hasBossSet,
+  isRetired,
+  setPiecesOf,
+  slotField,
+  slotFor,
+  slotKind,
+  slotLevel,
+  wornIds,
+  wornIn,
+  wornSlot,
   isHidden,
   isGear,
   sellPrice,
@@ -241,7 +259,7 @@ import {
   FORGE_VERSION,
   RECIPES_BY_ID,
   baseItemId,
-  canCraftRarity,
+  canCraftItem,
   cleanMaterials,
   cleanRecipes,
   craftResult,
@@ -699,6 +717,12 @@ function cleanStoryIds(raw: unknown): string[] {
 }
 
 /** Phase 32: only side quests that exist. */
+/** Phase 52: pieces of the boss sets. */
+function cleanTrophies(raw: unknown): string[] {
+  const all = Object.values(BOSS_SETS).flatMap((s) => s.pieces);
+  return Array.isArray(raw) ? all.filter((id) => raw.includes(id)) : [];
+}
+
 function cleanSideIds(raw: unknown): string[] {
   return Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === 'string' && SIDE_IDS.has(x)))] : [];
 }
@@ -1037,6 +1061,9 @@ export class RoomManager {
             equippedWeaponId: typeof p.equippedWeaponId === 'string' ? p.equippedWeaponId : null,
             equippedArmorId: typeof p.equippedArmorId === 'string' ? p.equippedArmorId : null,
             equippedAmuletId: typeof p.equippedAmuletId === 'string' ? p.equippedAmuletId : null,
+            equippedAmulet2Id: typeof p.equippedAmulet2Id === 'string' ? p.equippedAmulet2Id : null,
+            equippedAmulet3Id: typeof p.equippedAmulet3Id === 'string' ? p.equippedAmulet3Id : null,
+            trophies: cleanTrophies(p.trophies),
             itemUpgrades: p.itemUpgrades && typeof p.itemUpgrades === 'object' ? { ...p.itemUpgrades } : {},
             cursesLifted: Array.isArray(p.cursesLifted) ? [...p.cursesLifted] : [],
             hpPenalty: typeof p.hpPenalty === 'number' ? p.hpPenalty : 0,
@@ -1120,6 +1147,7 @@ export class RoomManager {
           this.rebalanceOldSave(p);
           this.giveMissingTraits(p);
           crafting.questGain(p);
+          this.refundRetired(p);
         }
         if (!room.quest || room.quest.type !== 'combat' || room.quest.target !== QUEST_FIGHTS) {
           room.quest = createQuestByIndex(Math.max(0, QUEST_ROTATION.findIndex((q) => q.id === room.quest?.id)));
@@ -1242,6 +1270,9 @@ export class RoomManager {
       equippedWeaponId: null,
       equippedArmorId: null,
       equippedAmuletId: null,
+      equippedAmulet2Id: null,
+      equippedAmulet3Id: null,
+      trophies: [],
       itemUpgrades: {},
       cursesLifted: [],
       hpPenalty: 0,
@@ -1341,6 +1372,8 @@ export class RoomManager {
   /** Phase 36: Calor that goes up in a fight. Returns how much it went up. */
   private heatUp(room: InternalRoom, player: PlayerState, amount: number): number {
     if (!DUNGEON_FLOORS[room.regionId]) return 0;
+    // Phase 52: the 3 trophies of the Dragón
+    if (room.phase === 'combat' && hasBossSet(player, 'dragon')) return 0;
     const before = player.heat ?? 0;
     this.setHeat(room, player, before + Math.ceil(amount * traits.heatRate(player)));
     return (player.heat ?? 0) - before;
@@ -1626,8 +1659,8 @@ export class RoomManager {
       for (const id of p.discovered ?? []) ids.add(id);
       const held = Object.entries(p.inventory ?? {}).filter(([, n]) => n > 0).map(([id]) => id);
       // Phase 37: a crafted item counts as the one enemies drop
-      for (const worn of [...held, p.equippedWeaponId, p.equippedArmorId, p.equippedAmuletId]) {
-        const id = worn ? baseItemId(worn) : '';
+      for (const worn of [...held, ...wornIds(p)]) {
+        const id = baseItemId(worn);
         if (collectible.has(id)) ids.add(id);
       }
     }
@@ -2569,9 +2602,10 @@ export class RoomManager {
           break;
         }
         case 'item': {
-          const name = ITEMS_BY_ID[action.itemId]?.name ?? action.itemId;
+          const itemId = isRetired(action.itemId) ? this.capItem(room, action.itemId) : action.itemId;
+          const name = ITEMS_BY_ID[itemId]?.name ?? itemId;
           result.log.push(
-            this.addItemToInventory(player, action.itemId)
+            this.addItemToInventory(player, itemId)
               ? { kind: 'loot', message: `+1 ${name}`, playerId: player.id }
               : { kind: 'warn', message: `Mochila llena: no puedes llevar ${name}`, playerId: player.id }
           );
@@ -2747,21 +2781,23 @@ export class RoomManager {
   // Phase 9: subclasses
   // ---------------------------------------------------------------------------
 
-  /** Guardián: +10% max HP, kept in step with level-ups and gear. */
+  /** Guardián (+10% max HP) and 2 trophies of Gruk (+8%), kept in step with level-ups and gear. */
   private syncSubclassHp(player: PlayerState): void {
-    const had = player.subclassHpBonus ?? 0;
-    const want = player.subclass === 'guardian' ? Math.round((player.maxHp - had - (player.testBoost?.hp ?? 0)) * RACE_TUNING.guardianHpPct) : 0;
+    const had = (player.subclassHpBonus ?? 0) + (player.trophyHpBonus ?? 0);
+    const base = player.maxHp - had - (player.testBoost?.hp ?? 0);
+    player.subclassHpBonus = player.subclass === 'guardian' ? Math.round(base * RACE_TUNING.guardianHpPct) : 0;
+    player.trophyHpBonus = setPiecesOf(player, 'gruk') >= 2 ? Math.round(base * TRAIT.trophyHp) : 0;
+    const want = player.subclassHpBonus + player.trophyHpBonus;
     if (want === had) return;
     player.maxHp = Math.max(1, player.maxHp - had + want);
     player.hp = Math.max(1, Math.min(player.maxHp, player.hp + Math.max(0, want - had)));
-    player.subclassHpBonus = want;
   }
 
   /** Re-applies forged armor/amulet bonuses when the subclass changes. */
   private forgeGearDelta(player: PlayerState, from: SubclassId | null | undefined, to: SubclassId | null | undefined): void {
-    for (const id of [player.equippedArmorId, player.equippedAmuletId]) {
-      const def = id ? ITEMS_BY_ID[id] : undefined;
-      const level = id ? player.itemUpgrades?.[id] ?? 0 : 0;
+    for (const id of wornIds(player)) {
+      const def = ITEMS_BY_ID[id];
+      const level = player.itemUpgrades?.[id] ?? 0;
       if (!def || level <= 0) continue;
       const diff = forgeStat(def.kind, level, to) - forgeStat(def.kind, level, from);
       if (def.kind === 'armor') player.ac += diff;
@@ -2907,7 +2943,7 @@ export class RoomManager {
     return Math.round(gold * this.overlevelFactor(room));
   }
 
-  /** Phase 21B: tier-1 worlds give at most raro (boss legendary and exclusive items do not pass through here). */
+  /** Phase 21B: tier-1 worlds give at most raro (exclusive items do not pass through here). */
   private capRarity(room: InternalRoom | null, rarity: ItemRarity): ItemRarity {
     if (!room || rarity === 'comun' || rarity === 'exclusivo') return rarity;
     return this.tierOf(room, room.regionId) <= RARO_CAP_MAX_TIER ? 'raro' : rarity;
@@ -2915,8 +2951,10 @@ export class RoomManager {
 
   private capItem(room: InternalRoom, itemId: string): string {
     const def = ITEMS_BY_ID[itemId];
-    if (!def || this.capRarity(room, def.rarity) === def.rarity) return itemId;
-    const raros = gearPool('raro');
+    // Phase 52: a map may still name a retired legendario
+    const gone = isRetired(itemId);
+    if (!def || (!gone && this.capRarity(room, def.rarity) === def.rarity)) return itemId;
+    const raros = gearPool(gone ? this.capRarity(room, 'epico') : 'raro');
     const same = raros.filter((id) => ITEMS_BY_ID[id].kind === def.kind);
     const pool = same.length > 0 ? same : raros;
     return pool[Math.floor(Math.random() * pool.length)] ?? itemId;
@@ -2944,29 +2982,19 @@ export class RoomManager {
   }
 
   /**
-   * Item drops after a win, rolled per player. Normal: 35% by level rarity.
-   * Boss: the room's first win gives its legendary to everyone, later wins 10%.
+   * Item drops after a win, rolled per player. Normal: 35% by level rarity. Elites and bosses: always one, a step better.
+   * Phase 52: the prize of a boss are its material and the blueprints of its trophies (crafting.fightGain).
    */
   private rollFightLoot(room: InternalRoom, bossRegionId: string | null, eliteFight = false, celestial = false): Record<string, LootDrop[]> {
     const loot: Record<string, LootDrop[]> = {};
     // Phase 6: drops by world, not player level
     const tier = this.tierOf(room, room.regionId);
     const exclusiveId = !bossRegionId && !celestial ? EXCLUSIVE_BY_REGION[areaHub(room.regionId)] : undefined;
-    // Phase 21B: the legendary is guaranteed the first time the room beats the boss
     room.bossesBeaten = room.bossesBeaten ?? [];
-    const firstWin = Boolean(bossRegionId) && !room.bossesBeaten.includes(bossRegionId as string);
-    if (firstWin) room.bossesBeaten.push(bossRegionId as string);
+    if (bossRegionId && !room.bossesBeaten.includes(bossRegionId)) room.bossesBeaten.push(bossRegionId);
     for (const p of room.players) {
       const drops: LootDrop[] = [];
-      const legendaryId = bossRegionId ? LEGENDARY_BY_REGION[bossRegionId] : undefined;
-      if (legendaryId) {
-        p.legendaryClaimed = p.legendaryClaimed ?? [];
-        if (firstWin || Math.random() < BOSS_REPEAT_DROP_CHANCE) {
-          if (!p.legendaryClaimed.includes(bossRegionId as string)) p.legendaryClaimed.push(bossRegionId as string);
-          const d = this.giveDrop(p, legendaryId);
-          if (d) drops.push(d);
-        }
-      } else if (eliteFight) {
+      if (eliteFight || bossRegionId) {
         // Phase 4: elite = guaranteed drop, one rarity step better (max épico)
         const base = this.rollDropRarity(tier);
         const rarity: ItemRarity = base === 'comun' ? 'raro' : 'epico';
@@ -3957,6 +3985,8 @@ export class RoomManager {
   private settleCombos(room: InternalRoom): string[] {
     const combat = room.combat as CombatState;
     const lines: string[] = [];
+    // Phase 52: a combo on an enemy belongs to whoever is acting
+    const actor = room.players.find((p) => p.id === this.actingPlayerId(combat));
     for (const c of statuses.takeCombos(combat)) {
       const enemy = combat.enemies.find((e) => e.id === c.id);
       const unit = enemy ?? room.players.find((p) => p.id === c.id);
@@ -3964,7 +3994,7 @@ export class RoomManager {
       const def = comboById(c.combo);
       if (!def) continue;
       const fire = regionTraits.burnMult(combat, enemy);
-      const amount = Math.round(statuses.comboDamage(c, unit.maxHp, Boolean(enemy?.isBoss), fire));
+      const amount = Math.round(statuses.comboDamage(c, unit.maxHp, Boolean(enemy?.isBoss), fire) * (enemy ? traits.comboMult(actor) : 1));
       const before = unit.hp;
       unit.hp = Math.max(enemy ? 0 : 1, unit.hp - amount);
       const lost = before - unit.hp;
@@ -4162,7 +4192,7 @@ export class RoomManager {
       return { error: `Esa habilidad ${onMana ? 'está bloqueada' : 'se está recargando'} (${left} turno${left === 1 ? '' : 's'}).` };
     }
     const short = cooldownKey ? missingMana(combat, player, action) : 0;
-    if (short > 0) return { error: `No tienes Maná: te faltan ${short}. Atacar da +${MANA.attack}.` };
+    if (short > 0) return { error: `No tienes Maná: te faltan ${short}. Atacar da +${attackMana(player)}.` };
     if (action === 'skill_safe' || action === 'skill_shield' || action === 'skill_pierce') {
       const node = SKILL_TREE.find((n) => n.combatAction === action);
       if (!node || !(player.unlockedSkills ?? []).includes(node.id)) {
@@ -4308,7 +4338,7 @@ export class RoomManager {
     /** Phase 40: the Legendario just used gives its Maná back. */
     let refunded = false;
     /** Phase 47: Maná this action gives to who uses it. */
-    let manaGain = action === 'attack' ? MANA.attack : 0;
+    let manaGain = action === 'attack' ? attackMana(player) : 0;
 
     if (action === 'attack') {
       const target = resolveTarget();
@@ -5477,6 +5507,44 @@ export class RoomManager {
         ? `📣 ${me.name} anima: todo el grupo hace +8% de daño esta ronda.`
         : `🛡️ ${me.name} cubre: todo el grupo recibe -8% de daño esta ronda.`;
     this.pushLog(combat, notice);
+    return { room };
+  }
+
+  /** Phase 52: the button of an amulet. In your turn, once per fight, and the turn goes on. */
+  public useAmulet(socketId: string, itemId: string): Answer {
+    const binding = this.socketToBinding.get(socketId);
+    const room = binding && this.rooms.get(binding.roomCode);
+    const combat = room?.combat;
+    if (!binding || !room || room.phase !== 'combat' || !combat) return { error: 'No hay un combate activo.' };
+    const me = room.players.find((p) => p.id === binding.playerId);
+    const amulet = activeAmulet(itemId);
+    if (!me || me.hp <= 0 || !amulet || !wornSlot(me, itemId)) return { error: 'No llevas ese amuleto.' };
+    if (this.actingPlayerId(combat) !== me.id) return { error: 'Aún no es tu turno.' };
+    if (combat.duoRequest) return { error: 'Esperando la respuesta al Dúo.' };
+    const key = amuletKey(itemId);
+    if (traits.wasUsed(combat, me.id, key)) return { error: 'Ese amuleto solo se puede usar una vez por combate.' };
+    let done = '';
+    if (amulet.power === 'mana') {
+      if (!usesMana(me)) return { error: `El Maná empieza en el nivel ${MANA.fromLevel}.` };
+      const before = manaOf(combat, me.id);
+      if (before >= MANA.max) return { error: 'Ya tienes todo el Maná.' };
+      this.setMana(combat, me.id, before + amulet.amount);
+      done = `recupera ${manaOf(combat, me.id) - before} de Maná`;
+    } else if (amulet.power === 'row') {
+      const row = rowIn(combat, me) === 'front' ? 'back' : 'front';
+      combat.rows = { ...combat.rows, [me.id]: row };
+      done = `pasa a ${ROW_INFO[row].name}`;
+    } else if (amulet.power === 'cleanse') {
+      const bad = statuses.listOf(combat, me.id).filter((s) => BAD_STATUSES.includes(s.kind));
+      if (bad.length === 0) return { error: 'No tienes estados malos.' };
+      for (const s of bad) statuses.remove(combat, me.id, s.kind);
+      done = `se quita ${[...new Set(bad.map((s) => STATUS_DEFS[s.kind].name))].join(', ')}`;
+    } else {
+      statuses.apply(combat, me.id, statuses.shieldStatus(me.maxHp, amulet.amount / 100, TRAIT.shieldTurns));
+      done = `gana Escudo (${statuses.shieldLeft(statuses.listOf(combat, me.id))})`;
+    }
+    traits.useOnce(this.traitWorld(room), me, key);
+    this.pushLog(combat, `${amulet.icon} ${ITEMS_BY_ID[itemId].name}: ${me.name} ${done}.`);
     return { room };
   }
 
@@ -7715,28 +7783,13 @@ export class RoomManager {
     return { room };
   }
 
-  private slotOf(itemId: string): EquipSlot | null {
-    const def = ITEMS_BY_ID[itemId];
-    if (!def) return null;
-    if (def.kind === 'weapon' || def.kind === 'armor' || def.kind === 'amulet') return def.kind;
-    return null;
-  }
-
-  private getEquipped(player: PlayerState, slot: EquipSlot): string | null {
-    if (slot === 'weapon') return player.equippedWeaponId ?? null;
-    if (slot === 'armor') return player.equippedArmorId ?? null;
-    return player.equippedAmuletId ?? null;
-  }
-
   private setEquipped(player: PlayerState, slot: EquipSlot, itemId: string | null): void {
-    if (slot === 'weapon') player.equippedWeaponId = itemId;
-    else if (slot === 'armor') player.equippedArmorId = itemId;
-    else player.equippedAmuletId = itemId;
+    player[slotField(slot)] = itemId;
   }
 
   /** A maldita item in this slot whose curse was not paid off. */
   private curseLockError(player: PlayerState, slot: EquipSlot): string | null {
-    const id = this.getEquipped(player, slot);
+    const id = wornIn(player, slot);
     const def = id ? ITEMS_BY_ID[id] : undefined;
     if (!id || !def || def.rarity !== 'maldita') return null;
     if ((player.cursesLifted ?? []).includes(id)) return null;
@@ -7784,8 +7837,7 @@ export class RoomManager {
   /** Changes the traits, element or gems of an item, and the stats of who wears it. */
   private changeMods(player: PlayerState, itemId: string, change: () => void): void {
     const kind = ITEMS_BY_ID[itemId]?.kind ?? '';
-    const slot = this.slotOf(itemId);
-    const worn = Boolean(slot && this.getEquipped(player, slot) === itemId);
+    const worn = wornSlot(player, itemId) !== null;
     if (worn) this.applyMods(player, kind, player.itemMods?.[itemId], -1);
     change();
     if (!worn) return;
@@ -7815,15 +7867,20 @@ export class RoomManager {
   public equipItem(
     socketId: string,
     itemId: string,
-    confirmCursed = false
+    confirmCursed = false,
+    wanted?: EquipSlot
   ): Answer {
     const bound = this.bindPlaying(socketId, 'cambiar de equipo');
     if ('error' in bound) return bound;
     const { room, player } = bound;
 
     const def = ITEMS_BY_ID[itemId];
-    const slot = this.slotOf(itemId);
-    if (!def || !slot) return { error: 'Ese objeto no se puede equipar.' };
+    const fallback = def ? slotFor(player, def) : null;
+    if (!def || !fallback) return { error: 'Ese objeto no se puede equipar.' };
+    // Phase 52: 3 amulets, each slot from its own level, and never the same one twice
+    const slot = wanted && slotKind(wanted) === def.kind ? wanted : fallback;
+    if ((player.level ?? 1) < slotLevel(slot)) return { error: `Ese hueco se abre en el nivel ${slotLevel(slot)}.` };
+    if (EQUIP_SLOTS.some((s) => s !== slot && baseItemId(wornIn(player, s) ?? '') === baseItemId(itemId))) return { error: `Ya llevas ${def.name} en otro hueco.` };
 
     const owned = player.inventory?.[itemId] ?? 0;
     if (owned <= 0) return { error: 'No tienes ese objeto en tu mochila.' };
@@ -7834,7 +7891,7 @@ export class RoomManager {
       return { error: `${def.name} está maldita. Confirma antes de equiparla.` };
     }
 
-    const current = this.getEquipped(player, slot);
+    const current = wornIn(player, slot);
     // The old item goes back to the bag: make sure it fits
     if (current && current !== itemId && (player.inventory[current] ?? 0) <= 0) {
       const freesSlot = owned === 1;
@@ -7868,7 +7925,7 @@ export class RoomManager {
     if ('error' in bound) return bound;
     const { room, player } = bound;
 
-    const itemId = this.getEquipped(player, slot);
+    const itemId = wornIn(player, slot);
     if (!itemId) return { error: 'No llevas nada equipado en ese espacio.' };
     const locked = this.curseLockError(player, slot);
     if (locked) return { error: locked };
@@ -7921,11 +7978,17 @@ export class RoomManager {
       return { room, ok: false, text: `La mezcla no sirve. ${text ? `Pierdes ${text}.` : 'No pierdes nada.'}` };
     }
     const base = ITEMS_BY_ID[recipe.id];
-    if (!canCraftRarity(base.rarity, room.visitedRegions)) {
+    // Phase 52: a trophy is never in the bag, and one of each is enough
+    const trophy = base.kind === 'trophy';
+    if (trophy && player.trophies?.includes(recipe.id)) return { error: `Ya tienes ${base.name}.` };
+    if (!canCraftItem(base, room.visitedRegions)) {
       return { error: `Aquí el Taller solo hace objetos hasta raro. Visita un mundo más difícil para hacer algo ${RARITY_LABELS[base.rarity].toLowerCase()}.` };
     }
     const itemId = craftResult(recipe.id);
-    if (!this.addItemToInventory(player, itemId)) {
+    if (trophy) {
+      player.trophies = [...(player.trophies ?? []), itemId];
+      this.syncSubclassHp(player);
+    } else if (!this.addItemToInventory(player, itemId)) {
       return { error: `Tu mochila (${MAX_INVENTORY_SLOTS}/${MAX_INVENTORY_SLOTS}) está llena. Usa o suelta algo antes.` };
     }
     crafting.take(player, mats);
@@ -7936,7 +7999,7 @@ export class RoomManager {
       room,
       ok: true,
       itemId,
-      text: `Fabricas ${name}.${isNew ? ' ¡Receta nueva en tu libro!' : ''}`,
+      text: `Fabricas ${name}.${trophy ? ' Está en Personaje (Q), en Trofeos de jefe.' : ''}${isNew ? ' ¡Receta nueva en tu libro!' : ''}`,
     };
   }
 
@@ -7946,9 +8009,8 @@ export class RoomManager {
     if ('error' in bound) return bound;
     const { room, player } = bound;
     const def = ITEMS_BY_ID[itemId];
-    const slot = this.slotOf(itemId);
-    const worn = Boolean(slot && this.getEquipped(player, slot) === itemId);
-    if (!def || !slot || (!worn && (player.inventory?.[itemId] ?? 0) <= 0)) return { error: 'No tienes ese objeto.' };
+    const worn = wornSlot(player, itemId) !== null;
+    if (!def || !isGear(def) || (!worn && (player.inventory?.[itemId] ?? 0) <= 0)) return { error: 'No tienes ese objeto.' };
 
     player.itemUpgrades = player.itemUpgrades ?? {};
     const level = player.itemUpgrades[itemId] ?? 0;
@@ -7990,8 +8052,7 @@ export class RoomManager {
     const bound = this.bindWorkshop(socketId);
     if ('error' in bound) return bound;
     const def = Object.hasOwn(ITEMS_BY_ID, itemId) ? ITEMS_BY_ID[itemId] : undefined;
-    const slot = this.slotOf(itemId);
-    if (!def || !slot || (this.getEquipped(bound.player, slot) !== itemId && (bound.player.inventory?.[itemId] ?? 0) <= 0)) return { error: 'No tienes ese objeto.' };
+    if (!def || !isGear(def) || (!wornSlot(bound.player, itemId) && (bound.player.inventory?.[itemId] ?? 0) <= 0)) return { error: 'No tienes ese objeto.' };
     return { ...bound, def };
   }
 
@@ -8115,10 +8176,26 @@ export class RoomManager {
     return areaHub((room.visitedRegions ?? []).find((r) => worldInfo(r)?.tier === tier) ?? 'valderroble');
   }
 
-  /** Phase 37: armor upgrades went from 1 to 1.5 Defensa per level: worn ones get the difference, once. */
+  /** Worn items whose numbers changed give their owner the difference, once. */
   private migrateForge(player: PlayerState): void {
-    if (player.forgeV === FORGE_VERSION) return;
+    const from = player.forgeV ?? 0;
+    if (from >= FORGE_VERSION) return;
     player.forgeV = FORGE_VERSION;
+    // Phase 52: exclusivos have the stats the legendarios had
+    for (const id of wornIds(player)) {
+      const def = ITEMS_BY_ID[id];
+      if (def?.rarity !== 'exclusivo') continue;
+      const now = GEAR_BASE.exclusivo;
+      if (def.kind === 'weapon') player.attackMod += now.weaponAtk - OLD_EXCLUSIVO.weaponAtk;
+      else if (def.kind === 'amulet') player.luckBonus = roundLuck((player.luckBonus ?? 0) + now.amuletLuck - OLD_EXCLUSIVO.amuletLuck);
+      else {
+        player.ac += now.armorDef - OLD_EXCLUSIVO.armorDef;
+        player.maxHp += now.armorHp - OLD_EXCLUSIVO.armorHp;
+      }
+    }
+    if (player.subclassV === 2) this.syncSubclassHp(player);
+    if (from >= 2) return;
+    // Phase 37: armor upgrades went from 1 to 1.5 Defensa per level
     const id = player.equippedArmorId;
     const level = id ? player.itemUpgrades?.[id] ?? 0 : 0;
     // Saves from before Phase 9 do not have the Forjador bonus yet (migrateSubclass adds it after this)
@@ -8157,7 +8234,7 @@ export class RoomManager {
     if ('error' in bound) return bound;
     const { room, player } = bound;
 
-    const itemId = this.getEquipped(player, slot);
+    const itemId = wornIn(player, slot);
     const def = itemId ? ITEMS_BY_ID[itemId] : undefined;
     if (!itemId || !def || def.rarity !== 'maldita') return { error: 'Ese objeto no está maldito.' };
     if ((player.cursesLifted ?? []).includes(itemId)) return { error: 'Esa maldición ya está rota.' };
@@ -9281,11 +9358,6 @@ export class RoomManager {
     const def = ITEMS_BY_ID[itemId];
     const owned = sender.inventory?.[itemId] ?? 0;
     if (owned <= 0) return { error: 'No tienes ese objeto en tu mochila.' };
-    // Equipped items are not in the bag; a cursed item you wear can never be given
-    const slot = this.slotOf(itemId);
-    if (slot && this.getEquipped(sender, slot) === itemId && owned <= 0) {
-      return { error: 'No puedes regalar un objeto que llevas equipado.' };
-    }
     const qty = Math.floor(Number(rawQty));
     if (!Number.isFinite(qty) || qty < 1) return { error: 'Cantidad no válida.' };
     if (qty > owned) return { error: `Solo tienes ${owned}.` };
@@ -9583,7 +9655,7 @@ export class RoomManager {
       const kind = ITEMS_BY_ID[id]?.kind ?? '';
       const diff = forgeStat(kind, level, player.subclass) - forgeStat(kind, REBALANCE_MAX_FORGE, player.subclass);
       if (id === player.equippedArmorId) player.ac -= diff;
-      if (id === player.equippedAmuletId) player.luckBonus = Math.max(0, (player.luckBonus ?? 0) - diff);
+      if (kind === 'amulet' && wornSlot(player, id)) player.luckBonus = Math.max(0, (player.luckBonus ?? 0) - diff);
       upgrades[id] = REBALANCE_MAX_FORGE;
     }
     player.itemUpgrades = upgrades;
@@ -9595,6 +9667,33 @@ export class RoomManager {
       ...(forged ? [`tus mejoras ${lowered ? '' : 'quedan '}en +${REBALANCE_MAX_FORGE}`] : []),
     ].join(' y ');
     player.rebalanceNotice = `El juego se ha equilibrado. ${what}. Conservas tus objetos.`;
+  }
+
+  /** Phase 52: legendarios leave the game. The ones a save still has, worn or in the bag, are paid back with a message. */
+  private refundRetired(player: PlayerState): void {
+    const gain = crafting.emptyGain();
+    const names: string[] = [];
+    let gold = 0;
+    const pay = (id: string, n: number): void => {
+      for (let i = 0; i < n; i++) gold += crafting.refund(player, gain, id);
+      names.push(`${ITEMS_BY_ID[id].name}${n > 1 ? ` x${n}` : ''}`);
+    };
+    for (const slot of EQUIP_SLOTS) {
+      const id = wornIn(player, slot);
+      if (!id || !isRetired(id)) continue;
+      this.applyItemStats(player, id, -1);
+      this.setEquipped(player, slot, null);
+      pay(id, 1);
+    }
+    for (const [id, n] of Object.entries(player.inventory ?? {})) {
+      if (!isRetired(id)) continue;
+      delete player.inventory[id];
+      pay(id, n);
+    }
+    for (const list of [player.itemUpgrades, player.itemMods]) for (const id of Object.keys(list ?? {})) if (isRetired(id)) delete list![id];
+    if (names.length === 0) return;
+    const text = `Los objetos legendarios ya no existen. Te devolvemos ${gold} de oro y materiales por ${names.join(', ')}: ${crafting.gainText(gain)}.`;
+    player.rebalanceNotice = [player.rebalanceNotice, text].filter(Boolean).join(' ');
   }
 
   /** Phase 21B: rebalance messages to show now, each only once (players connected and exploring). */
@@ -9655,6 +9754,10 @@ export class RoomManager {
       ew: player.equippedWeaponId ?? null,
       ea: player.equippedArmorId ?? null,
       am: player.equippedAmuletId ?? null,
+      am2: player.equippedAmulet2Id ?? null,
+      am3: player.equippedAmulet3Id ?? null,
+      tr: player.trophies ?? [],
+      thb: player.trophyHpBonus ?? 0,
       iu: player.itemUpgrades ?? {},
       cl: player.cursesLifted ?? [],
       hpp: player.hpPenalty ?? 0,
@@ -9774,6 +9877,11 @@ export class RoomManager {
       player.equippedWeaponId = gearId(parsed.ew, 'weapon');
       player.equippedArmorId = gearId(parsed.ea, 'armor');
       player.equippedAmuletId = gearId(parsed.am, 'amulet');
+      // Phase 52 (old codes: none)
+      player.equippedAmulet2Id = gearId(parsed.am2, 'amulet');
+      player.equippedAmulet3Id = gearId(parsed.am3, 'amulet');
+      player.trophies = cleanTrophies(parsed.tr);
+      player.trophyHpBonus = Math.max(0, Number(parsed.thb) || 0);
       const upgrades: Record<string, number> = {};
       if (parsed.iu && typeof parsed.iu === 'object') {
         for (const [k, v] of Object.entries(parsed.iu as Record<string, unknown>)) {
@@ -9822,6 +9930,7 @@ export class RoomManager {
       delete player.rebalanceNotice;
       this.rebalanceOldSave(player);
       this.giveMissingTraits(player);
+      this.refundRetired(player);
       this.forgetSkills(player);
 
       this.scheduleSave();
@@ -9877,6 +9986,10 @@ export class RoomManager {
     player.equippedWeaponId = null;
     player.equippedArmorId = null;
     player.equippedAmuletId = null;
+    player.equippedAmulet2Id = null;
+    player.equippedAmulet3Id = null;
+    player.trophies = [];
+    player.trophyHpBonus = 0;
     player.itemUpgrades = {};
     player.itemMods = {};
     player.materials = {};

@@ -20,7 +20,6 @@ import {
   BOSS_HP_PARTY_FACTOR,
   BOSS_MECHANICS,
   BOSS_MECHANIC_BY_REGION,
-  BOSS_REPEAT_DROP_CHANCE,
   BOSS_TELL_BY_REGION,
   CATCHUP_XP_MULTS,
   CHEST_RESPAWN_MS,
@@ -93,7 +92,6 @@ import {
   ITEMS_BY_ID,
   isGear,
   ITEM_SETS,
-  LEGENDARY_BY_REGION,
   LOADOUT_MAX,
   LUCK_CHANCE,
   LUCK_FAIL_HP_PCT,
@@ -212,6 +210,11 @@ import {
   type SubclassId,
   type TreeRank,
   type TreeSkill,
+  AMULET_SLOTS,
+  BOSS_SETS,
+  activeAmulet,
+  setPiecesOf,
+  type BossSetId,
 } from '@tbd/shared';
 import { artHtml, itemHtml, skillHtml, statusHtml } from './art';
 import { escapeHtml } from './itemText';
@@ -265,6 +268,8 @@ export interface GuideCard {
 }
 
 export const RARITY_ORDER: ItemRarity[] = ['comun', 'raro', 'epico', 'legendario', 'maldita', 'exclusivo'];
+/** Phase 52: no item is legendario, only skills and scrolls. */
+const GEAR_RARITIES = RARITY_ORDER.filter((r) => r !== 'legendario');
 export const UNKNOWN = '???';
 /** Item group that does not count for the collection. */
 export const CONSUMABLES = 'Consumibles';
@@ -272,8 +277,8 @@ const MAX_LINES = 4;
 const NEUTRAL = '#64748b';
 const GOLD = RARITY_COLORS.legendario;
 const TIER_COLORS = [RARITY_COLORS.comun, RARITY_COLORS.raro, RARITY_COLORS.epico, RARITY_COLORS.legendario, RARITY_COLORS.maldita];
-const KIND_LABEL: Record<string, string> = { weapon: 'Arma', armor: 'Armadura', amulet: 'Amuleto', consumable: 'Consumible' };
-const KIND_ICON: Record<string, string> = { weapon: '🗡️', armor: '🛡️', amulet: '📿', consumable: '🧪' };
+const KIND_LABEL: Record<string, string> = { trophy: 'Trofeo de jefe', weapon: 'Arma', armor: 'Armadura', amulet: 'Amuleto', consumable: 'Consumible' };
+const KIND_ICON: Record<string, string> = { trophy: '🏆', weapon: '🗡️', armor: '🛡️', amulet: '📿', consumable: '🧪' };
 const ROLE_LABEL: Record<string, string> = { tank: 'Tanque', glass: 'Frágil', normal: 'Normal' };
 const ELITE_EMOJI: Record<EliteTrait, string> = {
   vampirico: '🧛',
@@ -546,7 +551,8 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       continue;
     }
     const mech = BOSS_MECHANICS[BOSS_MECHANIC_BY_REGION[rid]];
-    const legendary = LEGENDARY_BY_REGION[rid];
+    // Phase 52: its trophies
+    const trophies = Object.values(BOSS_SETS).find((s) => s.hub === rid)?.pieces ?? [];
     add({
       ...base,
       name: boss.name,
@@ -563,12 +569,11 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
         ...(mech ? [chip('🌀', mech.name, 'Mecánica')] : []),
         beaten ? chip('✓', 'Derrotado', 'Ya lo habéis vencido') : chip('○', 'Sin derrotar', 'Aún no lo habéis vencido'),
       ],
-      links: [`map:${map}`, ...(legendary ? [`item:${legendary}`] : [])],
+      links: [`map:${map}`, ...trophies.map((id) => `item:${id}`)],
     });
   }
 
   // ---------------- Objetos
-  const legendaryFrom = new Map(Object.entries(LEGENDARY_BY_REGION).map(([rid, id]) => [id, rid]));
   const exclusiveFrom = new Map(Object.entries(EXCLUSIVE_BY_REGION).map(([rid, id]) => [id, rid]));
   const collectible = new Set(COLLECTION_ITEM_IDS);
   const items = Object.values(ITEMS_BY_ID);
@@ -577,14 +582,18 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
     const have = defs.filter((d) => found.has(d.id)).length;
     for (const d of defs) addItem(d, `${RARITY_LABELS[rarity]} (${have}/${defs.length})`);
   }
+  for (const [id, set] of Object.entries(BOSS_SETS) as Array<[BossSetId, (typeof BOSS_SETS)[BossSetId]]>) {
+    const have = me ? setPiecesOf(me, id) : 0;
+    for (const piece of set.pieces) addItem(ITEMS_BY_ID[piece], `${set.name} (${have}/3)`);
+  }
   for (const d of items) if (d.kind === 'consumable') addItem(d, CONSUMABLES);
 
   function addItem(d: ItemDef, group: string): void {
-    const from = legendaryFrom.get(d.id) ?? exclusiveFrom.get(d.id) ?? d.world ?? SCROLL_SKILLS.find((s) => s.id === d.id)?.world;
+    const from = exclusiveFrom.get(d.id) ?? d.world ?? SCROLL_SKILLS.find((s) => s.id === d.id)?.world;
     const shop = SHOP_ITEMS.find((s) => s.id === d.id);
     const scroll = SCROLL_SKILLS.find((s) => s.id === d.id);
-    const where = legendaryFrom.has(d.id)
-      ? `Lo suelta el jefe de ${mapName(from!)}.`
+    const where = d.kind === 'trophy'
+      ? `${RECIPES_BY_ID[d.id].where} para tener su plano y fabrícalo en la Herrería.`
       : from
         ? `${scroll ? 'Lo sueltan los capitanes de' : 'Solo cae en'} ${mapName(from)}.`
         : shop
@@ -605,6 +614,11 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       worlds: from ? [from] : [],
     };
     const kindChip = chip(KIND_ICON[d.kind] ?? '🎁', KIND_LABEL[d.kind] ?? d.kind, 'Tipo');
+    const trophy = d.kind === 'trophy' ? Object.values(BOSS_SETS).find((s) => s.pieces.includes(d.id)) : undefined;
+    if (trophy && !me?.recipes?.includes(d.id) && !me?.trophies?.includes(d.id)) {
+      addHidden({ ...base, chips: [kindChip] }, where);
+      return;
+    }
     if (collectible.has(d.id) && !found.has(d.id)) {
       addHidden({ ...base, chips: [kindChip] }, where);
       return;
@@ -617,21 +631,24 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       name: d.name,
       line: sentences(text)[0],
       lines: [
-        ...sentences(text).slice(0, 2),
+        ...(trophy ? [`Con 2 trofeos: ${trophy.two}`, `Con 3 trofeos: ${trophy.three}`, 'No ocupan hueco y cuentan todos a la vez.'] : sentences(text).slice(0, 2)),
         set ? `Set ${set.name} (3 piezas): ${set.bonus}` : d.rarity === 'maldita' ? 'Romper la maldición cuesta oro en el Taller.' : where,
       ],
       chips: [
         kindChip,
+        ...(d.kind === 'amulet' ? [activeAmulet(d.id) ? chip('🔘', 'Activo', 'Un botón en el combate, una vez por combate y sin gastar turno') : chip('♾️', 'Pasivo', 'Siempre funciona')] : []),
         ...(shop ? [chip('🪙', `${shop.price} oro`, 'Precio'), chip('🎒', `máx. ${shop.maxOwned}`, 'Cuántos puedes llevar')] : []),
         ...(collectible.has(d.id) ? [chip('💰', `${sellPrice(d.rarity)} oro`, 'Precio al vender')] : []),
         ...(d.rarity === 'maldita' ? [chip('🔓', `${curseLiftCost(1)}+ oro`, 'Romper la maldición')] : []),
       ],
-      links: d.set
+      links: trophy
+        ? [`boss:${trophy.hub}`, ...trophy.pieces.filter((id) => id !== d.id).map((id) => `item:${id}`)]
+        : d.set
         ? COLLECTION_ITEM_IDS.filter((id) => id !== d.id && ITEMS_BY_ID[id].set === d.set).map((id) => `item:${id}`)
         : scroll
           ? [`skill:${scroll.id}`]
           : from
-            ? [legendaryFrom.has(d.id) ? `boss:${from}` : `map:${from}`]
+            ? [`map:${from}`]
             : [],
     });
   }
@@ -1089,9 +1106,15 @@ function addRules(
     chip('🛒', 'Tienda', 'Compra y vende'),
   ]);
   rule(W, '🌳', 'Decorados', ['Árboles, casas, rocas y tiendas cortan el paso.', 'Si pasas por detrás, su parte alta se vuelve transparente.']);
-  rule(W, '🏆', 'Botín de jefe', ['Su legendario es seguro la primera vez que lo vence la sala.', 'Cada jefe da también una Ficha Dorada.'], [
-    chip('🎲', pct(BOSS_REPEAT_DROP_CHANCE), 'Legendario las veces siguientes'),
-  ]);
+  rule(W, '🏆', 'Trofeos de jefe', [
+    'Vencer a un jefe da su material y los planos de sus 3 trofeos. Fabrícalos en la Herrería.',
+    'No ocupan hueco y todos cuentan a la vez. Están en Personaje (Q).',
+    'Cada jefe da también un objeto y una Ficha Dorada.',
+  ], Object.values(BOSS_SETS).flatMap((s) => [chip('2️⃣', s.two, `${s.name}: 2 piezas`), chip('3️⃣', s.three, `${s.name}: 3 piezas`)]));
+  rule(W, '📿', 'Amuletos', [
+    'Puedes llevar 3 amuletos distintos a la vez.',
+    'Pasivos: siempre funcionan. Activos: un botón en el combate, una vez por combate y sin gastar turno.',
+  ], AMULET_SLOTS.map((s, i) => chip('📿', `Hueco ${i + 1}`, `Se abre en el nivel ${s.level}`)));
   for (const [hub, key] of Object.entries(AREA_KEYS)) {
     const have = new Set(room?.keyPieces ?? []);
     // Secret spots are placed per map in the editor (the server sends the counts)
@@ -1143,13 +1166,13 @@ function addRules(
     'Con 3 y con 5 estrellas, el objeto gana un rasgo ✦ al azar.',
   ], [
     ...ELEMENT_LIST.map((e) => chip(e.emoji, e.name, `Arma: ${[...e.procs.map((p) => `${pct(p.chance)} de ${STATUS_DEFS[p.kind].name}`), ...(e.heal ? [`te cura el ${pct(e.heal)} del daño`] : [])].join(', ')}. Armadura: lo resiste. Gema: ${MATERIALS[e.gem].name}`)),
-    chip('🕳️', RARITY_ORDER.filter((r) => ENCHANT.sockets[r]).map((r) => `${RARITY_LABELS[r]} ${ENCHANT.sockets[r]}`).join(' · '), 'Huecos para gemas'),
+    chip('🕳️', GEAR_RARITIES.filter((r) => ENCHANT.sockets[r]).map((r) => `${RARITY_LABELS[r]} ${ENCHANT.sockets[r]}`).join(' · '), 'Huecos para gemas'),
   ]);
   rule(W, '⛏️', 'Recolectar', ['Hay vetas en la Mina y hierbas en el Bosque y la Aldea.', 'Ponte al lado y pulsa E, o tócalas. Lo que sale es para ti.'], [
     chip('🎒', `${NODE_AMOUNT[0]}-${NODE_AMOUNT[1]}`, 'Materiales cada vez'),
     chip('⏱️', `${NODE_RESPAWN_MS / 60_000} min`, 'Lo que tarda en volver a salir'),
   ]);
-  rule(W, '💰', 'Vender', ['Vende lo que no uses en la Tienda.'], RARITY_ORDER.map((r) => chip('🪙', `${RARITY_LABELS[r]} ${sellPrice(r)}`, 'Oro')));
+  rule(W, '💰', 'Vender', ['Vende lo que no uses en la Tienda.'], GEAR_RARITIES.map((r) => chip('🪙', `${RARITY_LABELS[r]} ${sellPrice(r)}`, 'Oro')));
   rule(W, '🧩', 'Sets', ['Lleva las 3 piezas del mismo set para ganar su bonus.'], Object.values(ITEM_SETS).map((s) => chip('🧩', s.name, s.bonus)));
   rule(W, '🎁', 'Regalos', ['Mochila, Regalar: da objetos u oro a un aliado.'], [
     chip('🪙', GIFT_GOLD_PRESETS.join(' / '), 'Oro rápido'),

@@ -41,6 +41,7 @@ import {
   registerInterior,
   ELITE_CHANCE_BY_TIER,
   ITEMS_BY_ID,
+  isRetired,
   REGION_ENEMIES,
   REGION_TRAITS,
   REGION_INFO,
@@ -1494,7 +1495,7 @@ export function editorSnapshot() {
     minigamesEnabled: MINIGAMES_ENABLED,
     enemyNames: [...ENEMY_TEMPLATES.keys()].sort((a, b) => a.localeCompare(b, 'es')),
     items: Object.values(ITEMS_BY_ID)
-      .filter((i) => i.rarity !== 'exclusivo' && !i.crafted)
+      .filter((i) => i.rarity !== 'exclusivo' && !i.crafted && !isRetired(i.id))
       .map((i) => ({ id: i.id, name: i.name, rarity: i.rarity })),
     events: (() => {
       try {

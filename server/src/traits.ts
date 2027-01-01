@@ -24,8 +24,13 @@ import {
   STATUS_TUNING,
   TRAIT,
   armorElements,
+  hasBossSet,
   modStats,
+  rowIn,
+  trophyDamage,
   weaponElements,
+  wornIds,
+  wornSlot,
   type CombatEnemy,
   type CombatState,
   type CombatStatus,
@@ -50,13 +55,11 @@ export type DamageAction = 'attack' | 'luck' | 'special' | 'skill_safe' | 'skill
 // ---------------------------------------------------------------------------
 
 export function equippedIds(p: PlayerState): string[] {
-  return [p.equippedWeaponId, p.equippedArmorId, p.equippedAmuletId].filter(
-    (id): id is string => typeof id === 'string'
-  );
+  return wornIds(p);
 }
 
 function wears(p: PlayerState, itemId: string): boolean {
-  return p.equippedWeaponId === itemId || p.equippedArmorId === itemId || p.equippedAmuletId === itemId;
+  return wornSlot(p, itemId) !== null;
 }
 
 /** How strong the trait of an item is on this player: 1, 0.85 for the crafted one (Phase 37), 0 without it. */
@@ -103,9 +106,14 @@ function chance(p: number): boolean {
   return Math.random() < p;
 }
 
-/** Brasa Eterna: turns added to the Quemadura of this player. */
+/** Brasa Eterna and the 3 trophies of the Dragón: turns added to the Quemadura of this player. */
 function extraBurnTurns(p: PlayerState | null): number {
-  return p && has(p, 'brasa_eterna') ? TRAIT.eternalEmberTurns : 0;
+  return p ? (has(p, 'brasa_eterna') ? TRAIT.eternalEmberTurns : 0) + (hasBossSet(p, 'dragon') ? TRAIT.dragonBurnTurns : 0) : 0;
+}
+
+/** Aguijón de Ceniza: how much more its owner's status combos hurt. */
+export function comboMult(p: PlayerState | null | undefined): number {
+  return p && has(p, 'weapon_ash_sting') ? 1 + TRAIT.ashStingCombo : 1;
 }
 
 /** Amuleto de Obsidiana: the burning ground does nothing. */
@@ -264,7 +272,7 @@ export function onAttack(
   const s = st(world, p.id);
 
   const weaponLevel = p.equippedWeaponId ? p.itemUpgrades?.[p.equippedWeaponId] ?? 0 : 0;
-  bonus += weaponLevel * FORGE_WEAPON_DMG_PER_LEVEL * forgeBonusMult(p.subclass);
+  bonus += weaponLevel * FORGE_WEAPON_DMG_PER_LEVEL * forgeBonusMult(p.subclass) + trophyDamage(p);
   const rb = raceAttackBonus(world, p, target, true);
   bonus += rb.bonus;
   notes.push(...rb.notes);
@@ -325,6 +333,8 @@ export function onAttack(
     bonus += TRAIT.lensDmg;
     notes.push('Lente del Centinela');
   }
+  // Phase 52
+  if (has(p, 'amulet_sentinel_lens') && world.combat.mode === 'pve' && rowIn(world.combat, p) === 'back') bonus += TRAIT.lensBackDmg;
   if (has(p, 'weapon_giant_pincer')) {
     if (!s.pincerUsed) {
       s.pincerUsed = 1;
@@ -435,7 +445,12 @@ export function onAttackLanded(
   // Aguijón de Ceniza: hits on burning enemies lower their damage for 1 turn
   if (has(p, 'weapon_ash_sting') && enemy && enemy.hp > 0 && (enemy.statuses ?? []).some((x) => x.kind === 'burn')) {
     st(world, `enemy:${enemy.id}`).ashSting = 1;
-    notes.push('Aguijón: -15% daño');
+    notes.push(`Aguijón: -${Math.round(TRAIT.ashStingCut * 100)}% daño`);
+  }
+  // Phase 52: the 3 trophies of Gruk
+  if (action === 'attack' && pve && damage > 0 && hasBossSet(p, 'gruk')) {
+    p.gold = (p.gold ?? 0) + TRAIT.grukGold;
+    notes.push(`👑 Robas ${TRAIT.grukGold} de oro`);
   }
   // Núcleo de Cuarzo: stored damage goes into the next special
   if (action === 'special' && has(p, 'amulet_quartz_core') && (s.quartz ?? 0) > 0) {
@@ -487,7 +502,7 @@ export function onHitTaken(
     if (es.ashSting) {
       es.ashSting = 0;
       dmg *= 1 - TRAIT.ashStingCut;
-      notes.push('Aguijón -15%');
+      notes.push(`Aguijón -${Math.round(TRAIT.ashStingCut * 100)}%`);
     }
   }
   // Phase 6: Alas de Gárgola, the hit after a perfect dodge
@@ -495,7 +510,7 @@ export function onHitTaken(
     if (s.gargoyleReady) {
       s.gargoyleReady = 0;
       dmg *= 1 - TRAIT.gargoyleCut;
-      notes.push('Alas de Gárgola -30%');
+      notes.push(`Alas de Gárgola -${Math.round(TRAIT.gargoyleCut * 100)}%`);
     }
     if (perfectDodge) s.gargoyleReady = 1;
   }
@@ -576,9 +591,9 @@ export function onHitTaken(
   }
 
   if (dmg > 0) {
-    // Phase 6: Núcleo de Cuarzo stores 10% of the damage taken
+    // Phase 6: Núcleo de Cuarzo stores part of the damage taken
     if (has(victim, 'amulet_quartz_core')) s.quartz = (s.quartz ?? 0) + dmg * TRAIT.quartzStore;
-    // Phase 6: Piel de Yeti, the first time you fall under 50% you heal 20%
+    // Phase 6: Piel de Yeti, the first time you fall under 50% you heal
     if (has(victim, 'armor_yeti_hide') && !s.yetiUsed) {
       const left = victim.hp - dmg;
       if (left > 0 && left < victim.maxHp * TRAIT.yetiBelow) {
@@ -650,7 +665,7 @@ export function onHitTaken(
   return { damage: dmg, notes };
 }
 
-/** Phase 6: Caldero de la Bruja, each tick of your poison heals you 2% max HP. */
+/** Phase 6: Caldero de la Bruja, each tick of your poison heals you a bit. */
 export function onPoisonTick(world: TraitWorld, sourceIds: string[]): void {
   for (const id of sourceIds) {
     const owner = world.players.find((p) => p.id === id);

@@ -71,7 +71,8 @@ import {
   guardOf,
   isTreeAction,
   onceKey,
-  MANA,
+  attackMana,
+  trophyDamage,
   missingMana,
   skillActionInfo,
   skillReady,
@@ -237,7 +238,7 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
 
 /** Average hit of a player: Poder, level, class, max HP and ATK (hitBase), then the bonuses and the upgrades of the weapon. */
 export function avgPlayerDamage(player: PlayerState, bonuses: number): number {
-  return Math.max(1, hitBase(player) * Math.max(0, 1 + bonuses + weaponUpgradeBonus(player)));
+  return Math.max(1, hitBase(player) * Math.max(0, 1 + bonuses + weaponUpgradeBonus(player) + trophyDamage(player)));
 }
 
 interface HitTarget {
@@ -693,7 +694,7 @@ function buildAdvice(
   }
   // Phase 47: nothing can be paid
   const dry = open('skills') && (combat.loadouts?.[me.id] ?? []).some((a) => missingMana(combat, me, a) > 0);
-  return { group: 'attack', action: 'attack', reason: dry ? `Ataca: +${MANA.attack} de Maná` : 'Ataca al enemigo' };
+  return { group: 'attack', action: 'attack', reason: dry ? `Ataca: +${attackMana(me)} de Maná` : 'Ataca al enemigo' };
 }
 
 // ---------------------------------------------------------------------------

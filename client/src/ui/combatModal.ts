@@ -82,6 +82,11 @@ import {
   type DiceRollBreakdown,
   type PublicRoomState,
   type DamageReductionInfo,
+  BAD_STATUSES,
+  activeAmulet,
+  amuletKey,
+  attackMana,
+  wornIds,
 } from '@tbd/shared';
 import { ICON_HEART, ICON_LUCK, ICON_POTION, ICON_RAPHAEL, ICON_SHIELD, ICON_SWORD, ICON_URIEL } from './icons';
 import { craftGainHtml } from './itemText';
@@ -159,6 +164,8 @@ export interface CombatModalCallbacks {
   onAction: (action: CombatActionType, targetId?: string, qteScore?: number) => void;
   onDuoRequest: (allyId: string, targetId?: string, trio?: boolean, allyIds?: string[]) => void;
   onSupport: (kind: 'animar' | 'cubrir') => void;
+  /** Phase 52: the button of an amulet. */
+  onAmulet: (itemId: string) => void;
   onDuoRespond: (accept: boolean) => void;
   onDodge: (quality: 'perfect' | 'medium' | 'bad') => void;
   /** Phase 15: Elfo triple dodge result (perfect bars, 0-3). */
@@ -659,6 +666,12 @@ export class CombatModal {
         this.callbacks.onSupport(kind);
       });
     });
+    overlay.querySelectorAll<HTMLButtonElement>('[data-amulet]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        btn.disabled = true;
+        this.callbacks.onAmulet(btn.dataset.amulet!);
+      });
+    });
     overlay.querySelector<HTMLInputElement>('#cc-confirm-toggle')?.addEventListener('change', (e) => {
       this.store('tbd_confirm_actions', (e.target as HTMLInputElement).checked ? 'on' : 'off');
       this.pending = null;
@@ -843,7 +856,7 @@ export class CombatModal {
             <span class="cc-key">${i + 1}</span>
             ${fresh ? '<span class="cc-new-tag">¡Nuevo!</span>' : ''}
             <span class="cc-sub-title">${trapped ? '🪤 ' : ''}${info.icon} ${info.label}</span>
-            ${g === 'attack' && usesMana(me) ? `<span class="mana-cost gain" aria-label="Da ${MANA.attack} de Maná">+${MANA.attack} 💧</span>` : ''}
+            ${g === 'attack' && usesMana(me) ? `<span class="mana-cost gain" aria-label="Da ${attackMana(me)} de Maná">+${attackMana(me)} 💧</span>` : ''}
           </button>`;
         });
       for (const it of items.skills) btns.push(subBtn(it, btns.length));
@@ -924,6 +937,7 @@ export class CombatModal {
             ${logHtml || '<div class="bt-log-empty">¡Empieza el combate!</div>'}
             <span class="bt-log-toggle">${this.logExpanded ? '▲' : '▼'}</span>
           </div>
+          ${this.renderAmuletButtons(combat, me, isMyTurn)}
           ${this.renderSupportButtons(room, combat, me, isMyTurn)}
           ${duoBarHtml}
           <div class="cc-options bt-options">
@@ -2146,6 +2160,31 @@ export class CombatModal {
     if (s.animar) parts.push(`📣 Animar (${this.escapeHtml(s.animar)}): +8% daño`);
     if (s.cubrir) parts.push(`🛡️ Cubrir (${this.escapeHtml(s.cubrir)}): -8% daño recibido`);
     return `<div class="support-banner">${parts.join(' · ')} <small>esta ronda</small></div>`;
+  }
+
+  /** Phase 52: the amulets with a button, once per fight. They stay in sight, off when they can not be used. */
+  private renderAmuletButtons(combat: CombatState, me: PublicPlayerState, isMyTurn: boolean): string {
+    const ids = wornIds(me).filter((id) => activeAmulet(id));
+    if (ids.length === 0 || me.hp <= 0) return '';
+    const btns = ids.map((id) => {
+      const { power, button } = activeAmulet(id)!;
+      const def = ITEMS_BY_ID[id];
+      const statuses = combat.playerStatuses?.[me.id] ?? [];
+      const why = combat.traitState?.[me.id]?.[amuletKey(id)]
+        ? 'Ya usado en este combate.'
+        : power === 'mana' && !usesMana(me)
+          ? `El Maná empieza en el nivel ${MANA.fromLevel}.`
+          : power === 'mana' && manaOf(combat, me.id) >= MANA.max
+            ? 'Ya tienes todo el Maná.'
+            : power === 'cleanse' && !statuses.some((s) => BAD_STATUSES.includes(s.kind))
+              ? 'No tienes estados malos.'
+              : isMyTurn
+                ? ''
+                : 'Espera a tu turno.';
+      const tip = this.escapeHtml(`${def.name}. ${def.trait}${why ? ` ${why}` : ''}`);
+      return `<button type="button" class="cc-support-btn cc-amulet-btn" data-amulet="${id}" title="${tip}" data-tip="${tip}" ${why ? 'disabled' : ''}>${itemHtml(id)} ${this.escapeHtml(button)}</button>`;
+    });
+    return `<div class="cc-support-row"><span class="cc-support-label">Amuletos:</span>${btns.join('')}</div>`;
   }
 
   /** Phase 8: Apoyo buttons while it is not your turn (3+ players, once per round). */
