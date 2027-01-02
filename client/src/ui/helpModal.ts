@@ -4,7 +4,8 @@ import { MANA } from '@tbd/shared';
 const KEYS: Array<[string, string]> = [
   ['WASD · Flechas · Clic', 'Moverte'],
   ['E · Espacio', 'Hablar o recoger'],
-  ['Q', 'Personaje: equipo, mochila y talentos'],
+  ['Q', 'Personaje: equipo, talentos y habilidades'],
+  ['I', 'Mochila'],
   ['C', 'Combate: habilidades, fila y equipos guardados'],
   ['M', 'Mapa grande'],
   ['J', 'Misiones'],

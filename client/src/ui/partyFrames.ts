@@ -100,7 +100,7 @@ export class PartyFrames {
     const open = this.openId === p.id;
     return `<div class="pf-friend${p.connected ? '' : ' off'}">
       <button type="button" class="pf" data-friend="${p.id}" aria-expanded="${open}" aria-label="${label}">${body}</button>
-      ${open ? `<div class="pf-menu"><button type="button" class="btn btn-sm btn-pvp-outline" data-act="duel" title="Combaten todos los jugadores de la sala">⚔️ Duelo PvP</button><button type="button" class="btn btn-sm btn-secondary" data-act="gift" ${p.connected ? '' : 'disabled title="Desconectado"'}>🎁 Regalar objeto</button></div>` : ''}
+      ${open ? `<div class="pf-menu"><button type="button" class="wb" data-act="duel" title="Combaten todos los jugadores de la sala">⚔️ Duelo PvP</button><button type="button" class="wb" data-act="gift" ${p.connected ? '' : 'disabled title="Desconectado"'}>🎁 Regalar objeto</button></div>` : ''}
     </div>`;
   }
 }

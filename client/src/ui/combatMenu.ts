@@ -5,6 +5,7 @@ import {
   LOADOUT_MAX,
   RACES,
   RARITY_COLORS,
+  REGION_ENEMIES,
   ROW,
   ROW_INFO,
   SUBCLASSES,
@@ -17,6 +18,7 @@ import {
   defaultLoadout,
   isRangedAction,
   learnedActions,
+  mapFightScene,
   newActions,
   playerRow,
   rechargeText,
@@ -30,8 +32,11 @@ import {
   type SkillFacts,
   type SkillKind,
 } from '@tbd/shared';
-import { artHtml, characterHtml, markHtml } from './art';
+import { serverNow } from '../clock';
+import { artHtml, artUrl, enemyHtml, hasArt, markHtml } from './art';
 import { fxReduced } from './combatFx';
+import { heroSprite } from './heroSprite';
+import { closeHtml, menuTabsHtml } from './menuTabs';
 import { escapeHtml } from './itemText';
 
 export interface CombatMenuCallbacks {
@@ -99,24 +104,22 @@ export class CombatMenu {
     this.painted.clear();
     const el = document.createElement('div');
     el.id = 'combat-menu-overlay';
-    el.className = 'modal-overlay cb-overlay';
+    el.className = 'modal-overlay mn-overlay cb-overlay';
     el.innerHTML = `
-      <div class="cb-screen" role="dialog" aria-modal="true" aria-labelledby="cb-title">
-        <header class="cb-head">
-          <h2 id="cb-title">Combate</h2>
-          <div class="cb-tabs" data-part="tabs"></div>
-          <button type="button" class="btn btn-secondary btn-sm" data-close>Cerrar (C)</button>
-        </header>
-        <section class="cb-worn" aria-label="Llevas">
-          <strong class="cb-worn-title">Llevas</strong>
-          <div class="cb-slots" data-part="slots"></div>
-          <p class="cb-msg" role="status"></p>
-        </section>
-        <section class="cb-skills" aria-label="Tus habilidades">
+      <div class="mn cb-screen" role="dialog" aria-modal="true" aria-label="Combate">
+        ${menuTabsHtml('combat')}
+        ${closeHtml('C')}
+        <section class="parch cb-map" aria-label="Tu sitio"><div class="cb-field" data-part="field"></div></section>
+        <section class="frame cb-skills" aria-label="Tus habilidades">
+          <h2 class="ribbon">Habilidades</h2>
           <div class="cb-filters" data-part="filters"></div>
           <div class="cb-list" data-part="list"></div>
         </section>
-        <section class="cb-field" aria-label="Tu sitio" data-part="field"></section>
+        <section class="frame cb-worn" aria-label="Llevas">
+          <div class="cb-worn-title"><strong>Llevas</strong><div class="cb-tabs" data-part="tabs"></div></div>
+          <div class="cb-slots" data-part="slots"></div>
+          <p class="cb-msg" role="status"></p>
+        </section>
       </div>`;
     el.addEventListener('click', this.onClick);
     el.addEventListener('pointerdown', this.onDown);
@@ -238,17 +241,17 @@ export class CombatMenu {
     return ([0, 1] as BuildIndex[])
       .map((i) => {
         const name = escapeHtml(buildName(me, i));
-        if (i !== now) return `<button type="button" class="cb-tab" data-build="${i}" data-k="build${i}" aria-pressed="false" title="Usar este equipo">${name}</button>`;
+        if (i !== now) return `<button type="button" class="wb cb-tab" data-build="${i}" data-k="build${i}" aria-pressed="false" title="Usar este equipo">${name}</button>`;
         if (this.renaming) {
-          return `<form class="cb-rename"><input class="input" maxlength="${BUILD_NAME_MAX}" value="${escapeHtml(me.buildNames?.[i] ?? '')}" placeholder="${i + 1}" aria-label="Nombre del equipo" /></form>`;
+          return `<form class="cb-rename"><input class="hole" maxlength="${BUILD_NAME_MAX}" value="${escapeHtml(me.buildNames?.[i] ?? '')}" placeholder="${i + 1}" aria-label="Nombre del equipo" /></form>`;
         }
-        return `<span class="cb-tab active"><button type="button" data-build="${i}" data-k="build${i}" aria-pressed="true">${name}</button><button type="button" class="cb-pen" data-rename data-k="pen" title="Cambiar el nombre" aria-label="Cambiar el nombre">✏️</button></span>`;
+        return `<span class="wb gold cb-tab active"><button type="button" data-build="${i}" data-k="build${i}" aria-pressed="true">${name}</button><button type="button" class="cb-pen" data-rename data-k="pen" title="Cambiar el nombre" aria-label="Cambiar el nombre">✏️</button></span>`;
       })
       .join('');
   }
 
   private pic(action: string, p: PublicPlayerState): string {
-    return `<span class="cb-pic">${artHtml(skillActionArt(action, p), skillActionInfo(action, p).icon, 'art-node')}</span>`;
+    return `<span class="cb-pic hole">${artHtml(skillActionArt(action, p), skillActionInfo(action, p).icon, 'art-node')}</span>`;
   }
 
   private rarity(action: string, p: PublicPlayerState): string {
@@ -264,7 +267,7 @@ export class CombatMenu {
   private slotsHtml(me: PublicPlayerState, worn: string[]): string {
     const slots = Array.from({ length: LOADOUT_MAX }, (_, i) => {
       const action = worn[i];
-      if (!action) return `<div class="cb-slot empty" data-slot="${i}">Hueco libre</div>`;
+      if (!action) return `<div class="cb-slot empty" data-slot="${i}"><span class="cb-pic hole"></span>Hueco libre</div>`;
       const name = escapeHtml(skillActionInfo(action, me).name);
       return `<div class="cb-slot" data-slot="${i}" ${this.rarity(action, me)}>
         <button type="button" data-tap="${action}" data-drag="${action}" data-from="${i}" data-k="slot:${action}" title="Quitar ${name}">
@@ -304,7 +307,7 @@ export class CombatMenu {
   private filtersHtml(me: PublicPlayerState, all: string[]): string {
     return FILTERS.map(([id, name]) => {
       const n = id === 'all' ? all.length : all.filter((a) => skillFacts(a, me).kinds.includes(id)).length;
-      return `<button type="button" class="cb-filter" data-filter="${id}" data-k="f:${id}" aria-pressed="${this.filter === id}">${name} <small>${n}</small></button>`;
+      return `<button type="button" class="wb cb-filter${this.filter === id ? ' gold' : ''}" data-filter="${id}" data-k="f:${id}" aria-pressed="${this.filter === id}">${name} <small>${n}</small></button>`;
     }).join('');
   }
 
@@ -320,7 +323,7 @@ export class CombatMenu {
         const on = worn.includes(action);
         const ranged = isRangedAction(action, me);
         const weaker = playerRow(me) === 'back' && !ranged && facts.kinds.includes('damage');
-        return `<button type="button" class="cb-card${on ? ' on' : ''}" ${this.rarity(action, me)} data-tap="${action}" data-drag="${action}" data-from="-1" data-k="card:${action}" aria-pressed="${on}">
+        return `<button type="button" class="wb cb-card${on ? ' on' : ''}" ${this.rarity(action, me)} data-tap="${action}" data-drag="${action}" data-from="-1" data-k="card:${action}" aria-pressed="${on}">
           ${this.pic(action, me)}
           <span class="cb-card-main">
             <span class="cb-card-top"><strong>${escapeHtml(info.name)}</strong>${on ? '<em class="cb-on">✓ Equipada</em>' : this.fresh.has(action) ? '<em class="cb-new">NUEVA</em>' : ''}</span>
@@ -338,7 +341,7 @@ export class CombatMenu {
       const units = players
         .filter((p) => playerRow(p) === row)
         .map((p) => {
-          const inside = `${characterHtml(p)}<span>${p.id === me.id ? 'Tú' : escapeHtml(p.name)}</span>`;
+          const inside = `${heroSprite(p, 'back')}<span>${p.id === me.id ? 'Tú' : escapeHtml(p.name)}</span>`;
           return p.id === me.id
             ? `<span class="cb-unit me" data-unit="${p.id}">${inside}</span>`
             : `<button type="button" class="cb-unit${p.connected ? '' : ' off'}" data-unit="${p.id}" data-friend="${p.id}" data-k="u:${p.id}" title="Ver las habilidades de ${escapeHtml(p.name)}">${inside}</button>`;
@@ -352,17 +355,30 @@ export class CombatMenu {
     };
     const friend = players.find((p) => p.id === this.friendId && p.id !== me.id);
     return `
-      <div class="cb-foes" aria-hidden="true"><i></i><i class="big"></i><i></i><span>Enemigos</span></div>
+      ${this.sceneHtml()}
+      <div class="cb-foes" aria-hidden="true">${this.foesHtml()}</div>
       ${line('front')}
       ${line('back')}
       ${friend ? this.friendHtml(friend) : `<p class="cb-tip">Toca una línea para ponerte ahí.${players.length > 1 ? ' Toca a un amigo para ver lo que lleva.' : ''}</p>`}`;
   }
 
+  /** Where the fights of this map happen, behind the two lines. */
+  private sceneHtml(): string {
+    const scene = this.room ? mapFightScene(this.room.regionId, serverNow()) : null;
+    return scene && hasArt(scene.art) ? `<img class="cb-scene" src="${artUrl(scene.art.type, scene.art.id)}" alt="" draggable="false" />` : '';
+  }
+
+  /** Three enemies of this map. */
+  private foesHtml(): string {
+    const names = (REGION_ENEMIES[this.room?.regionId ?? ''] ?? REGION_ENEMIES.valderroble).map((e) => e.name);
+    return [0, 1, 2].map((i) => `<i>${enemyHtml(names[i % names.length])}</i>`).join('');
+  }
+
   private friendHtml(p: PublicPlayerState): string {
     const worn = defaultLoadout(p);
     const read = this.reading && worn.includes(this.reading) ? skillActionInfo(this.reading, p) : null;
-    return `<div class="cb-friend">
-      <div class="cb-friend-head"><strong>${escapeHtml(p.name)}</strong><span>${escapeHtml(p.subclass ? SUBCLASSES[p.subclass].name : RACES[p.race ?? 'Human'].name)} · Nivel ${p.level ?? 1}</span><button type="button" class="btn btn-secondary btn-sm" data-friend-close data-k="fc" aria-label="Cerrar">✕</button></div>
+    return `<div class="parch cb-friend">
+      <div class="cb-friend-head"><strong>${escapeHtml(p.name)}</strong><span>${escapeHtml(p.subclass ? SUBCLASSES[p.subclass].name : RACES[p.race ?? 'Human'].name)} · Nivel ${p.level ?? 1}</span><button type="button" class="wb iron" data-friend-close data-k="fc" aria-label="Cerrar">✕</button></div>
       <div class="cb-friend-skills">${worn
         .map((a) => `<button type="button" ${this.rarity(a, p)} data-read="${a}" data-k="r:${a}" aria-pressed="${this.reading === a}">${this.pic(a, p)}<span>${escapeHtml(skillActionInfo(a, p).name)}</span></button>`)
         .join('')}</div>

@@ -123,7 +123,12 @@ function showNext(): void {
   };
   ok.addEventListener('click', done);
   off.addEventListener('click', () => setHintsEnabled(false));
-  hideTimer = window.setTimeout(done, SHOW_MS);
+  // Phase 56: under a menu it can not be read: its time starts again
+  const timeUp = (): void => {
+    if (document.querySelector('.mn-overlay')) hideTimer = window.setTimeout(timeUp, SHOW_MS);
+    else done();
+  };
+  hideTimer = window.setTimeout(timeUp, SHOW_MS);
 }
 
 /** Show a hint the first time `id` happens. Does nothing if already seen or hints are off. */

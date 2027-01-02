@@ -140,7 +140,7 @@ export class QuestTracker {
     el.className = 'tracker-quest';
     el.dataset.quest = id;
     el.innerHTML = `
-      <span class="tracker-name">${icon} ${escapeHtml(name)}</span>
+      <span class="tracker-name">${icon === '❗' ? '❗ ' : ''}${escapeHtml(name)}</span>
       <span class="tracker-line"><span class="tracker-box">☐</span><span>${escapeHtml(o.text)}${o.total !== undefined ? ` <span class="tracker-count">${o.now ?? 0}/${o.total}</span>` : ''}</span></span>
       <span class="tracker-place"></span>`;
     return el;
