@@ -146,7 +146,7 @@ export class GuideModal {
     if (e.key !== 'Escape' || !this.open) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (this.detailId) this.openDetail(null);
+    if (this.detailId && !this.sideBySide()) this.openDetail(null);
     else this.hide();
   };
 
@@ -168,15 +168,15 @@ export class GuideModal {
     this.panelEl.innerHTML = `
       <div class="mn gb">
         <div id="gb-tabs"></div>
-        <div class="gb-book">
+        <div class="gb-book frame">
           ${closeBtn('gb-close', 'Cerrar (G)')}
           <nav class="gb-types" id="gb-types" aria-label="Partes del Grimorio"></nav>
-          <section class="gb-page parch">
+          <section class="gb-page">
             <div class="gb-header">
               <h2>Grimorio</h2>
+              <input id="gb-search" class="gb-search hole" type="search" placeholder="Buscar..." aria-label="Buscar en el Grimorio" />
               <label class="gb-hints"><input type="checkbox" id="gb-hints" ${hintsEnabled() ? 'checked' : ''}/> Pistas</label>
             </div>
-            <input id="gb-search" class="gb-search" type="search" placeholder="Buscar..." aria-label="Buscar en el Grimorio" />
             <div class="gb-selects" id="gb-selects"></div>
             <div class="gb-body" id="gb-body"></div>
           </section>
@@ -195,6 +195,7 @@ export class GuideModal {
         this.world = '';
       }
       this.query = search.value;
+      this.detailId = null;
       this.renderFilters();
       this.renderGrid();
     });
@@ -219,6 +220,7 @@ export class GuideModal {
       this.type = type as TypeFilter;
       this.rarity = '';
       this.world = '';
+      this.detailId = null;
       this.renderFilters();
       this.renderGrid();
       return;
@@ -229,6 +231,11 @@ export class GuideModal {
     }
     const id = target.closest<HTMLElement>('[data-card]')?.dataset.card;
     if (id) this.openDetail(id);
+  }
+
+  /** Over the map on a wide screen the list and the page are side by side: the page is never empty. */
+  private sideBySide(): boolean {
+    return this.coversMap() && window.matchMedia('(min-width: 761px)').matches;
   }
 
   private openDetail(id: string | null): void {
@@ -249,7 +256,7 @@ export class GuideModal {
       // Consumables are always known, they are not part of the collection
       const list = this.cards.filter((c) => c.type === id && c.group !== CONSUMABLES);
       const count = COUNTED.has(id) ? ` <small>${list.filter((c) => !c.hidden).length}/${list.length}</small>` : '';
-      return `<button type="button" class="gb-type ${id === this.type ? 'active' : ''}" data-type="${id}" aria-pressed="${id === this.type}">${TYPE_PICS[id]()}<span>${label}${count}</span></button>`;
+      return `<button type="button" class="wb gb-type ${id === this.type ? 'gold active' : ''}" data-type="${id}" aria-pressed="${id === this.type}">${TYPE_PICS[id]()}<span>${label}${count}</span></button>`;
     };
     typesEl.innerHTML = button('todo', 'Todo') + CARD_TYPES.map((t) => button(t.id, t.label)).join('');
 
@@ -259,9 +266,9 @@ export class GuideModal {
     const select = (id: string, all: string, value: string, options: Array<{ id: string; label: string }>): string =>
       options.length < 2
         ? ''
-        : `<select class="gb-select" id="${id}" aria-label="${all}"><option value="">${all}</option>${options
+        : `<span class="gb-pick"><select class="wb gb-select" id="${id}" aria-label="${all}"><option value="">${all}</option>${options
             .map((o) => `<option value="${o.id}" ${o.id === value ? 'selected' : ''}>${esc(o.label)}</option>`)
-            .join('')}</select>`;
+            .join('')}</select></span>`;
     selectsEl.innerHTML =
       select('gb-rarity', 'Todas las rarezas', this.rarity, rarities.map((r) => ({ id: r, label: RARITY_LABELS[r] }))) +
       select('gb-world', 'Todos los mundos', this.world, worlds);
@@ -295,8 +302,8 @@ export class GuideModal {
   private cardHtml(c: GuideCard): string {
     // Pictures load when their card gets near the screen
     const pic = picText(c.pic).replace('<img ', '<img loading="lazy" ');
-    return `<button type="button" class="gb-card ${c.hidden ? 'is-hidden' : ''}" style="--c:${c.color}" data-card="${esc(c.id)}">
-      <span class="gb-pic" aria-hidden="true">${pic}</span>
+    return `<button type="button" class="wb gb-card ${c.hidden ? 'is-hidden' : ''}" style="--c:${c.color}" data-card="${esc(c.id)}">
+      <span class="gb-pic slot" aria-hidden="true">${pic}</span>
       <span class="gb-card-text"><span class="gb-name">${esc(c.name)}</span><span class="gb-line">${esc(c.line)}</span></span>
     </button>`;
   }
@@ -323,13 +330,17 @@ export class GuideModal {
             .map(([name, list]) => `<h3 class="gb-group">${esc(name)}</h3><div class="gb-grid">${list.map((c) => this.cardHtml(c)).join('')}</div>`)
             .join(''));
     body.scrollTop = keepScroll ? scroll : 0;
+    this.renderDetail();
   }
 
   private renderDetail(): void {
     const el = this.panelEl?.querySelector<HTMLElement>('#gb-detail');
     if (!el) return;
-    const c = this.detailId ? this.card(this.detailId) : undefined;
-    el.classList.toggle('on', Boolean(c));
+    const picked = this.detailId ? this.card(this.detailId) : undefined;
+    const first = this.panelEl?.querySelector<HTMLElement>('#gb-body [data-card]')?.dataset.card;
+    const c = picked ?? (first && this.sideBySide() ? this.card(first) : undefined);
+    el.classList.toggle('on', Boolean(picked));
+    this.panelEl?.querySelectorAll<HTMLElement>('#gb-body [data-card]').forEach((x) => x.classList.toggle('on', x.dataset.card === c?.id));
     if (!c) {
       el.innerHTML = `<div class="gb-blank" aria-hidden="true">${TYPE_PICS[this.type]()}</div>`;
       return;
@@ -339,7 +350,7 @@ export class GuideModal {
     el.innerHTML = `
       <section class="gb-sheet ${c.hidden ? 'is-hidden' : ''}" style="--c:${c.color}" aria-label="${esc(c.name)}">
         <div class="gb-sheet-top">
-          <span class="gb-pic gb-pic-lg" aria-hidden="true">${picText(c.pic)}</span>
+          <span class="gb-pic gb-pic-lg slot" aria-hidden="true">${picText(c.pic)}</span>
           <div class="gb-sheet-title"><h3>${esc(c.name)}</h3>${tag}</div>
           <button type="button" class="wb iron" id="gb-detail-close" aria-label="Cerrar la carta">✕</button>
         </div>
@@ -349,7 +360,7 @@ export class GuideModal {
         ${
           links.length > 0
             ? `<div class="gb-links">${links
-                .map((x) => `<button type="button" class="gb-link ${x.hidden ? 'is-hidden' : ''}" style="--c:${x.color}" data-card="${esc(x.id)}"><span class="gb-pic gb-pic-sm" aria-hidden="true">${picText(x.pic)}</span>${esc(x.name)}</button>`)
+                .map((x) => `<button type="button" class="gb-link ${x.hidden ? 'is-hidden' : ''}" style="--c:${x.color}" data-card="${esc(x.id)}"><span class="gb-pic gb-pic-sm slot" aria-hidden="true">${picText(x.pic)}</span>${esc(x.name)}</button>`)
                 .join('')}</div>`
             : ''
         }
