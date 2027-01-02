@@ -41,6 +41,7 @@ import {
   registerInterior,
   ELITE_CHANCE_BY_TIER,
   ITEMS_BY_ID,
+  isRetired,
   REGION_ENEMIES,
   REGION_TRAITS,
   REGION_INFO,
@@ -1333,7 +1334,7 @@ function readInterior(id: string, data: Record<string, unknown>): RegionConfig {
 
 for (const file of fs.existsSync(MAPS_DIR) ? fs.readdirSync(MAPS_DIR).sort() : []) {
   const id = file.replace(/\.json$/, '');
-  if (id === file || id === 'schedule' || REGIONS[id]) continue;
+  if (id === file || id === 'schedule' || id === 'combos' || REGIONS[id]) continue;
   const data = readMapFile(id);
   if (data?.type !== 'interior') continue;
   try {
@@ -1436,7 +1437,7 @@ export function reachableSquare(regionId: string, x: number, y: number): { x: nu
 for (const c of Object.entries(MAP_CONTENT)) {
   const [id, content] = c;
   // Phase 36: and so do the villagers of the story, who must always be there to talk
-  for (const npc of content.npcs.filter((n) => STORY_NPCS[id]?.some((s) => s.id === n.id))) {
+  for (const npc of content.npcs.filter((n) => [...(STORY_NPCS[id] ?? []), ...(SIDE_NPCS[id] ?? [])].some((s) => s.id === n.id))) {
     const map = REGIONS[id];
     const at = reachableSquare(id, npc.x, npc.y);
     // The place may be solid rock in a redrawn map: then next to where the group arrives
@@ -1494,7 +1495,7 @@ export function editorSnapshot() {
     minigamesEnabled: MINIGAMES_ENABLED,
     enemyNames: [...ENEMY_TEMPLATES.keys()].sort((a, b) => a.localeCompare(b, 'es')),
     items: Object.values(ITEMS_BY_ID)
-      .filter((i) => i.rarity !== 'exclusivo' && !i.crafted)
+      .filter((i) => i.rarity !== 'exclusivo' && !i.crafted && !isRetired(i.id))
       .map((i) => ({ id: i.id, name: i.name, rarity: i.rarity })),
     events: (() => {
       try {

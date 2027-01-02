@@ -1,12 +1,14 @@
-// Phase 40: Q opens "Personaje": who you are, what you wear, every stat as a bar and the buttons of the game.
+// Phase 40: Q opens "Personaje": who you are, what you wear and every stat as a bar. Phase 56: the hero on a stand.
 import {
   BEST_STATS,
   COLLECTION_ITEM_IDS,
   COLLECTION_REWARDS,
   FORGE_MAX_LEVEL,
   FORGE_WEAPON_DMG_PER_LEVEL,
+  AMULET_SLOTS,
+  BOSS_SETS,
   ITEMS_BY_ID,
-  LOADOUT_MAX,
+  RECIPES_BY_ID,
   MILESTONE_STEP,
   PLAYER_TITLES,
   RACES,
@@ -14,17 +16,21 @@ import {
   RARITY_LABELS,
   SUBCLASSES,
   critPct,
+  baseItemId,
   curseLiftCost,
+  materialEntries,
+  MATERIALS,
   damageReduction,
-  defaultLoadout,
-  learnedActions,
-  skillActionArt,
   heatDefense,
   hitBase,
   hitRange,
   itemStats,
-  rechargeText,
-  skillActionInfo,
+  setPiecesOf,
+  slotKind,
+  slotLevel,
+  wornIds,
+  wornIn,
+  type BossSetId,
   talentPointsLeft,
   titleOf,
   titlesFor,
@@ -34,27 +40,27 @@ import {
   type PublicPlayerState,
   type PublicRoomState,
 } from '@tbd/shared';
-import { artHtml, characterHtml, itemBoxHtml } from './art';
+import { artHtml, itemBoxHtml, itemHtml, materialHtml } from './art';
+import { heroSprite } from './heroSprite';
 import { elementHtml } from './itemMods';
-import { SLOT_LABELS, decimal, equippedIn, escapeHtml, setProgress, slotIcon } from './itemText';
+import { SLOT_LABELS, amuletTag, decimal, escapeHtml, setProgress, slotIcon, trophyBonusHtml } from './itemText';
+import { closeHtml, menuIcon, menuTabsHtml, showPart } from './menuTabs';
 import { STAT_INFO, barHtml, starsHtml, statBarsHtml } from './statBars';
 
-export type MenuAction = 'quests' | 'bag' | 'skills' | 'talents';
+/** Windows that open over this one. */
+export type MenuAction = 'skills' | 'talents';
 
 export interface CharacterModalCallbacks {
   onAction: (action: MenuAction) => void;
-  onEquip: (itemId: string, confirmCursed: boolean) => void;
+  onEquip: (itemId: string, confirmCursed: boolean, slot: EquipSlot) => void;
   onUnequip: (slot: EquipSlot) => void;
-  /** Phase 45: the skills for the fights, in order. */
-  onLoadout: (skills: string[]) => void;
   onTitle: (title: string) => void;
-  onRedeem: (code: string) => void;
-  /** The window was just built: fill in the buttons. */
-  onBuilt: () => void;
   onClosed: () => void;
 }
 
-const SLOTS: EquipSlot[] = ['weapon', 'armor', 'amulet'];
+/** Picture of a stat: an item everybody knows. */
+const statPic = (item: string, emoji: string): string => artHtml({ type: 'items', id: item }, emoji, 'stat-pic');
+
 const WEAPONS = Object.values(ITEMS_BY_ID).filter((d) => d.kind === 'weapon');
 
 export class CharacterModal {
@@ -63,11 +69,11 @@ export class CharacterModal {
   private myId: string | null = null;
   /** Slot whose items are listed. */
   private slot: EquipSlot | null = null;
+  /** Phase 52: "Trofeos de jefe" is open instead. */
+  private trophies = false;
   /** Maldita waiting for the second click. */
   private confirming: string | null = null;
   private html = '';
-  /** Slot of the loadout being changed. */
-  private skillSlot: number | null = null;
 
   constructor(private readonly cb: CharacterModalCallbacks) {}
 
@@ -83,42 +89,22 @@ export class CharacterModal {
   public show(room: PublicRoomState, myPlayerId: string | null): void {
     if (this.el) return;
     this.slot = null;
-    this.skillSlot = null;
+    this.trophies = false;
     this.confirming = null;
     this.html = '';
     const el = document.createElement('div');
     el.id = 'character-overlay';
-    el.className = 'modal-overlay';
+    el.className = 'modal-overlay mn-overlay';
     el.innerHTML = `
-      <div class="modal-card cm-card" role="dialog" aria-modal="true" aria-labelledby="cm-title">
-        <div class="modal-header">
-          <h2 id="cm-title" class="modal-title">Personaje</h2>
-          <button type="button" class="btn btn-secondary btn-sm" data-close>Cerrar (Q)</button>
-        </div>
-        <div class="cm-actions">
-          <button type="button" id="hud-quests-btn" class="btn btn-secondary" data-act="quests" title="Misiones (J)">📜 Misiones</button>
-          <button type="button" id="hud-bag-btn" class="btn btn-secondary" data-act="bag">Mochila</button>
-          <button type="button" id="hud-skills-btn" class="btn btn-special-outline" data-act="skills">Habilidades</button>
-          <button type="button" id="hud-talents-btn" class="btn btn-special-outline" data-act="talents">Talentos</button>
-        </div>
-        <div id="cm-main" class="cm-main"></div>
-        <section class="cm-box cm-code">
-          <h3>Código de premio</h3>
-          <div class="redeem-box">
-            <input id="hud-code-input" class="input redeem-input" type="text" maxlength="20" placeholder="Código de premio..." aria-label="Código de premio" />
-            <button type="button" id="hud-code-btn" class="btn btn-secondary">Canjear</button>
-          </div>
-        </section>
+      <div class="mn" role="dialog" aria-modal="true" aria-label="Personaje">
+        ${menuTabsHtml('character')}
+        <div class="frame mn-body cm">${closeHtml('Q')}<div id="cm-main" class="cm-main"></div></div>
       </div>`;
     el.addEventListener('click', (e) => this.onClick(e));
-    el.querySelector('#hud-code-input')?.addEventListener('keydown', (e) => {
-      if ((e as KeyboardEvent).key === 'Enter') this.redeem();
-    });
     document.body.appendChild(el);
     window.addEventListener('keydown', this.onKey);
     this.el = el;
     this.render(room, myPlayerId);
-    this.cb.onBuilt();
   }
 
   public hide(): void {
@@ -139,13 +125,15 @@ export class CharacterModal {
       return;
     }
     const html = `
-      <section class="cm-box cm-stats" aria-label="Estadísticas">${this.statsHtml(me)}</section>
-      <section class="cm-box cm-hero" aria-label="Equipo">${this.heroHtml(me)}</section>
-      <section class="cm-box cm-side" aria-label="Talentos y colección">${this.sideHtml(me)}</section>`;
+      <section class="parch cm-stats" aria-label="Estadísticas">${this.statsHtml(me)}</section>
+      <section class="cm-stage" aria-label="Equipo">${this.heroHtml(me)}</section>
+      <section class="cm-side" aria-label="Trofeos, colección y talentos">${this.trophies ? this.trophiesHtml(me) : this.slot ? this.pickerHtml(me, this.slot) : this.sideHtml(me)}</section>`;
     // The state arrives often: what did not change keeps its scroll and its focus
     if (html === this.html) return;
     this.html = html;
+    const top = [...this.el.querySelectorAll('.cm-main > *')].map((c) => c.scrollTop);
     this.el.querySelector('#cm-main')!.innerHTML = html;
+    this.el.querySelectorAll('.cm-main > *').forEach((c, i) => (c.scrollTop = top[i] ?? 0));
   }
 
   // ---------------------------------------------------------------- left: stats
@@ -161,17 +149,17 @@ export class CharacterModal {
     const crit = critPct(me);
     const luck = me.luckBonus ?? 0;
     return `
-      <h3>Estadísticas</h3>
+      <h3 class="mn-h">Estadísticas</h3>
       <div class="stat-bars">
-        ${barHtml({ ...STAT_INFO.hp, text: `${me.hp}/${me.maxHp}`, fill: me.hp / me.maxHp })}
-        ${barHtml({ icon: '💥', label: 'Daño por golpe', color: '#ff6f4d', text: `${min}-${max}`, fill: (min + max) / 2 / bestHit })}
-        ${barHtml({ ...STAT_INFO.power, text: decimal(power), fill: power / BEST_STATS.power })}
-        ${barHtml({ ...STAT_INFO.atk, text: `+${me.attackMod}`, fill: me.attackMod / (BEST_STATS.atk + (me.level ?? 1)) })}
-        ${barHtml({ ...STAT_INFO.def, text: `${def} (−${Math.round(cut * 100)}%)`, fill: cut })}
-        ${barHtml({ ...STAT_INFO.crit, text: `${crit}%`, fill: crit / 50 })}
-        ${barHtml({ ...STAT_INFO.luck, text: decimal(luck), fill: luck / BEST_STATS.luck })}
+        ${barHtml({ ...STAT_INFO.hp, icon: menuIcon('vida'), color: '#c8323a', text: `${me.hp}/${me.maxHp}`, fill: me.hp / me.maxHp })}
+        ${barHtml({ icon: statPic('weapon_rusty', '💥'), label: 'Daño', color: '#d1622a', text: `${min}-${max}`, fill: (min + max) / 2 / bestHit })}
+        ${barHtml({ ...STAT_INFO.power, icon: statPic('gruk_garrote', '⚔️'), color: '#a8743f', text: decimal(power), fill: power / BEST_STATS.power })}
+        ${barHtml({ ...STAT_INFO.atk, icon: statPic('guanteletes_de_forja', '💪'), color: '#c4842a', text: `+${me.attackMod}`, fill: me.attackMod / (BEST_STATS.atk + (me.level ?? 1)) })}
+        ${barHtml({ ...STAT_INFO.def, icon: statPic('armor_woodshield', '🛡️'), color: '#3f6fb5', text: `${def} (−${Math.round(cut * 100)}%)`, fill: cut })}
+        ${barHtml({ ...STAT_INFO.crit, icon: statPic('weapon_crossbow', '🎯'), color: '#7d4bb5', text: `${crit}%`, fill: crit / 50 })}
+        ${barHtml({ ...STAT_INFO.luck, icon: statPic('amulet_clover', '🍀'), color: '#3c8a46', text: decimal(luck), fill: luck / BEST_STATS.luck })}
       </div>
-      <p class="cm-note">Daño por golpe: antes de la Defensa del enemigo. Defensa: el daño que te quita de cada golpe.</p>
+      <p class="cm-note">El Daño es antes de la Defensa del enemigo. Tu Defensa quita ese % de cada golpe.</p>
       <div class="cm-sets">${setProgress(me)
         .map((s) => `<span class="set-pill ${s.count >= 3 ? 'set-active' : ''}" title="${escapeHtml(s.bonus)}">Set ${escapeHtml(s.name)} ${s.count}/3</span>`)
         .join('')}</div>`;
@@ -185,60 +173,90 @@ export class CharacterModal {
     const title = titleOf(me);
     const kind = me.subclass ? SUBCLASSES[me.subclass].name : RACES[me.race ?? 'Human'].name;
     return `
-      <div class="cm-doll">
-        ${this.slotHtml(me, 'weapon')}
-        <div class="cm-portrait">${characterHtml(me, undefined, 'art-lg')}</div>
-        ${this.slotHtml(me, 'armor')}
-        <div class="cm-id">
-          <strong class="cm-name">${escapeHtml(me.name)}</strong>
-          ${title ? `<div class="player-title">${escapeHtml(title)}</div>` : ''}
-          <div class="cm-level">Nivel ${level} · ${escapeHtml(kind)} · 🪙 ${me.gold ?? 0}</div>
-          <div class="cm-xp" title="Experiencia"><i style="width:${Math.min(100, Math.round(((me.xp ?? 0) / need) * 100))}%"></i><span>${me.xp ?? 0}/${need} EXP</span></div>
-        </div>
-        ${this.slotHtml(me, 'amulet')}
+      <i class="torch left"></i><i class="torch right"></i>
+      ${this.slotHtml(me, 'weapon')}
+      <div class="cm-stand">${heroSprite(me)}<i class="stone"></i></div>
+      ${this.slotHtml(me, 'armor')}
+      <div class="cm-id">
+        <strong class="ribbon cm-name">${escapeHtml(me.name)}</strong>
+        ${title ? `<div class="player-title">${escapeHtml(title)}</div>` : ''}
+        <div class="cm-level">Nivel ${level} · ${escapeHtml(kind)}</div>
+        <div class="bar cm-xp" title="Experiencia"><i style="width:${Math.min(100, Math.round(((me.xp ?? 0) / need) * 100))}%"></i><span>${me.xp ?? 0}/${need} EXP</span></div>
       </div>
-      ${this.slot ? this.pickerHtml(me, this.slot) : '<p class="cm-note">Toca un hueco para cambiar lo que llevas.</p>'}`;
+      <div class="cm-amulets">${AMULET_SLOTS.map((s) => this.slotHtml(me, s.slot)).join('')}</div>`;
+  }
+
+  /** Phase 52: trophies use no slot: they stand on a shelf, dark until they are made. */
+  private shelfHtml(me: PublicPlayerState): string {
+    return `<button type="button" class="wb cm-wide" data-trophies title="Ver los trofeos">${menuIcon('trofeo')}Trofeos de jefe</button>
+      ${(Object.keys(BOSS_SETS) as BossSetId[])
+        .map((id) => `<button type="button" class="shelf" data-trophies aria-label="${escapeHtml(BOSS_SETS[id].name)}: ${setPiecesOf(me, id)} de 3">${BOSS_SETS[id].pieces.map((t) => `<span class="${me.trophies?.includes(t) ? '' : 'dark'}">${itemHtml(t, 'art-fill')}</span>`).join('')}</button>`)
+        .join('')}`;
+  }
+
+  private backHtml(text: string): string {
+    return `<div class="cm-back"><h3 class="mn-h">${text}</h3><button type="button" class="wb iron" data-back aria-label="Volver">✕</button></div>`;
+  }
+
+  private trophiesHtml(me: PublicPlayerState): string {
+    const piece = (id: string): string => {
+      const have = Boolean(me.trophies?.includes(id));
+      const known = me.recipes?.includes(id);
+      const need = materialEntries(RECIPES_BY_ID[id].mats)
+        .map(([m, n]) => `<span class="${(me.materials?.[m] ?? 0) < n ? 'missing' : ''}" title="${escapeHtml(MATERIALS[m].name)}">${materialHtml(m, 'ws-pic-s')}${n}</span>`)
+        .join('');
+      return `<div class="trophy-piece${have ? ' have' : ''}">${itemBoxHtml(id)}<strong>${escapeHtml(ITEMS_BY_ID[id].name)}</strong>${have ? '<span class="trophy-ok">✓ Conseguido</span>' : known ? `<span class="ws-needs">${need}</span>` : '<span class="cm-note">🔒 Sin plano</span>'}</div>`;
+    };
+    return `<div class="parch cm-trophy-list">${this.backHtml('Trofeos de jefe')}
+      <p class="cm-note">No ocupan hueco y todos cuentan a la vez. Vence al jefe para tener sus planos y fabrícalos en la Herrería.</p>
+      ${(Object.keys(BOSS_SETS) as BossSetId[])
+        .map((id) => `<div class="trophy-set"><h4>${escapeHtml(BOSS_SETS[id].name)} <small>${setPiecesOf(me, id)}/3</small></h4><div class="trophy-pieces">${BOSS_SETS[id].pieces.map(piece).join('')}</div>${trophyBonusHtml(me, id)}</div>`)
+        .join('')}
+    </div>`;
   }
 
   private slotHtml(me: PublicPlayerState, slot: EquipSlot): string {
-    const id = equippedIn(me, slot);
+    const id = wornIn(me, slot);
+    const opens = slotLevel(slot);
+    if (!id && (me.level ?? 1) < opens) {
+      return `<div class="cm-slot cm-locked"><span class="slot">${artHtml({ type: 'items', id: 'camp_key' }, '🔒', 'art-fill')}</span><span class="cm-slot-name">Nivel ${opens}</span></div>`;
+    }
     const def = id ? ITEMS_BY_ID[id] : undefined;
     const element = id ? me.itemMods?.[id]?.element : undefined;
-    return `<button type="button" class="cm-slot cm-${slot}${this.slot === slot ? ' active' : ''}" data-slot="${slot}" style="--rar:${def ? RARITY_COLORS[def.rarity] : 'var(--border)'}" aria-expanded="${this.slot === slot}" aria-label="${SLOT_LABELS[slot]}: ${def ? escapeHtml(def.name) : 'nada'}">
-      <span class="cm-slot-kind">${SLOT_LABELS[slot]}</span>
-      ${def ? itemBoxHtml(def.id) : `<span class="art-box">${slotIcon(slot)}</span>`}
-      <span class="cm-slot-name">${def ? escapeHtml(def.name) : 'Vacío'}${element ? ` ${elementHtml(element)}` : ''}</span>
-      ${def ? starsHtml(me.itemUpgrades?.[def.id] ?? 0) : ''}
+    return `<button type="button" class="cm-slot${this.slot === slot ? ' active' : ''}" data-slot="${slot}" style="--rar:${def ? RARITY_COLORS[def.rarity] : 'transparent'}" aria-expanded="${this.slot === slot}" aria-label="${SLOT_LABELS[slot]}: ${def ? escapeHtml(def.name) : 'nada'}" title="${def ? escapeHtml(def.name) : 'Vacío'}">
+      <span class="slot">${def ? itemHtml(def.id, 'art-fill') : slotIcon(slot)}${element ? `<em>${elementHtml(element)}</em>` : ''}</span>
+      <span class="cm-slot-name">${def && me.itemUpgrades?.[def.id] ? starsHtml(me.itemUpgrades[def.id]) : SLOT_LABELS[slot]}</span>
     </button>`;
   }
 
   /** What can go in the slot, compared with what is there. */
   private pickerHtml(me: PublicPlayerState, slot: EquipSlot): string {
-    const wornId = equippedIn(me, slot);
+    const wornId = wornIn(me, slot);
     const worn = wornId ? ITEMS_BY_ID[wornId] : undefined;
     const stuck = Boolean(worn && worn.rarity === 'maldita' && !(me.cursesLifted ?? []).includes(worn.id));
     const cost = curseLiftCost(me.level ?? 1);
     const options = Object.entries(me.inventory ?? {})
-      .filter(([id, n]) => n > 0 && ITEMS_BY_ID[id]?.kind === slot)
+      // The same amulet can not go in 2 slots
+      .filter(([id, n]) => n > 0 && ITEMS_BY_ID[id]?.kind === slotKind(slot) && !wornIds(me).some((w) => w !== wornId && baseItemId(w) === baseItemId(id)))
       .map(([id]) => ITEMS_BY_ID[id]);
     const card = (id: string, button: string): string => {
       const def = ITEMS_BY_ID[id];
       return `<div class="cm-option" style="--rar:${RARITY_COLORS[def.rarity]}">
         ${itemBoxHtml(id)}
-        <div class="cm-option-text"><strong>${escapeHtml(def.name)}</strong> <span class="ws-rarity">${RARITY_LABELS[def.rarity]}</span>${statBarsHtml(def, me)}${def.trait ? `<div class="shop-item-desc">${escapeHtml(def.trait)}</div>` : ''}</div>
+        <div class="cm-option-text"><strong>${escapeHtml(def.name)}</strong> <span class="ws-rarity">${RARITY_LABELS[def.rarity]}</span> ${amuletTag(def)}${statBarsHtml(def, me, true, wornId)}${def.trait ? `<div class="shop-item-desc">${escapeHtml(def.trait)}</div>` : ''}</div>
         ${button}
       </div>`;
     };
-    return `<div class="cm-picker">
-      ${worn ? card(worn.id, stuck ? '' : '<button type="button" class="btn btn-secondary btn-sm" data-unequip>Quitar</button>') : ''}
+    return `<div class="parch cm-picker">${this.backHtml(SLOT_LABELS[slot])}
+      ${worn ? card(worn.id, stuck ? '' : '<button type="button" class="wb" data-unequip>Quitar</button>') : ''}
       ${stuck ? `<div class="item-curse-warn">Maldita: paga ${cost} monedas en el Taller de Bruno para quitarla.</div>` : ''}
       ${options
         .map((def) =>
           card(
             def.id,
             this.confirming === def.id
-              ? `<button type="button" class="btn btn-danger btn-sm" data-equip="${def.id}">Está maldita: ¿seguro?</button>`
-              : `<button type="button" class="btn btn-sm" data-equip="${def.id}" ${stuck ? 'disabled' : ''}>Equipar</button>`
+              ? `<button type="button" class="wb red" data-equip="${def.id}">Está maldita: ¿seguro?</button>`
+              : `<button type="button" class="wb gold" data-equip="${def.id}" ${stuck ? 'disabled' : ''}>Equipar</button>`
           )
         )
         .join('')}
@@ -251,85 +269,28 @@ export class CharacterModal {
   private sideHtml(me: PublicPlayerState): string {
     const level = me.level ?? 1;
     const points = treeOf(me.subclass).length > 0 ? talentPointsLeft(me) : 0;
-    const loadout = defaultLoadout(me);
-    const skills = Array.from({ length: LOADOUT_MAX }, (_, i) => {
-      const action = loadout[i];
-      const on = this.skillSlot === i;
-      const slot = `data-skill-slot="${i}" aria-expanded="${on}"`;
-      if (!action) return `<button type="button" class="cm-skill empty${on ? ' active' : ''}" ${slot}><span>+ Elegir</span></button>`;
-      const info = skillActionInfo(action, me);
-      return `<button type="button" class="cm-skill${on ? ' active' : ''}" ${slot} style="--rar:${info.rarity ? RARITY_COLORS[info.rarity] : 'var(--border)'}" title="${escapeHtml(`${info.text} ${rechargeText(info)}.`)}"><span class="cm-skill-pic">${this.skillPic(action, me)}</span><span>${escapeHtml(info.name)}</span></button>`;
-    }).join('');
+    const skill = me.skillPoints ?? 0;
     const found = new Set(me.discovered ?? []);
     const have = COLLECTION_ITEM_IDS.filter((id) => found.has(id)).length;
     const next = COLLECTION_REWARDS[me.collectionClaimed ?? 0];
     const titles = titlesFor(level);
     const now = titleOf(me);
     return `
-      <h3>Talentos</h3>
-      <button type="button" class="btn btn-special-outline cm-wide" data-act="talents">Abrir el árbol${points > 0 ? ` · ${points} ${points === 1 ? 'punto' : 'puntos'}` : ''}</button>
-      <h3>Habilidades de combate</h3>
-      <div class="cm-skills">${skills}</div>
-      ${this.skillSlot === null ? '<p class="cm-note">Toca un hueco para cambiar la habilidad. Cada pelea empieza con estas.</p>' : this.skillPickerHtml(me, loadout, this.skillSlot)}
-      <h3>Colección <small>${have}/${COLLECTION_ITEM_IDS.length}</small></h3>
-      <div class="gb-bar"><span style="width:${(have / COLLECTION_ITEM_IDS.length) * 100}%"></span></div>
-      <p class="cm-note">${next ? `Próximo premio al ${next.pct}%: ${next.gold} monedas.` : '¡Todos los premios conseguidos!'}</p>
-      <h3>Título</h3>
-      <div class="cm-titles">${titles
-        .map((t) => `<button type="button" class="cm-title${t === now ? ' active' : ''}" data-title="${escapeHtml(t)}" aria-pressed="${t === now}">${escapeHtml(t)}</button>`)
-        .join('')}</div>
-      ${titles.length < PLAYER_TITLES.length ? `<p class="cm-note">Próximo título: nivel ${(titles.length + 1) * MILESTONE_STEP}.</p>` : ''}`;
-  }
-
-  private skillPic(action: string, me: PublicPlayerState): string {
-    return artHtml(skillActionArt(action, me), skillActionInfo(action, me).icon, 'art-node');
-  }
-
-  /** Phase 45: every learned skill, for one slot. One that is in another slot changes places. */
-  private skillPickerHtml(me: PublicPlayerState, loadout: string[], slot: number): string {
-    const now = loadout[slot];
-    const cards = learnedActions(me).map((action) => {
-      const info = skillActionInfo(action, me);
-      const at = loadout.indexOf(action);
-      const btn = action === now
-        ? `<button type="button" class="btn btn-secondary btn-sm" data-skill="" ${loadout.length > 1 ? '' : 'disabled title="Lleva al menos una habilidad."'}>Quitar</button>`
-        : `<button type="button" class="btn btn-sm" data-skill="${escapeHtml(action)}">${at >= 0 && now ? 'Cambiar' : at >= 0 ? 'Mover' : 'Elegir'}</button>`;
-      return `<div class="cm-option${action === now ? ' worn' : ''}" style="--rar:${info.rarity ? RARITY_COLORS[info.rarity] : 'var(--text)'}">
-        <span class="cm-skill-pic">${this.skillPic(action, me)}</span>
-        <div class="cm-option-text"><strong>${escapeHtml(info.name)}</strong>${at >= 0 && action !== now ? ' <small>(ya elegida)</small>' : ''}<div>${escapeHtml(info.text)} ${rechargeText(info)}.</div></div>
-        ${btn}
-      </div>`;
-    });
-    return `<div class="cm-picker cm-skill-picker">${cards.join('') || '<p class="cm-note">Todavía no has aprendido ninguna habilidad.</p>'}</div>`;
-  }
-
-  private pickSkill(me: PublicPlayerState, action: string): void {
-    const slot = this.skillSlot;
-    if (slot === null) return;
-    const list = defaultLoadout(me);
-    if (!action) list.splice(slot, 1);
-    else {
-      const at = list.indexOf(action);
-      const old = list[slot];
-      if (at >= 0 && old) list[at] = old;
-      else if (at >= 0) list.splice(at, 1);
-      if (old) list[slot] = action;
-      else list.push(action);
-    }
-    this.skillSlot = null;
-    this.cb.onLoadout(list);
-    this.redraw();
+      ${this.shelfHtml(me)}
+      <div class="parch cm-more">
+        <h3 class="mn-h">Colección ${have}/${COLLECTION_ITEM_IDS.length}</h3>
+        <p class="cm-note">${next ? `Al ${next.pct}% ganas ${next.gold} monedas.` : '¡Todos los premios conseguidos!'}</p>
+        ${titles.length ? `<div class="cm-titles" role="group" aria-label="Título">${titles
+          .map((t) => `<button type="button" class="cm-title${t === now ? ' active' : ''}" data-title="${escapeHtml(t)}" aria-pressed="${t === now}">${escapeHtml(t)}</button>`)
+          .join('')}</div>` : ''}
+        ${titles.length < PLAYER_TITLES.length ? `<p class="cm-note">${titles.length ? 'Próximo' : 'Primer'} título en el nivel ${(titles.length + 1) * MILESTONE_STEP}.</p>` : ''}
+      </div>
+      <div class="cm-row"><span class="hole cm-gold" title="Monedas">${artHtml({ type: 'items', id: 'slot_moneda' }, '🪙')}${me.gold ?? 0}</span>
+        <button type="button" class="wb${points ? ' gold' : ''}" data-act="talents">Talentos${points ? ` · ${points}` : ''}</button></div>
+      <button type="button" class="wb${skill ? ' gold' : ''} cm-wide" data-act="skills">Habilidades${skill ? ` · ${skill} ${skill === 1 ? 'punto' : 'puntos'}` : ''}</button>`;
   }
 
   // ---------------------------------------------------------------- actions
-
-  private redeem(): void {
-    const input = this.el?.querySelector<HTMLInputElement>('#hud-code-input');
-    const code = input?.value.trim();
-    if (!input || !code) return;
-    this.cb.onRedeem(code);
-    input.value = '';
-  }
 
   private redraw(): void {
     if (this.room) this.render(this.room, this.myId);
@@ -342,22 +303,25 @@ export class CharacterModal {
     if (!btn || btn.disabled) return;
     const d = btn.dataset;
     if (d.act) this.cb.onAction(d.act as MenuAction);
-    else if (d.skillSlot) {
-      const slot = Number(d.skillSlot);
-      this.skillSlot = this.skillSlot === slot ? null : slot;
+    else if (d.title) this.cb.onTitle(d.title);
+    else if (d.trophies !== undefined) {
+      this.trophies = !this.trophies;
+      this.slot = null;
       this.redraw();
-      this.el?.querySelector<HTMLElement>(`[data-skill-slot="${slot}"]`)?.focus({ preventScroll: true });
-    } else if (d.skill !== undefined) {
-      const me = this.room?.players.find((p) => p.id === this.myId);
-      if (me) this.pickSkill(me, d.skill);
-    } else if (d.title) this.cb.onTitle(d.title);
-    else if (btn.id === 'hud-code-btn') this.redeem();
-    else if (d.slot) {
+      this.el?.querySelector<HTMLElement>('[data-back]')?.focus({ preventScroll: true });
+      showPart(this.el?.querySelector('.cm-side'));
+    } else if (d.back !== undefined) {
+      this.trophies = false;
+      this.slot = this.confirming = null;
+      this.redraw();
+    } else if (d.slot) {
+      this.trophies = false;
       this.slot = this.slot === d.slot ? null : (d.slot as EquipSlot);
       this.confirming = null;
       this.redraw();
       this.el?.querySelector<HTMLElement>(`[data-slot="${d.slot}"]`)?.focus({ preventScroll: true });
-    } else if (d.unequip !== undefined && this.slot && SLOTS.includes(this.slot)) this.cb.onUnequip(this.slot);
+      if (this.slot) showPart(this.el?.querySelector('.cm-side'));
+    } else if (d.unequip !== undefined && this.slot) this.cb.onUnequip(this.slot);
     else if (d.equip) {
       const cursed = ITEMS_BY_ID[d.equip]?.rarity === 'maldita';
       if (cursed && this.confirming !== d.equip) {
@@ -366,7 +330,7 @@ export class CharacterModal {
         return;
       }
       this.confirming = null;
-      this.cb.onEquip(d.equip, cursed);
+      if (this.slot) this.cb.onEquip(d.equip, cursed, this.slot);
     }
   }
 

@@ -9,6 +9,11 @@ import {
   heatDefense,
   heatLevel,
   isRangedAction,
+  playerRow,
+  enemyRow,
+  type BuildIndex,
+  type CombatBuild,
+  type CombatRow,
   monsterKeyRegion,
   ATK_PER_LEVEL,
   DISABLED_REGIONS,
@@ -32,7 +37,13 @@ import {
   BOSS_PHASE2_AT,
   BOSS_PHASE2_DMG_MULT,
   DRAGON_HEAT,
-  DRAGON_PHASES_AT,
+  TELL_INFO,
+  rowIn,
+  DRAGON_SPRING_COOL,
+  DOOM_CUT,
+  DOOM_HP_PCT,
+  SMASH_MULT,
+  bossPhasesAt,
   bossRage,
   TELL_BLESSING_REGEN_TURNS,
   TELL_BURROW_DEFENDED_MULT,
@@ -101,7 +112,11 @@ import {
   SUBCLASS_MIN_LEVEL,
   COLLECTION_REWARDS,
   DISCOVER_BOSS_PREFIX,
+  DISCOVER_COMBO_PREFIX,
   DISCOVER_ELITE_PREFIX,
+  comboById,
+  chainReady,
+  chainedRank,
   collectionItemsFound,
   collectionStepsReached,
   SAVE_VERSION,
@@ -137,7 +152,6 @@ import {
   TRIO_SPLASH_MULT,
   type FormationRole,
   type GiftReceivedPayload,
-  BOSS_REPEAT_DROP_CHANCE,
   CHEST_LEGENDARY_GOLD,
   dropOddsForTier,
   EXCLUSIVE_BY_REGION,
@@ -185,11 +199,30 @@ import {
   forgeSuccessFor,
   RACE_SKILL,
   RACE_TUNING,
-  LEGENDARY_BY_REGION,
   NORMAL_DROP_CHANCE,
   curseLiftCost,
   forgeCost,
   gearPool,
+  BAD_STATUSES,
+  ROW_INFO,
+  TRAIT,
+  BOSS_SETS,
+  EQUIP_SLOTS,
+  GEAR_BASE,
+  OLD_EXCLUSIVO,
+  activeAmulet,
+  amuletKey,
+  attackMana,
+  hasBossSet,
+  isRetired,
+  setPiecesOf,
+  slotField,
+  slotFor,
+  slotKind,
+  slotLevel,
+  wornIds,
+  wornIn,
+  wornSlot,
   isHidden,
   isGear,
   sellPrice,
@@ -226,7 +259,7 @@ import {
   FORGE_VERSION,
   RECIPES_BY_ID,
   baseItemId,
-  canCraftRarity,
+  canCraftItem,
   cleanMaterials,
   cleanRecipes,
   craftResult,
@@ -314,6 +347,7 @@ import {
   type CombatGroup,
   type LevelUpPayload,
   type MilestoneReward,
+  type BossBigMove,
   type BossMechanic,
   type CombatEnemy,
   type EliteTrait,
@@ -344,7 +378,14 @@ import {
   type TavernResultPayload,
   type DamageReductionInfo,
   LOADOUT_MAX,
-  LOADOUT_MS,
+  MANA,
+  MANA_PER_CD_TURN,
+  manaCost,
+  manaOf,
+  missingMana,
+  usesMana,
+  BUILD_NAME_MAX,
+  buildsOf,
   SCROLL_DROP,
   SCROLL_RARITY_WEIGHTS,
   SCROLL_SKILLS,
@@ -374,6 +415,7 @@ import * as traits from './traits.js';
 import * as regionTraits from './regionTraits.js';
 import * as guide from './combatGuide.js';
 import * as party from './party.js';
+import * as roles from './roles.js';
 import * as tells from './goblinTells.js';
 import * as statuses from './statuses.js';
 import * as treeSkills from './treeSkills.js';
@@ -438,6 +480,16 @@ import {
   storyNow,
   COLLECTIBLE_SETS,
   HUNTS,
+  HUNT_PATROL,
+  QUEST_RESPAWN_MS,
+  npcIsHere,
+  skippedSteps,
+  survivorOf,
+  SURVIVORS,
+  CAMP_MAP,
+  trappedNpc,
+  type Survivor,
+  type QuestSpawn,
   SIDE_IDS,
   VILLAGER_REQUESTS,
   GOAL_CHANCE,
@@ -610,6 +662,8 @@ export interface InternalRoom {
   bossesBeaten?: string[];
   /** Phase 35: floors whose stairs down are open (map ids). */
   openStairs?: string[];
+  /** Phase 51: floors whose captain or switches are done (the survivor may still be missing). */
+  floorsBeaten?: string[];
   /** Phase 35: switches pressed to open stairs ("map:triggerId"). */
   floorSwitches?: string[];
   /** Phase 42: triggers that lit their braziers ("map:triggerId"). */
@@ -664,6 +718,12 @@ function cleanStoryIds(raw: unknown): string[] {
 }
 
 /** Phase 32: only side quests that exist. */
+/** Phase 52: pieces of the boss sets. */
+function cleanTrophies(raw: unknown): string[] {
+  const all = Object.values(BOSS_SETS).flatMap((s) => s.pieces);
+  return Array.isArray(raw) ? all.filter((id) => raw.includes(id)) : [];
+}
+
 function cleanSideIds(raw: unknown): string[] {
   return Array.isArray(raw) ? [...new Set(raw.filter((x): x is string => typeof x === 'string' && SIDE_IDS.has(x)))] : [];
 }
@@ -677,9 +737,18 @@ function cleanSide(raw: Partial<SideState>): SideState {
   };
 }
 
-const HUNT_PATROL = 'hunt:';
 const huntOfPatrol = (patrolId: string): HuntDef | undefined =>
   patrolId.startsWith(HUNT_PATROL) ? HUNTS.find((h) => h.id === patrolId.slice(HUNT_PATROL.length)) : undefined;
+
+/** A villager on the map of a room. Phase 51: `way`, the squares left for a survivor that walks away. */
+type NpcOnMap = NpcSpot & { waitUntil: number; near: boolean; way?: Array<{ x: number; y: number }> };
+/** Squares from every player where a survivor that walks away is no longer drawn. */
+const NPC_OUT_OF_SIGHT = 16;
+
+/** Phase 51: the enemies of a request that is open: "req:<id>:<which>". */
+const REQUEST_PATROL = 'req:';
+const requestOfPatrol = (patrolId: string): VillagerRequest | undefined =>
+  patrolId.startsWith(REQUEST_PATROL) ? VILLAGER_REQUESTS.find((q) => q.id === patrolId.split(':')[1]) : undefined;
 
 interface SocketBinding {
   roomCode: string;
@@ -806,7 +875,6 @@ const SKILL_NODE_STATS: Partial<Record<SkillNodeId, { atk?: number; def?: number
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const BOSS_AREA_TOKEN = '__area__';
-const PREP_ERROR = 'El grupo está eligiendo habilidades.';
 
 /** Phase 20: a level-up waiting to be sent to its player. */
 export interface LevelUpNotice {
@@ -831,9 +899,24 @@ interface EnemyAttackPlan {
   /** First attack of this enemy's turn (statuses tick, Raphael heals). */
   turnStart: boolean;
   /** Phase 4 boss move that replaces this turn's attacks. */
-  special?: 'charging' | 'breath' | 'wave';
+  special?: 'charging' | 'breath' | 'wave' | BossBigMove;
   /** Phase 33: against the villager of the goal. */
   villager?: boolean;
+}
+
+/** Phase 48B: lists of combat actions and builds from a save. */
+function cleanActions(raw: unknown, max = 100): string[] | undefined {
+  return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string').slice(0, max) : undefined;
+}
+function cleanBuild(raw: unknown): CombatBuild | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const b = raw as Record<string, unknown>;
+  return { loadout: cleanActions(b.loadout, LOADOUT_MAX) ?? [], loadoutKnown: cleanActions(b.loadoutKnown), row: b.row === 'front' || b.row === 'back' ? b.row : undefined };
+}
+function cleanBuildNames(raw: unknown): [string, string] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const name = (x: unknown): string => (typeof x === 'string' ? [...x.replace(/[\p{C}<>]/gu, '').trim()].slice(0, BUILD_NAME_MAX).join('').trim() : '');
+  return [name(raw[0]), name(raw[1])];
 }
 
 export class RoomManager {
@@ -965,14 +1048,22 @@ export class RoomManager {
             unlockedSkills: Array.isArray(p.unlockedSkills) ? [...p.unlockedSkills] : [],
             talents: cleanTalents(p, p.talents),
             scrolls: cleanScrolls(p.scrolls),
-            loadoutKnown: Array.isArray(p.loadoutKnown) ? p.loadoutKnown.filter((x) => typeof x === 'string') : undefined,
-            loadout: Array.isArray(p.loadout) ? p.loadout.filter((x) => typeof x === 'string').slice(0, LOADOUT_MAX) : [],
+            row: p.row === 'front' || p.row === 'back' ? p.row : undefined,
+            loadoutKnown: cleanActions(p.loadoutKnown),
+            loadout: cleanActions(p.loadout, LOADOUT_MAX) ?? [],
+            build: p.build === 1 ? 1 : 0,
+            otherBuild: cleanBuild(p.otherBuild),
+            buildNames: cleanBuildNames(p.buildNames),
+            skillsSeen: cleanActions(p.skillsSeen),
             luckBonus: typeof p.luckBonus === 'number' && Number.isFinite(p.luckBonus) ? Math.max(0, p.luckBonus) : 0,
             inventory: cleanInv,
             shopUpgrades: upgrades,
             equippedWeaponId: typeof p.equippedWeaponId === 'string' ? p.equippedWeaponId : null,
             equippedArmorId: typeof p.equippedArmorId === 'string' ? p.equippedArmorId : null,
             equippedAmuletId: typeof p.equippedAmuletId === 'string' ? p.equippedAmuletId : null,
+            equippedAmulet2Id: typeof p.equippedAmulet2Id === 'string' ? p.equippedAmulet2Id : null,
+            equippedAmulet3Id: typeof p.equippedAmulet3Id === 'string' ? p.equippedAmulet3Id : null,
+            trophies: cleanTrophies(p.trophies),
             itemUpgrades: p.itemUpgrades && typeof p.itemUpgrades === 'object' ? { ...p.itemUpgrades } : {},
             cursesLifted: Array.isArray(p.cursesLifted) ? [...p.cursesLifted] : [],
             hpPenalty: typeof p.hpPenalty === 'number' ? p.hpPenalty : 0,
@@ -1007,7 +1098,6 @@ export class RoomManager {
           room.combat.luckStreakByPlayer = room.combat.luckStreakByPlayer ?? {};
           room.combat.bossQueue = [];
           room.combat.duoRequest = null;
-          room.combat.prep = null;
           statuses.cleanSaved(room.combat);
         }
 
@@ -1039,7 +1129,7 @@ export class RoomManager {
         if (!room.visitedRegions.includes('valderroble')) room.visitedRegions.push('valderroble');
         room.unlockedPortals = Array.isArray(room.unlockedPortals) ? room.unlockedPortals : [];
         room.riskPasses = Array.isArray(room.riskPasses) ? room.riskPasses : [];
-        for (const key of ['openStairs', 'floorSwitches', 'shortcuts', 'litBraziers'] as const) room[key] = cleanIds(room[key]);
+        for (const key of ['openStairs', 'floorsBeaten', 'floorSwitches', 'shortcuts', 'litBraziers'] as const) room[key] = cleanIds(room[key]);
         room.boardTasks = Array.isArray(room.boardTasks) ? room.boardTasks : [];
         room.nodesBackAt = room.nodesBackAt && typeof room.nodesBackAt === 'object' ? room.nodesBackAt : {};
         if (room.blueCreature) room.blueCreature.tier = room.blueCreature.tier ?? 1;
@@ -1057,6 +1147,7 @@ export class RoomManager {
           this.rebalanceOldSave(p);
           this.giveMissingTraits(p);
           crafting.questGain(p);
+          this.refundRetired(p);
         }
         if (!room.quest || room.quest.type !== 'combat' || room.quest.target !== QUEST_FIGHTS) {
           room.quest = createQuestByIndex(Math.max(0, QUEST_ROTATION.findIndex((q) => q.id === room.quest?.id)));
@@ -1179,6 +1270,9 @@ export class RoomManager {
       equippedWeaponId: null,
       equippedArmorId: null,
       equippedAmuletId: null,
+      equippedAmulet2Id: null,
+      equippedAmulet3Id: null,
+      trophies: [],
       itemUpgrades: {},
       cursesLifted: [],
       hpPenalty: 0,
@@ -1218,6 +1312,20 @@ export class RoomManager {
     room.openStairs = [...new Set([...(room.openStairs ?? []), mapId])];
   }
 
+  /** Phase 51: opens the stairs down once the floor is beaten and its survivor is safe. True when they open now. */
+  private tryOpenStairs(room: InternalRoom, mapId: string): boolean {
+    const who = survivorOf(mapId);
+    if (room.openStairs?.includes(mapId) || !room.floorsBeaten?.includes(mapId) || (who && !room.side?.done.includes(who.id))) return false;
+    this.openStairs(room, mapId);
+    this.roomNotices.push({ code: room.code, kind: 'loot', message: 'Escaleras de bajada abiertas' });
+    return true;
+  }
+
+  private beatFloor(room: InternalRoom, mapId: string): boolean {
+    room.floorsBeaten = [...new Set([...(room.floorsBeaten ?? []), mapId])];
+    return this.tryOpenStairs(room, mapId);
+  }
+
   /** A switch of the floor was pressed: what to say, and the stairs when it was the last one. */
   private pressSwitch(room: InternalRoom, mapId: string, triggerId: string): { log: LogEntry[]; bubble?: string } | null {
     const id = `${mapId}:${triggerId}`;
@@ -1225,12 +1333,12 @@ export class RoomManager {
     room.floorSwitches = [...(room.floorSwitches ?? []), id];
     const { pressed, total } = this.floorSwitches(room, mapId);
     if (pressed < total) return { log: [], bubble: `🕹️ Interruptores: ${pressed}/${total}` };
-    this.openStairs(room, mapId);
+    const open = this.beatFloor(room, mapId);
     // Phase 37: some stairs hide a blueprint for everyone
     const plans = room.players.map((p) => ({ playerId: p.id, message: crafting.gainList(crafting.stairsGain(p, mapId)).join(' · ') }));
     return {
-      log: [{ kind: 'loot', message: 'Escaleras de bajada abiertas' }, ...plans.filter((p) => p.message).map((p): LogEntry => ({ kind: 'loot', ...p }))],
-      bubble: `🔓 Interruptores: ${pressed}/${total}`,
+      log: plans.filter((p) => p.message).map((p): LogEntry => ({ kind: 'loot', ...p })),
+      bubble: `${open ? '🔓' : '🕹️'} Interruptores: ${pressed}/${total}${open ? '' : '. Aún falta rescatar a alguien'}`,
     };
   }
 
@@ -1264,6 +1372,8 @@ export class RoomManager {
   /** Phase 36: Calor that goes up in a fight. Returns how much it went up. */
   private heatUp(room: InternalRoom, player: PlayerState, amount: number): number {
     if (!DUNGEON_FLOORS[room.regionId]) return 0;
+    // Phase 52: the 3 trophies of the Dragón
+    if (room.phase === 'combat' && hasBossSet(player, 'dragon')) return 0;
     const before = player.heat ?? 0;
     this.setHeat(room, player, before + Math.ceil(amount * traits.heatRate(player)));
     return (player.heat ?? 0) - before;
@@ -1397,6 +1507,7 @@ export class RoomManager {
       keyPieces: [...(room.keyPieces ?? [])],
       secretSpotsFound: [...(room.secretSpotsFound ?? [])],
       openStairs: [...(room.openStairs ?? [])],
+      floorsBeaten: [...(room.floorsBeaten ?? [])],
       shortcuts: [...(room.shortcuts ?? [])],
       floorSwitches: this.floorSwitches(room, room.regionId),
       explored: this.exploreAround(room),
@@ -1548,8 +1659,8 @@ export class RoomManager {
       for (const id of p.discovered ?? []) ids.add(id);
       const held = Object.entries(p.inventory ?? {}).filter(([, n]) => n > 0).map(([id]) => id);
       // Phase 37: a crafted item counts as the one enemies drop
-      for (const worn of [...held, p.equippedWeaponId, p.equippedArmorId, p.equippedAmuletId]) {
-        const id = worn ? baseItemId(worn) : '';
+      for (const worn of [...held, ...wornIds(p)]) {
+        const id = baseItemId(worn);
         if (collectible.has(id)) ids.add(id);
       }
     }
@@ -1594,9 +1705,10 @@ export class RoomManager {
     const turn = combat.turnOrder[combat.turnIndex];
     guide.refreshIntents(combat, room.players, turn?.kind === 'enemy' ? turn.id : null);
     tells.refreshTellTexts(combat, room.players);
+    roles.refreshHealTexts(combat);
     const reductions: Record<string, DamageReductionInfo> = {};
     for (const p of room.players) reductions[p.id] = this.reductionInfo(room, p);
-    return { ...combat, guide: guide.buildGuide(combat, room.players), reductions, prep: this.publicPrep(combat) };
+    return { ...combat, guide: guide.buildGuide(combat, room.players), reductions };
   }
 
   /** Same factors as resolveIncomingDamage, before the hit (item effects that trigger on the hit are not included). */
@@ -1615,6 +1727,7 @@ export class RoomManager {
     if (regionMult !== 1) add(regionTraits.globalDamageNote(combat)?.split(' ')[0] ?? 'Mapa', regionMult);
     const p8 = party.incomingMult(combat, room.players, player);
     if (p8.mult !== 1) add(p8.notes.map((n) => n.split(/ [x-]/)[0]).join(' + ') || 'Equipo', p8.mult);
+    add(roles.rowLabel(combat, player), roles.playerTakenMult(combat, player));
     if ((combat?.raphaelChargeByPlayer?.[player.id] ?? 0) > 0) add('Raphael', 0.7);
     if (combat?.godlyCurse) add('Maldición', 0.1);
     add('Estados', statuses.takenMult(combat?.playerStatuses?.[player.id]));
@@ -2214,7 +2327,7 @@ export class RoomManager {
       return null;
     }
     // Phase 28: nobody walks through a villager (it may have moved there a moment ago)
-    if (this.npcSpots(room).some((n) => n.x === nextX && n.y === nextY)) {
+    if (this.npcState(room).some((n) => !n.way && n.x === nextX && n.y === nextY)) {
       return { type: 'npc_blocked', room, player };
     }
 
@@ -2489,9 +2602,10 @@ export class RoomManager {
           break;
         }
         case 'item': {
-          const name = ITEMS_BY_ID[action.itemId]?.name ?? action.itemId;
+          const itemId = isRetired(action.itemId) ? this.capItem(room, action.itemId) : action.itemId;
+          const name = ITEMS_BY_ID[itemId]?.name ?? itemId;
           result.log.push(
-            this.addItemToInventory(player, action.itemId)
+            this.addItemToInventory(player, itemId)
               ? { kind: 'loot', message: `+1 ${name}`, playerId: player.id }
               : { kind: 'warn', message: `Mochila llena: no puedes llevar ${name}`, playerId: player.id }
           );
@@ -2667,21 +2781,23 @@ export class RoomManager {
   // Phase 9: subclasses
   // ---------------------------------------------------------------------------
 
-  /** Guardián: +10% max HP, kept in step with level-ups and gear. */
+  /** Guardián (+10% max HP) and 2 trophies of Gruk (+8%), kept in step with level-ups and gear. */
   private syncSubclassHp(player: PlayerState): void {
-    const had = player.subclassHpBonus ?? 0;
-    const want = player.subclass === 'guardian' ? Math.round((player.maxHp - had - (player.testBoost?.hp ?? 0)) * RACE_TUNING.guardianHpPct) : 0;
+    const had = (player.subclassHpBonus ?? 0) + (player.trophyHpBonus ?? 0);
+    const base = player.maxHp - had - (player.testBoost?.hp ?? 0);
+    player.subclassHpBonus = player.subclass === 'guardian' ? Math.round(base * RACE_TUNING.guardianHpPct) : 0;
+    player.trophyHpBonus = setPiecesOf(player, 'gruk') >= 2 ? Math.round(base * TRAIT.trophyHp) : 0;
+    const want = player.subclassHpBonus + player.trophyHpBonus;
     if (want === had) return;
     player.maxHp = Math.max(1, player.maxHp - had + want);
     player.hp = Math.max(1, Math.min(player.maxHp, player.hp + Math.max(0, want - had)));
-    player.subclassHpBonus = want;
   }
 
   /** Re-applies forged armor/amulet bonuses when the subclass changes. */
   private forgeGearDelta(player: PlayerState, from: SubclassId | null | undefined, to: SubclassId | null | undefined): void {
-    for (const id of [player.equippedArmorId, player.equippedAmuletId]) {
-      const def = id ? ITEMS_BY_ID[id] : undefined;
-      const level = id ? player.itemUpgrades?.[id] ?? 0 : 0;
+    for (const id of wornIds(player)) {
+      const def = ITEMS_BY_ID[id];
+      const level = player.itemUpgrades?.[id] ?? 0;
       if (!def || level <= 0) continue;
       const diff = forgeStat(def.kind, level, to) - forgeStat(def.kind, level, from);
       if (def.kind === 'armor') player.ac += diff;
@@ -2827,7 +2943,7 @@ export class RoomManager {
     return Math.round(gold * this.overlevelFactor(room));
   }
 
-  /** Phase 21B: tier-1 worlds give at most raro (boss legendary and exclusive items do not pass through here). */
+  /** Phase 21B: tier-1 worlds give at most raro (exclusive items do not pass through here). */
   private capRarity(room: InternalRoom | null, rarity: ItemRarity): ItemRarity {
     if (!room || rarity === 'comun' || rarity === 'exclusivo') return rarity;
     return this.tierOf(room, room.regionId) <= RARO_CAP_MAX_TIER ? 'raro' : rarity;
@@ -2835,8 +2951,10 @@ export class RoomManager {
 
   private capItem(room: InternalRoom, itemId: string): string {
     const def = ITEMS_BY_ID[itemId];
-    if (!def || this.capRarity(room, def.rarity) === def.rarity) return itemId;
-    const raros = gearPool('raro');
+    // Phase 52: a map may still name a retired legendario
+    const gone = isRetired(itemId);
+    if (!def || (!gone && this.capRarity(room, def.rarity) === def.rarity)) return itemId;
+    const raros = gearPool(gone ? this.capRarity(room, 'epico') : 'raro');
     const same = raros.filter((id) => ITEMS_BY_ID[id].kind === def.kind);
     const pool = same.length > 0 ? same : raros;
     return pool[Math.floor(Math.random() * pool.length)] ?? itemId;
@@ -2864,29 +2982,19 @@ export class RoomManager {
   }
 
   /**
-   * Item drops after a win, rolled per player. Normal: 35% by level rarity.
-   * Boss: the room's first win gives its legendary to everyone, later wins 10%.
+   * Item drops after a win, rolled per player. Normal: 35% by level rarity. Elites and bosses: always one, a step better.
+   * Phase 52: the prize of a boss are its material and the blueprints of its trophies (crafting.fightGain).
    */
   private rollFightLoot(room: InternalRoom, bossRegionId: string | null, eliteFight = false, celestial = false): Record<string, LootDrop[]> {
     const loot: Record<string, LootDrop[]> = {};
     // Phase 6: drops by world, not player level
     const tier = this.tierOf(room, room.regionId);
     const exclusiveId = !bossRegionId && !celestial ? EXCLUSIVE_BY_REGION[areaHub(room.regionId)] : undefined;
-    // Phase 21B: the legendary is guaranteed the first time the room beats the boss
     room.bossesBeaten = room.bossesBeaten ?? [];
-    const firstWin = Boolean(bossRegionId) && !room.bossesBeaten.includes(bossRegionId as string);
-    if (firstWin) room.bossesBeaten.push(bossRegionId as string);
+    if (bossRegionId && !room.bossesBeaten.includes(bossRegionId)) room.bossesBeaten.push(bossRegionId);
     for (const p of room.players) {
       const drops: LootDrop[] = [];
-      const legendaryId = bossRegionId ? LEGENDARY_BY_REGION[bossRegionId] : undefined;
-      if (legendaryId) {
-        p.legendaryClaimed = p.legendaryClaimed ?? [];
-        if (firstWin || Math.random() < BOSS_REPEAT_DROP_CHANCE) {
-          if (!p.legendaryClaimed.includes(bossRegionId as string)) p.legendaryClaimed.push(bossRegionId as string);
-          const d = this.giveDrop(p, legendaryId);
-          if (d) drops.push(d);
-        }
-      } else if (eliteFight) {
+      if (eliteFight || bossRegionId) {
         // Phase 4: elite = guaranteed drop, one rarity step better (max épico)
         const base = this.rollDropRarity(tier);
         const rarity: ItemRarity = base === 'comun' ? 'raro' : 'epico';
@@ -3362,7 +3470,7 @@ export class RoomManager {
     isBoss = false,
     isBlueCreature = false,
     /** Phase 18: a trigger fight with fixed enemies (Phase 29: or a patrol, which has no square to rest). */
-    forced?: { enemies: string[]; elite?: boolean; patrol?: boolean; hunt?: HuntDef },
+    forced?: { enemies: string[]; elite?: boolean; patrol?: boolean; hunt?: HuntDef; quest?: boolean },
     /** Phase 19: game master fights (any boss, invasion elite chance). */
     gm?: { bossRegion?: string; bossEventId?: string; eliteChance?: number }
   ): InternalRoom | null {
@@ -3427,6 +3535,8 @@ export class RoomManager {
                   ...(mapPool.eliteChance !== undefined ? { eliteChance: mapPool.eliteChance / 100 } : {}),
                 })
               : spawnEnemiesForParty(poolRegion, partySize, world);
+    // Phase 48: the front row first, as on the screen
+    enemies.sort((a, b) => Number(enemyRow(a) === 'back') - Number(enemyRow(b) === 'back'));
     const turnEntries: CombatTurnEntry[] = [];
 
     for (const p of room.players) {
@@ -3454,6 +3564,8 @@ export class RoomManager {
     }
 
     turnEntries.sort((a, b) => b.initiative - a.initiative || b.initiativeRoll - a.initiativeRoll);
+    // Phase 48: a Bruto acts last
+    turnEntries.splice(0, turnEntries.length, ...roles.bruisersLast(turnEntries, enemies));
     // Phase 4: a Veloz elite always acts first
     const fast = enemies.find((e) => hasElite(e, 'veloz'));
     if (fast) {
@@ -3462,7 +3574,7 @@ export class RoomManager {
     }
     const phase4Log: string[] = [];
     // Phase 33: 1 in 6 normal fights of Valderroble has a goal
-    const normalFight = !isBoss && !isBlueCreature && !captainTile && !gm && (!forced || (forced.patrol && !forced.hunt));
+    const normalFight = !isBoss && !isBlueCreature && !captainTile && !gm && (!forced || (forced.patrol && !forced.hunt && !forced.quest));
     const goal = normalFight && Math.random() < GOAL_CHANCE ? this.makeGoal(room.regionId, enemies) : null;
     if (goal?.kind === 'survive') {
       for (const e of enemies) e.hp = e.maxHp = Math.round(e.maxHp * GOAL_SURVIVE_HP);
@@ -3484,7 +3596,7 @@ export class RoomManager {
       e.weakness = guide.rollWeakness(room.players);
       e.maxHp = Math.max(1, Math.round(e.maxHp * (1 + WEAKNESS_HP_BONUS)));
       e.hp = e.maxHp;
-      e.intentTargetId = guide.pickIntentTarget(room.players);
+      e.intentTargetId = guide.pickIntentTarget(room.players, undefined, e);
     }
     const captain = enemies.find((e) => e.captainOf);
     if (captain?.captainOf) {
@@ -3493,8 +3605,9 @@ export class RoomManager {
     }
     const hunted = enemies.find((e) => e.huntOf);
     if (hunted) phase4Log.push(`¡Caza! ${hunted.name} es más fuerte de lo normal. Si lo vencéis: un pergamino de habilidad para cada uno.`);
-    // Phase 8: Formación, one of 3 enemies gets a role (not with an elite)
-    if (!isBoss && !isBlueCreature && enemies.length === 3 && !enemies.some((e) => e.elite)) {
+    // Phase 8: Formación, one of 3 enemies gets a role (not with an elite). Phase 48: not where enemies have roles of their own
+    const ownRoles = [...(REGION_ENEMIES[poolRegion] ?? []), ...enemies].some((e) => e.act);
+    if (!ownRoles && !isBoss && !isBlueCreature && enemies.length === 3 && !enemies.some((e) => e.elite)) {
       const roles: FormationRole[] = ['guardian', 'tirador', 'sanador'];
       const role = roles[Math.floor(Math.random() * roles.length)];
       const e = enemies[Math.floor(Math.random() * enemies.length)];
@@ -3540,6 +3653,7 @@ export class RoomManager {
 
     room.combat = {
       id: crypto.randomUUID(),
+      startedAt: Date.now(),
       mode: 'pve',
       isBoss,
       isBlueCreature,
@@ -3548,6 +3662,7 @@ export class RoomManager {
       ...(gm?.bossEventId ? { gmBossEventId: gm.bossEventId } : {}),
       round: 1,
       enemies,
+      rows: Object.fromEntries(room.players.map((p) => [p.id, playerRow(p)])),
       turnOrder: turnEntries,
       turnIndex: 0,
       defendingIds: [],
@@ -3575,10 +3690,11 @@ export class RoomManager {
     this.discover(room, enemies.map((e) => enemyDiscoverId(e.name)));
     // Phase 13: telegraphs (first ones are announced now, for round 1)
     tells.initTells(room.combat);
+    roles.initRoles(room.combat);
     this.announceTells(room);
     this.refreshAllAlerts(room);
     room.phase = 'combat';
-    this.startPrep(room);
+    this.bringSkills(room);
     this.scheduleSave();
     return room;
   }
@@ -3602,7 +3718,7 @@ export class RoomManager {
   private aimNext(room: InternalRoom, enemy: CombatEnemy): void {
     const combat = room.combat as CombatState;
     const aimed = room.players.find((p) => p.hp > 0 && p.id === enemy.tell?.targetId);
-    enemy.intentTargetId = aimed?.id ?? guide.pickIntentTarget(room.players, combat);
+    enemy.intentTargetId = aimed?.id ?? guide.pickIntentTarget(room.players, combat, enemy);
     enemy.onVillager = this.goalVillager(combat) !== null && Math.random() < GOAL_VILLAGER_AIM;
   }
 
@@ -3648,6 +3764,7 @@ export class RoomManager {
     const pvpIntro = regionTraits.introLine(pvpRegion);
     room.combat = {
       id: crypto.randomUUID(),
+      startedAt: Date.now(),
       mode: 'pvp',
       round: 1,
       enemies: [],
@@ -3667,14 +3784,14 @@ export class RoomManager {
     room.combat.resists = traits.resistsOf(room.players);
     this.startHot(room, room.combat);
     room.phase = 'combat';
-    this.startPrep(room);
+    this.bringSkills(room);
     this.scheduleSave();
     return { room };
   }
 
   public isEnemyTurnActive(roomCode: string): boolean {
     const room = this.rooms.get(roomCode);
-    if (!room || room.phase !== 'combat' || !room.combat || room.combat.prep) return false;
+    if (!room || room.phase !== 'combat' || !room.combat) return false;
     const entry = room.combat.turnOrder[room.combat.turnIndex];
     return entry?.kind === 'enemy';
   }
@@ -3704,7 +3821,7 @@ export class RoomManager {
     let fatal: string | null = null;
     for (const st of statuses.listOf(combat, entry.id)) {
       const fire = st.kind === 'burn' ? regionTraits.burnMult(combat, enemy) : 1;
-      const amount = Math.round(statuses.tickAmount(st, unit.maxHp, Boolean(enemy?.isBoss)) * fire);
+      const amount = Math.round(statuses.tickAmount(st, unit.maxHp, Boolean(enemy?.isBoss)) * fire * (st.kind === 'regen' ? 1 : statuses.exposedMult(statuses.listOf(combat, entry.id))));
       if (amount <= 0) continue;
       const def = STATUS_DEFS[st.kind];
       const before = unit.hp;
@@ -3866,6 +3983,36 @@ export class RoomManager {
     traits.onKill(this.traitWorld(room));
   }
 
+  /** Phase 49: the combos of this action do their damage. They never kill a player. Returns a short line for each one. */
+  private settleCombos(room: InternalRoom): string[] {
+    const combat = room.combat as CombatState;
+    const lines: string[] = [];
+    // Phase 52: a combo on an enemy belongs to whoever is acting
+    const actor = room.players.find((p) => p.id === this.actingPlayerId(combat));
+    for (const c of statuses.takeCombos(combat)) {
+      const enemy = combat.enemies.find((e) => e.id === c.id);
+      const unit = enemy ?? room.players.find((p) => p.id === c.id);
+      if (!unit || unit.hp <= 0) continue;
+      const def = comboById(c.combo);
+      if (!def) continue;
+      const fire = regionTraits.burnMult(combat, enemy);
+      const amount = Math.round(statuses.comboDamage(c, unit.maxHp, Boolean(enemy?.isBoss), fire) * (enemy ? traits.comboMult(actor) : 1));
+      const before = unit.hp;
+      unit.hp = Math.max(enemy ? 0 : 1, unit.hp - amount);
+      const lost = before - unit.hp;
+      statuses.pushEvent(combat, c.id, def.parts[0][0], 'combo', lost, c.combo);
+      this.pushLog(combat, `${def.emoji} ¡${def.name}! ${unit.name}${lost > 0 ? ` pierde ${lost} de vida` : def.adds.length > 0 ? ` queda ${def.adds.map((a) => STATUS_DEFS[a.kind].name).join(' y ')}` : ''}.`);
+      lines.push(`${def.emoji} ¡${def.name}!${lost > 0 ? ` ${lost} a` : ''} ${unit.name}`);
+      if (enemy && enemy.hp <= 0) regionTraits.tryRevive(this.traitWorld(room), enemy, 'dot');
+      const id = `${DISCOVER_COMBO_PREFIX}${c.combo}`;
+      if (room.players.some((p) => !(p.discovered ?? []).includes(id))) {
+        this.discover(room, [id]);
+        this.roomNotices.push({ code: room.code, kind: 'party', message: `Grimorio: combo nuevo · ${def.emoji} ${def.name}` });
+      }
+    }
+    return lines;
+  }
+
   private startRound(room: InternalRoom, combat: CombatState): void {
     combat.round += 1;
     combat.support = null;
@@ -3892,10 +4039,14 @@ export class RoomManager {
     regionTraits.onRoundStart(this.regionWorld(room));
     // Phase 21: Lento acts last
     statuses.sendSlowLast(combat);
-    // Phase 36: the last phase of the Dragón de Ceniza
+    // Phase 36: the last phase of the Dragón de Ceniza. Phase 50: Detrás, the springs cool down instead
     const dragon = combat.enemies.find((e) => e.mechanic === 'dragon' && e.bossPhase === 3 && e.hp > 0);
     if (dragon) {
-      const hotter = room.players.filter((p) => p.hp > 0 && this.heatUp(room, p, DRAGON_HEAT) > 0);
+      const back = (p: PlayerState): boolean => rowIn(combat, p) === 'back';
+      const hotter = room.players.filter((p) => p.hp > 0 && !back(p) && this.heatUp(room, p, DRAGON_HEAT) > 0);
+      const cooler = room.players.filter((p) => p.hp > 0 && back(p) && (p.heat ?? 0) > 0);
+      for (const p of cooler) this.setHeat(room, p, (p.heat ?? 0) - DRAGON_SPRING_COOL);
+      if (cooler.length > 0) this.pushLog(combat, `💧 Las fuentes refrescan a quien está Detrás (${cooler.map((p) => `${p.name} ${p.heat}`).join(', ')}).`);
       if (hotter.length > 0) this.pushLog(combat, `🌡️ ${dragon.name} arde: sube el Calor (${hotter.map((p) => `${p.name} ${p.heat}`).join(', ')}).`);
     }
     this.announceTells(room);
@@ -3930,7 +4081,6 @@ export class RoomManager {
     if (!room || room.phase !== 'combat' || !room.combat) {
       return { error: 'No hay un combate activo.' };
     }
-    if (room.combat.prep) return { error: PREP_ERROR };
     if (room.combat.duoRequest) {
       return { error: 'Esperando la respuesta al Dúo.' };
     }
@@ -4037,10 +4187,14 @@ export class RoomManager {
     if (treeSkill?.once && traits.wasUsed(combat, player.id, onceKey(treeSkill.id))) {
       return { error: `${treeSkill.name} solo se puede usar una vez por combate.` };
     }
+    // Phase 47: from level 5 skills cost Maná. Only a boss can still leave one without use for some turns
+    const onMana = usesMana(player);
     if (cooldownKey && (myCooldowns[cooldownKey] ?? 0) > 0) {
       const left = myCooldowns[cooldownKey];
-      return { error: `Esa habilidad se está recargando (${left} turno${left === 1 ? '' : 's'}).` };
+      return { error: `Esa habilidad ${onMana ? 'está bloqueada' : 'se está recargando'} (${left} turno${left === 1 ? '' : 's'}).` };
     }
+    const short = cooldownKey ? missingMana(combat, player, action) : 0;
+    if (short > 0) return { error: `No tienes Maná: te faltan ${short}. Atacar da +${attackMana(player)}.` };
     if (action === 'skill_safe' || action === 'skill_shield' || action === 'skill_pierce') {
       const node = SKILL_TREE.find((n) => n.combatAction === action);
       if (!node || !(player.unlockedSkills ?? []).includes(node.id)) {
@@ -4183,8 +4337,10 @@ export class RoomManager {
     let roll: DiceRollBreakdown;
     /** Phase 23: extra spirit hits asked by a talent. */
     let spiritCalls = 0;
-    /** Phase 40: the Legendario just used does not start its cooldown. */
+    /** Phase 40: the Legendario just used gives its Maná back. */
     let refunded = false;
+    /** Phase 47: Maná this action gives to who uses it. */
+    let manaGain = action === 'attack' ? attackMana(player) : 0;
 
     if (action === 'attack') {
       const target = resolveTarget();
@@ -4541,7 +4697,12 @@ export class RoomManager {
       }
     } else if (treeSkill) {
       // Phase 22: talents and scrolls. Everything comes from the skill's data (shared/src/skills.ts)
-      const rank = treeSkill.ranks[treeRank - 1];
+      const chain = chainReady(combat, player.id, action);
+      const rank = chainedRank(treeSkill.ranks[treeRank - 1], chain);
+      if (chain) {
+        traitNotes.push(`🔗 ${chain.text}`);
+        traits.feed(world, `🔗 Cadena: ${chain.text}`);
+      }
       let foes: ResolvedTarget[] = [];
       if (treeSkill.target === 'enemy') {
         const target = resolveTarget();
@@ -4553,7 +4714,7 @@ export class RoomManager {
       const parts: string[] = [];
       let sum = 0;
       let healSum = 0;
-      const user = treeSkills.userState(combat, player);
+      const user = treeSkills.userState(combat, player, chain);
 
       if (foes.length > 0) {
         if (treeSkill.sureWeak) hitCtx.forceWeak = true;
@@ -4563,7 +4724,7 @@ export class RoomManager {
         const dmg = this.rollPlayerDamage(player, tb.bonus);
         const inflicted = new Set<StatusKind>();
         for (const t of foes) {
-          const mult = treeSkills.damageMult(
+          const mult = (chain?.bonus.crit ? CRIT_MULTIPLIER : 1) * treeSkills.damageMult(
             treeSkill,
             rank,
             { hp: t.info.hp, maxHp: t.info.maxHp, statuses: statuses.listOf(combat, t.id), aimsAlly: Boolean(t.info.intentAlly), ...user },
@@ -4585,7 +4746,7 @@ export class RoomManager {
             if (control && Math.random() >= treeSkills.controlChance(rank, Boolean(t.enemy?.isBoss) || Boolean(t.rival))) continue;
             const status = traits.makeStatus(player, kind);
             if (control) status.turns = 1;
-            else if (kind === 'burn') status.turns = Math.max(status.turns, treeSkill.burnTurns ?? 0);
+            else if (kind === 'burn') status.turns = Math.max(status.turns, treeSkill.burnTurns ?? 0) + (chain?.bonus.burnTurns ?? 0);
             else if (rank.turns) status.turns = rank.turns;
             if (statuses.apply(combat, t.id, status)) inflicted.add(kind);
           }
@@ -4647,7 +4808,12 @@ export class RoomManager {
         }
         if (treeSkill.guard && !combat.defendingIds.includes(ally.id)) combat.defendingIds.push(ally.id);
         if (rank.reflect) traits.readyReflect(world, ally, rank.reflect);
-        if (rank.cdCut) {
+        // Phase 47: Maná for who pays with it, shorter cooldowns for who does not yet
+        if (rank.cdCut && usesMana(ally)) {
+          const gain = rank.cdCut * MANA_PER_CD_TURN;
+          if (ally.id === player.id) manaGain += gain;
+          else this.setMana(combat, ally.id, manaOf(combat, ally.id) + gain);
+        } else if (rank.cdCut) {
           const cds = ally.id === player.id ? myCooldowns : { ...(combat.cooldownsByPlayer[ally.id] ?? {}) };
           for (const key of Object.keys(cds)) {
             if (key !== 'relay') cds[key] = Math.max(0, cds[key] - rank.cdCut);
@@ -4660,7 +4826,7 @@ export class RoomManager {
         if (rank.shield) parts.push(`Escudo ${Math.round(rank.shield * 100)}%`);
         for (const kind of treeSkill.grant ?? []) if (kind !== 'shield') parts.push(STATUS_DEFS[kind].name);
         if (treeSkill.guard) parts.push('en guardia');
-        if (rank.cdCut) parts.push(`recargas -${rank.cdCut}`);
+        if (rank.cdCut) parts.push(`+${rank.cdCut * MANA_PER_CD_TURN} de Maná`);
         if (rank.reflect) parts.push(`devuelve ${Math.round(rank.reflect * 100)}%`);
         if (treeSkill.self && rank.shield) extras.push(`Escudo ${Math.round(rank.shield * 100)}%`);
         if (treeSkill.self && treeSkill.guard) extras.push('en guardia');
@@ -4671,8 +4837,8 @@ export class RoomManager {
         if (coop && room.players.length > 1) parts.push(`todos atacan a ${player.name}`);
       }
       if (refunded) {
-        parts.push('recargada');
-        extras.push(`${treeSkill.name} vuelve a estar lista`);
+        parts.push('recuperas su Maná');
+        extras.push(`recuperas el Maná de ${treeSkill.name}`);
       }
       if (foes.length > 0 && extras.length > 0) traits.feed(world, extras.join(' · '));
       if (rank.duo && room.players.length > 1 && coop) {
@@ -4706,6 +4872,7 @@ export class RoomManager {
         headline,
         hit: true,
         ...(foes.length > 0 ? { damageTotal: sum } : {}),
+        ...(chain?.bonus.crit ? { critical: true } : {}),
         ...(healSum > 0 ? { healAmount: healSum } : {}),
         summary: `${headline} — ${player.name} usa ${treeSkill.emoji} ${treeSkill.name}${single ? ` contra ${single.name}` : helped && helped.id !== player.id ? ` en ${helped.name}` : ''}.`,
       };
@@ -5011,11 +5178,17 @@ export class RoomManager {
       };
     }
 
+    // Phase 47: the skill is paid first, so what it gives is not lost at the top of the bar
+    if (onMana) {
+      const paid = cooldownKey && !refunded ? manaCost(player, action) : 0;
+      if (paid || manaGain) this.setMana(combat, player.id, manaOf(combat, player.id) - paid + manaGain);
+    }
+
     // Cooldowns: the used skill starts its cooldown, then this own turn counts down every skill.
     // An action taken through a Relevo is not the player's own turn, so nothing counts down.
     const nextCooldowns: Record<string, number> = { ...myCooldowns };
     if (treeSkill?.once) traits.useOnce(world, player, onceKey(treeSkill.id));
-    else if (cooldownKey && !refunded) {
+    else if (cooldownKey && !onMana && !refunded) {
       const baseCd = treeSkill
         ? treeSkill.cooldown
         : cooldownKey === 'skill_race'
@@ -5025,6 +5198,7 @@ export class RoomManager {
     }
     if (action === 'relay') nextCooldowns.relay = RELAY_COOLDOWN;
     regionTraits.recordAction(combat, player.id, action);
+    combat.lastActions = { ...combat.lastActions, [player.id]: action };
     combat.cooldownsByPlayer[player.id] = inRelay ? nextCooldowns : this.countDownCooldowns(nextCooldowns);
 
     // Duo bar: every player hit that deals damage fills it (not solo, not PvP)
@@ -5105,6 +5279,7 @@ export class RoomManager {
 
     if (!inRelay && action !== 'relay') traits.forgetDodge(world, player);
 
+    for (const line of this.settleCombos(room)) traits.feed(world, line);
     if (hitCtx.weakBonus > 0) {
       roll.weakBonus = hitCtx.weakBonus;
       traitNotes.push(`¡Punto débil! +${hitCtx.weakBonus}`);
@@ -5170,7 +5345,6 @@ export class RoomManager {
     const room = this.rooms.get(binding.roomCode);
     const combat = room?.combat;
     if (!room || room.phase !== 'combat' || !combat) return { error: 'No hay un combate activo.' };
-    if (combat.prep) return { error: PREP_ERROR };
     if (combat.mode !== 'pve') return { error: 'El Dúo solo existe en combates cooperativos.' };
     if (this.actingPlayerId(combat) !== binding.playerId) return { error: 'Aún no es tu turno.' };
     if (combat.duoRequest) return { error: 'Ya hay una invitación de Dúo pendiente.' };
@@ -5316,7 +5490,6 @@ export class RoomManager {
     const room = this.rooms.get(binding.roomCode);
     const combat = room?.combat;
     if (!room || room.phase !== 'combat' || !combat) return { error: 'No hay un combate activo.' };
-    if (combat.prep) return { error: PREP_ERROR };
     if (combat.mode !== 'pve' || room.players.length < SUPPORT_MIN_PLAYERS) {
       return { error: 'Apoyo solo existe en combates de 3 o más jugadores.' };
     }
@@ -5336,6 +5509,44 @@ export class RoomManager {
         ? `📣 ${me.name} anima: todo el grupo hace +8% de daño esta ronda.`
         : `🛡️ ${me.name} cubre: todo el grupo recibe -8% de daño esta ronda.`;
     this.pushLog(combat, notice);
+    return { room };
+  }
+
+  /** Phase 52: the button of an amulet. In your turn, once per fight, and the turn goes on. */
+  public useAmulet(socketId: string, itemId: string): Answer {
+    const binding = this.socketToBinding.get(socketId);
+    const room = binding && this.rooms.get(binding.roomCode);
+    const combat = room?.combat;
+    if (!binding || !room || room.phase !== 'combat' || !combat) return { error: 'No hay un combate activo.' };
+    const me = room.players.find((p) => p.id === binding.playerId);
+    const amulet = activeAmulet(itemId);
+    if (!me || me.hp <= 0 || !amulet || !wornSlot(me, itemId)) return { error: 'No llevas ese amuleto.' };
+    if (this.actingPlayerId(combat) !== me.id) return { error: 'Aún no es tu turno.' };
+    if (combat.duoRequest) return { error: 'Esperando la respuesta al Dúo.' };
+    const key = amuletKey(itemId);
+    if (traits.wasUsed(combat, me.id, key)) return { error: 'Ese amuleto solo se puede usar una vez por combate.' };
+    let done = '';
+    if (amulet.power === 'mana') {
+      if (!usesMana(me)) return { error: `El Maná empieza en el nivel ${MANA.fromLevel}.` };
+      const before = manaOf(combat, me.id);
+      if (before >= MANA.max) return { error: 'Ya tienes todo el Maná.' };
+      this.setMana(combat, me.id, before + amulet.amount);
+      done = `recupera ${manaOf(combat, me.id) - before} de Maná`;
+    } else if (amulet.power === 'row') {
+      const row = rowIn(combat, me) === 'front' ? 'back' : 'front';
+      combat.rows = { ...combat.rows, [me.id]: row };
+      done = `pasa a ${ROW_INFO[row].name}`;
+    } else if (amulet.power === 'cleanse') {
+      const bad = statuses.listOf(combat, me.id).filter((s) => BAD_STATUSES.includes(s.kind));
+      if (bad.length === 0) return { error: 'No tienes estados malos.' };
+      for (const s of bad) statuses.remove(combat, me.id, s.kind);
+      done = `se quita ${[...new Set(bad.map((s) => STATUS_DEFS[s.kind].name))].join(', ')}`;
+    } else {
+      statuses.apply(combat, me.id, statuses.shieldStatus(me.maxHp, amulet.amount / 100, TRAIT.shieldTurns));
+      done = `gana Escudo (${statuses.shieldLeft(statuses.listOf(combat, me.id))})`;
+    }
+    traits.useOnce(this.traitWorld(room), me, key);
+    this.pushLog(combat, `${amulet.icon} ${ITEMS_BY_ID[itemId].name}: ${me.name} ${done}.`);
     return { room };
   }
 
@@ -5363,6 +5574,10 @@ export class RoomManager {
   /** Phase 40: one hit before the target's defense: hitBase (shared, Poder) * (1 + bonuses) * a random ±10%. */
   private rollPlayerDamage(player: PlayerState, bonuses: number): { raw: number } {
     return { raw: Math.max(1, hitBase(player) * Math.max(0, 1 + bonuses) * damageSpread()) };
+  }
+
+  private setMana(combat: CombatState, playerId: string, mana: number): void {
+    combat.manaByPlayer = { ...combat.manaByPlayer, [playerId]: Math.max(0, Math.min(MANA.max, mana)) };
   }
 
   private countDownCooldowns(cooldowns: Record<string, number>): Record<string, number> {
@@ -5410,7 +5625,7 @@ export class RoomManager {
     for (const e of combat.enemies) {
       if (!e.isBoss || e.hp <= 0) continue;
       const dragon = e.mechanic === 'dragon';
-      const phase = (1 + (dragon ? DRAGON_PHASES_AT : [BOSS_PHASE2_AT]).filter((at) => e.hp <= e.maxHp * at).length) as 1 | 2 | 3;
+      const phase = (1 + bossPhasesAt(e).filter((at) => e.hp <= e.maxHp * at).length) as 1 | 2 | 3;
       if (phase <= (e.bossPhase ?? 1)) continue;
       e.bossPhase = phase;
       if (!dragon) {
@@ -5422,9 +5637,9 @@ export class RoomManager {
       e.tell = null;
       if (phase === 2) {
         regionTraits.markDragonFire(combat);
-        this.pushLog(combat, `¡FASE 2! ${e.name} cae al suelo y lo hace arder: desde la próxima ronda arden 2 de los 3 sitios.`);
+        this.pushLog(combat, `¡FASE 2! ${e.name} alza el vuelo y escupe fuego: desde la próxima ronda arden 2 de los 3 sitios.`);
       } else {
-        this.pushLog(combat, `¡FASE 3! ${e.name} arde entero: cada ronda sube ${DRAGON_HEAT} el Calor de todos y ataca a todo el grupo (daño x${BOSS_PHASE2_DMG_MULT}). ¡Acabad rápido!`);
+        this.pushLog(combat, `¡FASE 3! ${e.name} arde entero: cada ronda sube ${DRAGON_HEAT} el Calor y ataca a todo el grupo (daño x${BOSS_PHASE2_DMG_MULT}). Brotan 2 fuentes: Detrás os refrescáis.`);
       }
     }
   }
@@ -5438,7 +5653,6 @@ export class RoomManager {
       return { error: 'No hay un combate activo.' };
     }
 
-    if (room.combat.prep) return { error: PREP_ERROR };
     if (room.hostId !== binding.playerId) {
       return { error: 'Solo el líder del grupo puede saltar un turno.' };
     }
@@ -5477,6 +5691,8 @@ export class RoomManager {
       combat.cooldownsByPlayer[activeTurn.id] ?? {}
     );
     combat.defendingIds = combat.defendingIds.filter((id) => id !== activeTurn.id);
+    // Phase 49: a lost turn breaks the chain
+    delete combat.lastActions?.[activeTurn.id];
     combat.lastRoll = roll;
     combat.log = [...combat.log, roll.summary].slice(-20);
     return this.nextTurn(room, roll);
@@ -5496,12 +5712,14 @@ export class RoomManager {
     const plan = this.planEnemyAttack(room);
     if (!plan) return null;
     const enemy = room.combat.enemies.find((e) => e.id === plan.enemyId);
+    // Phase 48: nothing to dodge, it heals
+    if (enemy && plan.turnStart && roles.healsNow(room.combat, enemy)) return null;
     const target = room.players.find((p) => p.id === plan.targetId);
     const note = enemy ? this.telegraphNote(room, plan, enemy) : undefined;
     return {
       enemyName: enemy?.name ?? 'Enemigo',
       targetPlayerId: plan.area || plan.villager ? '' : plan.targetId,
-      targetPlayerName: plan.area ? 'todo el grupo' : plan.villager ? this.goalVillager(room.combat)?.name ?? '' : target?.name ?? '',
+      targetPlayerName: plan.special === 'smash' ? 'la primera fila' : plan.area ? 'todo el grupo' : plan.villager ? this.goalVillager(room.combat)?.name ?? '' : target?.name ?? '',
       heavy: plan.heavy && enemy?.special !== 'shield',
       area: plan.area,
       ...(note ? { note } : {}),
@@ -5529,8 +5747,9 @@ export class RoomManager {
     let area = false;
     let special: EnemyAttackPlan['special'] | null = null;
     // Phase 7: the target was planned in advance (shown on the enemy card); plan again if it fell
-    if (!enemy.intentTargetId || !livingPlayers.some((p) => p.id === enemy.intentTargetId)) {
-      enemy.intentTargetId = guide.pickIntentTarget(room.players, combat);
+    const looksAgain = enemy.act === 'archer' && !enemy.tell?.targetId;
+    if (!enemy.intentTargetId || looksAgain || !livingPlayers.some((p) => p.id === enemy.intentTargetId)) {
+      enemy.intentTargetId = guide.pickIntentTarget(room.players, combat, enemy);
     }
     // Phase 9: Provocar, every enemy attacks only the dwarf
     const taunter = combat.mode === 'pve' ? traits.tauntOf({ combat, players: room.players }) : null;
@@ -5540,7 +5759,7 @@ export class RoomManager {
     const villager = !taunter && !enemy.isBoss && Boolean(enemy.onVillager) && this.goalVillager(combat) !== null && !tells.dueTell(combat, enemy);
 
     if (enemy.isBoss && (combat.bossQueue ?? []).length === 0) {
-      special = this.bossPlanSpecial(room, enemy);
+      special = tells.dueBig(combat, enemy)?.kind as BossBigMove | undefined ?? this.bossPlanSpecial(room, enemy);
     }
     if (special) {
       // The special move replaces every attack of this turn
@@ -5707,7 +5926,7 @@ export class RoomManager {
     let tellNote = '';
     const due = combat.mode === 'pve' && plan.turnStart ? tells.dueTell(combat, enemy) : null;
     const endCustom = (custom: DiceRollBreakdown): CombatStepOutcome => {
-      custom.plain = custom.plain ?? custom.summary;
+      custom.plain = [custom.plain ?? custom.summary, ...this.settleCombos(room)].join(' · ');
       this.aimNext(room, enemy);
       combat.lastRoll = custom;
       combat.log = [...combat.log, custom.summary].slice(-20);
@@ -5722,10 +5941,10 @@ export class RoomManager {
     const act = (headline: string, summary: string, extra: Partial<DiceRollBreakdown> = {}): CombatStepOutcome =>
       endCustom({ actorId: enemy.id, actorName: enemy.name, actorKind: 'enemy', actionType: 'skip', headline, summary, ...extra });
     /** Every living player takes a hit of this size; `after` runs for whoever is still standing. */
-    const hitAll = (mult: number, after: (p: PlayerState) => void): { total: number; blocked: number } => {
+    const hitAll = (mult: number, after: (p: PlayerState) => void, who = livingPlayers): { total: number; blocked: number } => {
       const sum = { total: 0, blocked: 0 };
       const notes: string[] = [];
-      for (const lp of livingPlayers) {
+      for (const lp of who) {
         const raw = enemy.dmg * mult * (ENEMY_HIT_MIN + Math.random() * (ENEMY_HIT_MAX - ENEMY_HIT_MIN));
         const hit = this.resolveIncomingDamage(room, lp, raw, 0, enemy);
         sum.blocked += hit.blocked;
@@ -5739,10 +5958,56 @@ export class RoomManager {
       return sum;
     };
     const defends = (p: PlayerState): boolean => combat.defendingIds.includes(p.id);
+    // Phase 50: the big move takes the place of the whole turn
+    if (plan.special === 'smash' || plan.special === 'doom') {
+      tells.finishBig(combat, enemy);
+      combat.bossQueue = [];
+      const say = (name: string, reached: string, total: number, blocked: number, after: string): CombatStepOutcome => {
+        const { icon } = TELL_INFO[plan.special as BossBigMove];
+        return act(`¡${name}! ${total} en total`, `${icon} ${enemy.name}: ¡${name}! ${reached} (${total} de daño en total).${after}`, {
+          targetName: plan.special === 'smash' ? 'la primera fila' : 'todo el grupo',
+          actionType: 'attack',
+          hit: true,
+          critical: true,
+          damageTotal: total,
+          big: plan.special as BossBigMove,
+          plain: `${blocked > 0 ? `Defender paró ${blocked} de daño · ` : ''}${icon} ¡${name}! ${total} daño.${after}`,
+        });
+      };
+      if (plan.special === 'smash') {
+        const front = livingPlayers.filter((p) => rowIn(combat, p) === 'front');
+        if (front.length === 0) {
+          return act('¡Garrotazo al suelo!', `🏏 ${enemy.name} aplasta la primera fila, pero no hay nadie: todos están Detrás.`, { big: 'smash' });
+        }
+        const dazed: string[] = [];
+        const { total, blocked } = hitAll(
+          SMASH_MULT * bossRage(enemy),
+          (p) => {
+            if (statuses.apply(combat, p.id, { kind: 'stun', turns: 1 })) dazed.push(p.name);
+          },
+          front
+        );
+        return say('Garrotazo', 'Aplasta a la primera fila', total, blocked, dazed.length > 0 ? ` 💫 Aturdido: ${dazed.join(', ')}.` : '');
+      }
+      const sum = { total: 0, blocked: 0 };
+      const notes: string[] = [];
+      for (const lp of livingPlayers) {
+        const cut = rowIn(combat, lp) === 'back' ? DOOM_CUT : 1;
+        const hit = this.resolveIncomingDamage(room, lp, lp.maxHp * DOOM_HP_PCT * cut, 0, enemy, { fixed: true, defendMult: DOOM_CUT });
+        sum.blocked += hit.blocked;
+        sum.total += hit.damage;
+        lp.hp = Math.max(0, lp.hp - hit.damage);
+        this.reflectUriel(room, hit.reflected);
+        this.onEnemyHitPlayer(room, enemy, lp, hit.damage, notes);
+      }
+      traits.onKill(world);
+      return say('Aliento del Fin', 'Arrasa a todo el grupo', sum.total, sum.blocked, '');
+    }
     if (enemy.tell?.kind === 'burrow' && !due) {
       return act('¡Bajo tierra!', `🪱 ${enemy.name} se mueve bajo el suelo.`);
     }
     if (due) {
+      if (enemy.healRound !== undefined && enemy.healRound <= combat.round) enemy.healRound = combat.round + 1;
       tells.finishTell(combat, enemy);
       if (due.kind === 'horn') {
         this.blowHorn(room, enemy);
@@ -5904,7 +6169,7 @@ export class RoomManager {
           if (!safe) statuses.apply(combat, target.id, { kind: 'burn', turns: STATUS_TURNS });
           this.pushLog(combat, `☄️ El suelo arde bajo ${target.name}${safe ? `, pero ${safe}` : `: Quemadura (${STATUS_TURNS})`}.`);
         }
-        this.pushLog(combat, tells.markNextFire(combat, enemy, guide.pickIntentTarget(room.players, combat), room.players));
+        this.pushLog(combat, tells.markNextFire(combat, enemy, guide.pickIntentTarget(room.players, combat, enemy), room.players));
       } else if (due.kind === 'burrow' || due.kind === 'smoke' || due.kind === 'strike' || due.kind === 'oath') {
         const target = livingPlayers.find((p) => p.id === due.targetId);
         if (target) plan.targetId = target.id;
@@ -5933,6 +6198,12 @@ export class RoomManager {
         });
       }
       this.refreshAllAlerts(room);
+    }
+
+    // Phase 48: a Sanador heals instead of attacking (after a move of its own, it waits one more round)
+    const heal = plan.turnStart && !due ? roles.takeHeal(combat, enemy) : null;
+    if (heal) {
+      return act(`¡Cura ${heal.amount} a ${heal.target.name}!`, `✚ ${enemy.name} cura ${heal.amount} de vida a ${heal.target.name}.`);
     }
 
     // Phase 33: the villager takes the hit
@@ -6147,6 +6418,7 @@ export class RoomManager {
       }
     }
 
+    for (const line of this.settleCombos(room)) traits.feed(world, line);
     traits.onKill(world);
     this.checkBossPhase(combat);
     roll.plain = (shieldMove ? `${enemy.name} gana Escudo (${statuses.shieldLeft(enemy.statuses)}) · ` : '') + (plan.area && roll.hit
@@ -6244,7 +6516,7 @@ export class RoomManager {
       alert = this.mirrorActive(combat) ? 'Espejo activo: refleja Suerte y habilidades' : 'Espejo inactivo esta ronda';
     } else if (mech === 'dragon') {
       const phase = enemy.bossPhase ?? 1;
-      alert = phase === 1 ? 'Vuela: ráfagas de alas' : phase === 2 ? 'Arden 2 de los 3 sitios' : `Calor +${DRAGON_HEAT} cada ronda`;
+      alert = phase === 1 ? 'Ráfagas de alas' : phase === 2 ? 'En el aire: arden 2 de los 3 sitios' : `Calor cada ronda: Delante +${DRAGON_HEAT}, Detrás −${DRAGON_SPRING_COOL}`;
     } else if (mech === 'gold_thief') {
       alert = 'Roba oro con cada golpe';
     }
@@ -6255,7 +6527,8 @@ export class RoomManager {
   private announceTells(room: InternalRoom): void {
     const combat = room.combat;
     if (!combat) return;
-    const lines = tells.onRoundStart(combat, room.players, () => guide.pickIntentTarget(room.players, combat));
+    const lines = tells.onRoundStart(combat, room.players, (e) => guide.pickIntentTarget(room.players, combat, e));
+    lines.push(...roles.announceHeals(combat));
     for (const line of lines) this.pushLog(combat, line);
   }
 
@@ -6270,7 +6543,7 @@ export class RoomManager {
     const index = combat.enemies.filter((e) => e.summoned).length;
     const add = spawnGoblinAdd(room.players.length, this.worldSpawn(room, room.regionId), index);
     add.weakness = guide.rollWeakness(room.players);
-    add.intentTargetId = guide.pickIntentTarget(room.players, combat);
+    add.intentTargetId = guide.pickIntentTarget(room.players, combat, add);
     add.nextTellRound = combat.round + 1;
     combat.enemies.push(add);
     this.discover(room, [enemyDiscoverId(add.name)]);
@@ -6314,6 +6587,10 @@ export class RoomManager {
       d *= p8.mult;
       for (const n of p8.notes) if (!ctx.notes.includes(n)) ctx.notes.push(n);
     }
+    // Phase 48: Delante and Detrás
+    const row = roles.outgoing(combat, player, enemy, actionType);
+    d *= row.mult;
+    for (const n of row.notes) if (!ctx.notes.includes(n)) ctx.notes.push(n);
     // Phase 7: hitting the weakness = +25%, then the weakness changes (never the same twice)
     // Phase 9: Ojo Certero (+35%), Disparo Certero always counts as the weakness
     if (combat.mode === 'pve' && (ctx.forceWeak || guide.hitsWeakness(enemy, actionType))) {
@@ -6363,6 +6640,12 @@ export class RoomManager {
       const heat = this.heatUp(room, player, TELL_MAGMA_HEAT);
       if (heat > 0) ctx.notes.push(`🌋 Calor +${heat}`);
     }
+    // Phase 48: a Guardia takes half of it
+    if (row.guard) {
+      const share = d * roles.GUARD_SHARE;
+      d -= share;
+      this.hitGuard(room, row.guard, enemy, share, actionType, ctx.notes);
+    }
     const guarded = statuses.absorb(combat, enemy.id, Math.max(1, Math.round(d * bite)));
     if (guarded.absorbed > 0) ctx.notes.push(`Escudo de ${enemy.name} absorbe ${guarded.absorbed}`);
     const dealt = Math.round(guarded.damage / bite);
@@ -6389,6 +6672,18 @@ export class RoomManager {
       this.pushLog(combat, `${player.name} golpea a ${enemy.name} a tiempo: ¡la congelación se cancela!`);
     }
     return real;
+  }
+
+  /** Phase 48: the part of a hit that a Guardia takes for an ally. */
+  private hitGuard(room: InternalRoom, guard: CombatEnemy, ally: CombatEnemy, share: number, actionType: string, notes: string[]): void {
+    const combat = room.combat as CombatState;
+    const before = guard.hp;
+    guard.hp = Math.max(0, guard.hp - statuses.absorb(combat, guard.id, Math.max(1, Math.round(share))).damage);
+    const real = before - guard.hp;
+    regionTraits.storeDamage(combat, real);
+    tells.onEnemyHurt(guard, real);
+    notes.push(`🛡️ ${guard.name} recibe ${real} por ${ally.name}`);
+    if (guard.hp <= 0) regionTraits.tryRevive(this.traitWorld(room), guard, actionType);
   }
 
   /** Phase 5: map damage multiplier of one player action; notes it once. */
@@ -6624,6 +6919,8 @@ export class RoomManager {
   private telegraphNote(room: InternalRoom, plan: EnemyAttackPlan, enemy: CombatEnemy): string | undefined {
     if (plan.special === 'charging') return `${enemy.name} empieza a cargar su aliento. ¡Hacedle un 12% de su vida para cancelarlo!`;
     if (plan.special === 'breath') return '¡ALIENTO DE CENIZA! x1.5 a todo el grupo';
+    if (plan.special === 'smash') return '¡GARROTAZO! Aplasta a la primera fila';
+    if (plan.special === 'doom') return '¡ALIENTO DEL FIN! 90% de la vida de todos';
     if (plan.special === 'wave') return '¡OLA! Ignora la Defensa; Defender la reduce a la mitad';
     const notes: string[] = [];
     if (plan.heavy && !enemy.isBoss) notes.push(ENEMY_SPECIAL_LABELS[enemy.special ?? 'plain']);
@@ -6638,7 +6935,8 @@ export class RoomManager {
     raw: number,
     dodgeIn: number | { pct: number; perfect: boolean; elfPerfects?: number },
     attacker?: CombatEnemy,
-    opts: { ignoreDef?: boolean; defendMult?: number } = {}
+    /** `fixed`: only Defender changes it (and what absorbs or stops a hit). */
+    opts: { ignoreDef?: boolean; defendMult?: number; fixed?: boolean } = {}
   ): { damage: number; notes: string; reflected: number; blocked: number } {
     const combat = room.combat;
     const dr = opts.ignoreDef ? 0 : damageReduction(this.playerDef(room, player));
@@ -6647,12 +6945,13 @@ export class RoomManager {
     const regionMult = regionTraits.globalDamageMult(combat);
     // Phase 8: Aprendiz takes less, Cubrir
     const p8 = party.incomingMult(combat, room.players, player);
-    let damage = raw * (1 - dr) * (defending ? defendMult : 1) * regionMult * p8.mult;
+    let damage = raw * (defending ? defendMult : 1);
+    if (!opts.fixed) damage *= (1 - dr) * regionMult * p8.mult * roles.incomingMult(combat, player, attacker);
     // Phase 21: Furia, Débil, Congelado
     const mine = combat?.playerStatuses?.[player.id];
-    damage *= statuses.dealtMult(attacker?.statuses) * statuses.takenMult(mine);
-    const notes: string[] = [...p8.notes, ...statuses.hitNotes(attacker?.statuses, mine)];
-    const regionNote = regionTraits.globalDamageNote(combat);
+    if (!opts.fixed) damage *= statuses.dealtMult(attacker?.statuses) * statuses.takenMult(mine);
+    const notes: string[] = opts.fixed ? [] : [...p8.notes, ...statuses.hitNotes(attacker?.statuses, mine)];
+    const regionNote = opts.fixed ? '' : regionTraits.globalDamageNote(combat);
     if (regionNote) notes.push(regionNote);
     if (defending) notes.push(`Defendiendo, -${Math.round((1 - defendMult) * 100)}%`);
     const dodge = typeof dodgeIn === 'number' ? { pct: dodgeIn, perfect: false } : dodgeIn;
@@ -6882,9 +7181,9 @@ export class RoomManager {
         }
         const piece = AREA_CAPTAINS[captain.captainOf]?.piece;
         const floor = captain.captainOf;
-        const opens = DUNGEON_FLOORS[floor]?.opens === 'captain' && !room.openStairs?.includes(floor);
-        if (opens) this.openStairs(room, floor);
-        const pieceNotice = piece ? this.grantKeyPiece(room, piece) : opens ? 'Llave del piso: escaleras de bajada abiertas' : null;
+        const first = DUNGEON_FLOORS[floor]?.opens === 'captain' && !room.openStairs?.includes(floor) && !room.floorsBeaten?.includes(floor);
+        const opens = first && this.beatFloor(room, floor);
+        const pieceNotice = piece ? this.grantKeyPiece(room, piece) : first ? `Llave del piso${opens ? '' : ': aún falta rescatar a alguien'}` : null;
         if (pieceNotice) this.roomNotices.push({ code: room.code, kind: 'loot', message: pieceNotice });
         captainPart = ` ¡${captain.name} derrotado! Objeto raro para cada uno.${pieceNotice ? ` 🗝️ ${pieceNotice}.` : ''}`;
       }
@@ -7486,28 +7785,13 @@ export class RoomManager {
     return { room };
   }
 
-  private slotOf(itemId: string): EquipSlot | null {
-    const def = ITEMS_BY_ID[itemId];
-    if (!def) return null;
-    if (def.kind === 'weapon' || def.kind === 'armor' || def.kind === 'amulet') return def.kind;
-    return null;
-  }
-
-  private getEquipped(player: PlayerState, slot: EquipSlot): string | null {
-    if (slot === 'weapon') return player.equippedWeaponId ?? null;
-    if (slot === 'armor') return player.equippedArmorId ?? null;
-    return player.equippedAmuletId ?? null;
-  }
-
   private setEquipped(player: PlayerState, slot: EquipSlot, itemId: string | null): void {
-    if (slot === 'weapon') player.equippedWeaponId = itemId;
-    else if (slot === 'armor') player.equippedArmorId = itemId;
-    else player.equippedAmuletId = itemId;
+    player[slotField(slot)] = itemId;
   }
 
   /** A maldita item in this slot whose curse was not paid off. */
   private curseLockError(player: PlayerState, slot: EquipSlot): string | null {
-    const id = this.getEquipped(player, slot);
+    const id = wornIn(player, slot);
     const def = id ? ITEMS_BY_ID[id] : undefined;
     if (!id || !def || def.rarity !== 'maldita') return null;
     if ((player.cursesLifted ?? []).includes(id)) return null;
@@ -7555,8 +7839,7 @@ export class RoomManager {
   /** Changes the traits, element or gems of an item, and the stats of who wears it. */
   private changeMods(player: PlayerState, itemId: string, change: () => void): void {
     const kind = ITEMS_BY_ID[itemId]?.kind ?? '';
-    const slot = this.slotOf(itemId);
-    const worn = Boolean(slot && this.getEquipped(player, slot) === itemId);
+    const worn = wornSlot(player, itemId) !== null;
     if (worn) this.applyMods(player, kind, player.itemMods?.[itemId], -1);
     change();
     if (!worn) return;
@@ -7586,15 +7869,20 @@ export class RoomManager {
   public equipItem(
     socketId: string,
     itemId: string,
-    confirmCursed = false
+    confirmCursed = false,
+    wanted?: EquipSlot
   ): Answer {
     const bound = this.bindPlaying(socketId, 'cambiar de equipo');
     if ('error' in bound) return bound;
     const { room, player } = bound;
 
     const def = ITEMS_BY_ID[itemId];
-    const slot = this.slotOf(itemId);
-    if (!def || !slot) return { error: 'Ese objeto no se puede equipar.' };
+    const fallback = def ? slotFor(player, def) : null;
+    if (!def || !fallback) return { error: 'Ese objeto no se puede equipar.' };
+    // Phase 52: 3 amulets, each slot from its own level, and never the same one twice
+    const slot = wanted && slotKind(wanted) === def.kind ? wanted : fallback;
+    if ((player.level ?? 1) < slotLevel(slot)) return { error: `Ese hueco se abre en el nivel ${slotLevel(slot)}.` };
+    if (EQUIP_SLOTS.some((s) => s !== slot && baseItemId(wornIn(player, s) ?? '') === baseItemId(itemId))) return { error: `Ya llevas ${def.name} en otro hueco.` };
 
     const owned = player.inventory?.[itemId] ?? 0;
     if (owned <= 0) return { error: 'No tienes ese objeto en tu mochila.' };
@@ -7605,7 +7893,7 @@ export class RoomManager {
       return { error: `${def.name} está maldita. Confirma antes de equiparla.` };
     }
 
-    const current = this.getEquipped(player, slot);
+    const current = wornIn(player, slot);
     // The old item goes back to the bag: make sure it fits
     if (current && current !== itemId && (player.inventory[current] ?? 0) <= 0) {
       const freesSlot = owned === 1;
@@ -7639,7 +7927,7 @@ export class RoomManager {
     if ('error' in bound) return bound;
     const { room, player } = bound;
 
-    const itemId = this.getEquipped(player, slot);
+    const itemId = wornIn(player, slot);
     if (!itemId) return { error: 'No llevas nada equipado en ese espacio.' };
     const locked = this.curseLockError(player, slot);
     if (locked) return { error: locked };
@@ -7692,11 +7980,17 @@ export class RoomManager {
       return { room, ok: false, text: `La mezcla no sirve. ${text ? `Pierdes ${text}.` : 'No pierdes nada.'}` };
     }
     const base = ITEMS_BY_ID[recipe.id];
-    if (!canCraftRarity(base.rarity, room.visitedRegions)) {
+    // Phase 52: a trophy is never in the bag, and one of each is enough
+    const trophy = base.kind === 'trophy';
+    if (trophy && player.trophies?.includes(recipe.id)) return { error: `Ya tienes ${base.name}.` };
+    if (!canCraftItem(base, room.visitedRegions)) {
       return { error: `Aquí el Taller solo hace objetos hasta raro. Visita un mundo más difícil para hacer algo ${RARITY_LABELS[base.rarity].toLowerCase()}.` };
     }
     const itemId = craftResult(recipe.id);
-    if (!this.addItemToInventory(player, itemId)) {
+    if (trophy) {
+      player.trophies = [...(player.trophies ?? []), itemId];
+      this.syncSubclassHp(player);
+    } else if (!this.addItemToInventory(player, itemId)) {
       return { error: `Tu mochila (${MAX_INVENTORY_SLOTS}/${MAX_INVENTORY_SLOTS}) está llena. Usa o suelta algo antes.` };
     }
     crafting.take(player, mats);
@@ -7707,7 +8001,7 @@ export class RoomManager {
       room,
       ok: true,
       itemId,
-      text: `Fabricas ${name}.${isNew ? ' ¡Receta nueva en tu libro!' : ''}`,
+      text: `Fabricas ${name}.${trophy ? ' Está en Personaje (Q), en Trofeos de jefe.' : ''}${isNew ? ' ¡Receta nueva en tu libro!' : ''}`,
     };
   }
 
@@ -7717,9 +8011,8 @@ export class RoomManager {
     if ('error' in bound) return bound;
     const { room, player } = bound;
     const def = ITEMS_BY_ID[itemId];
-    const slot = this.slotOf(itemId);
-    const worn = Boolean(slot && this.getEquipped(player, slot) === itemId);
-    if (!def || !slot || (!worn && (player.inventory?.[itemId] ?? 0) <= 0)) return { error: 'No tienes ese objeto.' };
+    const worn = wornSlot(player, itemId) !== null;
+    if (!def || !isGear(def) || (!worn && (player.inventory?.[itemId] ?? 0) <= 0)) return { error: 'No tienes ese objeto.' };
 
     player.itemUpgrades = player.itemUpgrades ?? {};
     const level = player.itemUpgrades[itemId] ?? 0;
@@ -7761,8 +8054,7 @@ export class RoomManager {
     const bound = this.bindWorkshop(socketId);
     if ('error' in bound) return bound;
     const def = Object.hasOwn(ITEMS_BY_ID, itemId) ? ITEMS_BY_ID[itemId] : undefined;
-    const slot = this.slotOf(itemId);
-    if (!def || !slot || (this.getEquipped(bound.player, slot) !== itemId && (bound.player.inventory?.[itemId] ?? 0) <= 0)) return { error: 'No tienes ese objeto.' };
+    if (!def || !isGear(def) || (!wornSlot(bound.player, itemId) && (bound.player.inventory?.[itemId] ?? 0) <= 0)) return { error: 'No tienes ese objeto.' };
     return { ...bound, def };
   }
 
@@ -7886,10 +8178,26 @@ export class RoomManager {
     return areaHub((room.visitedRegions ?? []).find((r) => worldInfo(r)?.tier === tier) ?? 'valderroble');
   }
 
-  /** Phase 37: armor upgrades went from 1 to 1.5 Defensa per level: worn ones get the difference, once. */
+  /** Worn items whose numbers changed give their owner the difference, once. */
   private migrateForge(player: PlayerState): void {
-    if (player.forgeV === FORGE_VERSION) return;
+    const from = player.forgeV ?? 0;
+    if (from >= FORGE_VERSION) return;
     player.forgeV = FORGE_VERSION;
+    // Phase 52: exclusivos have the stats the legendarios had
+    for (const id of wornIds(player)) {
+      const def = ITEMS_BY_ID[id];
+      if (def?.rarity !== 'exclusivo') continue;
+      const now = GEAR_BASE.exclusivo;
+      if (def.kind === 'weapon') player.attackMod += now.weaponAtk - OLD_EXCLUSIVO.weaponAtk;
+      else if (def.kind === 'amulet') player.luckBonus = roundLuck((player.luckBonus ?? 0) + now.amuletLuck - OLD_EXCLUSIVO.amuletLuck);
+      else {
+        player.ac += now.armorDef - OLD_EXCLUSIVO.armorDef;
+        player.maxHp += now.armorHp - OLD_EXCLUSIVO.armorHp;
+      }
+    }
+    if (player.subclassV === 2) this.syncSubclassHp(player);
+    if (from >= 2) return;
+    // Phase 37: armor upgrades went from 1 to 1.5 Defensa per level
     const id = player.equippedArmorId;
     const level = id ? player.itemUpgrades?.[id] ?? 0 : 0;
     // Saves from before Phase 9 do not have the Forjador bonus yet (migrateSubclass adds it after this)
@@ -7928,7 +8236,7 @@ export class RoomManager {
     if ('error' in bound) return bound;
     const { room, player } = bound;
 
-    const itemId = this.getEquipped(player, slot);
+    const itemId = wornIn(player, slot);
     const def = itemId ? ITEMS_BY_ID[itemId] : undefined;
     if (!itemId || !def || def.rarity !== 'maldita') return { error: 'Ese objeto no está maldito.' };
     if ((player.cursesLifted ?? []).includes(itemId)) return { error: 'Esa maldición ya está rota.' };
@@ -8295,7 +8603,7 @@ export class RoomManager {
   private readonly patrolRest = new Map<string, Map<string, number>>();
 
   private patrolSpot(room: InternalRoom, p: Patrol): PatrolSpot {
-    const enemies = p.auto || huntOfPatrol(p.id) ? p.enemies.slice(0, partyFactor(ENEMY_COUNT_BY_PARTY, room.players.length)) : p.enemies;
+    const enemies = p.auto || huntOfPatrol(p.id) || requestOfPatrol(p.id) ? p.enemies.slice(0, partyFactor(ENEMY_COUNT_BY_PARTY, room.players.length)) : p.enemies;
     return { id: p.id, x: p.x, y: p.y, enemies, ...(p.elite ? { elite: true } : {}), ...(p.mode === 'chase' ? { chasing: true } : {}) };
   }
 
@@ -8310,6 +8618,7 @@ export class RoomManager {
     const list: Patrol[] = [];
     const state = { regionId: room.regionId, list, calmUntil: now + PATROL_CALM_MS, fighting: null };
     this.patrols.set(room.code, state);
+    this.syncRequestPatrols(room, state);
     if (!regionHasFights(room.regionId)) return state;
     const add = (id: string, route: Square[], enemies: string[], elite: boolean, auto: boolean): void => {
       const p: Patrol = { id, enemies, elite, auto, route, ...route[0], at: 0, dir: 1, mode: 'route', target: null, chased: 0, stuck: 0, nextAt: 0, blindUntil: 0, out: false };
@@ -8332,6 +8641,28 @@ export class RoomManager {
       if (route) add(`auto:${i}`, route, ...this.autoGroup(room), true);
     }
     return state;
+  }
+
+  /** Phase 51: puts on the map the enemies of the requests that are open, and takes away those that are over. */
+  private syncRequestPatrols(room: InternalRoom, state = this.patrolState(room)): void {
+    const wanted = new Map<string, QuestSpawn>();
+    for (const q of VILLAGER_REQUESTS) {
+      if (q.map === room.regionId && requestStatus(q, room) === 'active') q.spawn?.forEach((s, i) => wanted.set(`${REQUEST_PATROL}${q.id}:${i}`, s));
+    }
+    const over = state.list.filter((p) => requestOfPatrol(p.id) && !wanted.has(p.id));
+    if (over.length) state.list.splice(0, state.list.length, ...state.list.filter((p) => !over.includes(p)));
+    const now = Date.now();
+    for (const [id, s] of wanted) {
+      if (state.list.some((p) => p.id === id)) continue;
+      const at = this.closestStand(room, getRegion(room.regionId), s.x, s.y);
+      if (!at) continue;
+      const p: Patrol = { id, enemies: s.enemies, elite: false, auto: false, route: [at], ...at, at: 0, dir: 1, mode: 'route', target: null, chased: 0, stuck: 0, nextAt: 0, blindUntil: 0, out: false };
+      resetPatrol(p, now);
+      state.list.push(p);
+      p.out = this.patrolCanAppear(room, p, now, 0);
+      // Time to read what the villager says
+      state.calmUntil = Math.max(state.calmUntil, now + PATROL_CALM_MS);
+    }
   }
 
   /** The 3 enemies of a roaming group (as many as the party needs will fight) and if one is an elite. */
@@ -8400,7 +8731,7 @@ export class RoomManager {
       if (room.phase !== 'playing' || room.activeInternalEvent || !room.players.some((p) => p.connected)) {
         state.calmUntil = now + PATROL_CALM_MS;
         // The 3 minutes count from the end of the fight
-        if (state.fighting) this.restPatrol(room, state.fighting, now + PATROL_RESPAWN_MS);
+        if (state.fighting) this.restPatrol(room, state.fighting, now + (requestOfPatrol(state.fighting) ? QUEST_RESPAWN_MS : PATROL_RESPAWN_MS));
         continue;
       }
       state.fighting = null;
@@ -8454,7 +8785,7 @@ export class RoomManager {
     const patrol = state?.list.find((p) => p.id === patrolId && p.out);
     if (!before || !state || !patrol) return null;
     const { enemies, elite } = this.patrolSpot(before, patrol);
-    const room = this.startCombatForRoom(roomCode, undefined, undefined, false, false, { enemies, elite, patrol: true, hunt: huntOfPatrol(patrol.id) });
+    const room = this.startCombatForRoom(roomCode, undefined, undefined, false, false, { enemies, elite, patrol: true, hunt: huntOfPatrol(patrol.id), quest: Boolean(requestOfPatrol(patrol.id)) });
     if (!room) return null;
     patrol.out = false;
     state.fighting = patrol.id;
@@ -8466,19 +8797,27 @@ export class RoomManager {
   // Phase 28: villagers
   // ---------------------------------------------------------------------------
   /** Where the villagers of a room are (never saved: they start again at their place). */
-  private readonly npcs = new Map<string, { regionId: string; spots: Array<NpcSpot & { waitUntil: number; near: boolean }> }>();
+  private readonly npcs = new Map<string, { regionId: string; spots: NpcOnMap[] }>();
 
   private npcSpots(room: InternalRoom): NpcSpot[] {
     return this.npcState(room).map(({ id, x, y }) => ({ id, x, y }));
   }
 
-  private npcState(room: InternalRoom): Array<NpcSpot & { waitUntil: number; near: boolean }> {
+  private npcState(room: InternalRoom): NpcOnMap[] {
     const had = this.npcs.get(room.code);
     if (had?.regionId === room.regionId) return had.spots;
+    const spots: NpcOnMap[] = [];
+    this.npcs.set(room.code, { regionId: room.regionId, spots });
+    this.placeNpcs(room, spots);
+    return spots;
+  }
+
+  /** Every villager that has to be on the map and is not there yet. */
+  private placeNpcs(room: InternalRoom, spots: NpcOnMap[]): void {
     const map = getRegion(room.regionId);
-    const taken = new Set(room.players.map((p) => `${p.x},${p.y}`));
-    const spots: Array<NpcSpot & { waitUntil: number; near: boolean }> = [];
+    const taken = new Set([...room.players, ...spots].map((p) => `${p.x},${p.y}`));
     for (const def of getMapContent(map.id).npcs) {
+      if (spots.some((s) => s.id === def.id) || !npcIsHere(def.id, room.side?.done ?? [])) continue;
       // The group may have arrived on its place: the closest free square, or it comes back later
       for (let r = 0; r <= 4; r++) {
         const at = ringAround(def.x, def.y, r).find((s) => !taken.has(`${s.x},${s.y}`) && (r === 0 ? this.roomWalkable(room, map, s.x, s.y) && this.roomTileAt(room, map, s.x, s.y) !== 'lava' : this.npcCanStand(room, map, s.x, s.y)));
@@ -8488,8 +8827,32 @@ export class RoomManager {
         break;
       }
     }
-    this.npcs.set(room.code, { regionId: map.id, spots });
-    return spots;
+  }
+
+  /** Phase 51: a survivor that is free walks to the camp, or to the way it came in by. */
+  private sendHome(room: InternalRoom, who: Survivor): void {
+    const map = getRegion(room.regionId);
+    const spot = who.floor === map.id ? this.npcState(room).find((n) => n.id === trappedNpc(who)) : undefined;
+    if (!spot) return;
+    const to = map.id === CAMP_MAP ? who.camp : map.spawn;
+    const from = new Map<string, { x: number; y: number } | null>([[`${spot.x},${spot.y}`, null]]);
+    const queue: Array<{ x: number; y: number }> = [{ x: spot.x, y: spot.y }];
+    let end = queue[0];
+    for (let i = 0; i < queue.length; i++) {
+      const at = queue[i];
+      const far = Math.abs(at.x - to.x) + Math.abs(at.y - to.y);
+      if (far < Math.abs(end.x - to.x) + Math.abs(end.y - to.y)) end = at;
+      if (far === 0) break;
+      for (const s of ringAround(at.x, at.y, 1)) {
+        const key = `${s.x},${s.y}`;
+        if (from.has(key) || !this.roomWalkable(room, map, s.x, s.y) || findPortalAt(map, s.x, s.y)) continue;
+        from.set(key, at);
+        queue.push(s);
+      }
+    }
+    const way: Array<{ x: number; y: number }> = [];
+    for (let at: { x: number; y: number } | null | undefined = end; at; at = from.get(`${at.x},${at.y}`)) way.unshift(at);
+    spot.way = way.slice(1);
   }
 
   /** Plain ground without a trigger: villagers never stand on doors, fights, events or signs. */
@@ -8508,8 +8871,8 @@ export class RoomManager {
   }
 
   /** Slow walk inside their area, around players and each other; they wait a moment for whoever stops next to them. */
-  public tickNpcs(now = Date.now()): Array<{ code: string; regionId: string; npcs: NpcSpot[] }> {
-    const out: Array<{ code: string; regionId: string; npcs: NpcSpot[] }> = [];
+  public tickNpcs(now = Date.now()): Array<{ code: string; regionId: string; npcs: NpcSpot[]; changed?: InternalRoom }> {
+    const out: Array<{ code: string; regionId: string; npcs: NpcSpot[]; changed?: InternalRoom }> = [];
     for (const code of this.npcs.keys()) if (!this.rooms.has(code)) this.npcs.delete(code);
     for (const room of this.rooms.values()) {
       if (room.phase !== 'playing' || !room.players.some((p) => p.connected)) continue;
@@ -8517,7 +8880,18 @@ export class RoomManager {
       if (!map.npcs?.length) continue;
       const spots = this.npcState(room);
       let moved = false;
+      // Phase 51: the freed survivors: gone when they arrive or nobody sees them any more
+      const gone = spots.filter((n) => n.way && (n.way.length === 0 || !room.players.some((p) => Math.max(Math.abs(p.x - n.x), Math.abs(p.y - n.y)) <= NPC_OUT_OF_SIGHT)));
+      if (gone.length) {
+        spots.splice(0, spots.length, ...spots.filter((n) => !gone.includes(n)));
+        this.placeNpcs(room, spots);
+      }
       for (const n of spots) {
+        if (n.way) {
+          Object.assign(n, n.way.shift());
+          moved = true;
+          continue;
+        }
         const def = map.npcs.find((d) => d.id === n.id);
         if (!def) continue;
         const near = room.players.some((p) => p.connected && isNextTo(p, n));
@@ -8544,7 +8918,7 @@ export class RoomManager {
         n.y = to.y;
         moved = true;
       }
-      if (moved) out.push({ code: room.code, regionId: map.id, npcs: this.npcSpots(room) });
+      if (moved || gone.length) out.push({ code: room.code, regionId: map.id, npcs: this.npcSpots(room), ...(gone.length ? { changed: room } : {}) });
     }
     return out;
   }
@@ -8581,6 +8955,8 @@ export class RoomManager {
     }
     // Phase 32: a request, the hunt board... or, if not, the guide of the chapter says what comes next
     const side = npc.role === 'caza' ? this.readHuntBoard(room) : this.talkRequest(room, player, npc.id);
+    // The guide of the chapter also says it while its own request waits
+    if (side && !side.changed && now?.chapter.guide === npc.id) side.lines.push({ text: now.step.guide });
     const said = side?.lines ?? (now && now.chapter.guide === npc.id && room.story?.done.length ? [{ text: now.step.guide }] : npc.lines);
     const lines: DialogueLine[] = said.map((l) => ({ ...l, speaker: l.speaker ?? npc.name, emoji: l.emoji ?? emoji }));
     const payload: NpcDialoguePayload = { npcId, name: npc.name, pic: npc.pic, lines, ...(npc.role ? { role: npc.role } : {}) };
@@ -8662,6 +9038,11 @@ export class RoomManager {
         if (this.addItemToInventory(p, reward.item)) got.push(name);
         else gold += this.cutGold(room, 25);
       }
+      if (reward.mats) {
+        const gain = crafting.emptyGain();
+        for (const [mat, n] of materialEntries(reward.mats)) crafting.give(p, gain, mat, n);
+        got.push(crafting.gainText(gain));
+      }
       const more = extra?.(p);
       if (more?.text) got.push(more.text);
       // Phase 37: some quests teach a recipe
@@ -8713,6 +9094,12 @@ export class RoomManager {
     const gains = this.payQuest(room, id, 'sideDone', xp, reward, extra);
     this.pushBeat(room, { kind: 'done', text: title, gains, side: true });
     this.roomNotices.push({ code: room.code, kind: 'reward', message: `Misión completada: ${title}` });
+    // Phase 51: who was trapped walks away, and the stairs may open
+    const who = SURVIVORS.find((s) => s.id === id);
+    if (who) {
+      this.sendHome(room, who);
+      this.tryOpenStairs(room, who.floor);
+    }
     this.scheduleSave();
   }
 
@@ -8742,21 +9129,22 @@ export class RoomManager {
       if (q.giver !== npcId || q.map !== room.regionId) continue;
       if (status === 'new') {
         side.active[q.id] = 0;
+        this.syncRequestPatrols(room);
         this.scheduleSave();
         return say(q.ask, true);
       }
-      if (status !== 'done') waiting = q;
+      if (status !== 'done' && status !== 'locked') waiting = q;
     }
     return waiting && say([waiting.waiting], false);
   }
 
-  /** The hunt board: reading it takes every hunt. */
+  /** The hunt board: reading it takes every hunt of that board. */
   private readHuntBoard(room: InternalRoom): { lines: DialogueLine[]; changed: boolean } {
     const side = (room.side = room.side ?? emptySide());
     let changed = false;
-    const lines = HUNTS.map((h): DialogueLine => {
+    const lines = HUNTS.filter((h) => h.board === room.regionId).map((h): DialogueLine => {
       const look = { speaker: h.name, emoji: h.emoji, art: enemyArt(h.name) };
-      if (side.done.includes(h.id)) return { ...look, text: `${h.name}: ¡CAZADO! Valderroble os da las gracias.` };
+      if (side.done.includes(h.id)) return { ...look, text: `${h.name}: ¡CAZADO! Todos os dan las gracias.` };
       if (side.active[h.id] === undefined) {
         side.active[h.id] = 0;
         changed = true;
@@ -8781,6 +9169,14 @@ export class RoomManager {
       const now = Math.min(count, had + beaten.filter((e) => enemyArt(e.name).id === enemyArt(enemy).id).length);
       side.active[q.id] = now;
     }
+    // Phase 51: the group that kept a survivor from leaving
+    const guarded = requestOfPatrol(this.patrolState(room).fighting ?? '');
+    if (guarded?.goal.type === 'guards' && side.active[guarded.id] !== undefined) {
+      const who = SURVIVORS.find((s) => s.id === guarded.id);
+      if (who) this.pushBeat(room, { kind: 'scene', lines: guarded.thanks.map((text) => ({ speaker: who.name, emoji: who.emoji, art: { type: 'npcs', id: who.pic }, text })) });
+      this.finishSide(room, guarded.id, guarded.title, XP_REWARD.request(this.worldLevel(room)), guarded.reward);
+    }
+    this.syncRequestPatrols(room);
     const hunt = HUNTS.find((h) => beaten.some((e) => e.huntOf === h.id));
     if (!hunt) return;
     // Its own drop: a skill scroll, or gold for who knows them all
@@ -8813,11 +9209,13 @@ export class RoomManager {
     const story = room.story ?? { started: [], done: [], fights: 0 };
     room.story = story;
     if (story.done.includes(step.id)) return;
-    const gains = this.payQuest(room, step.id, 'storyDone', XP_REWARD.mainQuest(this.worldLevel(room)), step.reward);
+    const gains = step.quiet ? {} : this.payQuest(room, step.id, 'storyDone', XP_REWARD.mainQuest(this.worldLevel(room)), step.reward);
     story.done.push(step.id);
     story.fights = 0;
     const seal = step.gives ? STORY_ITEMS[step.gives] : undefined;
     if (step.scene) this.pushBeat(room, { kind: 'scene', lines: step.scene });
+    this.scheduleSave();
+    if (step.quiet) return;
     this.pushBeat(room, { kind: 'done', text: `${step.text}${seal ? `. Conseguís: ${seal.name}` : ''}`, gains });
     this.roomNotices.push({ code: room.code, kind: 'reward', message: `Misión principal: ${step.text}. ¡Hecho!` });
     this.scheduleSave();
@@ -8827,12 +9225,15 @@ export class RoomManager {
   private advanceStory(room: InternalRoom): void {
     this.startChapter(room);
     const story = room.story!;
+    story.done.push(...skippedSteps(story.done));
     for (let now = storyNow(room); now; now = storyNow(room)) {
       const done = storyStepDone(now.step, {
         story,
         keyPieces: room.keyPieces ?? [],
         bossKeys: room.bossKeys ?? [],
         openStairs: room.openStairs ?? [],
+        floorsBeaten: room.floorsBeaten ?? [],
+        sideDone: room.side?.done ?? [],
         secretSpotsFound: room.secretSpotsFound ?? [],
         visitedRegions: room.visitedRegions ?? [],
         hasItem: (id) => room.players.some((p) => (p.inventory?.[id] ?? 0) > 0),
@@ -8959,11 +9360,6 @@ export class RoomManager {
     const def = ITEMS_BY_ID[itemId];
     const owned = sender.inventory?.[itemId] ?? 0;
     if (owned <= 0) return { error: 'No tienes ese objeto en tu mochila.' };
-    // Equipped items are not in the bag; a cursed item you wear can never be given
-    const slot = this.slotOf(itemId);
-    if (slot && this.getEquipped(sender, slot) === itemId && owned <= 0) {
-      return { error: 'No puedes regalar un objeto que llevas equipado.' };
-    }
     const qty = Math.floor(Number(rawQty));
     if (!Number.isFinite(qty) || qty < 1) return { error: 'Cantidad no válida.' };
     if (qty > owned) return { error: `Solo tienes ${owned}.` };
@@ -9043,6 +9439,16 @@ export class RoomManager {
     return { room: bound.room };
   }
 
+  /** Phase 48: Delante or Detrás, from the Combate menu. A fight keeps the rows it started with. */
+  public setRow(socketId: string, row: CombatRow): { room: InternalRoom } | { error: string } {
+    const bound = this.playerOf(socketId);
+    if ('error' in bound) return bound;
+    if (bound.room.phase === 'combat') return { error: 'La fila se cambia fuera de combate.' };
+    bound.player.row = row;
+    this.scheduleSave();
+    return { room: bound.room };
+  }
+
   public learnTalent(socketId: string, skillId: string): Answer {
     const bound = this.playerOf(socketId);
     if ('error' in bound) return bound;
@@ -9069,6 +9475,7 @@ export class RoomManager {
     if ((player.gold ?? 0) < cost) return { error: `Reiniciar los talentos cuesta ${cost} monedas.` };
     player.gold = (player.gold ?? 0) - cost;
     player.talents = {};
+    this.forgetSkills(player);
     this.scheduleSave();
     return { room };
   }
@@ -9090,61 +9497,71 @@ export class RoomManager {
     return { ...drop, learned: true };
   }
 
-  /** A fight starts: who has more than 4 skills chooses; the rest bring everything they know. */
-  private startPrep(room: InternalRoom): void {
+  /** A fight starts: everybody brings the skills equipped in the Combate menu. */
+  private bringSkills(room: InternalRoom): void {
     const combat = room.combat;
     if (!combat) return;
-    const pvp = combat.mode === 'pvp';
-    combat.loadouts = {};
-    const readyIds: string[] = [];
-    for (const p of room.players) {
-      combat.loadouts[p.id] = defaultLoadout(p, pvp);
-      if (!p.connected || learnedActions(p, pvp).length <= LOADOUT_MAX) readyIds.push(p.id);
-    }
-    combat.prep = readyIds.length < room.players.length ? { expiresAt: Date.now() + LOADOUT_MS, readyIds } : null;
-  }
-
-  private publicPrep(combat: CombatState): CombatState['prep'] {
-    return combat.prep ? { ...combat.prep, leftMs: Math.max(0, combat.prep.expiresAt - Date.now()) } : null;
-  }
-
-  /** ms until the choice ends by itself, or null when nobody is choosing. */
-  public prepLeft(roomCode: string): { combatId: string; ms: number } | null {
-    const combat = this.rooms.get(roomCode)?.combat;
-    return combat?.prep ? { combatId: combat.id, ms: Math.max(0, combat.prep.expiresAt - Date.now()) } : null;
+    combat.loadouts = Object.fromEntries(room.players.map((p) => [p.id, defaultLoadout(p, combat.mode === 'pvp')]));
   }
 
   public setLoadout(socketId: string, skills: string[]): { room: InternalRoom } | { error: string } {
     const bound = this.playerOf(socketId);
     if ('error' in bound) return bound;
     const { room, player } = bound;
-    const combat = room.combat;
-    if (room.phase === 'combat' && (!combat?.prep || combat.prep.readyIds.includes(player.id))) return { error: 'Ya no se pueden cambiar las habilidades.' };
-    const pvp = combat?.mode === 'pvp';
-    const known = learnedActions(player, pvp);
+    if (room.phase === 'combat') return { error: 'Las habilidades se cambian fuera de combate.' };
+    const known = learnedActions(player);
     const picked = [...new Set(skills)].filter((a) => known.includes(a)).slice(0, LOADOUT_MAX);
-    if (picked.length === 0) return { error: 'Elige al menos una habilidad.' };
-    // A duel does not have every skill: what is chosen for it is only for it
-    if (!pvp) {
-      player.loadout = picked;
-      player.loadoutKnown = known;
-    }
+    if (picked.length === 0) return { error: 'Lleva al menos una habilidad.' };
+    player.loadout = picked;
+    player.loadoutKnown = known;
     this.scheduleSave();
-    if (!combat?.prep) return { room };
-    combat.loadouts = { ...(combat.loadouts ?? {}), [player.id]: picked };
-    combat.prep.readyIds = [...combat.prep.readyIds, player.id];
-    const ready = combat.prep.readyIds;
-    if (room.players.every((p) => ready.includes(p.id) || !p.connected)) combat.prep = null;
     return { room };
   }
 
-  /** Time is up: whoever did not press Listo plays with exactly the skills equipped in the Q menu. */
-  public endPrep(roomCode: string, combatId: string): InternalRoom | null {
-    const room = this.rooms.get(roomCode);
-    if (!room?.combat?.prep || room.combat.id !== combatId) return null;
-    room.combat.prep = null;
+  /** Phase 48B: puts on the skills and the row of the other build. */
+  public setBuild(socketId: string, build: BuildIndex): { room: InternalRoom } | { error: string } {
+    const bound = this.playerOf(socketId);
+    if ('error' in bound) return bound;
+    const { room, player } = bound;
+    if (room.phase === 'combat') return { error: 'Tus equipos de habilidades se cambian fuera de combate.' };
+    if ((player.build ?? 0) === build) return { room };
+    const builds = buildsOf(player);
+    player.otherBuild = builds[build === 0 ? 1 : 0];
+    Object.assign(player, { row: undefined, loadoutKnown: undefined }, builds[build], { build });
     this.scheduleSave();
-    return room;
+    return { room };
+  }
+
+  public renameBuild(socketId: string, build: BuildIndex, name: string): { room: InternalRoom } | { error: string } {
+    const bound = this.playerOf(socketId);
+    if ('error' in bound) return bound;
+    if (bound.room.phase === 'combat') return { error: 'El nombre se cambia fuera de combate.' };
+    const names: [string, string] = [...(bound.player.buildNames ?? ['', ''])];
+    names[build] = name;
+    bound.player.buildNames = cleanBuildNames(names);
+    this.scheduleSave();
+    return { room: bound.room };
+  }
+
+  /** Phase 48B: the Combate menu was opened, so no skill is new any more. */
+  public skillsSeen(socketId: string): { room: InternalRoom } | { error: string } {
+    const bound = this.playerOf(socketId);
+    if ('error' in bound) return bound;
+    bound.player.skillsSeen = learnedActions(bound.player);
+    this.scheduleSave();
+    return { room: bound.room };
+  }
+
+  /** Phase 48B: skills no longer learned leave both builds (and are new if they come back). */
+  private forgetSkills(player: PlayerState): void {
+    const known = learnedActions(player);
+    const keep = (list: string[]): string[] => list.filter((a) => known.includes(a));
+    for (const b of [player, player.otherBuild]) {
+      if (!b) continue;
+      b.loadout = keep(b.loadout ?? []);
+      if (b.loadoutKnown) b.loadoutKnown = keep(b.loadoutKnown);
+    }
+    if (player.skillsSeen) player.skillsSeen = keep(player.skillsSeen);
   }
 
   public unlockSkill(
@@ -9240,7 +9657,7 @@ export class RoomManager {
       const kind = ITEMS_BY_ID[id]?.kind ?? '';
       const diff = forgeStat(kind, level, player.subclass) - forgeStat(kind, REBALANCE_MAX_FORGE, player.subclass);
       if (id === player.equippedArmorId) player.ac -= diff;
-      if (id === player.equippedAmuletId) player.luckBonus = Math.max(0, (player.luckBonus ?? 0) - diff);
+      if (kind === 'amulet' && wornSlot(player, id)) player.luckBonus = Math.max(0, (player.luckBonus ?? 0) - diff);
       upgrades[id] = REBALANCE_MAX_FORGE;
     }
     player.itemUpgrades = upgrades;
@@ -9252,6 +9669,33 @@ export class RoomManager {
       ...(forged ? [`tus mejoras ${lowered ? '' : 'quedan '}en +${REBALANCE_MAX_FORGE}`] : []),
     ].join(' y ');
     player.rebalanceNotice = `El juego se ha equilibrado. ${what}. Conservas tus objetos.`;
+  }
+
+  /** Phase 52: legendarios leave the game. The ones a save still has, worn or in the bag, are paid back with a message. */
+  private refundRetired(player: PlayerState): void {
+    const gain = crafting.emptyGain();
+    const names: string[] = [];
+    let gold = 0;
+    const pay = (id: string, n: number): void => {
+      for (let i = 0; i < n; i++) gold += crafting.refund(player, gain, id);
+      names.push(`${ITEMS_BY_ID[id].name}${n > 1 ? ` x${n}` : ''}`);
+    };
+    for (const slot of EQUIP_SLOTS) {
+      const id = wornIn(player, slot);
+      if (!id || !isRetired(id)) continue;
+      this.applyItemStats(player, id, -1);
+      this.setEquipped(player, slot, null);
+      pay(id, 1);
+    }
+    for (const [id, n] of Object.entries(player.inventory ?? {})) {
+      if (!isRetired(id)) continue;
+      delete player.inventory[id];
+      pay(id, n);
+    }
+    for (const list of [player.itemUpgrades, player.itemMods]) for (const id of Object.keys(list ?? {})) if (isRetired(id)) delete list![id];
+    if (names.length === 0) return;
+    const text = `Los objetos legendarios ya no existen. Te devolvemos ${gold} de oro y materiales por ${names.join(', ')}: ${crafting.gainText(gain)}.`;
+    player.rebalanceNotice = [player.rebalanceNotice, text].filter(Boolean).join(' ');
   }
 
   /** Phase 21B: rebalance messages to show now, each only once (players connected and exploring). */
@@ -9299,6 +9743,11 @@ export class RoomManager {
       scr: player.scrolls ?? [],
       ld: player.loadout ?? [],
       ...(player.loadoutKnown ? { ldk: player.loadoutKnown } : {}),
+      ...(player.row ? { rw: player.row } : {}),
+      ...(player.build ? { bd: player.build } : {}),
+      ...(player.otherBuild ? { ob: player.otherBuild } : {}),
+      ...(player.buildNames ? { bn: player.buildNames } : {}),
+      ...(player.skillsSeen ? { sks: player.skillsSeen } : {}),
       ti: player.title ?? '',
       lk: roundLuck((player.luckBonus ?? 0) - (boost?.luck ?? 0)),
       cb: player.critBonus ?? 0,
@@ -9307,6 +9756,10 @@ export class RoomManager {
       ew: player.equippedWeaponId ?? null,
       ea: player.equippedArmorId ?? null,
       am: player.equippedAmuletId ?? null,
+      am2: player.equippedAmulet2Id ?? null,
+      am3: player.equippedAmulet3Id ?? null,
+      tr: player.trophies ?? [],
+      thb: player.trophyHpBonus ?? 0,
       iu: player.itemUpgrades ?? {},
       cl: player.cursesLifted ?? [],
       hpp: player.hpPenalty ?? 0,
@@ -9398,10 +9851,14 @@ export class RoomManager {
       // Phase 22: talents, scrolls and last loadout (older codes: none learned, all points free)
       player.talents = cleanTalents(player, parsed.tl);
       player.scrolls = cleanScrolls(parsed.scr);
-      player.loadout = Array.isArray(parsed.ld)
-        ? (parsed.ld as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, LOADOUT_MAX)
-        : [];
-      player.loadoutKnown = Array.isArray(parsed.ldk) ? (parsed.ldk as unknown[]).filter((x): x is string => typeof x === 'string') : undefined;
+      player.loadout = cleanActions(parsed.ld, LOADOUT_MAX) ?? [];
+      player.loadoutKnown = cleanActions(parsed.ldk);
+      player.row = parsed.rw === 'front' || parsed.rw === 'back' ? parsed.rw : undefined;
+      // Phase 48B: the 2 builds (older codes: what they had is build 1)
+      player.build = parsed.bd === 1 ? 1 : 0;
+      player.otherBuild = cleanBuild(parsed.ob);
+      player.buildNames = cleanBuildNames(parsed.bn);
+      player.skillsSeen = cleanActions(parsed.sks);
       // Phase 40: the title chosen (old codes: the newest one)
       player.title = this.cleanTitle(player.level, parsed.ti);
       player.luckBonus = Math.max(0, Number(parsed.lk) || 0);
@@ -9422,6 +9879,11 @@ export class RoomManager {
       player.equippedWeaponId = gearId(parsed.ew, 'weapon');
       player.equippedArmorId = gearId(parsed.ea, 'armor');
       player.equippedAmuletId = gearId(parsed.am, 'amulet');
+      // Phase 52 (old codes: none)
+      player.equippedAmulet2Id = gearId(parsed.am2, 'amulet');
+      player.equippedAmulet3Id = gearId(parsed.am3, 'amulet');
+      player.trophies = cleanTrophies(parsed.tr);
+      player.trophyHpBonus = Math.max(0, Number(parsed.thb) || 0);
       const upgrades: Record<string, number> = {};
       if (parsed.iu && typeof parsed.iu === 'object') {
         for (const [k, v] of Object.entries(parsed.iu as Record<string, unknown>)) {
@@ -9470,6 +9932,8 @@ export class RoomManager {
       delete player.rebalanceNotice;
       this.rebalanceOldSave(player);
       this.giveMissingTraits(player);
+      this.refundRetired(player);
+      this.forgetSkills(player);
 
       this.scheduleSave();
       return {
@@ -9513,12 +9977,21 @@ export class RoomManager {
     player.scrolls = [];
     player.loadout = [];
     player.loadoutKnown = undefined;
+    player.row = undefined;
+    player.build = 0;
+    player.otherBuild = undefined;
+    player.buildNames = undefined;
+    player.skillsSeen = undefined;
     player.luckBonus = race === 'Elf' ? ELF_LUCK_BONUS : 0;
     player.inventory = {};
     player.shopUpgrades = {};
     player.equippedWeaponId = null;
     player.equippedArmorId = null;
     player.equippedAmuletId = null;
+    player.equippedAmulet2Id = null;
+    player.equippedAmulet3Id = null;
+    player.trophies = [];
+    player.trophyHpBonus = 0;
     player.itemUpgrades = {};
     player.itemMods = {};
     player.materials = {};

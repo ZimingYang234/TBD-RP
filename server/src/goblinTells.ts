@@ -1,6 +1,7 @@
 // Phase 13: enemies that telegraph. Each move is announced one round before it happens, with
 // what to do about it. roomManager calls these hooks; state lives on the enemy (tell, nextTellRound).
 import {
+  BOSS_BIG_MOVES,
   GRUK_HORN_EVERY,
   TELL_BOMB_ROUNDS,
   TELL_CHARGE_SHIELD,
@@ -87,12 +88,13 @@ export function initTells(combat: CombatState): void {
  * Round start: covers that ran out end, new moves are announced (one round ahead).
  * Returns the log lines to add.
  */
-export function onRoundStart(combat: CombatState, players: PlayerState[], pickTarget: () => string | null): string[] {
+export function onRoundStart(combat: CombatState, players: PlayerState[], pickTarget: (enemy: CombatEnemy) => string | null): string[] {
   if (combat.mode !== 'pve') return [];
   const lines: string[] = [];
   const round = combat.round;
   const alive = living(players);
   if (alive.length === 0) return lines;
+  for (const e of combat.enemies) lines.push(...announceBig(combat, e));
   for (const e of combat.enemies) {
     if (e.hp <= 0 || !e.tellMove) continue;
     if (e.tell && e.tell.kind === 'cover' && round > e.tell.dueRound) finishTell(combat, e);
@@ -113,7 +115,8 @@ export function onRoundStart(combat: CombatState, players: PlayerState[], pickTa
       dueRound: round + (e.tellMove === 'bomb' ? TELL_BOMB_ROUNDS : 1),
     };
     if (AIMED.has(e.tellMove)) {
-      const target = alive.find((p) => p.id === e.intentTargetId) ? e.intentTargetId ?? null : pickTarget();
+      // Phase 48: a Tirador looks again for who has the least life
+      const target = e.act !== 'archer' && alive.some((p) => p.id === e.intentTargetId) ? e.intentTargetId ?? null : pickTarget(e);
       tell.targetId = target;
       e.intentTargetId = target;
     }
@@ -154,6 +157,39 @@ export function onRoundStart(combat: CombatState, players: PlayerState[], pickTa
     else if (tell.kind === 'gust') lines.push(`${info.icon} Aviso: ${e.name} abre las alas: ráfaga contra todos en su próximo turno. ¡Defender para no quedar Lentos!`);
   }
   return lines;
+}
+
+/** Phase 50: the big move of a boss in its last phase, one round before. */
+function announceBig(combat: CombatState, e: CombatEnemy): string[] {
+  const round = combat.round;
+  if (!e.bigMove || e.hp <= 0 || e.bigTell || (e.bossPhase ?? 1) < BOSS_BIG_MOVES[e.bigMove].phase || round < (e.nextBigRound ?? 1)) return [];
+  // Never in the turn in which the horn sounds
+  if (e.tellMove === 'horn' && (round + 1) % GRUK_HORN_EVERY === 0) return [];
+  e.bigTell = { kind: e.bigMove, announcedRound: round, dueRound: round + 1 };
+  const { icon } = TELL_INFO[e.bigMove];
+  return [
+    e.bigMove === 'smash'
+      ? `${icon} Aviso: ${e.name} levanta su garrote. ¡Va a aplastar a la primera fila! Quien está Detrás se libra.`
+      : `${icon} Aviso: ${e.name} coge aire para su Aliento del Fin. ¡Todos a Defender! Detrás también quita la mitad.`,
+  ];
+}
+
+/** Phase 50: the big move happens in this turn of the boss. */
+export function dueBig(combat: CombatState, enemy: CombatEnemy): EnemyTell | null {
+  return enemy.bigTell && combat.round >= enemy.bigTell.dueRound ? enemy.bigTell : null;
+}
+
+export function finishBig(combat: CombatState, enemy: CombatEnemy): void {
+  enemy.bigTell = null;
+  // Announced one round before it happens
+  if (enemy.bigMove) enemy.nextBigRound = combat.round + BOSS_BIG_MOVES[enemy.bigMove].every - 1;
+}
+
+/** Phase 50: the next turn of this boss is the one of its big move, so this is the last chance to get ready. */
+export function bigComes(combat: CombatState, enemy: CombatEnemy): boolean {
+  if (!enemy.bigTell) return false;
+  const later = combat.turnOrder.findIndex((t) => t.id === enemy.id) >= combat.turnIndex;
+  return combat.round + (later ? 0 : 1) >= enemy.bigTell.dueRound;
 }
 
 /** Phase 36: the Matriarca marks somebody every round, so the next mark comes as soon as the last one burns. Returns the log line. */
@@ -217,6 +253,11 @@ export function forcesHeavy(enemy: CombatEnemy): boolean {
 export function refreshTellTexts(combat: CombatState, players: PlayerState[]): void {
   if (combat.mode !== 'pve') return;
   for (const e of combat.enemies) {
+    const big = e.hp > 0 ? e.bigTell : null;
+    if (big) {
+      const when = combat.round >= big.dueRound ? 'esta ronda' : 'la próxima ronda';
+      e.bigText = `${TELL_INFO[big.kind].icon} ${big.kind === 'smash' ? `Va a aplastar a la primera fila (${when}) · Detrás a salvo` : `Aliento del Fin (${when}) · ¡Defender!`}`;
+    } else e.bigText = null;
     const t = e.tell;
     if (!t || e.hp <= 0) {
       e.tellText = null;

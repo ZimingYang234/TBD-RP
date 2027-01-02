@@ -1,19 +1,28 @@
-import {
-  damageReduction,
-  GAME_TITLE,
-  MAX_PLAYERS,
-  RACE_LIST,
-  RACES,
-  SUBCLASSES,
-  type PublicRoomState,
-  type Race,
-} from '@tbd/shared';
-import { artUrl, characterHtml, hasArt } from './art';
-import { getSavedQuality, renderQualityControl } from './quality';
+import { GAME_TITLE, MAX_PLAYERS, RACE_LIST, RACES, SUBCLASSES, type PublicRoomState, type Race } from '@tbd/shared';
+import { artUrl, hasArt } from './art';
+import { heroSprite } from './heroSprite';
+import { menuIcon } from './menuTabs';
+import { uiSound } from './uiSound';
 
-/** Phase 42: the picture behind the menu (nothing until it exists). */
-const lobbyScene = (): string =>
-  hasArt({ type: 'scenes', id: 'title' }) ? `<div class="lobby-scene" style="--scene: url('${artUrl('scenes', 'title')}')" aria-hidden="true"></div>` : '';
+/** Phase 42: the picture behind the menu (nothing until it exists). Phase 56: the village, without other heroes in it. */
+function lobbyScene(): string {
+  const id = ['fight_aldea', 'title'].find((scene) => hasArt({ type: 'scenes', id: scene }));
+  return id ? `<div class="lobby-scene" style="--scene: url('${artUrl('scenes', id)}')" aria-hidden="true"></div>` : '';
+}
+
+/** What each race starts as (the server decides: defaultClassForRace). */
+const START_CLASS = { Human: 'Fighter', Elf: 'Rogue', Dwarf: 'Fighter' } as const;
+/** In the middle, the one that leads. */
+const ON_STAGE: readonly Race[] = ['Elf', 'Human', 'Dwarf'].filter((r): r is Race => (RACE_LIST as readonly string[]).includes(r));
+
+/** "Muralla: Defender quita..." with its name in bold. */
+function named(text: string): string {
+  const at = text.indexOf(':');
+  return at < 0 ? text : `<strong>${text.slice(0, at)}.</strong> ${text.slice(at + 1).trim().replace(/^\p{L}(?!\d)/u, (c) => c.toUpperCase())}`;
+}
+
+const sign = (): string => `<header class="lb-sign"><i class="chain"></i><i class="chain"></i><h1 class="frame">${GAME_TITLE}</h1></header>`;
+const gear = (): string => `<button type="button" class="wb lb-gear" id="lobby-settings-btn" aria-label="Ajustes" title="Ajustes">${menuIcon('ajustes')}</button>`;
 
 export interface LobbyCallbacks {
   onCreateRoom: (playerName: string, race: Race) => void;
@@ -21,6 +30,7 @@ export interface LobbyCallbacks {
   onStartGame: () => void;
   onLeaveRoom: () => void;
   onOpenTutorial: () => void;
+  onOpenSettings: () => void;
 }
 
 export class LobbyUI {
@@ -42,79 +52,40 @@ export class LobbyUI {
   }
 
   private renderEntryForm(errorMsg: string | null): void {
-    const classCardsHtml = RACE_LIST.map((race) => {
-      const cfg = RACES[race];
-      const selected = race === this.selectedRace ? 'selected' : '';
+    const cfg = RACES[this.selectedRace];
+    const heroes = ON_STAGE.map((race) => {
+      const on = race === this.selectedRace;
       return `
-        <button type="button" class="class-card ${selected}" data-race="${race}">
-          <div class="class-name">
-            <span class="class-dot" style="background:${cfg.colorHex}; color:${cfg.colorHex}"></span>
-            <span>${cfg.name}</span>
-          </div>
-          <div class="class-desc race-line"><strong>Rol:</strong> ${cfg.role}</div>
-          <div class="class-desc race-line"><strong>Pasiva:</strong> ${cfg.passive}</div>
-          <div class="class-desc race-line"><strong>Habilidad:</strong> ${cfg.skill}</div>
-        </button>
-      `;
+        <button type="button" role="radio" aria-checked="${on}" class="lb-hero${on ? ' on' : ''}" data-race="${race}">
+          ${heroSprite({ playerClass: START_CLASS[race], race }, on ? 'walk' : 'stand')}
+          <span class="${on ? 'ribbon' : 'wb'} lb-name">${RACES[race].name}</span>
+        </button>`;
     }).join('');
 
     this.container.innerHTML = `
       ${lobbyScene()}
-      <div class="lobby-wrap">
-        <div class="title-banner">
-          <h1>${GAME_TITLE}</h1>
-          <p>Aventura cooperativa y duelos PvP para hasta ${MAX_PLAYERS} jugadores</p>
-        </div>
-
+      ${gear()}
+      <div class="lb">
+        ${sign()}
         ${errorMsg ? `<div class="error-banner">${this.escapeHtml(errorMsg)}</div>` : ''}
-
-        <div class="card lobby-card">
-          <div class="lobby-step">
-            <label class="field-label" for="player-name-input">1. Nombre del héroe</label>
-            <input
-              id="player-name-input"
-              class="input"
-              type="text"
-              maxlength="16"
-              placeholder="Ej. Mateo, Lucía, Pip"
-              value="${this.escapeHtml(this.playerName)}"
-            />
+        <div class="lb-heroes" role="radiogroup" aria-label="Elige tu raza">${heroes}</div>
+        <div class="frame lb-panel">
+          <div class="lb-who">
+            <label class="mn-label" for="player-name-input">Nombre del héroe</label>
+            <input id="player-name-input" class="hole" type="text" maxlength="16" placeholder="Ej. Mateo, Lucía, Pip" value="${this.escapeHtml(this.playerName)}" />
+            <button type="button" class="wb lobby-tutorial-btn">Cómo jugar</button>
           </div>
-
-          <div class="lobby-step">
-            <span class="field-label">2. Elige tu raza</span>
-            <div class="class-grid">${classCardsHtml}</div>
+          <div class="parch lb-race" aria-live="polite">
+            <div class="lb-role">${cfg.role}</div>
+            <p>${named(cfg.passive)}</p>
+            <p>${named(cfg.skill)}</p>
           </div>
-
-          <div class="lobby-step">
-            <span class="field-label">3. Jugar</span>
-            <div class="actions-row" style="margin-top: 6px;">
-              <div class="action-box">
-                <div class="action-box-title">Nueva partida</div>
-                <p class="action-box-sub">Crea una sala y comparte el código con tu grupo.</p>
-                <button type="button" id="create-room-btn" class="btn">Crear sala</button>
-              </div>
-              <div class="action-box">
-                <div class="action-box-title">Unirse a una sala</div>
-                <p class="action-box-sub">Ingresa el código de 4 letras.</p>
-                <div class="join-row">
-                  <input
-                    id="room-code-input"
-                    class="input code-input"
-                    type="text"
-                    maxlength="4"
-                    placeholder="ABCD"
-                    value="${this.escapeHtml(this.roomCodeInput)}"
-                  />
-                  <button type="button" id="join-room-btn" class="btn">Unirse</button>
-                </div>
-              </div>
+          <div class="lb-play">
+            <button type="button" id="create-room-btn" class="wb gold big">Crear sala</button>
+            <div class="lb-join">
+              <input id="room-code-input" class="hole code-input" type="text" maxlength="4" placeholder="ABCD" aria-label="Código de la sala" value="${this.escapeHtml(this.roomCodeInput)}" />
+              <button type="button" id="join-room-btn" class="wb">Unirse</button>
             </div>
-          </div>
-
-          <div class="lobby-footer-row">
-            <button type="button" class="btn btn-secondary lobby-tutorial-btn">? Cómo jugar</button>
-            <div id="lobby-quality-slot"></div>
           </div>
         </div>
       </div>
@@ -122,11 +93,6 @@ export class LobbyUI {
 
     const nameInput = this.container.querySelector<HTMLInputElement>('#player-name-input');
     const codeInput = this.container.querySelector<HTMLInputElement>('#room-code-input');
-    const qualitySlot = this.container.querySelector<HTMLElement>('#lobby-quality-slot');
-
-    if (qualitySlot) {
-      renderQualityControl(qualitySlot, getSavedQuality(), () => {});
-    }
 
     nameInput?.addEventListener('input', () => {
       this.playerName = nameInput.value;
@@ -137,13 +103,14 @@ export class LobbyUI {
       this.roomCodeInput = codeInput.value;
     });
 
-    this.container.querySelectorAll<HTMLButtonElement>('.class-card').forEach((btn) => {
+    this.container.querySelectorAll<HTMLButtonElement>('.lb-hero').forEach((btn) => {
       btn.addEventListener('click', () => {
         const race = btn.dataset.race as Race;
-        if (race && RACES[race]) {
-          this.selectedRace = race;
-          this.renderEntryForm(null);
-        }
+        if (!race || !RACES[race] || race === this.selectedRace) return;
+        this.selectedRace = race;
+        uiSound('metal');
+        this.renderEntryForm(null);
+        this.container.querySelector<HTMLElement>('.lb-hero.on')?.focus({ preventScroll: true });
       });
     });
 
@@ -158,6 +125,11 @@ export class LobbyUI {
     this.container.querySelector('.lobby-tutorial-btn')?.addEventListener('click', () => {
       this.callbacks.onOpenTutorial();
     });
+    this.bindGear();
+  }
+
+  private bindGear(): void {
+    this.container.querySelector('#lobby-settings-btn')?.addEventListener('click', () => this.callbacks.onOpenSettings());
   }
 
   private renderWaitingRoom(
@@ -166,72 +138,39 @@ export class LobbyUI {
     errorMsg: string | null
   ): void {
     const isHost = room.hostId === myPlayerId;
-    const rosterHtml = room.players
-      .map((p) => {
-        const race = RACES[p.race ?? 'Human'];
-        const sub = p.subclass ? SUBCLASSES[p.subclass].name : 'Sin subclase';
-        const hostTag = p.id === room.hostId ? ' • Líder' : '';
-        const meTag = p.id === myPlayerId ? ' • Tú' : '';
-        const statusCls = p.connected ? 'status-online' : 'status-offline';
-        const statusLabel = p.connected ? 'Conectado' : 'Desconectado';
-        return `
-          <li class="roster-item">
-            <div class="roster-left">
-              ${characterHtml(p, `<span class="class-dot" style="background:${race.colorHex}; color:${race.colorHex}"></span>`, 'art-hud')}
-              <div>
-                <strong>${this.escapeHtml(p.name)}</strong><span style="color: var(--muted); font-size: 0.85rem;">${hostTag}${meTag}</span>
-                <div style="font-size: 0.8rem; color: var(--muted)">
-                  ${race.name} • ${sub} • ${p.hp}/${p.maxHp} PV • Defensa ${p.ac} (-${Math.round(damageReduction(p.ac) * 100)}%)
-                </div>
-              </div>
-            </div>
-            <span class="status-pill ${statusCls}">${statusLabel}</span>
-          </li>
-        `;
-      })
-      .join('');
+    const heroes = Array.from({ length: MAX_PLAYERS }, (_, i) => {
+      const p = room.players[i];
+      if (!p) return '<li class="lb-hero empty"><span class="hero-sprite"></span><span class="lb-name">Hueco libre</span></li>';
+      const me = p.id === myPlayerId;
+      const sub = p.subclass ? SUBCLASSES[p.subclass].name : RACES[p.race ?? 'Human'].name;
+      const tags = [p.id === room.hostId ? 'Líder' : '', me ? 'Tú' : ''].filter(Boolean).join(' · ');
+      return `
+        <li class="lb-hero${me ? ' on' : ''}${p.connected ? '' : ' off'}">
+          ${heroSprite(p, p.connected ? 'stand' : 'sit')}
+          <span class="${me ? 'ribbon' : 'wb'} lb-name">${this.escapeHtml(p.name)}</span>
+          <small>${sub}${(p.level ?? 1) > 1 ? ` · Nv. ${p.level}` : ''}${tags ? ` · ${tags}` : ''}${p.connected ? '' : ' · Desconectado'}</small>
+        </li>`;
+    }).join('');
 
     this.container.innerHTML = `
       ${lobbyScene()}
-      <div class="lobby-wrap">
-        <div class="title-banner">
-          <h1>${GAME_TITLE}</h1>
-          <p>Sala de espera • Prepara al grupo antes de partir</p>
-        </div>
-
+      ${gear()}
+      <div class="lb lb-waiting">
+        ${sign()}
         ${errorMsg ? `<div class="error-banner">${this.escapeHtml(errorMsg)}</div>` : ''}
-
-        <div class="card lobby-card">
-          <div class="room-code-box">
-            <div>
-              <div class="field-label" style="margin-bottom: 2px;">Código de sala</div>
-              <div class="room-code-value">${room.code}</div>
-            </div>
-            <button type="button" id="copy-code-btn" class="btn btn-secondary">Copiar código</button>
+        <ul class="lb-heroes" aria-label="Grupo ${room.players.length} de ${MAX_PLAYERS}">${heroes}</ul>
+        <div class="frame lb-panel">
+          <button type="button" id="leave-room-btn" class="wb">Salir de la sala</button>
+          <div class="parch lb-code">
+            <span>Comparte este código</span>
+            <strong class="room-code-value">${room.code}</strong>
+            <button type="button" id="copy-code-btn" class="wb">Copiar código</button>
           </div>
-
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 10px; flex-wrap: wrap;">
-            <div class="field-label" style="margin-bottom: 0;">Grupo (${room.players.length}/${MAX_PLAYERS})</div>
-            <div id="lobby-quality-slot"></div>
-          </div>
-          <ul class="roster-list">${rosterHtml}</ul>
-
-          <div style="display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap;">
-            <button type="button" id="leave-room-btn" class="btn btn-secondary">Salir de la sala</button>
-            ${
-              isHost
-                ? `<button type="button" id="start-game-btn" class="btn">Comenzar aventura</button>`
-                : `<span style="color: var(--muted); font-size: 0.9rem;">Esperando a que el líder inicie la partida…</span>`
-            }
-          </div>
+          ${isHost ? '<button type="button" id="start-game-btn" class="wb gold big">Comenzar aventura</button>' : '<span class="lb-wait">Esperando a que el líder empiece…</span>'}
         </div>
       </div>
     `;
-
-    const qualitySlot = this.container.querySelector<HTMLElement>('#lobby-quality-slot');
-    if (qualitySlot) {
-      renderQualityControl(qualitySlot, getSavedQuality(), () => {});
-    }
+    this.bindGear();
 
     this.container.querySelector('#copy-code-btn')?.addEventListener('click', async () => {
       try {

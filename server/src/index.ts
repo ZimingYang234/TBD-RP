@@ -26,17 +26,23 @@ import {
   GM_TREASURE_MAX,
   GM_MAX_TRIES,
   GM_TRY_WINDOW_MS,
+  type BuildIndex,
   type SubclassId,
   type ClientToServerEvents,
   type CraftGain,
   type EventOutcomePayload,
   type LogEntry,
   type ServerToClientEvents,
+  COMBO_LIST,
+  STATUS_DEFS,
+  readCombos,
+  isEquipSlot,
 } from '@tbd/shared';
 import { RoomManager } from './roomManager.js';
 import { editorSnapshot } from './worldMap.js';
 import { gainList } from './crafting.js';
 import { loadSchedule } from './gmSchedule.js';
+import { loadCombos, tryCombos } from './combos.js';
 import type { DmEvent } from './aiDm.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -84,11 +90,27 @@ app.get('/editor', editorAuth, (_req, res) => {
   res.sendFile(EDITOR_FILE);
 });
 // Phase 27: the list and the drawings of the decorations (and, Phase 30, the ground) are the same files the game uses
-for (const file of ['decor.js', 'decorDraw.js', 'groundBlend.js', 'palettes.js']) {
+for (const file of ['decor.js', 'decorDraw.js', 'groundBlend.js', 'palettes.js', 'comboRules.js']) {
   app.get(`/editor/${file}`, editorAuth, (_req, res) => {
     res.sendFile(path.resolve(__dirname, '../../shared/dist', file));
   });
 }
+// Phase 49: on your own PC the combos can be tried without saving them on GitHub. Render only takes what is on GitHub
+const CAN_TRY = !process.env.RENDER;
+app.post('/editor/api/combos', editorAuth, (req, res) => {
+  if (!CAN_TRY) {
+    res.status(403).json({ issues: ['Aquí solo se guardan en GitHub.'] });
+    return;
+  }
+  const { combos, issues } = readCombos((req.body as { combos?: unknown })?.combos);
+  if (issues.length > 0) {
+    res.status(400).json({ issues });
+    return;
+  }
+  tryCombos(combos);
+  io.emit('combos', COMBO_LIST);
+  res.json({ ok: true });
+});
 app.get('/editor/api/maps', editorAuth, (_req, res) => {
   // Phase 19: the timed events the server is using now, for the "Eventos programados" tab
   res.json({
@@ -98,6 +120,10 @@ app.get('/editor/api/maps', editorAuth, (_req, res) => {
     scenes: SCENE_ART,
     sceneSize: { w: SCENE_WIDTH, h: SCENE_HEIGHT },
     schedule: loadSchedule(),
+    // Phase 49: the "Combos" tab
+    combos: COMBO_LIST,
+    statusNames: STATUS_DEFS,
+    canTry: CAN_TRY,
     scheduleLimits: { invasionMax: GM_INVASION_MAX, elitePctMax: GM_ELITE_PCT_MAX, treasureMax: GM_TREASURE_MAX },
   });
 });
@@ -131,32 +157,14 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(server, {
   perMessageDeflate: { threshold: 4096, serverNoContextTakeover: true, clientNoContextTakeover: true },
 });
 
+loadCombos();
 const roomManager = new RoomManager(DATA_DIR);
 /** Phase 19: sockets that typed the GM password (until they disconnect) and their wrong tries. */
 const gmSockets = new Set<string>();
 const gmTries = new Map<string, number[]>();
 const enemyTurnTimers = new Map<string, NodeJS.Timeout>();
 
-/** Phase 22: the skill choice ends by itself after 10 s (one timer per fight). */
-const prepTimers = new Set<string>();
-function schedulePrepEnd(roomCode: string): boolean {
-  const prep = roomManager.prepLeft(roomCode);
-  if (!prep) return false;
-  if (!prepTimers.has(prep.combatId)) {
-    prepTimers.add(prep.combatId);
-    setTimeout(() => {
-      prepTimers.delete(prep.combatId);
-      const room = roomManager.endPrep(roomCode, prep.combatId);
-      if (!room) return;
-      io.to(roomCode).emit('room_state', roomManager.toPublicRoom(room));
-      scheduleEnemyTurnIfNeeded(roomCode);
-    }, prep.ms + 300);
-  }
-  return true;
-}
-
 function scheduleEnemyTurnIfNeeded(roomCode: string, chained = false): void {
-  if (schedulePrepEnd(roomCode)) return;
   if (!roomManager.isEnemyTurnActive(roomCode)) return;
   if (enemyTurnTimers.has(roomCode)) return;
 
@@ -355,6 +363,7 @@ async function triggerAndBroadcastEvent(params: {
 }
 
 io.on('connection', (socket) => {
+  socket.emit('combos', COMBO_LIST);
   socket.on('create_room', (payload) => {
     const result = roomManager.createRoom(socket.id, payload.playerName, payload.race);
     if ('error' in result) {
@@ -606,7 +615,6 @@ io.on('connection', (socket) => {
 
     const publicRoom = roomManager.toPublicRoom(result.room);
     io.to(publicRoom.code).emit('combat_started', { room: publicRoom });
-    schedulePrepEnd(publicRoom.code);
   });
 
   socket.on('combat_action', (payload) => {
@@ -702,6 +710,17 @@ io.on('connection', (socket) => {
     io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
   });
 
+  // Phase 52
+  socket.on('use_amulet', (payload) => {
+    if (!payload || typeof payload.itemId !== 'string') return;
+    const result = roomManager.useAmulet(socket.id, payload.itemId);
+    if ('error' in result) {
+      socket.emit('room_error', { message: result.error });
+      return;
+    }
+    io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
+  });
+
   socket.on('skip_combat_turn', () => {
     const result = roomManager.skipCombatTurn(socket.id);
     if ('error' in result) {
@@ -785,7 +804,7 @@ io.on('connection', (socket) => {
 
   socket.on('equip_item', (payload) => {
     if (!payload || typeof payload.itemId !== 'string') return;
-    const result = roomManager.equipItem(socket.id, payload.itemId, payload.confirmCursed === true);
+    const result = roomManager.equipItem(socket.id, payload.itemId, payload.confirmCursed === true, isEquipSlot(payload.slot) ? payload.slot : undefined);
     if ('error' in result) {
       socket.emit('room_error', { message: result.error });
       return;
@@ -795,9 +814,6 @@ io.on('connection', (socket) => {
     io.to(publicRoom.code).emit('room_state', publicRoom);
     if (result.notice) tell(publicRoom.code, result.notice);
   });
-
-  const isSlot = (v: unknown): v is 'weapon' | 'armor' | 'amulet' =>
-    v === 'weapon' || v === 'armor' || v === 'amulet';
 
   const emitItemResult = (result: ReturnType<typeof roomManager.sellItem>) => {
     if ('error' in result) {
@@ -883,12 +899,12 @@ io.on('connection', (socket) => {
   });
 
   socket.on('lift_curse', (payload) => {
-    if (!payload || !isSlot(payload.slot)) return;
+    if (!payload || !isEquipSlot(payload.slot)) return;
     emitItemResult(roomManager.liftCurse(socket.id, payload.slot));
   });
 
   socket.on('unequip_item', (payload) => {
-    if (!payload || !isSlot(payload.slot)) return;
+    if (!payload || !isEquipSlot(payload.slot)) return;
     const result = roomManager.unequipItem(socket.id, payload.slot);
     if ('error' in result) {
       socket.emit('room_error', { message: result.error });
@@ -1014,18 +1030,29 @@ io.on('connection', (socket) => {
     if ('error' in result) socket.emit('room_error', { message: result.error });
     else io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
   });
+  // Phase 48B: every answer of the Combate menu goes to the whole group, so friends see it live
+  const sendMenuResult = (result: ReturnType<RoomManager['setRow']>): void => {
+    if ('error' in result) socket.emit('room_error', { message: result.error });
+    else io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
+  };
+  const isBuild = (n: unknown): n is BuildIndex => n === 0 || n === 1;
+  socket.on('set_build', (payload) => {
+    if (isBuild(payload?.build)) sendMenuResult(roomManager.setBuild(socket.id, payload.build));
+  });
+  socket.on('rename_build', (payload) => {
+    if (isBuild(payload?.build) && typeof payload.name === 'string') sendMenuResult(roomManager.renameBuild(socket.id, payload.build, payload.name));
+  });
+  socket.on('skills_seen', () => sendMenuResult(roomManager.skillsSeen(socket.id)));
+  socket.on('set_row', (payload) => {
+    if (payload?.row !== 'front' && payload?.row !== 'back') return;
+    sendMenuResult(roomManager.setRow(socket.id, payload.row));
+  });
   socket.on('respec_talents', () => {
     sendTalentResult(roomManager.respecTalents(socket.id));
   });
   socket.on('set_loadout', (payload) => {
     if (!payload || !Array.isArray(payload.skills)) return;
-    const result = roomManager.setLoadout(socket.id, payload.skills.filter((x): x is string => typeof x === 'string'));
-    if ('error' in result) {
-      socket.emit('room_error', { message: result.error });
-      return;
-    }
-    io.to(result.room.code).emit('room_state', roomManager.toPublicRoom(result.room));
-    scheduleEnemyTurnIfNeeded(result.room.code);
+    sendMenuResult(roomManager.setLoadout(socket.id, payload.skills.filter((x): x is string => typeof x === 'string')));
   });
 
   // Phase 45: the cutscene is over for this player
@@ -1376,7 +1403,10 @@ const patrolInterval = setInterval(() => {
 }, PATROL_TICK_MS);
 
 const npcInterval = setInterval(() => {
-  for (const { code, regionId, npcs } of roomManager.tickNpcs()) io.to(code).emit('npcs_moved', { regionId, npcs });
+  for (const { code, regionId, npcs, changed } of roomManager.tickNpcs()) {
+    if (changed) io.to(code).emit('room_state', roomManager.toPublicRoom(changed));
+    else io.to(code).emit('npcs_moved', { regionId, npcs });
+  }
 }, NPC_STEP_MS);
 
 const blueCreatureInterval = setInterval(() => {

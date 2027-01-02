@@ -8,14 +8,19 @@ import {
   STATUS_DEFS,
   TREE_SKILLS_BY_ID,
   characterArt,
+  enemyEmoji,
+  foeArts,
   itemArt,
+  markArt,
   skillArt,
   statusArt,
   type ArtRef,
   type ArtType,
+  type FightMark,
   type PublicPlayerState,
   type StatusKind,
   type TreeSkill,
+  activeAmulet,
 } from '@tbd/shared';
 import { ICON_ECLIPSE_KEY, ICON_POTION } from './icons';
 import { escapeHtml, slotIcon } from './itemText';
@@ -38,6 +43,11 @@ export function hasArt(ref: ArtRef): boolean {
   return !broken.has(key) && (!existing || existing.has(key));
 }
 
+/** This picture did not load: it is not asked for again. */
+export function markBroken(ref: ArtRef): void {
+  broken.add(keyOf(ref));
+}
+
 /**
  * The picture, or `fallback` (trusted HTML: an emoji or an icon) while there is none.
  * By default it is as big as the text around it; `cls` changes that.
@@ -45,6 +55,11 @@ export function hasArt(ref: ArtRef): boolean {
 export function artHtml(ref: ArtRef, fallback: string, cls = ''): string {
   if (!hasArt(ref)) return fallback;
   return `<img class="art-img${cls ? ` ${cls}` : ''}" src="${artUrl(ref.type, ref.id)}" alt="" decoding="sync" draggable="false" data-art="${escapeHtml(keyOf(ref))}" data-art-fallback="${escapeHtml(fallback)}" />`;
+}
+
+/** Icon of Maná, a row or the job of an enemy, as big as the text next to it. */
+export function markHtml(mark: FightMark, fallback: string): string {
+  return artHtml(markArt(mark), fallback, 'art-mark');
 }
 
 // Same as an onerror on each picture (error events do not bubble, so this listens while capturing)
@@ -75,6 +90,11 @@ export function characterHtml(p: Pick<PublicPlayerState, 'playerClass' | 'race'>
   return artHtml(characterArt(p.playerClass, p.race), fallback, cls);
 }
 
+/** Phase 53: an enemy's portrait, or the picture it has on the map, or its emoji. */
+export function enemyHtml(name: string, cls = ''): string {
+  return foeArts(name, 'fight').reduceRight((fallback, ref) => artHtml(ref, fallback, cls), enemyEmoji(name));
+}
+
 export function statusHtml(kind: StatusKind): string {
   return artHtml(statusArt(kind), STATUS_DEFS[kind].emoji);
 }
@@ -83,10 +103,15 @@ export function skillHtml(s: TreeSkill, cls = ''): string {
   return artHtml(skillArt(s.id), s.emoji, cls);
 }
 
+const TROPHY_EMOJI: Record<string, string> = { gruk_corona: '👑', gruk_garrote: '🏏', gruk_cuerno: '📯', dragon_escama: '🐉', dragon_garra: '🦖', dragon_corazon: '❤️‍🔥' };
+
 function itemFallback(itemId: string): string {
   const mat = materialOfItem(itemId);
   if (mat) return mat.emoji;
   const def = ITEMS_BY_ID[itemId];
+  const active = activeAmulet(itemId);
+  if (active) return active.icon;
+  if (def?.kind === 'trophy') return TROPHY_EMOJI[itemId] ?? '🏆';
   if (def?.kind === 'weapon' || def?.kind === 'armor' || def?.kind === 'amulet') return slotIcon(def.kind);
   if (itemId === 'potion' || itemId === 'elixir' || itemId === 'pocion_sanadora') return ICON_POTION;
   if (itemId === 'bomb' || itemId.startsWith('bomba_')) return '💣';

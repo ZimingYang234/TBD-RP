@@ -59,7 +59,7 @@
   #modeBanner { display: none; padding: 6px 10px; background: #1e3a5f; border: 1px solid #7dd3fc; border-radius: 8px; margin-bottom: 8px; font-size: 0.85rem; }
   /* Phase 18: tabs and content forms */
   .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
-  .tabs button[data-tab=decor], .tabs button[data-tab=schedule], .tabs button[data-tab=art] { flex-basis: 100%; }
+  .tabs button[data-tab=decor], .tabs button[data-tab=schedule], .tabs button[data-tab=combos], .tabs button[data-tab=art] { flex-basis: 100%; }
   .tabs button { flex: 1 1 0; min-width: 0; padding: 6px 2px; font-size: 0.74rem; overflow: hidden; text-overflow: ellipsis; }
   .cell .mark.tr { top: 1px; right: 1px; }
   .cell .mark.bl { bottom: 1px; left: 1px; }
@@ -109,7 +109,7 @@
   .art-redo canvas { width: 96px; height: 96px; border-radius: 6px; }
   .art-err { color: #fca5a5; font-size: 0.78rem; }
   #artSheetView { max-width: 100%; width: 320px; border-radius: 6px; display: none; }
-  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } #schedulePane, #artPane { grid-column: 1 !important; } }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } #schedulePane, #combosPane, #artPane { grid-column: 1 !important; } }
   .branch-pick { font-size: 0.85rem; color: #9fb3c8; display: inline-flex; gap: 6px; align-items: center; }
   .branch-pick.update select { border-color: #f6ad55; color: #fbd38d; }
 </style>
@@ -128,12 +128,18 @@
 <main>
   <div>
     <div class="tabs" id="tabs">
-      <button data-tab="tiles">Casillas</button><button data-tab="content">Contenido</button><button data-tab="enemies">Enemigos</button><button data-tab="decor">🌳 Decoración</button><button data-tab="schedule" title="Eventos programados">Eventos programados</button><button data-tab="art">🎨 Arte</button>
+      <button data-tab="tiles">Casillas</button><button data-tab="content">Contenido</button><button data-tab="enemies">Enemigos</button><button data-tab="decor">🌳 Decoración</button><button data-tab="schedule" title="Eventos programados">Eventos programados</button><button data-tab="combos">💥 Combos</button><button data-tab="art">🎨 Arte</button>
     </div>
     <div id="tabSchedule" style="display:none">
       <div class="panel">
         <h2>Eventos programados</h2>
         <p class="hint" style="overflow-wrap:anywhere">Doble oro, Doble EXP, Invasión o Búsqueda del tesoro que se activan solos en todas las salas. Horas de Madrid. Se guarda en <code>server/maps/schedule.json</code>.</p>
+      </div>
+    </div>
+    <div id="tabCombos" style="display:none">
+      <div class="panel">
+        <h2>Combos</h2>
+        <p class="hint" style="overflow-wrap:anywhere">Un combo salta cuando un enemigo (o un jugador) tiene un estado de cada lado, los ponga quien los ponga. Si dos combos pueden saltar a la vez, va primero el de más arriba. Se guarda en <code>server/maps/combos.json</code>.</p>
       </div>
     </div>
     <div id="tabArt" style="display:none">
@@ -182,6 +188,28 @@
       </div>
       <p class="hint">Arrastra para pintar. Los bloques de 2x2 y 4x4 se alinean a la cuadrícula. Portales y punto de salida: siempre 1 casilla. Pintar encima de un portal lo borra.</p>
     </div>
+    </div>
+  </div>
+  <div id="combosPane" style="display:none; grid-column: 2 / 4">
+    <div class="panel">
+      <h2>Combos de estados</h2>
+      <div id="comboList"></div>
+      <div class="row"><button id="comboAdd">＋ Crear combo</button></div>
+    </div>
+    <div class="panel">
+      <h2>Comprobación</h2>
+      <ul class="issues" id="comboIssues"></ul>
+    </div>
+    <div class="panel">
+      <h2>Guardar en el juego</h2>
+      <div class="row">
+        <button class="primary" id="comboTry" style="display:none">▶ Probar en este PC</button>
+        <button class="primary" id="comboSave">💾 Guardar en GitHub</button>
+        <button id="comboDownload" title="Copia de seguridad en tu ordenador">⬇ JSON</button>
+      </div>
+      <div id="comboStatus" class="hint"></div>
+      <p class="hint" id="comboTryHint" style="display:none">"Probar en este PC" los pone al momento en el juego de este ordenador, sin tocar GitHub.</p>
+      <p class="hint">"Guardar en GitHub" usa el mismo token que los mapas (pestaña Casillas, abajo a la derecha).</p>
     </div>
   </div>
   <div id="schedulePane" style="display:none; grid-column: 2 / 4">
@@ -490,14 +518,18 @@
     // Phase 19: the schedule tab replaces the map and the side panels
     $('tabSchedule').style.display = tab === 'schedule' ? '' : 'none';
     $('schedulePane').style.display = tab === 'schedule' ? '' : 'none';
+    // Phase 49: and the combos
+    $('tabCombos').style.display = tab === 'combos' ? '' : 'none';
+    $('combosPane').style.display = tab === 'combos' ? '' : 'none';
     // Phase 25B: so does the art tab
     $('tabArt').style.display = tab === 'art' ? '' : 'none';
     $('artPane').style.display = tab === 'art' ? '' : 'none';
-    const noMap = tab === 'schedule' || tab === 'art';
+    const noMap = tab === 'schedule' || tab === 'combos' || tab === 'art';
     $('colMap').style.display = noMap ? 'none' : '';
     $('colSide').style.display = noMap ? 'none' : '';
     if (tab === 'art') artInit();
     if (tab === 'schedule') renderSchedule();
+    if (tab === 'combos') renderCombos();
     const hints = {
       event: 'Toca una casilla ❗ para darle un evento fijo. Sin evento, sale uno al azar como siempre.',
       secret: 'Toca una casilla libre para poner un lugar secreto 🔸, o toca uno para editarlo.',
@@ -1557,11 +1589,14 @@
       checkEvent(ev, `Evento ${k}`, errors);
     }
     for (const k of c.chests) if (at(k.x, k.y) !== 'H') warns.push(`La rareza del cofre en ${k.x},${k.y} ya no está en una casilla 📦: no se guardará.`);
-    for (const sct of c.secrets) if (!free(sct.x, sct.y)) errors.push(`El lugar secreto ${sct.id} (${sct.x},${sct.y}) está en muro, agua, lava o portal.`);
+    // Phase 51: a square that a switch opens can hold a secret or a trigger
+    const opened = new Set(c.triggers.flatMap((t) => t.actions.filter((a) => a.type === 'switch' && !'#~X'.includes(a.to)).flatMap((a) => a.squares.map(([sx, sy]) => `${sx},${sy}`))));
+    const someday = (x, y) => free(x, y) || opened.has(`${x},${y}`);
+    for (const sct of c.secrets) if (!someday(sct.x, sct.y)) errors.push(`El lugar secreto ${sct.id} (${sct.x},${sct.y}) está en muro, agua, lava o portal.`);
     for (const n of c.nodes) { const bad = nodeProblem(d, n.kind, n.x, n.y); if (bad) errors.push(`${data.nodeKinds[n.kind].name} en ${n.x},${n.y}: ${bad}`); }
     for (const k of c.collectibles) if (!free(k.x, k.y)) errors.push(`Hay un coleccionable en ${k.x},${k.y}: muro, agua, lava o portal.`);
     for (const t of c.triggers) {
-      if (!free(t.x, t.y)) errors.push(`El disparador ${t.id} (${t.x},${t.y}) está en muro, agua, lava o portal.`);
+      if (!someday(t.x, t.y)) errors.push(`El disparador ${t.id} (${t.x},${t.y}) está en muro, agua, lava o portal.`);
       if (t.lights && !DECOR.braziersBy(c.decor, t.x, t.y).length) warns.push(`El disparador ${t.id} enciende braseros, pero no hay ninguno apagado al lado.`);
       if (!t.once && t.actions.some((a) => (a.type === 'gold' && a.amount > 0) || a.type === 'item' || (a.type === 'hp' && a.pct > 0))) {
         warns.push(`El disparador ${t.id} da premios y no es «una vez»: se puede repetir pisándolo.`);
@@ -2424,6 +2459,121 @@
     renderSchedIssues();
   });
 
+  // ---------- Phase 49: Combos (server/maps/combos.json). Limits and words: shared/src/comboRules.ts ----------
+  let combos = null;         // working copy
+  let comboDirty = false;
+  let comboRules = null;
+  const comboNames = () => data.statusNames;
+  function comboTexts(c) {
+    if (comboRules.comboIssues(c).length) return '';
+    return `${c.emoji} ${c.name}: ${comboRules.comboParts(c, comboNames())}. ${comboRules.comboText(c, comboNames())} Pista: ${comboRules.comboHint(c, comboNames())}`;
+  }
+  const comboJson = () => JSON.stringify({ combos }, null, 2) + '\n';
+  function renderComboIssues() {
+    const { issues } = comboRules.readCombos(combos);
+    $('comboIssues').innerHTML = issues.length
+      ? issues.map((m) => `<li class="err">${esc(m)}</li>`).join('')
+      : `<li class="ok">✅ Todo correcto${comboDirty ? ' (cambios sin guardar)' : ''}.</li>`;
+    $('comboSave').disabled = $('comboTry').disabled = issues.length > 0;
+    $('comboList').querySelectorAll('[data-i]').forEach((card) => { card.querySelector('.combo-preview').textContent = comboTexts(combos[Number(card.dataset.i)]); });
+  }
+  async function renderCombos() {
+    if (!data) return;
+    comboRules = comboRules || await import('/editor/comboRules.js');
+    combos = combos || clone(data.combos || []);
+    const L = comboRules.COMBO_LIMITS;
+    const K = comboRules.COMBO_STATUSES;
+    const label = (k) => `${comboNames()[k].emoji} ${comboNames()[k].name}`;
+    $('comboTry').style.display = $('comboTryHint').style.display = data.canTry ? '' : 'none';
+    $('comboAdd').disabled = combos.length >= L.max;
+    const side = (c, n) => `<div class="row"><label>Estado ${n + 1}</label>${K.map((k) => `<label style="min-width:0"><input type="checkbox" data-part="${n}" value="${k}" ${c.parts[n].includes(k) ? 'checked' : ''} />${label(k)}</label>`).join(' ')}</div>`;
+    $('comboList').innerHTML = combos.length ? combos.map((c, i) => `<div class="panel" data-i="${i}" style="background:#121925; border-left:4px solid ${esc(c.color)}">
+        <div class="row"><label>Nombre</label><input type="text" data-f="name" maxlength="${L.name}" value="${esc(c.name)}" />
+          <label style="min-width:0">Emoji</label><input type="text" data-f="emoji" maxlength="${L.emoji}" value="${esc(c.emoji)}" style="width:4em" />
+          <label style="min-width:0">Color</label><input type="color" data-f="color" value="${esc(c.color)}" />
+          <button data-up="${i}" title="Subir" ${i === 0 ? 'disabled' : ''}>▲</button><button data-down="${i}" title="Bajar" ${i === combos.length - 1 ? 'disabled' : ''}>▼</button>
+          <button class="danger" data-del="${i}" title="Borrar este combo">🗑</button></div>
+        ${side(c, 0)}${side(c, 1)}
+        <p class="hint">Si marcas varios en un lado, vale cualquiera de ellos.</p>
+        <div class="row"><label>Al saltar</label><label style="min-width:0"><input type="checkbox" data-f="removes" ${c.removes ? 'checked' : ''} />Quita esos estados</label></div>
+        <div class="row"><label>Daño</label><input type="number" data-f="hp" min="0" max="${L.hp}" value="${c.hp}" /><span class="hint">% de su vida</span>
+          <label style="min-width:0">A jefes</label><input type="number" data-f="hpBoss" min="0" max="${L.hpBoss}" value="${c.hpBoss}" /><span class="hint">%</span></div>
+        <div class="row"><label>Daño que quedaba</label><span class="hint">x</span><input type="number" data-f="burst" min="0" max="${L.burst}" step="0.25" value="${c.burst}" /><span class="hint">Hace de golpe lo que les faltaba a Quemadura y Veneno. 0 = nada.</span></div>
+        <div class="row"><label>Deja</label>${c.adds.map((a, n) => `<select data-add="${n}">${K.map((k) => `<option value="${k}" ${k === a.kind ? 'selected' : ''}>${label(k)}</option>`).join('')}</select><input type="number" data-turns="${n}" min="1" max="${L.turns}" value="${a.turns}" /><span class="hint">turnos</span><button data-less="${n}" title="Quitar este estado">✕</button>`).join('')}
+          ${c.adds.length < L.adds ? '<button data-more>＋ Estado</button>' : ''}</div>
+        <div class="row"><label>Pista</label><input type="text" data-f="hint" maxlength="${L.hint}" value="${esc(c.hint)}" placeholder="Lo que dice el Grimorio antes de descubrirlo (opcional)" style="flex:1" /></div>
+        <p class="hint combo-preview" style="color:#cfe6ff"></p>
+      </div>`).join('') : '<p class="hint">Todavía no hay combos.</p>';
+    $('comboList').querySelectorAll('[data-i]').forEach((card) => {
+      const i = Number(card.dataset.i);
+      const c = combos[i];
+      const changed = (again) => { comboDirty = true; if (again) renderCombos(); else renderComboIssues(); };
+      card.querySelectorAll('[data-f]').forEach((inp) => inp.addEventListener('input', () => {
+        const f = inp.dataset.f;
+        c[f] = inp.type === 'checkbox' ? inp.checked : inp.type === 'number' ? (inp.value === '' ? 0 : Number(inp.value)) : inp.value;
+        if (f === 'color') card.style.borderLeftColor = c.color;
+        changed(false);
+      }));
+      card.querySelectorAll('[data-part]').forEach((inp) => inp.addEventListener('change', () => {
+        const n = Number(inp.dataset.part);
+        c.parts[n] = inp.checked ? [...c.parts[n], inp.value] : c.parts[n].filter((k) => k !== inp.value);
+        changed(false);
+      }));
+      card.querySelectorAll('[data-add]').forEach((inp) => inp.addEventListener('change', () => { c.adds[Number(inp.dataset.add)].kind = inp.value; changed(false); }));
+      card.querySelectorAll('[data-turns]').forEach((inp) => inp.addEventListener('input', () => { c.adds[Number(inp.dataset.turns)].turns = Number(inp.value); changed(false); }));
+      card.querySelectorAll('[data-less]').forEach((b) => b.addEventListener('click', () => { c.adds.splice(Number(b.dataset.less), 1); changed(true); }));
+      card.querySelector('[data-more]')?.addEventListener('click', () => { c.adds.push({ kind: K.find((k) => !c.adds.some((a) => a.kind === k)), turns: 1 }); changed(true); });
+      const move = (to) => { combos.splice(to, 0, combos.splice(i, 1)[0]); changed(true); };
+      card.querySelector('[data-up]').addEventListener('click', () => move(i - 1));
+      card.querySelector('[data-down]').addEventListener('click', () => move(i + 1));
+      card.querySelector('[data-del]').addEventListener('click', () => {
+        if (!confirm(`¿Borrar el combo ${c.name || i + 1}?`)) return;
+        combos.splice(i, 1);
+        changed(true);
+      });
+    });
+    renderComboIssues();
+  }
+  $('comboAdd').addEventListener('click', () => {
+    if (!combos) return;
+    let n = combos.length + 1;
+    while (combos.some((c) => c.id === `c${n}`)) n++;
+    combos.push({ id: `c${n}`, name: '', emoji: '💥', color: '#ffd76a', parts: [[], []], removes: true, hp: 0, hpBoss: 0, burst: 0, adds: [], hint: '' });
+    comboDirty = true;
+    renderCombos();
+  });
+  $('comboDownload').addEventListener('click', () => {
+    if (!combos) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([comboJson()], { type: 'application/json' }));
+    a.download = 'combos.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  async function comboSend(btn, send) {
+    const st = $('comboStatus');
+    btn.disabled = true;
+    st.textContent = 'Guardando…'; st.style.color = '#cbd5e1';
+    try {
+      const sent = comboJson();
+      st.textContent = await send(sent); st.style.color = '#86efac';
+      if (comboJson() === sent) comboDirty = false;
+    } catch (err) {
+      st.textContent = '⛔ ' + err.message; st.style.color = '#fca5a5';
+    }
+    renderComboIssues();
+  }
+  $('comboTry').addEventListener('click', () => comboSend($('comboTry'), async (body) => {
+    const res = await fetch('/editor/api/combos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    if (!res.ok) throw new Error(((await res.json().catch(() => ({}))).issues || ['No se ha podido guardar.']).join(' '));
+    return '✅ Listo: ya están en el juego de este PC.';
+  }));
+  $('comboSave').addEventListener('click', () => comboSend($('comboSave'), async (body) => {
+    const existing = await gh('GET', 'combos');
+    await gh('PUT', 'combos', { message: 'Editor: update combos', content: b64(body), branch: branch(), ...(existing ? { sha: existing.sha } : {}) });
+    return '✅ Guardado.' + whereMsg();
+  }));
+
   // ---------- Phase 25B: Arte (sprite sheets -> client/public/art/<folder>/<id>.png) ----------
   const ART = 64;             // size of each picture
   const ART_PAD = 2;
@@ -2980,7 +3130,7 @@
     }
     selPortal = -1; sel = null; moving = false; areaPick = null; zonePick = null; selDecor = null; fillRegionSelect(); render();
   });
-  window.addEventListener('beforeunload', (e) => { if (dirty.size || schedDirty || artUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => { if (dirty.size || schedDirty || comboDirty || artUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
 
   Promise.all([
     fetch('/editor/api/maps', { credentials: 'same-origin' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),

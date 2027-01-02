@@ -1,3 +1,4 @@
+import type { ComboDef } from './comboRules.js';
 import type { ArtRef } from './art.js';
 import type { CraftGain, ElementId, GemId, ItemMods, MapNodeDef, MaterialId, Materials } from './crafting.js';
 import type { PublicSide } from './sidequests.js';
@@ -78,11 +79,15 @@ export type MythicId = 'uriel' | 'raphael';
 export type SlotSymbol = 'moneda' | 'espada' | 'pocion' | 'gema' | 'estrella';
 export type SlotPrize = 'none' | 'pair' | 'moneda3' | 'espada3' | 'pocion3' | 'gema3' | 'jackpot';
 
-export type ItemKind = 'consumable' | 'weapon' | 'armor' | 'amulet' | 'upgrade';
+/** Phase 52: a trophy is a piece of a boss set: it is not worn and it is never in the bag. */
+export type ItemKind = 'consumable' | 'weapon' | 'armor' | 'amulet' | 'upgrade' | 'trophy';
 
-export type EquipSlot = 'weapon' | 'armor' | 'amulet';
+/** Phase 52: 3 amulets (see equip.ts). */
+export type EquipSlot = 'weapon' | 'armor' | 'amulet' | 'amulet2' | 'amulet3';
 
 export type ItemSetId = 'igneo' | 'glacial' | 'hermandad';
+/** Phase 52: the sets of trophies. */
+export type BossSetId = 'gruk' | 'dragon';
 
 /** One item dropped for one player after a win. */
 export interface LootDrop {
@@ -430,6 +435,23 @@ export interface SkillNodeDef {
   requires?: SkillNodeId;
   description: string;
   combatAction?: 'skill_safe' | 'skill_shield' | 'skill_pierce';
+  facts?: SkillFacts;
+}
+
+export type BuildIndex = 0 | 1;
+/** Phase 48B: what a build keeps. */
+export interface CombatBuild {
+  loadout: string[];
+  loadoutKnown?: string[];
+  row?: CombatRow;
+}
+
+/** Phase 48B: what a skill does, for the filters of the Combate menu. */
+export type SkillKind = 'damage' | 'heal' | 'shield' | 'status';
+/** Phase 48B: the same facts a tree skill has in its data, for the skills that are not from a tree. */
+export interface SkillFacts {
+  target: 'enemy' | 'enemies' | 'self' | 'weakest' | 'party';
+  kinds: SkillKind[];
 }
 
 export interface PlayerState {
@@ -462,6 +484,13 @@ export interface PlayerState {
   equippedWeaponId: string | null;
   equippedArmorId: string | null;
   equippedAmuletId: string | null;
+  /** Phase 52: amulets of level 10 and 20 (missing = empty). */
+  equippedAmulet2Id?: string | null;
+  equippedAmulet3Id?: string | null;
+  /** Phase 52: pieces of the boss sets made so far. All of them count at once. */
+  trophies?: string[];
+  /** Phase 52: max HP added by 2 trophies of Gruk. */
+  trophyHpBonus?: number;
   /** Forge level (+1..+5) per item id. */
   itemUpgrades?: Record<string, number>;
   /** Phase 38: element, gems and traits per item id. */
@@ -503,10 +532,20 @@ export interface PlayerState {
   talents?: Record<string, number>;
   /** Phase 22: skills learned from scrolls. */
   scrolls?: string[];
-  /** Phase 22: last loadout (combat actions, max 4). */
+  /** Phase 22: skills equipped (combat actions, max 4). */
   loadout?: string[];
   /** Phase 45: skills learned when the loadout was chosen. Only newer ones fill an empty slot by themselves. */
   loadoutKnown?: string[];
+  /** Phase 48: row chosen in the Combate menu (none = the one of the race and class). */
+  row?: CombatRow;
+  /** Phase 48B: which of the 2 builds is in use. Its skills and row are `loadout`, `loadoutKnown` and `row`. */
+  build?: BuildIndex;
+  /** Phase 48B: the build that is not in use (none = still a copy of the one in use). */
+  otherBuild?: CombatBuild;
+  /** Phase 48B: names of the 2 builds ('' = its number). */
+  buildNames?: [string, string];
+  /** Phase 48B: skills seen in the Combate menu. The others are new. */
+  skillsSeen?: string[];
   /** Phase 40: title chosen (none = the newest one). */
   title?: string;
   /** Phase 11: collection reward steps already paid (0-4). */
@@ -542,7 +581,11 @@ export type StatusKind =
   | 'regen'
   | 'chilled'
   | 'cursed'
-  | 'sentenced';
+  | 'sentenced'
+  | 'exposed';
+/** Phase 49: two statuses that react (see combos.ts). */
+/** Id of a combo made in the editor. */
+export type ComboId = string;
 
 export interface StatusDef {
   id: StatusKind;
@@ -566,8 +609,10 @@ export interface StatusEvent {
   /** Player or enemy id. */
   targetId: string;
   kind: StatusKind;
-  type: 'damage' | 'heal' | 'absorb' | 'lost-turn';
+  type: 'damage' | 'heal' | 'absorb' | 'lost-turn' | 'combo';
   amount: number;
+  /** Phase 49: which one, when `type` is combo. `amount` is the life it took. */
+  combo?: ComboId;
 }
 
 /** Phase 4: effect of an enemy's every-3rd heavy attack. */
@@ -624,6 +669,11 @@ export interface CombatStatus {
   fresh?: boolean;
 }
 
+/** Phase 48: where a fighter stands. */
+export type CombatRow = 'front' | 'back';
+/** Phase 48: what an enemy does in a fight, besides attacking (ENEMY_ACTS). */
+export type EnemyAct = 'healer' | 'guard' | 'archer' | 'bruiser';
+
 export interface CombatEnemy {
   id: string;
   name: string;
@@ -669,6 +719,12 @@ export interface CombatEnemy {
   intent?: EnemyIntent | null;
   /** Phase 8: Formación role (3-enemy fights without an elite). */
   formation?: FormationRole;
+  /** Phase 48: its job in the fight. It also says its row. */
+  act?: EnemyAct;
+  /** Phase 48: round of the next heal of a Sanador. */
+  healRound?: number;
+  /** Phase 48: card line of that heal. Recomputed each update. */
+  healText?: string | null;
   /** Phase 13: move this enemy telegraphs one round ahead (Valderroble goblins). */
   tellMove?: EnemyTellKind;
   /** Phase 13: telegraphed move in progress. */
@@ -677,6 +733,14 @@ export interface CombatEnemy {
   nextTellRound?: number;
   /** Phase 13: card line for the telegraph ("Va a robar una poción: golpéalo esta ronda"). Recomputed each update. */
   tellText?: string | null;
+  /** Phase 50: big move of a boss in its last phase. It has its own warning, so it does not wait for the others. */
+  bigMove?: BossBigMove;
+  /** Phase 50: the big move announced now. */
+  bigTell?: EnemyTell | null;
+  /** Phase 50: first round in which the next big move can be announced. */
+  nextBigRound?: number;
+  /** Phase 50: card line of the big move. Recomputed each update. */
+  bigText?: string | null;
   /** Phase 13: summoned by a boss (no monster keys). */
   summoned?: boolean;
   /** Phase 13: area captain (area id) that gives a key piece. */
@@ -702,7 +766,12 @@ export type CombatGoal =
 export type EnemyTellKind =
   | 'steal' | 'howl' | 'aim' | 'cover' | 'bomb' | 'horn' | 'chant' | 'charge' | 'web' | 'lob' | 'bite' | 'shadow'
   // Phase 36: Solceniza
-  | 'swell' | 'magma' | 'blessing' | 'burrow' | 'smoke' | 'strike' | 'venom' | 'oath' | 'kindle' | 'gust';
+  | 'swell' | 'magma' | 'blessing' | 'burrow' | 'smoke' | 'strike' | 'venom' | 'oath' | 'kindle' | 'gust'
+  // Phase 50: the big moves of the bosses
+  | BossBigMove;
+
+/** Phase 50: Garrotazo (Gruk) and Aliento del Fin (Dragón de Ceniza). */
+export type BossBigMove = 'smash' | 'doom';
 
 export interface EnemyTell {
   kind: EnemyTellKind;
@@ -732,6 +801,8 @@ export interface EnemyIntent {
   area: boolean;
   /** Estimated damage to the target (after its Defense). */
   dmg: number;
+  /** Phase 50: the big move comes in its next turn. */
+  big?: BossBigMove;
   /** Short effect text (Veneno, Quemadura, Escudo...). */
   effect?: string;
   /** Boss: next mechanic. */
@@ -807,6 +878,8 @@ export interface DiceRollBreakdown {
   partner2Id?: string;
   partner2Name?: string;
   luckOutcome?: 'jackpot' | 'backfire';
+  /** Phase 50: big move of a boss, to show who it reaches. */
+  big?: BossBigMove;
   headline?: string;
   d20?: number;
   targetAc?: number;
@@ -851,6 +924,8 @@ export interface CombatState {
   /** Phase 38: statuses that last 1 turn less on each player (armor elements). Set when the fight starts. */
   resists?: Record<string, StatusKind[]>;
   id: string;
+  /** Phase 54: server time at the start. The background keeps the day or night of that moment. */
+  startedAt?: number;
   mode: 'pve' | 'pvp';
   isBoss?: boolean;
   isBlueCreature?: boolean;
@@ -862,6 +937,10 @@ export interface CombatState {
   potionsLeftByPlayer: Record<string, number>;
   /** Turns left before each skill is ready again, per player. Key: special | skill_safe | skill_pierce | skill_shield. */
   cooldownsByPlayer: Record<string, Record<string, number>>;
+  /** Phase 47: Maná of each player (level 5+). Who is missing here still has what the fight started with. */
+  manaByPlayer?: Record<string, number>;
+  /** Phase 48: row of each player in this fight (PvE). */
+  rows?: Record<string, CombatRow>;
   /** Suerte wins in a row, per player. Ends with the fight. */
   luckStreakByPlayer: Record<string, number>;
   /** Boss: players still to be attacked this round. */
@@ -898,10 +977,10 @@ export interface CombatState {
   log: string[];
   /** Phase 7: previews and advice for the acting player (only in public state). */
   guide?: CombatGuide | null;
-  /** Phase 22: choosing skills before the first turn. leftMs is only in public state. */
-  prep?: { expiresAt: number; readyIds: string[]; leftMs?: number } | null;
   /** Phase 22: skills each player brought to this fight (combat actions). */
   loadouts?: Record<string, string[]>;
+  /** Phase 49: last action of each player, for the skill chains. */
+  lastActions?: Record<string, string>;
   /** Phase 9: short race/subclass lines for the plain feedback of the current action. */
   raceFeed?: string[];
   /** Damage reduction of each player right now (only in public state). */
@@ -1115,6 +1194,8 @@ export interface PublicRoomState {
   secretSpotsFound?: string[];
   /** Phase 35: floors whose stairs down are open, and shortcut stones found (map ids). */
   openStairs?: string[];
+  /** Phase 51: floors whose captain or switches are done. */
+  floorsBeaten?: string[];
   shortcuts?: string[];
   /** Phase 35: switches of the current floor that open its stairs. */
   floorSwitches?: { pressed: number; total: number };
@@ -1288,6 +1369,8 @@ export interface ServerToClientEvents {
   heat_changed: (players: HeatNews[]) => void;
   portal_hint: (payload: { x: number; y: number; message: string }) => void;
   open_slot: () => void;
+  /** Phase 49: the combos made in the editor, on connect and when they change. */
+  combos: (list: ComboDef[]) => void;
   open_risk_pass: (payload: RiskPassPrompt) => void;
   slot_result: (payload: SlotSpinPayload) => void;
   slot_item_result: (payload: { summary: string; room: PublicRoomState }) => void;
@@ -1345,6 +1428,8 @@ export interface ClientToServerEvents {
   }) => void;
   duo_request: (payload: { allyId: string; targetId?: string; trio?: boolean; allyIds?: string[] }) => void;
   combat_support: (payload: { kind: 'animar' | 'cubrir' }) => void;
+  /** Phase 52: the button of an amulet, once per fight. */
+  use_amulet: (payload: { itemId: string }) => void;
   duo_respond: (payload: { accept: boolean }) => void;
   /** quality for everyone; perfects (0-3) for an Elfo target (Phase 15). */
   combat_dodge: (payload: { quality?: 'perfect' | 'medium' | 'bad'; perfects?: number }) => void;
@@ -1352,7 +1437,7 @@ export interface ClientToServerEvents {
   play_tavern_dice: (payload: { bet: number }) => void;
   buy_item: (payload: { itemId: string }) => void;
   use_item: (payload: { itemId: string }) => void;
-  equip_item: (payload: { itemId: string; confirmCursed?: boolean }) => void;
+  equip_item: (payload: { itemId: string; confirmCursed?: boolean; slot?: EquipSlot }) => void;
   unequip_item: (payload: { slot: EquipSlot }) => void;
   /** Phase 37: Bruno's workshop. */
   craft_item: (payload: { mats: Materials }) => void;
@@ -1370,12 +1455,18 @@ export interface ClientToServerEvents {
   give_item: (payload: { itemId: string; targetPlayerId: string; qty?: number }) => void;
   give_gold: (payload: { targetPlayerId: string; amount: number }) => void;
   unlock_skill: (payload: { skillId: SkillNodeId }) => void;
-  /** Phase 22: one more rank of a talent, respec, and the skills for this fight. */
+  /** Phase 22: one more rank of a talent, respec, and the skills for the fights. */
   learn_talent: (payload: { skillId: string }) => void;
   /** Phase 40: the title shown under the name. */
   set_title: (payload: { title: string }) => void;
   respec_talents: () => void;
   set_loadout: (payload: { skills: string[] }) => void;
+  /** Phase 48 */
+  set_row: (payload: { row: CombatRow }) => void;
+  /** Phase 48B: use the other build, name a build, and the Combate menu was opened (no skill is new any more). */
+  set_build: (payload: { build: BuildIndex }) => void;
+  rename_build: (payload: { build: BuildIndex; name: string }) => void;
+  skills_seen: () => void;
   /** Phase 45: my player saw the whole cutscene. */
   scene_done: () => void;
   choose_subclass: (payload: { subclassId: SubclassId }) => void;

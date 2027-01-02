@@ -1,13 +1,16 @@
 import { CRAFT, ENCHANT, RECIPES, craftedId } from './crafting.js';
 import { SCROLL_ITEMS } from './skills.js';
 import type {
+  BossBigMove,
   BossMechanic,
+  SkillFacts,
   CombatEnemy,
   EliteTrait,
   EnemySpecial,
   ItemDef,
   ItemRarity,
   ItemSetId,
+  BossSetId,
   MythicId,
   PlayerClass,
   Race,
@@ -18,6 +21,7 @@ import type {
   WeaknessKind,
   FormationRole,
   EnemyTellKind,
+  EnemyAct,
   TrapKind,
   GmEventKind,
   CombatStatus,
@@ -54,6 +58,8 @@ export const PATROL_ALERT_MS = 350;
 export const PATROL_BLIND_MS = 2000;
 /** They come back this long after the fight. */
 export const PATROL_RESPAWN_MS = 3 * 60_000;
+/** Phase 51: the enemies of a request come back sooner after a lost fight. */
+export const QUEST_RESPAWN_MS = 15_000;
 /** Nobody is chased for this long after a fight, an event or a new map... */
 export const PATROL_CALM_MS = 6000;
 /** ...nor after standing still this long (reading a menu). */
@@ -238,7 +244,7 @@ export const RARITY_COLORS: Record<ItemRarity, string> = {
 export const MAX_INVENTORY_SLOTS = 12;
 
 /** Phase 40: Poder of a weapon by rarity. */
-export const POWER_BY_RARITY: Record<ItemRarity, number> = { comun: 6, raro: 7, epico: 9, maldita: 9, legendario: 11, exclusivo: 9 };
+export const POWER_BY_RARITY: Record<ItemRarity, number> = { comun: 6, raro: 7, epico: 9, maldita: 9, legendario: 11, exclusivo: 11 };
 
 /** Base stats by rarity for gear; the trait is added on top. */
 export const GEAR_BASE: Record<
@@ -250,8 +256,11 @@ export const GEAR_BASE: Record<
   epico: { weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
   maldita: { weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
   legendario: { weaponAtk: 8, armorDef: 12, armorHp: 22, amuletLuck: 6 },
-  exclusivo: { weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 },
+  // Phase 52: as strong as the legendarios were
+  exclusivo: { weaponAtk: 8, armorDef: 12, armorHp: 22, amuletLuck: 6 },
 };
+/** What an exclusivo gave before Phase 52: whoever wears one gets the difference (migrateForge). */
+export const OLD_EXCLUSIVO = { weaponAtk: 5, armorDef: 8, armorHp: 14, amuletLuck: 4 };
 
 export const ITEM_SETS: Record<ItemSetId, { name: string; bonus: string }> = {
   igneo: { name: 'Ígneo', bonus: 'Tu especial quema a todos los enemigos.' },
@@ -322,7 +331,7 @@ const GEAR_LIST: ItemDef[] = [
   gear('weapon_sister', 'Lanza Hermana', 'weapon', 'epico', 'Tu golpe da +15% al siguiente golpe de un aliado.', { set: 'hermandad' }),
   gear('armor_twin', 'Escudo Gemelo', 'armor', 'epico', 'Recibes el 20% del daño de tus aliados por ellos.', { set: 'hermandad' }),
   gear('amulet_bond', 'Vínculo', 'amulet', 'epico', 'Tus curaciones también dan a tus aliados el 40%.', { set: 'hermandad' }),
-  // Legendario (boss drops)
+  // Legendario. Phase 52: retired. Nothing gives them; they stay here to take them out of old saves with a refund
   gear('amulet_goblin_crown', 'Corona Trasga', 'amulet', 'legendario', 'El primer fallo de Suerte de cada combate no rompe la racha.'),
   gear('amulet_ash_heart', 'Corazón de Ceniza', 'amulet', 'legendario', 'Tus quemaduras hacen el doble y saltan a otro enemigo cuando el objetivo muere.'),
   gear('armor_frost_mantle', 'Manto Helado', 'armor', 'legendario', '20% de que quien te ataca pierda su siguiente turno (jefes: 10%).'),
@@ -331,26 +340,69 @@ const GEAR_LIST: ItemDef[] = [
   gear('armor_eternal', 'Égida Eterna', 'armor', 'legendario', 'Una vez por combate sobrevives a un golpe mortal con 1 de vida.'),
   gear('armor_leviathan', 'Escamas del Leviatán', 'armor', 'legendario', 'El 25% del daño que recibes cura al aliado más débil.'),
   gear('weapon_astral', 'Matadragones', 'weapon', 'legendario', '+25% de daño a jefes.'),
-  gear('amulet_emperor_eye', 'Ojo del Emperador', 'amulet', 'legendario', 'Recargas de habilidades -1 (mínimo 2).'),
+  gear('amulet_emperor_eye', 'Ojo del Emperador', 'amulet', 'legendario', 'Tus habilidades cuestan 10 menos de Maná (mínimo 20).'),
   // Maldita
   gear('weapon_reaper', 'Segadora', 'weapon', 'maldita', '+60% de daño, pero cada ataque te cuesta un 6% de tu vida máx.'),
   gear('armor_damned', 'Piel del Condenado', 'armor', 'maldita', '-35% de daño recibido, pero no puedes curarte en combate.'),
   gear('amulet_blood_pact', 'Pacto de Sangre', 'amulet', 'maldita', 'Daño x2 por debajo del 40% de vida, pero -30% de vida máx.', { hpPenaltyPct: 30 }),
   // Exclusivo (phase 6): only drop in their own world
-  gear('weapon_warg_fang', 'Colmillo de Huargo', 'weapon', 'exclusivo', '+20% de daño si un aliado ya golpeó a ese objetivo esta ronda. En solitario: +10% siempre.'),
-  gear('weapon_ash_sting', 'Aguijón de Ceniza', 'weapon', 'exclusivo', 'Tus golpes a enemigos quemados les bajan el daño un 15% durante 1 turno.'),
-  gear('armor_yeti_hide', 'Piel de Yeti', 'armor', 'exclusivo', 'La primera vez que bajas del 50% de vida, te curas un 20%.'),
-  gear('amulet_witch_cauldron', 'Caldero de la Bruja', 'amulet', 'exclusivo', 'Cada tic de tu veneno te cura un 2% de tu vida máx.'),
-  gear('amulet_sentinel_lens', 'Lente del Centinela', 'amulet', 'exclusivo', '+15% de daño a enemigos con más % de vida que tú.'),
-  gear('armor_gargoyle_wings', 'Alas de Gárgola', 'armor', 'exclusivo', 'Tras una esquiva perfecta, el siguiente golpe que recibes hace -30%.'),
-  gear('weapon_giant_pincer', 'Pinza Gigante', 'weapon', 'exclusivo', '+25% de daño en tu primer ataque de cada combate y +10% en rondas pares.'),
-  gear('amulet_quartz_core', 'Núcleo de Cuarzo', 'amulet', 'exclusivo', 'Guarda el 10% del daño que recibes y lo suma a tu próximo especial.'),
+  gear('weapon_warg_fang', 'Colmillo de Huargo', 'weapon', 'exclusivo', '+30% de daño si un aliado ya golpeó a ese objetivo esta ronda. En solitario: +15% siempre. +10 Maná por Atacar.'),
+  gear('weapon_ash_sting', 'Aguijón de Ceniza', 'weapon', 'exclusivo', 'Tus golpes a enemigos quemados les bajan el daño un 22% durante 1 turno. Tus combos de estado hacen +30% de daño.'),
+  gear('armor_yeti_hide', 'Piel de Yeti', 'armor', 'exclusivo', 'La primera vez que bajas del 50% de vida, te curas un 30%.'),
+  gear('amulet_witch_cauldron', 'Caldero de la Bruja', 'amulet', 'exclusivo', 'Cada tic de tu veneno te cura un 3% de tu vida máx.'),
+  gear('amulet_sentinel_lens', 'Lente del Centinela', 'amulet', 'exclusivo', '+22% de daño a enemigos con más % de vida que tú. Desde Detrás haces +15% de daño.'),
+  gear('armor_gargoyle_wings', 'Alas de Gárgola', 'armor', 'exclusivo', 'Tras una esquiva perfecta, el siguiente golpe que recibes hace -45%.'),
+  gear('weapon_giant_pincer', 'Pinza Gigante', 'weapon', 'exclusivo', '+38% de daño en tu primer ataque de cada combate y +15% en rondas pares.'),
+  gear('amulet_quartz_core', 'Núcleo de Cuarzo', 'amulet', 'exclusivo', 'Guarda el 15% del daño que recibes y lo suma a tu próximo especial.'),
   // Phase 36: Solceniza
   gear('capa_ignifuga', 'Capa Ignífuga', 'armor', 'raro', 'Tu Calor sube un 50% más despacio. +2 Defensa.', { defenseBonus: 2, world: 'solceniza' }),
   gear('guanteletes_de_forja', 'Guanteletes de Forja', 'weapon', 'epico', '+25% de daño a enemigos con Escudo.', { world: 'solceniza' }),
   gear('amuleto_obsidiana', 'Amuleto de Obsidiana', 'amulet', 'epico', 'El Suelo Ardiente no te quema.', { world: 'solceniza' }),
   gear('brasa_eterna', 'Brasa Eterna', 'amulet', 'epico', 'Tus Quemaduras duran 1 turno más.', { world: 'solceniza' }),
+  // Phase 52: amulets with a button in the fight (ACTIVE_AMULETS in equip.ts)
+  gear('amuleto_manantial', 'Gota de Manantial', 'amulet', 'raro', 'Activo, 1 vez por combate: recuperas 50 de Maná.', { world: 'valderroble' }),
+  gear('amuleto_pluma', 'Pluma de Halcón', 'amulet', 'raro', 'Activo, 1 vez por combate: cambias de fila sin gastar turno.', { world: 'valderroble' }),
+  gear('amuleto_purga', 'Flor de Fénix', 'amulet', 'epico', 'Activo, 1 vez por combate: te quita todos los estados malos.', { world: 'solceniza' }),
+  gear('amuleto_escama', 'Escama Guardiana', 'amulet', 'epico', 'Activo, 1 vez por combate: un Escudo del 25% de tu vida máx.', { world: 'solceniza' }),
 ];
+
+/** Phase 52: the 3 trophies of each boss. They use no slot and all of them count at once. */
+export const BOSS_SETS: Record<BossSetId, { name: string; boss: string; hub: string; pieces: string[]; two: string; three: string }> = {
+  gruk: {
+    name: 'Trofeos de Gruk',
+    boss: 'Rey Trasgo Gruk',
+    hub: 'valderroble',
+    pieces: ['gruk_corona', 'gruk_garrote', 'gruk_cuerno'],
+    two: '+8% de Vida máx.',
+    three: 'Tu Atacar roba 2 de oro con cada golpe y da +5 de Maná.',
+  },
+  dragon: {
+    name: 'Trofeos del Dragón',
+    boss: 'Dragón de Ceniza',
+    hub: 'solceniza',
+    pieces: ['dragon_escama', 'dragon_garra', 'dragon_corazon'],
+    two: '+8% de daño.',
+    three: 'Tu Calor no sube en los combates y tus Quemaduras duran 1 turno más.',
+  },
+};
+const TROPHY_NAMES: Record<string, string> = {
+  gruk_corona: 'Corona de Gruk',
+  gruk_garrote: 'Garrote de Gruk',
+  gruk_cuerno: 'Cuerno de Gruk',
+  dragon_escama: 'Escama del Dragón',
+  dragon_garra: 'Garra del Dragón',
+  dragon_corazon: 'Corazón del Dragón',
+};
+const TROPHY_LIST: ItemDef[] = Object.values(BOSS_SETS).flatMap((s) =>
+  s.pieces.map((id): ItemDef => ({
+    id,
+    name: TROPHY_NAMES[id],
+    kind: 'trophy',
+    rarity: 'exclusivo',
+    world: s.hub,
+    description: `Trofeo de jefe: no ocupa hueco. Con 2: ${s.two} Con 3: ${s.three}`,
+  }))
+);
 
 /** Phase 37: trait texts of the crafted versions that are not just "every percent at 85%". */
 const CRAFTED_TRAITS: Record<string, string> = {
@@ -360,8 +412,7 @@ const CRAFTED_TRAITS: Record<string, string> = {
   weapon_ice: '21% de que el siguiente golpe del objetivo haga -30%.',
   capa_ignifuga: 'Tu Calor sube un 43% más despacio. +1 Defensa.',
   brasa_eterna: 'Tus Quemaduras duran 1 turno más.',
-  weapon_titan_hammer: 'Cada 3er ataque golpea a todos los enemigos al 85%.',
-  amulet_emperor_eye: 'Recargas de habilidades -1 (mínimo 3).',
+  amuleto_manantial: 'Activo, 1 vez por combate: recuperas 42 de Maná.',
 };
 
 /** Phase 37: the version of an item made at the workshop: 85% of the good stats, and the bad ones in full. */
@@ -392,7 +443,11 @@ function crafted(base: ItemDef): ItemDef {
 }
 
 /** Phase 37: every piece of equipment with a recipe has a crafted version. They never drop. */
-const CRAFTED_LIST: ItemDef[] = RECIPES.flatMap((r) => GEAR_LIST.filter((g) => g.id === r.id).map(crafted));
+const CRAFTED_LIST: ItemDef[] = [
+  ...RECIPES.flatMap((r) => GEAR_LIST.filter((g) => g.id === r.id)),
+  // Phase 52: no recipe makes them now, but old saves have them
+  ...GEAR_LIST.filter((g) => g.rarity === 'legendario'),
+].map(crafted);
 
 /** Phase 38: equipment that only exists as crafted: the base of a crafted raro plus these numbers in full. */
 function onlyCrafted(id: string, name: string, kind: 'weapon' | 'armor' | 'amulet', trait: string, extra: { defenseBonus?: number; hpBonus?: number } = {}): ItemDef {
@@ -523,7 +578,7 @@ export const ITEMS_BY_ID: Record<string, ItemDef> = {
     rarity: 'raro',
     description: 'Poder 7 más el 10% de tu Vida máx. y Congelado a un enemigo.',
   },
-  ...Object.fromEntries([...GEAR_LIST, ...CRAFTED_LIST, ...ONLY_CRAFTED].map((item) => [item.id, item])),
+  ...Object.fromEntries([...GEAR_LIST, ...CRAFTED_LIST, ...ONLY_CRAFTED, ...TROPHY_LIST].map((item) => [item.id, item])),
 };
 
 /** Phase 37: what a recipe makes: equipment with a normal version comes out as its crafted one. */
@@ -538,7 +593,15 @@ export function gearPool(rarity: ItemRarity, hub?: string): string[] {
   return GEAR_LIST.filter((item) => item.rarity === rarity && (!item.world || item.world === hub)).map((item) => item.id);
 }
 
-/** Boss legendary by region. */
+/** Phase 52: legendarios (and the ones made at the workshop) are out of the game. */
+export function isRetired(itemId: string): boolean {
+  const def = ITEMS_BY_ID[itemId];
+  return isGear(def) && def.rarity === 'legendario';
+}
+/** What a retired item pays: gold (its sell price x this) and materials of its world. */
+export const RETIRED_REFUND = { gold: 2, mats: 3 };
+
+/** World of each retired legendario. */
 export const LEGENDARY_BY_REGION: Record<string, string> = {
   valderroble: 'amulet_goblin_crown',
   solceniza: 'amulet_ash_heart',
@@ -568,8 +631,6 @@ export const EXCLUSIVE_ELITE_DROP_CHANCE = 0.2;
 
 /** Drops. */
 export const NORMAL_DROP_CHANCE = 0.35;
-/** Phase 21B: boss legendary after the room's first win (the first one is guaranteed). */
-export const BOSS_REPEAT_DROP_CHANCE = 0.1;
 /** Phase 6: rarity odds in percent (comun/raro/epico/maldita) by world tier (index = tier - 1). Phase 21B: épico halved. */
 export const DROP_RARITY_BY_TIER: Array<[number, number, number, number]> = [
   [80, 20, 0, 0],
@@ -602,8 +663,8 @@ export const FORGE_AMULET_LUCK_PER_LEVEL = 1;
 export function forgeCost(rarity: ItemRarity, nextLevel: number): number {
   return FORGE_BASE_COST[rarity] * nextLevel;
 }
-/** Phase 37: 2 = the armor on this save already counts 1.5 Defensa per level (before it was 1). */
-export const FORGE_VERSION = 2;
+/** Phase 37: 2 = the armor on this save already counts 1.5 Defensa per level (before it was 1). Phase 52: 3 = the exclusivos on it have their new stats. */
+export const FORGE_VERSION = 3;
 /** Selling pays half of the Forge base cost. */
 export function sellPrice(rarity: ItemRarity): number {
   return Math.floor(FORGE_BASE_COST[rarity] / 2);
@@ -651,23 +712,36 @@ export const TRAIT = {
   dragonBossDmg: 0.25,
   emperorCdCut: 1,
   emperorCdMin: 2,
+  /** Phase 47: the same amulet for who pays with Maná. */
+  emperorManaCut: 10,
+  emperorManaMin: 20,
   reaperDmg: 0.6,
   reaperCostPct: 0.06,
   damnedCut: 0.35,
   pactBelow: 0.4,
   pactMult: 2,
   // Phase 6: exclusivo
-  wargAllyHitDmg: 0.2,
-  wargSoloDmg: 0.1,
-  ashStingCut: 0.15,
+  wargAllyHitDmg: 0.3,
+  wargSoloDmg: 0.15,
+  wargMana: 10,
+  ashStingCut: 0.22,
+  ashStingCombo: 0.3,
   yetiBelow: 0.5,
-  yetiHeal: 0.2,
-  cauldronHeal: 0.02,
-  lensDmg: 0.15,
-  gargoyleCut: 0.3,
-  pincerFirstDmg: 0.25,
-  pincerEvenDmg: 0.1,
-  quartzStore: 0.1,
+  yetiHeal: 0.3,
+  cauldronHeal: 0.03,
+  lensDmg: 0.22,
+  lensBackDmg: 0.15,
+  gargoyleCut: 0.45,
+  pincerFirstDmg: 0.38,
+  pincerEvenDmg: 0.15,
+  quartzStore: 0.15,
+  // Phase 52: boss sets
+  trophyHp: 0.08,
+  trophyDmg: 0.08,
+  grukGold: 2,
+  grukMana: 5,
+  dragonBurnTurns: 1,
+  shieldTurns: 3,
   // Phase 36: Solceniza
   fireproofHeat: 0.5,
   gauntletShieldDmg: 0.25,
@@ -769,10 +843,10 @@ export const SUBCLASSES: Record<
 };
 
 /** Phase 9: race skills (Habilidades menu). */
-export const RACE_SKILL: Record<Race, { name: string; cooldown: number }> = {
-  Human: { name: 'Grito de Guerra', cooldown: 5 },
-  Elf: { name: 'Disparo Certero', cooldown: 5 },
-  Dwarf: { name: 'Provocar', cooldown: 4 },
+export const RACE_SKILL: Record<Race, { name: string; cooldown: number; facts: SkillFacts }> = {
+  Human: { name: 'Grito de Guerra', cooldown: 5, facts: { target: 'party', kinds: ['status'] } },
+  Elf: { name: 'Disparo Certero', cooldown: 5, facts: { target: 'enemy', kinds: ['damage'] } },
+  Dwarf: { name: 'Provocar', cooldown: 4, facts: { target: 'self', kinds: ['shield'] } },
 };
 /** Phase 9: race and subclass numbers (all percentages). */
 export const RACE_TUNING = {
@@ -853,7 +927,8 @@ export const SKILL_TREE: SkillNodeDef[] = [
     cost: 2,
     requires: 'martial_1',
     combatAction: 'skill_safe',
-    description: 'Activa (recarga 4 turnos): Nunca falla. Inflige x1.5 de tu daño.',
+    facts: { target: 'enemy', kinds: ['damage'] },
+    description: 'Activa (recarga 4 turnos; desde el nivel 5, 30 de Maná): Nunca falla. Inflige x1.5 de tu daño.',
   },
   {
     id: 'guard_1',
@@ -873,7 +948,8 @@ export const SKILL_TREE: SkillNodeDef[] = [
     cost: 2,
     requires: 'guard_1',
     combatAction: 'skill_shield',
-    description: 'Activa (recarga 5 turnos): Cura al grupo según tu Vida y reduce un 20% el daño que recibe hasta su próximo turno. Da un Escudo del 5% de la vida.',
+    facts: { target: 'party', kinds: ['heal', 'shield'] },
+    description: 'Activa (recarga 5 turnos; desde el nivel 5, 30 de Maná): Cura al grupo según tu Vida y reduce un 20% el daño que recibe hasta su próximo turno. Da un Escudo del 5% de la vida.',
   },
   {
     id: 'focus_1',
@@ -893,7 +969,8 @@ export const SKILL_TREE: SkillNodeDef[] = [
     cost: 2,
     requires: 'focus_1',
     combatAction: 'skill_pierce',
-    description: 'Activa (recarga 4 turnos): Nunca falla. Inflige x1.4 de tu daño e ignora la Defensa. 25% de Aturdir (jefes 10%).',
+    facts: { target: 'enemy', kinds: ['damage', 'status'] },
+    description: 'Activa (recarga 4 turnos; desde el nivel 5, 30 de Maná): Nunca falla. Inflige x1.4 de tu daño e ignora la Defensa. 25% de Aturdir (jefes 10%).',
   },
   {
     id: 'martial_3',
@@ -934,6 +1011,7 @@ export interface ClassTemplate {
   initiativeMod: number;
   specialName: string;
   specialDesc: string;
+  special: SkillFacts;
   colorHex: string;
   colorNum: number;
   shortDesc: string;
@@ -947,6 +1025,7 @@ export const PLAYER_CLASSES: Record<PlayerClass, ClassTemplate> = {
     initiativeMod: 1,
     specialName: 'Tajo Sísmico',
     specialDesc: 'x1.0 a todos (x1.6 si queda uno) + Lento',
+    special: { target: 'enemies', kinds: ['damage', 'status'] },
     colorHex: '#e05a47',
     colorNum: 0xe05a47,
     shortDesc: 'Golpea a todo el grupo enemigo',
@@ -958,6 +1037,7 @@ export const PLAYER_CLASSES: Record<PlayerClass, ClassTemplate> = {
     initiativeMod: 2,
     specialName: 'Bola de Fuego',
     specialDesc: 'x1.6 de daño + Quemadura',
+    special: { target: 'enemy', kinds: ['damage', 'status'] },
     colorHex: '#4a90e2',
     colorNum: 0x4a90e2,
     shortDesc: 'Poder arcano y quemaduras',
@@ -969,6 +1049,7 @@ export const PLAYER_CLASSES: Record<PlayerClass, ClassTemplate> = {
     initiativeMod: 3,
     specialName: 'Golpe Furtivo',
     specialDesc: 'x1.8 de daño a un objetivo + Débil',
+    special: { target: 'enemy', kinds: ['damage', 'status'] },
     colorHex: '#48b878',
     colorNum: 0x48b878,
     shortDesc: 'Atacante ágil (+1 daño base)',
@@ -1036,7 +1117,7 @@ export const TEST_BOOST = { stats: 2, xp: 3 };
 
 export const HUMAN_XP_MULT = 1.1;
 
-/** Skill cooldowns, counted in the player's own turns. */
+/** Skill cooldowns, counted in the player's own turns. Only below level 5: from there skills cost Maná (mana.ts). */
 export type SkillCooldownKey = 'special' | 'skill_safe' | 'skill_pierce' | 'skill_shield' | 'skill_race';
 export const SKILL_COOLDOWNS: Record<SkillCooldownKey, number> = {
   special: 3,
@@ -1088,6 +1169,8 @@ export const STATUS_TUNING = {
   furyTaken: 0.15,
   weakDealt: 0.25,
   frozenTaken: 0.2,
+  /** Phase 49: Expuesto, from hits, statuses and combos. */
+  exposedTaken: 0.25,
   regenHp: { normal: 0.05, boss: 0.015 },
   /** Enemy "Se escuda". */
   enemyShieldHp: 0.1,
@@ -1114,11 +1197,11 @@ export const STATUS_TUNING = {
 const sPct = (n: number): string => `${Math.round(n * 1000) / 10}%`;
 /** Phase 21: the one table of statuses (order = Grimorio order). */
 export const STATUS_DEFS: Record<StatusKind, StatusDef> = {
-  burn: { id: 'burn', name: 'Quemadura', emoji: '🔥', color: '#ff8a3d', text: `Pierde un ${sPct(STATUS_DOT_PCT.burn.normal)} de vida al empezar su turno.`, maxTurns: 4, counts: 'start', strength: 7 },
+  burn: { id: 'burn', name: 'Quemadura', emoji: '🔥', color: '#ff8a3d', text: `Pierde un ${sPct(STATUS_DOT_PCT.burn.normal)} de vida al empezar su turno.`, maxTurns: 5, counts: 'start', strength: 7 },
   poison: { id: 'poison', name: 'Veneno', emoji: '☠️', color: '#5fd35f', text: `Pierde un ${sPct(STATUS_DOT_PCT.poison.normal)} de vida al empezar su turno.`, stacks: true, maxTurns: 3, counts: 'start', strength: 6 },
   stun: { id: 'stun', name: 'Aturdido', emoji: '💫', color: '#ffe14d', text: 'Pierde su próximo turno.', maxTurns: 1, counts: 'start', strength: 11 },
   frozen: { id: 'frozen', name: 'Congelado', emoji: '❄️', color: '#8fe3ff', text: `Pierde su próximo turno. El próximo golpe le hace +${sPct(STATUS_TUNING.frozenTaken)}.`, maxTurns: 1, counts: 'start', strength: 10 },
-  fury: { id: 'fury', name: 'Furia', emoji: '😡', color: '#ff4d4d', text: `Hace +${sPct(STATUS_TUNING.furyDealt)} de daño y recibe +${sPct(STATUS_TUNING.furyTaken)}.`, maxTurns: 3, counts: 'end', strength: 9 },
+  fury: { id: 'fury', name: 'Furia', emoji: '😡', color: '#ff4d4d', text: `Hace +${sPct(STATUS_TUNING.furyDealt)} de daño y recibe +${sPct(STATUS_TUNING.furyTaken)}.`, maxTurns: 4, counts: 'end', strength: 9 },
   weak: { id: 'weak', name: 'Débil', emoji: '💔', color: '#c39bff', text: `Hace -${sPct(STATUS_TUNING.weakDealt)} de daño.`, maxTurns: 3, counts: 'end', strength: 5 },
   slow: { id: 'slow', name: 'Lento', emoji: '🐌', color: '#d0a16b', text: 'Actúa el último de la ronda.', maxTurns: 3, counts: 'end', strength: 4 },
   shield: { id: 'shield', name: 'Escudo', emoji: '🛡️', color: '#5aa9ff', text: 'Absorbe daño hasta gastar sus puntos.', maxTurns: 3, counts: 'start', strength: 8 },
@@ -1126,7 +1209,10 @@ export const STATUS_DEFS: Record<StatusKind, StatusDef> = {
   chilled: { id: 'chilled', name: 'Helado', emoji: '🧊', color: '#b9ecff', text: 'Su próximo golpe hace -30%.', maxTurns: 3, counts: 'start', strength: 2 },
   cursed: { id: 'cursed', name: 'Maldito', emoji: '💜', color: '#b05cff', text: 'Recibe la mitad de curación.', maxTurns: 3, counts: 'start', strength: 1 },
   sentenced: { id: 'sentenced', name: 'Sentenciado', emoji: '💀', color: '#e0486b', text: `Cuando la cuenta llega a 0 cae. Los jefes, capitanes, cazas y mini-jefes pierden el ${sPct(STATUS_TUNING.sentenceHardHp)} de su vida.`, maxTurns: STATUS_TUNING.sentenceRounds, counts: 'round', strength: 12 },
+  exposed: { id: 'exposed', name: 'Expuesto', emoji: '🎯', color: '#ff8fb3', text: `Recibe +${sPct(STATUS_TUNING.exposedTaken)} de todo el daño.`, maxTurns: 3, counts: 'end', strength: 9.5 },
 };
+/** Phase 52: statuses nobody wants. */
+export const BAD_STATUSES: StatusKind[] = ['burn', 'poison', 'stun', 'frozen', 'weak', 'slow', 'chilled', 'cursed', 'sentenced', 'exposed'];
 /** Statuses that make the owner lose the next turn. */
 export function losesTurn(statuses: CombatStatus[] | undefined): StatusKind | null {
   const list = statuses ?? [];
@@ -1162,17 +1248,17 @@ export const NORMAL_DMG_PARTY_FACTOR = [0.9, 1, 1.08, 1.45];
  */
 export const NORMAL_DMG_TUNING: Record<string, number[]> = {
   valderroble: [1, 1.1, 0.95, 0.95],
-  'valderroble-bosque': [1, 1.12, 1.07, 1.08],
-  'valderroble-mina': [1, 1.03, 0.75, 0.73],
-  'valderroble-campamento': [1, 1.08, 0.9, 0.86],
-  solceniza: [1.08, 1.04, 0.85, 0.85],
+  'valderroble-bosque': [1, 1.14, 1.03, 1.06],
+  'valderroble-mina': [1, 0.88, 0.73, 0.69],
+  'valderroble-campamento': [1.04, 1.02, 0.8, 0.81],
+  solceniza: [1.12, 1, 0.83, 0.81],
 };
 /** The same for an elite, over a normal enemy: a group wins about 75%. Captains and hunts are not in here. */
 export const ELITE_TUNING: Record<string, { hp: number[]; dmg: number[] }> = {
-  valderroble: { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1, 1.12, 1.3, 1.5] },
-  'valderroble-bosque': { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1, 1.19, 1.19, 1.19] },
-  'valderroble-mina': { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1, 1.05, 1.6, 1.35] },
-  solceniza: { hp: [1.03, 1.1, 1.2, 1.2], dmg: [1, 1, 1.13, 1.08] },
+  valderroble: { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1.04, 1.01, 1.11, 1.11] },
+  'valderroble-bosque': { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1.07, 1.1, 1.08, 1.05] },
+  'valderroble-mina': { hp: [1.1, 1.2, 1.2, 1.2], dmg: [1.04, 0.98, 1.15, 1.1] },
+  solceniza: { hp: [1.03, 1.1, 1.2, 1.2], dmg: [0.98, 0.96, 0.91, 0.9] },
 };
 /** Boss HP on top of bossHp(x, players). */
 export const BOSS_HP_PARTY_FACTOR = [1, 1, 1.3, 1.2];
@@ -1433,13 +1519,41 @@ export const BOSS_MECHANICS: Record<BossMechanic, { name: string; desc: string }
   mirror: { name: 'Espejo', desc: 'En las rondas pares refleja un 20% del daño de Suerte y habilidades.' },
   dragon: {
     name: 'Tres fases',
-    desc: 'Hasta el 60% de vida lanza ráfagas de alas que dejan Lento. Del 60% al 30% arden 2 de los 3 sitios. Por debajo del 30% el Calor de todos sube 20 cada ronda.',
+    desc: 'Hasta el 60% de vida lanza ráfagas de alas que dejan Lento. Del 60% al 30% arden 2 de los 3 sitios. Por debajo del 30% el Calor sube 20 cada ronda a quien está Delante y baja 15 a quien está Detrás, y cada 3 rondas lanza su Aliento del Fin.',
   },
   shifting: { name: 'Cambiante', desc: 'Cada 25% de vida perdida cambia a la mecánica de otro jefe.' },
 };
 /** Phase 36 Dragón de Ceniza: HP parts where phases 2 and 3 start, and Calor per round in the last one. */
 export const DRAGON_PHASES_AT = [0.6, 0.3];
 export const DRAGON_HEAT = 20;
+/** Phase 50: Calor that whoever stands Detrás, next to the springs, loses instead. */
+export const DRAGON_SPRING_COOL = 15;
+/** Phase 50: the big move of a boss: from which phase and every how many rounds. Announced one round before. */
+export const BOSS_BIG_MOVES: Record<BossBigMove, { phase: 2 | 3; every: number }> = {
+  smash: { phase: 2, every: 3 },
+  doom: { phase: 3, every: 3 },
+};
+export const BOSS_BIG_MOVE_BY_REGION: Record<string, BossBigMove> = { valderroble: 'smash', solceniza: 'doom' };
+/** Garrotazo: to everybody Delante. */
+export const SMASH_MULT = 2.2;
+/** Aliento del Fin: part of the maximum life. Defender and Detrás halve it, each. */
+export const DOOM_HP_PCT = 0.9;
+export const DOOM_CUT = 0.5;
+/** Phase 50: under the name in the boss bar and the intro card. */
+export const BOSS_TITLES: Record<string, string> = {
+  'Rey Trasgo Gruk': 'Señor del Robledal',
+  'Dragón de Ceniza': 'El que quema el cielo',
+};
+/** Phase 50: big text when a phase starts. */
+export function bossPhaseText(name: string, phase: number): string {
+  if (name === 'Rey Trasgo Gruk') return '¡Gruk está furioso!';
+  if (name === 'Dragón de Ceniza') return phase === 2 ? '¡El dragón alza el vuelo!' : '¡El aire arde!';
+  return `¡${name} se enfurece!`;
+}
+/** Life parts where the phases of a boss start. */
+export function bossPhasesAt(e: { mechanic?: BossMechanic }): number[] {
+  return e.mechanic === 'dragon' ? DRAGON_PHASES_AT : [BOSS_PHASE2_AT];
+}
 /** Damage multiplier of a boss from its second phase on (the dragon: only in its last one, its fire already hurts). */
 export function bossRage(e: { isBoss?: boolean; bossPhase?: number; mechanic?: BossMechanic }): number {
   return e.isBoss && (e.bossPhase ?? 1) >= (e.mechanic === 'dragon' ? 3 : 2) ? BOSS_PHASE2_DMG_MULT : 1;
@@ -1679,6 +1793,8 @@ export const ENEMY_EMOJI: Record<string, string> = {
   'Murciélago Vampiro': '🦇',
   'Caballero Hueco': '🛡️',
   Muelapiedra: '👹',
+  Colacandente: '🦂',
+  Yunque: '🗿',
   'Escorpión de Ceniza': '🦂',
   'Salamandra Ígnea': '🦎',
   'Rey Escorpión': '🦂',
@@ -1739,6 +1855,10 @@ export function enemyEmoji(name: string): string {
 /** Floating combat numbers and big moments (ms). */
 export const FX_FLOAT_MS = 900;
 export const FX_BOSS_BANNER_MS = 1500;
+/** Phase 50: name of the boss at the start of the fight, and the text of a new phase. */
+export const FX_BOSS_INTRO_MS = 1500;
+export const FX_BOSS_PHASE_MS = 1800;
+export const FX_FLY_MS = 300;
 export const FX_LEVEL_BANNER_MS = 1400;
 /** Phase 20: full-screen level-up banner (a tap closes it), longer when there is a chest to read. */
 export const FX_LEVEL_UP_MS = 4500;
@@ -1767,6 +1887,8 @@ export interface EnemyTemplateDef {
   special?: EnemySpecial;
   /** Phase 13: move it telegraphs one round ahead. */
   tell?: EnemyTellKind;
+  /** Phase 48: its job in the fight (none = in front, only attacks). */
+  act?: EnemyAct;
   /** Phase 33: how often it comes, next to the others of its area (missing = 1). */
   weight?: number;
   /** Phase 33: much tougher than the others; only one in each fight. */
@@ -1782,31 +1904,31 @@ export function isGoblin(name: string): boolean {
 }
 
 // Phase 46: every enemy has its own profile (hp, dmg, def on top of its role). One player of its level with rare gear wins about 90% (npm run sim)
-const SAQUEADOR: EnemyTemplateDef = { name: 'Trasgo Saqueador', initiativeMod: 3, role: 'glass', hp: 1.1, dmg: 1.55, def: 0.9, special: 'plain', tell: 'steal' };
-const LOBO: EnemyTemplateDef = { name: 'Lobo Huargo', initiativeMod: 4, role: 'normal', hp: 0.9, dmg: 1.25, def: 0.8, special: 'poison', tell: 'howl' };
-const BANDIDO: EnemyTemplateDef = { name: 'Bandido del Robledal', initiativeMod: 1, role: 'tank', hp: 1.2, dmg: 0.96, def: 1.2, special: 'plain', tell: 'cover' };
-const ARQUERO: EnemyTemplateDef = { name: 'Trasgo Arquero', initiativeMod: 3, role: 'glass', hp: 0.95, dmg: 1.22, def: 0.8, special: 'plain', tell: 'aim' };
-const MINERO: EnemyTemplateDef = { name: 'Trasgo Minero', initiativeMod: 1, role: 'normal', hp: 1, dmg: 1, def: 1.1, special: 'plain', tell: 'bomb' };
+const SAQUEADOR: EnemyTemplateDef = { name: 'Trasgo Saqueador', initiativeMod: 3, role: 'glass', hp: 1.23, dmg: 1.52, def: 0.9, special: 'plain', tell: 'steal' };
+const LOBO: EnemyTemplateDef = { name: 'Lobo Huargo', initiativeMod: 4, role: 'normal', hp: 1.01, dmg: 1.23, def: 0.8, special: 'poison', tell: 'howl' };
+const BANDIDO: EnemyTemplateDef = { name: 'Bandido del Robledal', initiativeMod: 1, role: 'tank', hp: 1.2, dmg: 0.89, def: 1.2, special: 'plain', tell: 'cover', act: 'guard' };
+const ARQUERO: EnemyTemplateDef = { name: 'Trasgo Arquero', initiativeMod: 3, role: 'glass', hp: 0.8, dmg: 1.05, def: 0.8, special: 'plain', tell: 'aim', act: 'archer' };
+const MINERO: EnemyTemplateDef = { name: 'Trasgo Minero', initiativeMod: 1, role: 'normal', hp: 1.12, dmg: 0.98, def: 1.1, special: 'plain', tell: 'bomb' };
 
 // Phase 33: new Valderroble enemies, each with one move and one clear answer (TELL_INFO)
-const CHAMAN: EnemyTemplateDef = { name: 'Chamán Trasgo', initiativeMod: 3, role: 'glass', hp: 1.1, dmg: 1.42, def: 0.9, special: 'weaken', tell: 'chant' };
-const JABALI: EnemyTemplateDef = { name: 'Jabalí Acorazado', initiativeMod: 0, role: 'normal', hp: 1.05, dmg: 0.87, def: 1.15, special: 'plain', tell: 'charge' };
-const ARANA: EnemyTemplateDef = { name: 'Araña de la Mina', initiativeMod: 3, role: 'normal', hp: 1, dmg: 1.5, def: 0.9, special: 'poison', tell: 'web' };
-const LANZABOMBAS: EnemyTemplateDef = { name: 'Trasgo Lanzabombas', initiativeMod: 1, role: 'normal', hp: 1.1, dmg: 1.35, def: 0.9, special: 'plain', tell: 'lob' };
-const MURCIELAGO: EnemyTemplateDef = { name: 'Murciélago Vampiro', initiativeMod: 5, role: 'glass', hp: 0.95, dmg: 1.28, def: 0.7, special: 'plain', tell: 'bite' };
+const CHAMAN: EnemyTemplateDef = { name: 'Chamán Trasgo', initiativeMod: 3, role: 'glass', hp: 0.9, dmg: 1.31, def: 0.9, special: 'weaken', tell: 'chant', act: 'healer' };
+const JABALI: EnemyTemplateDef = { name: 'Jabalí Acorazado', initiativeMod: 0, role: 'normal', hp: 1.05, dmg: 0.81, def: 1.15, special: 'plain', tell: 'charge', act: 'guard' };
+const ARANA: EnemyTemplateDef = { name: 'Araña de la Mina', initiativeMod: 3, role: 'normal', hp: 1.12, dmg: 1.47, def: 0.9, special: 'poison', tell: 'web' };
+const LANZABOMBAS: EnemyTemplateDef = { name: 'Trasgo Lanzabombas', initiativeMod: 1, role: 'normal', hp: 0.92, dmg: 1.22, def: 0.9, special: 'plain', tell: 'lob', act: 'archer' };
+const MURCIELAGO: EnemyTemplateDef = { name: 'Murciélago Vampiro', initiativeMod: 5, role: 'glass', hp: 1.06, dmg: 1.25, def: 0.7, special: 'plain', tell: 'bite' };
 /** Mini-boss: a scout of Sir Aldric. */
-const CABALLERO: EnemyTemplateDef = { name: 'Caballero Hueco', initiativeMod: 2, role: 'normal', hp: 1.5, dmg: 1.2, def: 1.2, special: 'plain', tell: 'shadow', weight: 0.35, miniBoss: true, hitWeak: true };
+const CABALLERO: EnemyTemplateDef = { name: 'Caballero Hueco', initiativeMod: 2, role: 'normal', hp: 1.5, dmg: 1.2, def: 1.2, special: 'plain', tell: 'shadow', weight: 0.35, miniBoss: true, hitWeak: true, act: 'bruiser' };
 
 // Phase 36: Solceniza, the same way
-const ESCORPION: EnemyTemplateDef = { name: 'Escorpión de Ceniza', initiativeMod: 2, role: 'glass', hp: 0.9, dmg: 0.94, def: 1.1, special: 'poison' };
-const SALAMANDRA: EnemyTemplateDef = { name: 'Salamandra Ígnea', initiativeMod: 3, role: 'tank', hp: 1.1, dmg: 0.9, def: 1, special: 'burn' };
-const DIABLILLO: EnemyTemplateDef = { name: 'Diablillo de Brasa', initiativeMod: 5, role: 'glass', hp: 0.85, dmg: 1.03, def: 0.7, special: 'burn', tell: 'swell' };
-const GOLEM: EnemyTemplateDef = { name: 'Gólem de Magma', initiativeMod: 0, role: 'tank', hp: 0.8, dmg: 0.78, def: 1.2, special: 'plain', tell: 'magma' };
-const SACERDOTISA: EnemyTemplateDef = { name: 'Sacerdotisa de la Llama', initiativeMod: 2, role: 'glass', hp: 0.95, dmg: 1.38, def: 0.9, special: 'burn', tell: 'blessing' };
-const GUSANO: EnemyTemplateDef = { name: 'Gusano de Lava', initiativeMod: 1, role: 'normal', hp: 1.05, dmg: 1.08, def: 1, special: 'plain', tell: 'burrow' };
-const HUMO: EnemyTemplateDef = { name: 'Espíritu de Humo', initiativeMod: 5, role: 'glass', hp: 0.9, dmg: 1.03, def: 0.6, special: 'plain', tell: 'smoke' };
+const ESCORPION: EnemyTemplateDef = { name: 'Escorpión de Ceniza', initiativeMod: 2, role: 'glass', hp: 1.01, dmg: 0.92, def: 1.1, special: 'poison' };
+const SALAMANDRA: EnemyTemplateDef = { name: 'Salamandra Ígnea', initiativeMod: 3, role: 'tank', hp: 1.23, dmg: 0.88, def: 1, special: 'burn', act: 'bruiser' };
+const DIABLILLO: EnemyTemplateDef = { name: 'Diablillo de Brasa', initiativeMod: 5, role: 'glass', hp: 0.95, dmg: 1.01, def: 0.7, special: 'burn', tell: 'swell' };
+const GOLEM: EnemyTemplateDef = { name: 'Gólem de Magma', initiativeMod: 0, role: 'tank', hp: 0.8, dmg: 0.7, def: 1.2, special: 'plain', tell: 'magma', act: 'guard' };
+const SACERDOTISA: EnemyTemplateDef = { name: 'Sacerdotisa de la Llama', initiativeMod: 2, role: 'glass', hp: 0.8, dmg: 1.21, def: 0.9, special: 'burn', tell: 'blessing', act: 'healer' };
+const GUSANO: EnemyTemplateDef = { name: 'Gusano de Lava', initiativeMod: 1, role: 'normal', hp: 1.18, dmg: 1.06, def: 1, special: 'plain', tell: 'burrow', act: 'bruiser' };
+const HUMO: EnemyTemplateDef = { name: 'Espíritu de Humo', initiativeMod: 5, role: 'glass', hp: 1.01, dmg: 1.01, def: 0.6, special: 'plain', tell: 'smoke' };
 /** Mini-boss: a burned soldier of the old royal army. */
-const CALCINADO: EnemyTemplateDef = { name: 'Caballero Calcinado', initiativeMod: 2, role: 'normal', hp: 1.3, dmg: 1.15, def: 1.2, special: 'burn', tell: 'strike', weight: 0.35, miniBoss: true };
+const CALCINADO: EnemyTemplateDef = { name: 'Caballero Calcinado', initiativeMod: 2, role: 'normal', hp: 1.3, dmg: 1.15, def: 1.2, special: 'burn', tell: 'strike', weight: 0.35, miniBoss: true, act: 'bruiser' };
 
 export const REGION_ENEMIES: Record<string, EnemyTemplateDef[]> = {
   valderroble: [
@@ -2018,9 +2140,9 @@ export const RARO_CAP_MAX_TIER = 1;
 /** Phase 38: gold of putting an element in an item. */
 export const infuseCost = (visited: string[] | undefined): number => ENCHANT.infuseGold * highestTier(visited);
 
-/** Phase 37: can the workshop make this rarity yet? Legendarios need épico, and the materials of a boss. */
-export function canCraftRarity(rarity: ItemRarity, visited: readonly string[] | undefined): boolean {
-  return rarity === 'comun' || rarity === 'raro' || highestTier(visited) > RARO_CAP_MAX_TIER;
+/** Phase 37: can the workshop make this yet? Phase 52: the trophies of a boss, always. */
+export function canCraftItem({ kind, rarity }: Pick<ItemDef, 'kind' | 'rarity'>, visited: readonly string[] | undefined): boolean {
+  return kind === 'trophy' || rarity === 'comun' || rarity === 'raro' || highestTier(visited) > RARO_CAP_MAX_TIER;
 }
 
 /** Phase 21B: one-time rebalance of saves from before it. */
@@ -2066,6 +2188,11 @@ export function areaHub(regionId: string): string {
   const parent = lv?.parent;
   if (!parent || WORLD_LEVELS[parent]?.tier !== lv.tier) return regionId;
   return parent;
+}
+
+/** Phase 53: the boss that stands on the boss square of a map. */
+export function bossOfMap(mapId: string): string {
+  return (REGION_BOSSES[mapId] ?? REGION_BOSSES[WORLD_LEVELS[mapId]?.parent ?? ''] ?? REGION_BOSSES.valderroble).name;
 }
 
 /** Phase 28: the inside of a house counts as part of the map outside (levels, key quest, boss). */
@@ -2117,17 +2244,19 @@ export const CAPTAIN_DMG_MULT = 1.15;
  * captains and hunts 70%, mini-bosses 75% (they count as elites).
  */
 export const BIG_FIGHT_TUNING: Record<string, { hp?: number[]; dmg?: number[] }> = {
-  'Rey Trasgo Gruk': { hp: [1, 0.9, 0.85, 0.85], dmg: [0.61, 0.62, 0.59, 0.61] },
-  'Dragón de Ceniza': { hp: [1, 1, 0.9, 0.9], dmg: [0.96, 0.88, 0.81, 0.81] },
-  'Colmillo Alfa': { dmg: [0.7, 1.05, 1.01, 0.94] },
-  'Capataz Trasgo': { dmg: [0.83, 1, 1.25, 1.27] },
-  'Rey Escorpión': { hp: [0.8, 0.9, 0.9, 0.9], dmg: [0.7, 0.72, 0.62, 0.57] },
-  'Capitán Brand el Calcinado': { hp: [0.85, 0.82, 0.82, 0.82], dmg: [0.59, 0.54, 0.58, 0.59] },
-  'Matriarca Salamandra': { hp: [0.85, 0.85, 0.95, 0.95], dmg: [0.69, 0.65, 0.62, 0.65] },
-  Garrarroja: { dmg: [0.8, 1.14, 1.12, 1.14] },
-  Muelapiedra: { hp: [0.9, 0.9, 0.9, 0.9], dmg: [0.77, 1.04, 0.7, 0.64] },
-  'Caballero Hueco': { hp: [0.9, 1, 1, 1], dmg: [0.74, 0.92, 1.05, 1.11] },
-  'Caballero Calcinado': { hp: [0.85, 0.95, 0.95, 0.95], dmg: [0.51, 0.51, 0.62, 0.7] },
+  'Rey Trasgo Gruk': { hp: [1.17, 1.05, 0.99, 0.99], dmg: [0.56, 0.63, 0.51, 0.53] },
+  'Dragón de Ceniza': { hp: [0.99, 0.99, 0.89, 0.89], dmg: [0.52, 0.53, 0.44, 0.47] },
+  'Colmillo Alfa': { hp: [1.13, 1.13, 1.13, 1.13], dmg: [0.63, 0.83, 0.71, 0.71] },
+  'Capataz Trasgo': { hp: [1.13, 1.13, 1.13, 1.13], dmg: [0.78, 0.95, 0.75, 0.83] },
+  'Rey Escorpión': { hp: [0.9, 1.02, 1.02, 1.02], dmg: [0.74, 0.76, 0.59, 0.61] },
+  'Capitán Brand el Calcinado': { hp: [0.96, 0.93, 0.93, 0.93], dmg: [0.57, 0.51, 0.41, 0.44] },
+  'Matriarca Salamandra': { hp: [0.96, 0.96, 1.07, 1.07], dmg: [0.68, 0.62, 0.42, 0.46] },
+  Garrarroja: { hp: [1.13, 1.13, 1.13, 1.13], dmg: [0.76, 1, 1.03, 1.05] },
+  Muelapiedra: { hp: [1.02, 1.02, 1.02, 1.02], dmg: [0.74, 0.96, 0.68, 0.62] },
+  Colacandente: { hp: [0.9, 0.95, 0.95, 0.95], dmg: [0.8, 0.73, 0.66, 0.66] },
+  Yunque: { hp: [0.85, 0.9, 0.95, 0.95], dmg: [0.54, 0.6, 0.71, 0.79] },
+  'Caballero Hueco': { hp: [1.02, 1.13, 1.13, 1.13], dmg: [0.64, 0.79, 0.83, 0.9] },
+  'Caballero Calcinado': { hp: [0.96, 1.07, 1.07, 1.07], dmg: [0.52, 0.53, 0.57, 0.66] },
 };
 export function bigMult(name: string, by: 'hp' | 'dmg', players: number): number {
   return BIG_FIGHT_TUNING[name]?.[by]?.[Math.max(1, players) - 1] ?? 1;
@@ -2187,6 +2316,8 @@ export const TELL_INFO: Record<EnemyTellKind, { icon: string; name: string; warn
   oath: { icon: '🔥', name: 'Tajo Calcinado', warn: 'Tajo muy fuerte a uno con Quemadura', counter: 'Defender: no ardes y él queda Aturdido' },
   kindle: { icon: '☄️', name: 'Llamada del fuego', warn: 'Cada ronda hace arder el suelo bajo un jugador', counter: 'quien está marcado usa Defender' },
   gust: { icon: '🌬️', name: 'Ráfaga de alas', warn: 'Ráfaga contra todos: Lento 2 turnos', counter: 'Defender para que no te frene' },
+  smash: { icon: '🏏', name: 'Garrotazo', warn: 'Aplasta a todos los que están Delante y los deja Aturdidos', counter: 'Detrás estás a salvo; Delante, usa Defender' },
+  doom: { icon: '☠️', name: 'Aliento del Fin', warn: 'Quita a todos el 90% de su vida máxima', counter: 'Defender o estar Detrás lo parte por la mitad; las dos cosas, a un cuarto' },
 };
 /** Phase 36: moves of Solceniza. */
 export const TELL_SWELL_MULT = 0.8;
@@ -2236,16 +2367,16 @@ export const GOAL_VILLAGER_HITS = { base: 1, perEnemy: 0.8 };
 /** Who needs help in each map. */
 export const GOAL_VILLAGERS: Record<string, Array<{ name: string; pic: string; emoji: string }>> = {
   'valderroble-bosque': [
-    { name: 'Inés la leñadora', pic: 'aldeana', emoji: '👩‍🌾' },
-    { name: 'Abuela Remedios', pic: 'anciana', emoji: '👵' },
+    { name: 'Inés la leñadora', pic: 'ines_lenadora', emoji: '👩‍🌾' },
+    { name: 'Abuela Remedios', pic: 'abuela_remedios', emoji: '👵' },
   ],
   'valderroble-mina': [
-    { name: 'Minero Luis', pic: 'aldeano', emoji: '🧑‍🌾' },
-    { name: 'Minero Beltrán', pic: 'anciano', emoji: '👴' },
+    { name: 'Minero Luis', pic: 'minero_luis', emoji: '🧑‍🌾' },
+    { name: 'Minero Beltrán', pic: 'minero_beltran', emoji: '👴' },
   ],
   'valderroble-campamento': [
-    { name: 'Hugo, prisionero', pic: 'aldeano', emoji: '🧑‍🌾' },
-    { name: 'Carmen, prisionera', pic: 'aldeana', emoji: '👩‍🌾' },
+    { name: 'Hugo, prisionero', pic: 'hugo_prisionero', emoji: '🧑‍🌾' },
+    { name: 'Carmen, prisionera', pic: 'carmen_prisionera', emoji: '👩‍🌾' },
   ],
 };
 export const GOAL_VILLAGER_ID = 'goal-villager';
@@ -2276,9 +2407,11 @@ export const GUIDE_REGION_ORDER = Object.keys(REGION_INFO);
 /** Phase 11: collection (Grimorio). Discovered ids: item ids, `boss:<regionId>`, `elite:<trait>`; Phase 26: `enemy:<picture id>`. */
 export const DISCOVER_BOSS_PREFIX = 'boss:';
 export const DISCOVER_ELITE_PREFIX = 'elite:';
+/** Phase 49 */
+export const DISCOVER_COMBO_PREFIX = 'combo:';
 export const DISCOVER_ENEMY_PREFIX = 'enemy:';
 /** Items that count for the collection (all gear). */
-export const COLLECTION_ITEM_IDS: string[] = Object.keys(ITEMS_BY_ID).filter((id) => isGear(ITEMS_BY_ID[id]) && !ITEMS_BY_ID[id].crafted);
+export const COLLECTION_ITEM_IDS: string[] = Object.keys(ITEMS_BY_ID).filter((id) => isGear(ITEMS_BY_ID[id]) && !ITEMS_BY_ID[id].crafted && !isRetired(id));
 /** Rewards at 25/50/75/100% of the items found. */
 export const COLLECTION_REWARDS: Array<{ pct: number; gold: number; goldenTokens: number }> = [
   { pct: 25, gold: 100, goldenTokens: 0 },

@@ -6,6 +6,8 @@ import {
   BOSS_ARMOR_CUT,
   BOSS_AREA_MULT,
   CRIT_MULTIPLIER,
+  chainReady,
+  chainedRank,
   BOMB_POWER,
   DEFEND_DAMAGE_MULT,
   DUO_BAR_MAX,
@@ -30,6 +32,8 @@ import {
   PLAYER_CLASSES,
   RACE_SKILL,
   RACE_TUNING,
+  SMASH_MULT,
+  rowIn,
   RELAY_DMG_BONUS,
   RESCUE_HP_PCT,
   SKILL_PIERCE_MULT,
@@ -64,8 +68,14 @@ import {
   TREE_SKILLS_BY_ID,
   STATUS_TURNS,
   isRangedAction,
+  guardOf,
   isTreeAction,
   onceKey,
+  attackMana,
+  trophyDamage,
+  missingMana,
+  skillActionInfo,
+  skillReady,
   rechargeText,
   skillRank,
   skillText,
@@ -74,6 +84,7 @@ import {
 import * as traits from './traits.js';
 import * as regionTraits from './regionTraits.js';
 import * as party from './party.js';
+import * as roles from './roles.js';
 import * as tells from './goblinTells.js';
 import * as statuses from './statuses.js';
 import * as treeSkills from './treeSkills.js';
@@ -110,7 +121,7 @@ function living(players: PlayerState[]): PlayerState[] {
   return players.filter((p) => p.hp > 0);
 }
 
-export function pickIntentTarget(players: PlayerState[], combat?: CombatState): string | null {
+export function pickIntentTarget(players: PlayerState[], combat?: CombatState, enemy?: CombatEnemy): string | null {
   const alive = living(players);
   if (alive.length === 0) return null;
   // Phase 9: Provocar, every enemy targets the dwarf
@@ -118,16 +129,17 @@ export function pickIntentTarget(players: PlayerState[], combat?: CombatState): 
     const taunter = traits.tauntOf({ combat, players });
     if (taunter) return taunter.id;
   }
-  return alive[Math.floor(Math.random() * alive.length)].id;
+  return roles.aim(alive, combat, enemy).id;
 }
 
 /** Estimated damage of an enemy hit on a player, after Defense / Defender / map rule / statuses (Escudo not taken off). */
-function estimateIncoming(combat: CombatState, target: PlayerState, raw: number, defending?: boolean, players: PlayerState[] = []): number {
+function estimateIncoming(combat: CombatState, target: PlayerState, raw: number, defending?: boolean, players: PlayerState[] = [], enemy?: CombatEnemy): number {
   const dr = damageReduction(heatDefense(target.ac, target.heat));
   const def = defending ?? combat.defendingIds.includes(target.id);
   let mult =
     regionTraits.globalDamageMult(combat) *
     party.incomingMult(combat, players, target).mult *
+    roles.incomingMult(combat, target, enemy) *
     statuses.takenMult(combat.playerStatuses?.[target.id]);
   // Phase 9: Provocar -30% for the dwarf, Guardián -15% for allies
   const taunter = combat.mode === 'pve' ? traits.tauntOf({ combat, players }) : null;
@@ -163,12 +175,13 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
   for (const e of combat.enemies) {
     // Phase 21: whoever is Aturdido or Congelado will not attack (a boss in the middle of its turn still does)
     const midTurn = e.id === activeEnemyId;
-    if (e.hp <= 0 || alive.length === 0 || (losesTurn(e.statuses) && !midTurn) || tells.digging(combat, e)) {
+    if (e.hp <= 0 || alive.length === 0 || (losesTurn(e.statuses) && !midTurn) || tells.digging(combat, e) || (!midTurn && roles.healsNow(combat, e))) {
       e.intent = null;
       continue;
     }
-    if (!e.intentTargetId || !alive.some((p) => p.id === e.intentTargetId)) {
-      e.intentTargetId = pickIntentTarget(players, combat);
+    // Phase 48: a Tirador follows whoever has the least life, unless it already announced its target
+    if (!e.intentTargetId || !alive.some((p) => p.id === e.intentTargetId) || (e.act === 'archer' && !e.tell?.targetId && !midTurn)) {
+      e.intentTargetId = pickIntentTarget(players, combat, e);
     }
     // Phase 9: Provocar shows "→ {name}" at once
     if (taunter) e.intentTargetId = taunter.id;
@@ -196,11 +209,25 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
       heavy: h.heavy,
       area,
       dmg: target
-        ? Math.max(0, estimateIncoming(combat, target, raw, undefined, players) - statuses.shieldLeft(combat.playerStatuses?.[target.id]))
+        ? Math.max(0, estimateIncoming(combat, target, raw, undefined, players, e) - statuses.shieldLeft(combat.playerStatuses?.[target.id]))
         : Math.round(raw),
       ...(h.effect ? { effect: h.effect } : {}),
       ...(e.alert ? { mechanic: e.alert } : {}),
     };
+    // Phase 50: its next turn is the big move
+    if (e.bigTell && !midTurn && tells.bigComes(combat, e)) {
+      const smash = e.bigTell.kind === 'smash';
+      const front = smash ? alive.filter((p) => rowIn(combat, p) === 'front') : [];
+      Object.assign(intent, {
+        targetId: null,
+        targetName: smash ? 'la primera fila' : 'todos',
+        heavy: true,
+        area: true,
+        dmg: front.length > 0 ? estimateIncoming(combat, front[0], e.dmg * SMASH_MULT * phaseMult * statuses.dealtMult(e.statuses), undefined, players, e) : 0,
+        big: e.bigMove,
+      });
+      delete intent.effect;
+    }
     e.intent = intent;
   }
 }
@@ -211,7 +238,7 @@ export function refreshIntents(combat: CombatState, players: PlayerState[], acti
 
 /** Average hit of a player: Poder, level, class, max HP and ATK (hitBase), then the bonuses and the upgrades of the weapon. */
 export function avgPlayerDamage(player: PlayerState, bonuses: number): number {
-  return Math.max(1, hitBase(player) * Math.max(0, 1 + bonuses + weaponUpgradeBonus(player)));
+  return Math.max(1, hitBase(player) * Math.max(0, 1 + bonuses + weaponUpgradeBonus(player) + trophyDamage(player)));
 }
 
 interface HitTarget {
@@ -244,6 +271,9 @@ function estimateHit(ctx: PreviewCtx, raw: number, t: HitTarget, action: string,
   if (e) {
     // Phase 8: Aprendiz, Animar, Guardián
     d *= party.outgoingMult(combat, ctx.players, player, e).mult;
+    // Phase 48: rows, and the Guardia that takes half
+    const row = roles.outgoing(combat, player, e, action);
+    d *= row.mult * (row.guard ? 1 - roles.GUARD_SHARE : 1);
     // Phase 9: Caballero +25% on an enemy aiming at an ally
     if (player.subclass === 'knight' && e.intent && ((e.intent.targetId && e.intent.targetId !== player.id) || (e.intent.area && ctx.players.length > 1))) {
       d *= 1 + RACE_TUNING.knightDmg;
@@ -334,7 +364,12 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     previews[action] = previews[action] ?? {};
     previews[action][key] = p;
   };
-  const cds = combat.cooldownsByPlayer?.[me.id] ?? {};
+  const ready = (act: string): boolean => skillReady(combat, me, act);
+  /** "Cuesta 45 de Maná.", or its cooldown below level 5. */
+  const useText = (act: string): string => {
+    const info = skillActionInfo(act, me);
+    return info.mana ? `Cuesta ${info.mana} de Maná${info.once ? ', 1 vez por combate' : ''}.` : info.once ? `${rechargeText(info)}.` : `${rechargeText(info)} turnos.`;
+  };
   const base = avgPlayerDamage(me, ctx.bonus);
   const relayNote = inRelay ? ' Incluye +30% del Relevo.' : '';
 
@@ -378,8 +413,8 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
       const phaseMult = bossRage(e);
       const raw =
         e.dmg * (e.intent?.heavy ? HEAVY_MULT : 1) * phaseMult * (e.intent?.area ? BOSS_AREA_MULT : 1) * statuses.dealtMult(e.statuses);
-      without += estimateIncoming(combat, me, raw, false, players);
-      withDef += estimateIncoming(combat, me, raw, true, players);
+      without += estimateIncoming(combat, me, raw, false, players, e);
+      withDef += estimateIncoming(combat, me, raw, true, players, e);
     }
     const myShield = statuses.shieldLeft(combat.playerStatuses?.[me.id]);
     without = Math.max(0, without - myShield);
@@ -429,7 +464,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
   // Habilidades. Phase 22: only the ones chosen for this fight
   const slots = combat.loadouts?.[me.id];
   const inSlots = (a: string): boolean => !slots || slots.includes(a);
-  if (inSlots('special') && (cds.special ?? 0) <= 0) {
+  if (inSlots('special') && ready('special')) {
     const cls = PLAYER_CLASSES[me.playerClass];
     if (me.playerClass === 'Fighter' && coop && targets.length > 1) {
       let sum = 0;
@@ -446,7 +481,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
   const unlocked = me.unlockedSkills ?? [];
   for (const node of SKILL_TREE) {
     const act = node.combatAction;
-    if (!act || !inSlots(act) || !unlocked.includes(node.id) || (cds[act] ?? 0) > 0) continue;
+    if (!act || !inSlots(act) || !unlocked.includes(node.id) || !ready(act)) continue;
     if (act === 'skill_shield') {
       const heal = 8 + Math.round(me.maxHp * 0.2);
       put(act, '_', { short: `Cura ~${heal} al grupo`, detail: `${node.name}: cura ~${heal} a cada aliado vivo y todos reciben -20% de daño hasta su turno, con un Escudo del ${Math.round(STATUS_TUNING.groupShieldHp * 100)}% de su vida.` });
@@ -463,10 +498,11 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
   for (const act of (slots ?? []).filter(isTreeAction)) {
     const skill = TREE_SKILLS_BY_ID[treeActionId(act)];
     const lvl = skill ? skillRank(me, skill.id) : 0;
-    if (!skill || lvl <= 0 || (cds[act] ?? 0) > 0) continue;
+    if (!skill || lvl <= 0 || !ready(act)) continue;
     if (skill.once && traits.wasUsed(combat, me.id, onceKey(skill.id))) continue;
-    const r = skill.ranks[lvl - 1];
-    const detail = `${skill.name}: ${skillText(skill, lvl)}${skill.extra ? ` ${skill.extra}` : ''} ${skill.once ? rechargeText(skill) : `${rechargeText(skill)} turnos`}.`;
+    const chain = chainReady(combat, me.id, act);
+    const r = chainedRank(skill.ranks[lvl - 1], chain);
+    const detail = `${skill.name}: ${skillText(skill, lvl)}${skill.extra ? ` ${skill.extra}` : ''} ${useText(act)}${chain ? ` 🔗 En cadena: ${chain.text}.` : ''}`;
     if (skill.target === 'enemy' || skill.target === 'enemies') {
       const hitOn = (t: HitTarget): { dmg: number; weak: boolean } => {
         const intent = t.enemy?.intent;
@@ -475,9 +511,9 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
           maxHp: t.enemy?.maxHp ?? players.find((p) => p.id === t.id)?.maxHp ?? t.hp,
           statuses: statuses.listOf(combat, t.id),
           aimsAlly: Boolean(intent && ((intent.targetId && intent.targetId !== me.id) || (intent.area && players.length > 1))),
-          ...treeSkills.userState(combat, me),
+          ...treeSkills.userState(combat, me, chain),
         });
-        return estimateHit(ctx, base * mult, t, act, skill.pierce, coop && skill.sureWeak, skill.breakShield);
+        return estimateHit(ctx, base * mult * (chain?.bonus.crit ? CRIT_MULTIPLIER : 1), t, act, skill.pierce, coop && skill.sureWeak, skill.breakShield);
       };
       if (skill.target === 'enemies' && targets.length > 1) {
         const sum = targets.reduce((a, t) => a + hitOn(t).dmg, 0);
@@ -509,25 +545,25 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
   }
 
   // Phase 9: race skill (PvE only)
-  if (coop && inSlots('skill_race') && (cds.skill_race ?? 0) <= 0) {
+  if (coop && inSlots('skill_race') && ready('skill_race')) {
     const race = me.race ?? 'Human';
     const name = RACE_SKILL[race].name;
-    const cd = RACE_SKILL[race].cooldown;
+    const cd = useText('skill_race');
     const solo = players.length <= 1;
     if (race === 'Elf') {
       for (const t of targets) {
         const h = estimateHit(ctx, base * RACE_TUNING.elfShotMult, t, 'skill_race', false, true);
-        put('skill_race', t.id, dmgPreview(h.dmg, t, true, `${name}: x${RACE_TUNING.elfShotMult} de daño que siempre da en el punto débil. Nunca falla. Recarga ${cd} turnos.`));
+        put('skill_race', t.id, dmgPreview(h.dmg, t, true, `${name}: x${RACE_TUNING.elfShotMult} de daño que siempre da en el punto débil. Nunca falla. ${cd}`));
       }
     } else if (race === 'Human') {
       const heal = Math.min(me.maxHp - me.hp, Math.round(me.maxHp * RACE_TUNING.shoutSoloHeal));
       put('skill_race', '_', solo
-        ? { short: `+20% daño y cura ~${Math.max(0, heal)}`, detail: `${name}: haces +20% de daño hasta el final de la ronda siguiente y te curas el 10% de tu vida. Recarga ${cd} turnos.` }
-        : { short: '+20% daño al grupo', detail: `${name}: todos los aliados vivos hacen +20% de daño hasta el final de la ronda siguiente y la barra Dúo sube +${RACE_TUNING.shoutDuo}. Recarga ${cd} turnos.` });
+        ? { short: `+20% daño y cura ~${Math.max(0, heal)}`, detail: `${name}: haces +20% de daño hasta el final de la ronda siguiente y te curas el 10% de tu vida. ${cd}` }
+        : { short: '+20% daño al grupo', detail: `${name}: todos los aliados vivos hacen +20% de daño hasta el final de la ronda siguiente y la barra Dúo sube +${RACE_TUNING.shoutDuo}. ${cd}` });
     } else {
       put('skill_race', '_', solo
-        ? { short: '-30% daño y devuelves 30%', detail: `${name}: hasta tu próximo turno recibes -30% de daño y devuelves el 30% del daño que recibes. Recarga ${cd} turnos.` }
-        : { short: `Te atacan a ti, -30%`, detail: `${name}: todos los enemigos te atacan solo a ti hasta tu próximo turno y recibes -30% de daño${me.subclass === 'guardian' ? ' (tus aliados -15%)' : ''}. Los ataques en área del jefe siguen golpeando a todos. Recarga ${cd} turnos.` });
+        ? { short: '-30% daño y devuelves 30%', detail: `${name}: hasta tu próximo turno recibes -30% de daño y devuelves el 30% del daño que recibes. ${cd}` }
+        : { short: `Te atacan a ti, -30%`, detail: `${name}: todos los enemigos te atacan solo a ti hasta tu próximo turno y recibes -30% de daño${me.subclass === 'guardian' ? ' (tus aliados -15%)' : ''}. Los ataques en área del jefe siguen golpeando a todos. ${cd}` });
     }
   }
 
@@ -549,7 +585,7 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
         }
       }
     }
-    const relayCd = cds.relay ?? 0;
+    const relayCd = combat.cooldownsByPlayer?.[me.id]?.relay ?? 0;
     if (!inRelay && relayCd <= 0) {
       for (const a of allies.filter((x) => x.hp > 0 && x.connected)) {
         put('relay', a.id, { short: `${a.name} actúa +30%`, detail: `Relevo: cedes tu turno a ${a.name}, que actúa ahora con +30% de daño y conserva su turno.` });
@@ -570,6 +606,16 @@ export function buildGuide(combat: CombatState, players: PlayerState[]): CombatG
     for (const e of burning) {
       const p = byTarget[e.id];
       if (p) byTarget[e.id] = { ...p, short: `${p.short} 🔥`, detail: `${p.detail} 🔥 ${e.name} está en el fuego: atacarlo de cerca te da Quemadura (${STATUS_TURNS}).` };
+    }
+  }
+
+  // Phase 48: half of the hit goes to its Guardia
+  for (const e of coop ? combat.enemies.filter((x) => x.hp > 0) : []) {
+    const guard = guardOf(combat.enemies, e);
+    if (!guard) continue;
+    for (const byTarget of Object.values(previews)) {
+      const p = byTarget[e.id];
+      if (p) byTarget[e.id] = { ...p, detail: `${p.detail} 🛡️ ${guard.name} recibe la otra mitad.` };
     }
   }
 
@@ -608,8 +654,11 @@ function buildAdvice(
       return { group: 'skills', action: 'skill_race', reason: `Provocar: protege a ${danger.intent?.targetName ?? 'tu aliado'} del golpe pesado` };
     }
   }
-  const heavyAtMe = combat.mode === 'pve' && combat.enemies.some((e) => e.hp > 0 && ((e.intent?.heavy && (e.intent.area || e.intent.targetId === me.id)) || tells.wantsDefence(e, me.id)));
-  if (open('defend') && heavyAtMe) return { group: 'defend', action: 'defend', reason: 'Viene un golpe pesado' };
+  const heavyAtMe = combat.mode === 'pve' && combat.enemies.some((e) => e.hp > 0 && (e.intent?.big !== 'smash' || rowIn(combat, me) === 'front') && ((e.intent?.heavy && (e.intent.area || e.intent.targetId === me.id)) || tells.wantsDefence(e, me.id)));
+  if (open('defend') && heavyAtMe) {
+    const doom = combat.enemies.some((e) => e.hp > 0 && e.intent?.big === 'doom');
+    return { group: 'defend', action: 'defend', reason: doom ? '¡Viene el Aliento del Fin!' : 'Viene un golpe pesado' };
+  }
   if (open('team') && has('duo')) return { group: 'team', action: 'duo', reason: '¡La barra Dúo está llena!' };
   // Phase 9: Disparo Certero when a target has under 25% HP left
   if (open('skills') && has('skill_race') && race === 'Elf') {
@@ -643,7 +692,9 @@ function buildAdvice(
   if (open('skills') && readySkill) {
     return { group: 'skills', action: readySkill, reason: 'Tienes una habilidad lista' };
   }
-  return { group: 'attack', action: 'attack', reason: 'Ataca al enemigo' };
+  // Phase 47: nothing can be paid
+  const dry = open('skills') && (combat.loadouts?.[me.id] ?? []).some((a) => missingMana(combat, me, a) > 0);
+  return { group: 'attack', action: 'attack', reason: dry ? `Ataca: +${attackMana(me)} de Maná` : 'Ataca al enemigo' };
 }
 
 // ---------------------------------------------------------------------------

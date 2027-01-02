@@ -1698,7 +1698,7 @@
   {
    "id": "anciano",
    "name": "Anciano Bartolomé",
-   "pic": "anciano",
+   "pic": "anciano_bartolome",
    "x": 44,
    "y": 26,
    "lines": [
@@ -1726,7 +1726,7 @@
   {
    "id": "nino",
    "name": "Pablito",
-   "pic": "nino",
+   "pic": "pablito",
    "x": 34,
    "y": 32,
    "lines": [
@@ -1748,7 +1748,7 @@
   {
    "id": "guardia",
    "name": "Guardia Marta",
-   "pic": "aldeana",
+   "pic": "guardia_marta",
    "x": 37,
    "y": 7,
    "lines": [
@@ -1764,7 +1764,7 @@
   {
    "id": "granjero",
    "name": "Granjero Tomás",
-   "pic": "aldeano",
+   "pic": "granjero_tomas",
    "x": 15,
    "y": 50,
    "lines": [
@@ -1786,7 +1786,7 @@
   {
    "id": "aldeana",
    "name": "Rosa la panadera",
-   "pic": "aldeana",
+   "pic": "rosa_panadera",
    "x": 62,
    "y": 51,
    "lines": [

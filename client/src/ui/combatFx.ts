@@ -1,9 +1,9 @@
-import { FX_EFFECT_MS, FX_FLOAT_MS, FX_LUNGE_MS } from '@tbd/shared';
+import { FX_EFFECT_MS, FX_FLOAT_MS, FX_FLY_MS, FX_LUNGE_MS } from '@tbd/shared';
 import { getSavedQuality } from './quality';
 
 /** Phase 12: combat effects. Numbers live in a fixed layer on document.body so renderCombat() can rebuild freely. */
 
-export type FloatKind = 'hit' | 'crit' | 'miss' | 'heal' | 'gold-loss' | 'gold-gain' | 'status' | 'rule';
+export type FloatKind = 'hit' | 'crit' | 'miss' | 'heal' | 'gold-loss' | 'gold-gain' | 'status' | 'rule' | 'combo';
 
 const LAYER_ID = 'combat-fx-layer';
 
@@ -39,12 +39,14 @@ export function floatNumber(target: Element | null, text: string, kind: FloatKin
   if (color) el.style.color = color;
   el.style.left = `${rect.left + rect.width / 2}px`;
   el.style.top = `${rect.top + Math.min(rect.height / 2, 40) - stack * 26}px`;
-  el.style.animationDuration = `${FX_FLOAT_MS}ms`;
+  // The name of a combo stays longer
+  const ms = kind === 'combo' ? FX_FLOAT_MS * 1.8 : FX_FLOAT_MS;
+  el.style.animationDuration = `${ms}ms`;
   layer().appendChild(el);
   // A long text stays inside the screen
   const half = el.offsetWidth / 2 + 8;
   el.style.left = `${Math.max(half, Math.min(window.innerWidth - half, rect.left + rect.width / 2))}px`;
-  window.setTimeout(() => el.remove(), FX_FLOAT_MS + 100);
+  window.setTimeout(() => el.remove(), ms + 100);
 }
 
 /** Portrait shake + red flash. Skipped on low quality / reduced motion. */
@@ -54,6 +56,12 @@ export function shakePortrait(portrait: Element | null, crit: boolean): void {
   portrait.classList.remove('fx-shake', 'fx-shake-crit');
   void (portrait as HTMLElement).offsetWidth;
   portrait.classList.add(cls);
+}
+
+/** Phase 49: the whole fight shakes for a moment (a combo). */
+export function shakeScreen(el: HTMLElement | null): void {
+  if (!el || fxReduced()) return;
+  el.animate([0, -7, 6, -4, 3, 0].map((x, i) => ({ transform: `translate(${x}px, ${i % 2 ? 3 : -2}px)` })), { duration: 300, easing: 'ease-out' });
 }
 
 /** Phase 21: stars or ice over a portrait that just lost its turn. */
@@ -79,7 +87,7 @@ export function dazeInner(kind: 'stun' | 'frozen'): string {
 }
 
 /** Big banner in the middle of the screen. `flash` adds a white screen flash (not on low quality). */
-export function showBanner(text: string, kind: 'boss' | 'level' | 'turn', ms: number, flash = false): void {
+export function showBanner(text: string, kind: 'boss' | 'level' | 'turn' | 'phase', ms: number, flash = false): void {
   const reduced = fxReduced();
   const root = layer();
   if (flash && !reduced) {
@@ -94,6 +102,44 @@ export function showBanner(text: string, kind: 'boss' | 'level' | 'turn', ms: nu
   b.style.animationDuration = `${ms}ms`;
   root.appendChild(b);
   window.setTimeout(() => b.remove(), ms);
+}
+
+/** Phase 50: the name and the title of a boss slam in at the start of the fight. */
+export function bossIntro(name: string, title: string, ms: number): void {
+  const reduced = fxReduced();
+  const el = document.createElement('div');
+  el.className = `fx-boss-intro${reduced ? ' fx-static' : ''}`;
+  el.style.animationDuration = `${ms}ms`;
+  const big = document.createElement('strong');
+  big.textContent = name;
+  const small = document.createElement('span');
+  small.textContent = title;
+  el.append(big, small);
+  layer().appendChild(el);
+  // When the name lands
+  if (!reduced) window.setTimeout(() => shakeScreen(document.querySelector<HTMLElement>('.bt-screen')), 200);
+  window.setTimeout(() => el.remove(), ms);
+}
+
+/** Phase 50: seen from above, an attack flies from one side to the other. Returns the ms it takes. */
+export function flyTo(from: Element | null, to: Element | null, kind: ActionFx | 'boss'): number {
+  if (!from || !to || fxReduced()) return 0;
+  const a = centerOf(from);
+  const b = centerOf(to);
+  if (!a || !b) return 0;
+  const el = document.createElement('div');
+  el.className = `fx-fly fx-fly-${kind}`;
+  layer().appendChild(el);
+  const turn = `rotate(${Math.round((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI) + 90}deg)`;
+  el.animate(
+    [
+      { transform: `translate(${a.x}px, ${a.y}px) translate(-50%, -50%) ${turn} scale(0.6)` },
+      { transform: `translate(${b.x}px, ${b.y}px) translate(-50%, -50%) ${turn} scale(1.1)` },
+    ],
+    { duration: FX_FLY_MS, easing: 'ease-in', fill: 'forwards' }
+  );
+  window.setTimeout(() => el.remove(), FX_FLY_MS + 20);
+  return FX_FLY_MS;
 }
 
 /** Phase 14: effect kinds, one per action. */

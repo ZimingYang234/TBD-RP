@@ -14,6 +14,7 @@ import { hasShaders, lightGround } from './shaders';
 import { drawSunShadows } from './sunShadows';
 
 const GROUND_DEPTH = 1;
+const SEAM_PX = 2;
 /** Work per frame: behind the veil, and while the player already walks. */
 const VEIL_BUDGET_MS = 40;
 const WALK_BUDGET_MS = 4;
@@ -151,6 +152,8 @@ export class MapBaker {
 
   private show(c: Chunk): void {
     c.image = this.scene.add.image(c.x, c.y, c.texture!).setOrigin(0, 0).setDepth(GROUND_DEPTH);
+    // Phase 55: each piece reaches a little under the next one: the rounding of a scaled canvas could leave a line between them
+    c.image.setDisplaySize(c.w + SEAM_PX, c.h + SEAM_PX);
     lightGround(c.image);
   }
 

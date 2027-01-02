@@ -72,8 +72,8 @@ export class CombatRule {
     });
   }
 
-  /** After each render: the card of a new fight, or what the rule has just done. */
-  play(combatId: string, round: number, region: RegionCombatState | null | undefined, unitOf: (id: string) => Element | null, scene: Element | null): void {
+  /** After each render: the card of a new fight (after `wait` ms), or what the rule has just done. */
+  play(combatId: string, round: number, region: RegionCombatState | null | undefined, unitOf: (id: string) => Element | null, scene: Element | null, wait = 0): void {
     const procs = region?.procs ?? [];
     const last = procs.at(-1)?.n ?? 0;
     const trait = region && REGION_TRAITS[region.id];
@@ -82,7 +82,7 @@ export class CombatRule {
       this.seen = last;
       this.open = false;
       this.more = false;
-      if (region && trait && round === 1) this.showCard(region.id);
+      if (region && trait && round === 1) window.setTimeout(() => this.showCard(region.id), wait);
       return;
     }
     const fresh = procs.filter((p) => p.n > this.seen);

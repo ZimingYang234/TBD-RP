@@ -22,16 +22,29 @@ export function loadPicture(type: ArtType, id: string): Promise<HTMLImageElement
   return picture;
 }
 
-/** One texture for each picture, shared by everything on the map that shows it. `show` runs now when it is already there. */
-export function withTexture(scene: Phaser.Scene, art: ArtRef, show: (key: string) => void): void {
-  const key = `art-${art.type}-${art.id}`;
+/**
+ * One texture for each picture, shared by everything on the map that shows it. `show` runs now when it is already there.
+ * With several pictures, the first one that exists.
+ */
+export function withTexture(scene: Phaser.Scene, art: ArtRef | ArtRef[], show: (key: string) => void): void {
+  const [first, ...rest] = Array.isArray(art) ? art : [art];
+  if (!first) return;
+  const key = `art-${first.type}-${first.id}`;
   if (scene.textures.exists(key)) {
     show(key);
     return;
   }
-  void loadPicture(art.type, art.id).then((img) => {
+  if (!hasArt(first)) {
+    withTexture(scene, rest, show);
+    return;
+  }
+  void loadPicture(first.type, first.id).then((img) => {
     // The game may have been closed while the picture was loading
-    if (!img || !scene.textures) return;
+    if (!scene.textures) return;
+    if (!img) {
+      withTexture(scene, rest, show);
+      return;
+    }
     if (!scene.textures.exists(key)) scene.textures.addImage(key, img);
     show(key);
   });

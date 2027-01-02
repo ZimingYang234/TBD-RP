@@ -735,13 +735,13 @@ Why: choosing skills is a small corner of the Q menu plus a rushed 10 s list bef
   - **Dragón:** you don't gain Calor during fights and your Quemaduras last 1 more turn.
 - Sets stack: a player with both full sets has both effects.
 
-## PHASE 53: MAP PICTURES FOR BOSSES, CAPTAINS AND HUNTS
-Add the sheet `bosses-1` (3×3, magenta) to `SHEET_LIST` with these ids, in order: `gruk`, `dragon_ceniza`, `colmillo_alfa`, `capataz_trasgo`, `rey_escorpion`, `capitan_brand`, `matriarca_salamandra`, `garrarroja`, `muelapiedra`. The boss, captain and hunt squares on the map draw that picture (with a soft red glow and a slow bob) instead of the emoji; the emoji stays only when the picture isn't uploaded. Their combat portraits use it too if they don't have one.
+## PHASE 53: MAP PICTURES FOR BOSSES, CAPTAINS AND HUNTS (done)
+Sheet `bosses-mapa`: full-body pictures for the map squares of bosses, captains and hunts. All 9 pictures are in the game.
 
 ## PHASE 54: BATTLE BACKGROUNDS (pictures)
 The two-colour gradient behind the fights becomes a detailed pixel-art picture for each place. It can be done at any time after Phase 46; the two `_arriba` pictures are only used once Phase 50 (boss view) exists.
 
-**1. Pictures.** They use the existing `scenes` art type: `client/public/art/scenes/<id>.png`, 16:9, 960×540, saved with the editor (Arte → Escena) or committed. Add these ids to `SCENE_ART` so the editor lists them:
+**1. Pictures.** They use the existing `scenes` art type: `client/public/art/scenes/<id>.png`, 16:9, 960×540, saved with the editor (Arte → Escena) or committed. **The 17 pictures are already in `client/public/art/scenes/` and their ids are in `SCENE_ART`. What is left is showing them (points 1, last line, to 4).** The ids:
 
 | Id | Place | Used in |
 |---|---|---|
@@ -781,3 +781,44 @@ One table in `shared/` maps the map id (and PvP / boss) to its picture. Before P
 - `shaders.ts`: ground shader (water, lava, wind, clouds) on every quality with no extra pass; screen shader (glow, sun rays, colour) on Media and Alta. `sunShadows.ts`: baked shadows, never for the houses.
 - `pace.ts`: when a map runs under 48 FPS it takes away pixels, then the screen shader, then lowers the quality.
 - Solceniza has no day and night: it is inside the volcano, so its light is fixed (`VOLCANO` in `living.ts`) and the night events do not happen there. No dusk or dawn tint in its fights either (Phase 54).
+
+## PHASE 56: NEW LOOK, PART 1 (DONE)
+Wood, iron and parchment instead of blue boxes. Done: start screen, waiting room, map (icons instead of the top bar), Ajustes, Personaje, Mochila, Misiones, Combate menu. **Use its pieces, do not make new ones** (the list is at the top of `client/src/skin.css`):
+- `skin.css` + `client/src/skin/`: `.frame` `.parch` `.leather` `.cork` `.ribbon` `.wb` (`.gold` `.iron` `.red` `.big`) `.slot` `.hole` `.bar` `.pin` `.mi mi-<icon>`. Fonts: `--title-font` for titles and buttons, `--text-font` for text.
+- `ui/menuTabs.ts`: `menuTabsHtml`, `closeHtml`, `menuIcon`, badges. `ui/heroSprite.ts`: the whole hero. `ui/uiSound.ts`: `paper`, `leather`, `wood`, `metal`, `tap` (any `.wb` already sounds).
+- `openMenu(id)` in `main.ts` opens a menu and closes the one before. Keys: Q, I (new), J, C, G.
+- "Código de premio" and "Llaves" have no button for now (the user's choice); the server part and the row of keys under the minimap are still there.
+
+## PHASE 57: NEW LOOK, PART 2
+Put the rest of the windows in the look of Phase 56. Read first: the comment at the top of `client/src/skin.css`, and `inventoryModal.ts` as the example. Only the look changes: no rules, numbers, texts or server code. Keep every id, `data-*`, key, hint and callback.
+
+**How**
+- New styles go in `skin.css`. When a screen is finished, delete its old rules from `style.css` (check with grep that nobody uses them).
+- Each window is an object, not a box with text:
+| Window | File | Object |
+|---|---|---|
+| Habilidades, Talentos | `skillTreeModal`, `talentModal` | Carved wooden board; skills are `.slot` joined by golden lines; the one chosen is read on a `.parch` beside it |
+| Grimorio | `guideModal` | An open book: two parchment pages with a leather edge; the types are ribbons at the side. It keeps opening over a fight and does not pause it. From the map it shows `menuTabsHtml('guide')` |
+| Tienda | `shopModal` | A stall: striped cloth on top, shelves with the items in `.slot`, price on a small tag; details on a `.parch` |
+| Taller | `workshopModal` | Bruno's bench: thick wood, iron tools, the recipe book as a `.parch`. Keep the hammer animation |
+| Taberna, slot, minijuegos | `tavernModal`, `slotModal`, `minigameModal`, `arenaModal` | Tavern table; the slot machine in wood and brass |
+| Cofres | `chestModal` | An open chest; the prize comes out of it |
+| Eventos, diálogos, letreros | `eventModal`, `dialogueBox` | Long `.parch` at the bottom with the portrait in a `.hole`; the options are `.wb` |
+| Subclase | `subclassModal` | Three heroes standing (`heroSprite`) as in the start screen; the chosen one steps forward |
+| Ayuda, tutorial, guardar, tablón, llaves, riesgo, secretos, GM | the rest in `client/src/ui` | `.frame` with a `.ribbon` and `.parch` inside |
+| Avisos | `.story-done`, `.hint-card`, `.feed`, `.map-banner-dom`, `.quality-toast`, level up, chapter cards | Ribbon or small `.parch`; `.wb` buttons |
+
+**The fight** (`combatModal.ts`, `.bt-*`, `.cc-*`): the most important and the most delicate. Do it last and in its own commit.
+- The command menu at the bottom is a wooden table (`.frame`); the 4 big buttons are `.wb` with a strong colour each (red, gold, purple, blue) and pixel pictures instead of line icons. Skills inside are like the cards of the Combate menu.
+- Name plates are small wooden signs with the square bars of `.party-frames`. The messages are on a thin `.parch`.
+- Do not change sizes that the dodge bar, the QTE or the boss view depend on. The pictures of Phase 54 stay as they are.
+
+**Everywhere**
+- No emoji where there is a picture (`artHtml`, `menuIcon`). If a picture is missing, leave the emoji and list it at the end.
+- Text at least 16px on a computer and 14px on a phone; dark ink on parchment, cream on wood (contrast 4.5:1).
+- Short opening animation like `.mn`, off with `prefers-reduced-motion`. Nothing animated all the time except what already was. No blur or big shadows: it must be smooth on a Chromebook.
+- Buttons 44px or more on a phone; windows scroll inside, never the page.
+
+**Changelog:** the line of the new look is already in `client/public/updates/v2.0.json`.
+
+**Check:** open every window at 1366×650, 1920×950, 390×780 and 780×390; a whole fight with dodge, objects, duo and boss; a duel; keyboard only; build and typecheck.

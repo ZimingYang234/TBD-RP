@@ -1,11 +1,10 @@
 // Phase 22-24 and 40: checks the skill trees and scrolls, and prints what each talent is worth. Not part of the build.
 // Run: npm run build --workspace=shared && npx tsx scripts/skills-check.ts [tabla]
-import { RACE_TUNING, SCROLL_SKILLS, STATUS_TUNING, TREE_PATHS, TREE_SKILLS, SUBCLASSES, skillText, treeOf, type StatusKind, type SubclassId, type TreeRank, type TreeSkill } from '../shared/dist/index.js';
+import { MANA, RACE_TUNING, SCROLL_SKILLS, STATUS_TUNING, TREE_PATHS, TREE_SKILLS, SUBCLASSES, skillText, baseManaCost, treeOf, type StatusKind, type SubclassId, type TreeRank, type TreeSkill } from '../shared/dist/index.js';
 
 const MAX_TEXT = 70;
-const LEGENDARY_COOLDOWN = 5;
-/** Phase 40: a Legendario gives at least this many times what the skill before it gives, per cooldown turn. */
-const LEGENDARY_MIN = 1.3;
+/** Phase 47: a Legendario gives at least this many times what the skill before it gives, per turn (its own and the Atacar that pay for it). */
+const LEGENDARY_MIN = 1.15;
 
 // What everything is worth, in normal hits on one enemy. A guess good enough to compare skills of one path:
 // in a duo fight one hit moves the fight as much as 20% of a player's life.
@@ -17,6 +16,8 @@ const STATUS_WORTH: Record<StatusKind, number> = {
   regen: STATUS_TUNING.regenHp.normal / HP_PER_HIT, shield: 0, chilled: 0, cursed: 0,
   // Phase 46: half the life of a big enemy, once per fight
   sentenced: 5,
+  // Phase 49: only from a combo
+  exposed: 0,
 };
 const WORTH = { pierce: 1.2, bonusActive: 0.5, guard: 0.2, taunt: 0.2, cleanse: 0.25, dodge: 0.25, ripostePct: 0.5, reflect: 0.6, cdCut: 0.35, duo: 0.02, breakShield: 0.05, streak: 0.1, stealPerHit: 1.5, refund: 0.5, killChance: 0.4 };
 
@@ -42,6 +43,11 @@ function worth(s: TreeSkill, r: TreeRank): number {
   return total * (1 + (s.refund ? WORTH.refund * (s.refund === 'win' ? win : WORTH.killChance) : 0));
 }
 
+/** Phase 47: the turns of Atacar that pay for one use. */
+const paying = (s: TreeSkill): number => baseManaCost(`tree:${s.id}`) / MANA.attack;
+/** What each turn is worth when a player pays for this skill, uses it, and starts again (1 = only Atacar). */
+const perTurn = (s: TreeSkill, r: TreeRank): number => (worth(s, r) + paying(s)) / (1 + paying(s));
+
 /** Attacks are compared with attacks and help with help: an attack always "does" something, a heal costs you that attack. */
 const isAttack = (s: TreeSkill): boolean => s.target === 'enemy' || s.target === 'enemies';
 
@@ -57,7 +63,6 @@ for (const s of [...TREE_SKILLS, ...SCROLL_SKILLS]) {
   });
   check((s.extra ?? '').length <= MAX_TEXT, `${s.id}: extra de ${s.extra?.length} letras`);
   if (!s.subclass || s.rarity !== 'legendario') continue;
-  check(s.cooldown === LEGENDARY_COOLDOWN, `${s.id}: un Legendario recarga en ${LEGENDARY_COOLDOWN}`);
   check(Boolean(s.extra), `${s.id}: le falta su efecto propio`);
 }
 const rows: string[] = [];
@@ -72,19 +77,19 @@ for (const id of Object.keys(TREE_PATHS) as SubclassId[]) {
     const rarities = line.map((s) => s.rarity);
     check(rarities[0] === 'comun' && ['raro', 'epico'].includes(rarities[1]) && rarities[2] === 'legendario', `${id} camino ${path}: ${rarities.join(', ')}`);
     // Phase 40: Común < Raro/Épico < Legendario, rank by rank
-    const per = line.map((s) => s.ranks.map((r) => worth(s, r) / s.cooldown));
+    const per = line.map((s) => s.ranks.map((r) => perTurn(s, r)));
     const before = [1, 0].find((k) => isAttack(line[k]) === isAttack(line[2])) ?? 1;
     const same = isAttack(line[0]) === isAttack(line[1]);
     [0, 1, 2].forEach((i) => {
       check(!same || per[0][i] < per[1][i], `${line[1].name} rango ${i + 1}: ${per[1][i].toFixed(2)} por turno, menos que ${line[0].name} (${per[0][i].toFixed(2)})`);
       check(per[2][i] >= per[before][i] * LEGENDARY_MIN, `${line[2].name} rango ${i + 1}: solo ${(per[2][i] / per[before][i]).toFixed(2)} veces ${line[before].name}`);
     });
-    const cell = (k: number): string => `${line[k].name} (${line[k].cooldown}) ${per[k].map((n) => n.toFixed(2)).join(' / ')}`;
+    const cell = (k: number): string => `${line[k].name} (${baseManaCost(`tree:${line[k].id}`)}) ${per[k].map((n) => n.toFixed(2)).join(' / ')}`;
     rows.push(`| ${SUBCLASSES[id].name} · ${TREE_PATHS[id]![path]} | ${cell(0)} | ${cell(1)}${same ? '' : ' *'} | ${cell(2)} | x${[0, 1, 2].map((i) => (per[2][i] / per[before][i]).toFixed(2)).join(' / x')}${before === 1 ? '' : ' (común)'} |`);
   }
 }
 if (process.argv[2] === 'tabla') {
-  console.log('Valor por turno de recarga en golpes normales, rangos 1 / 2 / 3. Entre paréntesis, la recarga.\n');
+  console.log('Valor por turno en golpes normales (1 = solo Atacar), rangos 1 / 2 / 3, contando los turnos de Atacar que lo pagan. Entre paréntesis, el Maná.\n');
   console.log('| Camino | Común | Raro o Épico | Legendario | Legendario contra el anterior |\n|---|---|---|---|---|');
   console.log(`${rows.join('\n')}\n\n* Uno ataca y el otro ayuda: no se comparan. "(común)": el Legendario se compara con el Común, que es de su mismo tipo.\n`);
 }

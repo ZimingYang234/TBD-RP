@@ -41,6 +41,15 @@ export const NPC_PICS: Record<string, { name: string; emoji: string }> = {
   sanadora_elena: { name: 'Elena, la sanadora', emoji: '👩‍⚕️' },
   tabernero_gus: { name: 'Gus, el tabernero', emoji: '🧑‍🍳' },
   maestra_ofelia: { name: 'Ofelia, la maestra', emoji: '🧙‍♀️' },
+  clara_enfermera: { name: 'Clara, la enfermera', emoji: '👩‍⚕️' },
+  fermin_armero: { name: 'Fermín, el armero', emoji: '🧔' },
+  ines_mensajera: { name: 'Inés, la mensajera', emoji: '👱‍♀️' },
+  ines_lenadora: { name: 'Inés, la leñadora', emoji: '👩‍🌾' },
+  abuela_remedios: { name: 'Abuela Remedios', emoji: '👵' },
+  minero_luis: { name: 'Luis, el minero', emoji: '👷' },
+  minero_beltran: { name: 'Beltrán, el minero viejo', emoji: '👴' },
+  hugo_prisionero: { name: 'Hugo, prisionero', emoji: '🧑' },
+  carmen_prisionera: { name: 'Carmen, prisionera', emoji: '👩' },
   anciano_bartolome: { name: 'Bartolomé, el anciano', emoji: '👴' },
 };
 

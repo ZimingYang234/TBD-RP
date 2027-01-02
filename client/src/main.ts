@@ -16,6 +16,10 @@ import {
   type NpcDialoguePayload,
   SUBCLASSES,
   SUBCLASS_MIN_LEVEL,
+  usesMana,
+  learnedActions,
+  newActions,
+  LOADOUT_MAX,
   SUPPORT_MIN_PLAYERS,
   combatGroupUnlocked,
   GAME_TITLE,
@@ -42,8 +46,11 @@ import {
   STORY_DONE_MS,
   storyNow,
   type StoryBeat,
+  setCombos,
+  wornIds,
 } from '@tbd/shared';
 import './style.css';
+import './skin.css';
 import {
   clearSession,
   createGameSocket,
@@ -51,6 +58,7 @@ import {
   saveSession,
 } from './network';
 import { noteServerTime, serverNow } from './clock';
+import { preloadFightScene } from './ui/fightBackdrop';
 import { LobbyUI } from './ui/lobby';
 import { EventModal } from './ui/eventModal';
 import { CombatModal } from './ui/combatModal';
@@ -60,7 +68,11 @@ import { TavernModal } from './ui/tavernModal';
 import { TutorialModal, tutorialDone } from './ui/tutorialModal';
 import { GuideModal } from './ui/guideModal';
 import { hintOnce } from './ui/hints';
+import { CombatMenu } from './ui/combatMenu';
 import { CharacterModal, type MenuAction } from './ui/characterModal';
+import { MENUS, badgeHtml, menuIcon, setMenuBadges, type MenuId } from './ui/menuTabs';
+import { SettingsModal } from './ui/settingsModal';
+import { uiSound, type UiSound } from './ui/uiSound';
 import { InventoryModal } from './ui/inventoryModal';
 import { ChestModal } from './ui/chestModal';
 import { SkillTreeModal } from './ui/skillTreeModal';
@@ -85,7 +97,7 @@ import { HelpModal } from './ui/helpModal';
 import { DialogueBox, type DialogueAction } from './ui/dialogueBox';
 import { artHtml, itemHtml } from './ui/art';
 import { GmPanel, timeLeft } from './ui/gmPanel';
-import { canLowerQuality, getSavedQuality, renderQualityControl, saveQuality, showLowQualityToast, type GraphicsQuality } from './ui/quality';
+import { canLowerQuality, getSavedQuality, saveQuality, showLowQualityToast, type GraphicsQuality } from './ui/quality';
 import type { OverworldScene } from './game/OverworldScene';
 
 document.title = GAME_TITLE;
@@ -166,6 +178,19 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function leaveRoom(): void {
+  clearSession();
+  socket.emit('leave_room');
+  eventModal.clearOutcome();
+  eventModal.hide();
+  combatModal.clearOutcome();
+  combatModal.hide();
+  destroyPhaser();
+  currentRoom = null;
+  myPlayerId = null;
+  renderApp();
+}
+
 const lobbyUI = new LobbyUI(appEl, {
   onCreateRoom: (playerName, race) => {
     lastError = null;
@@ -184,21 +209,11 @@ const lobbyUI = new LobbyUI(appEl, {
   onStartGame: () => {
     socket.emit('start_game');
   },
-  onLeaveRoom: () => {
-    clearSession();
-    socket.emit('leave_room');
-    eventModal.clearOutcome();
-    eventModal.hide();
-    combatModal.clearOutcome();
-    combatModal.hide();
-    destroyPhaser();
-    currentRoom = null;
-    myPlayerId = null;
-    renderApp();
-  },
+  onLeaveRoom: leaveRoom,
   onOpenTutorial: () => {
     tutorialModal.show(null);
   },
+  onOpenSettings: () => settingsModal.show(null, ''),
 });
 
 const tutorialModal = new TutorialModal(() => {
@@ -224,8 +239,15 @@ window.addEventListener('keydown', (e) => {
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
   if (!currentRoom || currentRoom.phase === 'lobby' || tutorialModal.isOpen()) return;
   e.preventDefault();
-  guideModal.toggle(currentRoom, myPlayerId);
+  toggleGuide();
 });
+
+/** In a fight it opens over it; from a menu, it takes its place. */
+function toggleGuide(): void {
+  if (!guideModal.isOpen()) closeMenus();
+  guideModal.toggle(currentRoom, myPlayerId);
+  uiSound('paper');
+}
 
 // Phase 28: E or space talks to the villager next to me (Phase 38: or gathers)
 window.addEventListener('keydown', (e) => {
@@ -352,9 +374,6 @@ const combatModal = new CombatModal({
   onAction: (action, targetId, qteScore) => {
     socket.emit('combat_action', { action, targetId, qteScore });
   },
-  onLoadout: (skills) => {
-    socket.emit('set_loadout', { skills });
-  },
   onDodge: (quality) => {
     socket.emit('combat_dodge', { quality });
   },
@@ -369,6 +388,9 @@ const combatModal = new CombatModal({
   },
   onSupport: (kind) => {
     socket.emit('combat_support', { kind });
+  },
+  onAmulet: (itemId) => {
+    socket.emit('use_amulet', { itemId });
   },
   onDuoRespond: (accept) => {
     socket.emit('duo_respond', { accept });
@@ -503,49 +525,121 @@ const talentModal = new TalentModal({
 // Phase 40: the big character screen. Bag, talents and skills open over it and go back to it.
 const characterModal = new CharacterModal({
   onAction: menuAction,
-  onEquip: (itemId, confirmCursed) => {
-    socket.emit('equip_item', { itemId, confirmCursed });
+  onEquip: (itemId, confirmCursed, slot) => {
+    socket.emit('equip_item', { itemId, confirmCursed, slot });
   },
   onUnequip: (slot) => {
     socket.emit('unequip_item', { slot });
   },
-  onLoadout: (skills) => {
-    socket.emit('set_loadout', { skills });
-  },
   onTitle: (title) => {
     socket.emit('set_title', { title });
-  },
-  onRedeem: (code) => {
-    socket.emit('redeem_code', { code });
-  },
-  onBuilt: () => {
-    if (currentRoom) updateMenuButtons(currentRoom);
   },
   onClosed: () => {
     syncInputLock();
   },
 });
 
-function toggleCharacter(): void {
-  if (characterModal.isOpen()) {
-    if (characterModal.isOnTop()) characterModal.hide();
-    return;
+// Phase 48B: the skills, the row and the 2 builds for the fights
+const combatMenu = new CombatMenu({
+  onLoadout: (skills) => socket.emit('set_loadout', { skills }),
+  onRow: (row) => socket.emit('set_row', { row }),
+  onBuild: (build) => socket.emit('set_build', { build }),
+  onRename: (build, name) => socket.emit('rename_build', { build, name }),
+  onSeen: () => socket.emit('skills_seen'),
+  onClosed: () => syncInputLock(),
+});
+
+// Phase 56: Personaje, Mochila, Misiones and Combate are one place with tabs: opening one closes the other
+const MENU_SOUND: Record<MenuId, UiSound> = { character: 'metal', bag: 'leather', quests: 'paper', combat: 'wood', guide: 'paper' };
+
+function openMenuId(): MenuId | null {
+  if (characterModal.isOpen()) return 'character';
+  if (inventoryModal.isOpen()) return 'bag';
+  if (questLogModal.isOpen()) return 'quests';
+  return combatMenu.isOpen() ? 'combat' : null;
+}
+
+function closeMenus(): void {
+  characterModal.hide();
+  if (inventoryModal.isOpen()) inventoryModal.hide();
+  questLogModal.hide();
+  combatMenu.hide();
+}
+
+/** A tab, an icon of the map or a key. The key of the menu that is open closes it. */
+function openMenu(id: MenuId, questId?: string): void {
+  const room = currentRoom;
+  if (!room || room.phase !== 'playing' || minimap.isBigMapOpen()) return;
+  const now = openMenuId();
+  if (now === null && gameCovered()) return;
+  // Habilidades or Talentos is open over Personaje
+  if (now === 'character' && !characterModal.isOnTop()) return;
+  if (id === 'guide') return toggleGuide();
+  if (guideModal.isOpen()) guideModal.hide();
+  closeMenus();
+  if (now !== id) {
+    if (id === 'character') characterModal.show(room, myPlayerId);
+    else if (id === 'bag') inventoryModal.show(room, myPlayerId);
+    else if (id === 'quests') questLogModal.show(room, questId);
+    else combatMenu.show(room, myPlayerId);
+    if (now) document.querySelector('.mn-overlay')?.classList.add('swap');
   }
-  if (!currentRoom || gameCovered() || minimap.isBigMapOpen()) return;
-  characterModal.show(currentRoom, myPlayerId);
+  uiSound(MENU_SOUND[id]);
   syncInputLock();
 }
+
+document.addEventListener('click', (e) => {
+  const target = e.target as HTMLElement;
+  const menu = target.closest<HTMLElement>('[data-menu]');
+  if (menu) {
+    const id = menu.dataset.menu as MenuId;
+    if (menu.getAttribute('aria-current') !== 'page') openMenu(id);
+  } else if (target.closest('.wb, .slot, .lb-hero')) uiSound('tap');
+});
 
 function menuAction(action: MenuAction): void {
   const room = currentRoom;
   if (!room || room.phase !== 'playing') return;
-  if (action === 'bag') inventoryModal.show(room, myPlayerId);
-  else if (action === 'skills') skillTreeModal.show(room, myPlayerId);
-  else if (action === 'talents') talentModal.show(room, myPlayerId);
-  else if (action === 'quests') {
-    characterModal.hide();
-    toggleQuestLog();
-  }
+  if (action === 'skills') skillTreeModal.show(room, myPlayerId);
+  else talentModal.show(room, myPlayerId);
+  syncInputLock();
+}
+
+// Phase 56: the gear of the map and of the lobby
+const settingsModal = new SettingsModal({
+  onQuality: (quality) => overworldScene?.setQuality(quality),
+  onTutorial: () => {
+    tutorialModal.show(myPlayer());
+    syncInputLock();
+  },
+  onHelp: toggleHelp,
+  onProgress: () => {
+    if (currentRoom?.phase !== 'playing') return;
+    progressModal.show(currentRoom, myPlayerId);
+    syncInputLock();
+  },
+  onCopyCode: () => {
+    const code = currentRoom?.code;
+    if (!code) return;
+    noteRoomCodeTap();
+    void navigator.clipboard.writeText(code).then(
+      () => {
+        const btn = document.querySelector('.st-code');
+        if (!btn) return;
+        btn.textContent = '¡Copiado!';
+        window.setTimeout(() => (btn.textContent = code), 1500);
+      },
+      () => undefined
+    );
+  },
+  onLeave: leaveRoom,
+  onClosed: () => syncInputLock(),
+});
+
+function openSettings(): void {
+  if (!currentRoom || gameCovered() || minimap.isBigMapOpen()) return;
+  settingsModal.show(currentRoom.code, getTransportLabel());
+  uiSound('metal');
   syncInputLock();
 }
 
@@ -731,7 +825,7 @@ const questTracker = new QuestTracker({
   getMyId: () => myPlayerId,
   isBlocked: () => mapHidden() || minimap.isBigMapOpen() || guideModal.isOpen(),
   playerSpots: () => overworldScene?.playerSpots() ?? [],
-  onOpen: (id) => openQuestLog(id),
+  onOpen: (id) => openMenu('quests', id),
   onObjectiveDone: (text) => storyQueue.push({ kind: 'objective', text }),
 });
 const questLogModal = new QuestLogModal(() => syncInputLock(), questTracker);
@@ -751,27 +845,13 @@ function storyBusy(): boolean {
   return storyQueue.length > 0 || inScene || inCutscene() || chapterCard.isOpen() || Date.now() < stepDoneUntil;
 }
 
-function toggleQuestLog(): void {
-  if (questLogModal.isOpen()) {
-    questLogModal.hide();
-    return;
-  }
-  openQuestLog();
-}
-
-function openQuestLog(questId?: string): void {
-  if (!currentRoom || gameCovered() || minimap.isBigMapOpen()) return;
-  questLogModal.show(currentRoom, questId);
-  syncInputLock();
-}
-
 window.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
-  if ((key !== 'j' && key !== 'l' && key !== 'q' && key !== 'h') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!'jlqhci'.includes(key) || key.length > 1 || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target as HTMLElement | null;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-  if (key === 'j') toggleQuestLog();
-  else if (key === 'q') toggleCharacter();
+  const menu = MENUS.find((m) => m.key.toLowerCase() === key);
+  if (menu) openMenu(menu.id);
   else if (key === 'h') toggleHelp();
   // Phase 39: L shows and hides the quests over the map
   else if (currentRoom && !gameCovered()) questTracker.toggle();
@@ -920,6 +1000,7 @@ function gameCovered(): boolean {
     tutorialModal.isOpen() ||
     inventoryModal.isOpen() ||
     characterModal.isOpen() ||
+    combatMenu.isOpen() ||
     chestModal.isOpen() ||
     levelUpBanner.isOpen() ||
     skillTreeModal.isOpen() ||
@@ -938,6 +1019,7 @@ function gameCovered(): boolean {
     inCutscene() ||
     gmPanel.isOpen() ||
     helpModal.isOpen() ||
+    settingsModal.isOpen() ||
     currentRoom?.phase !== 'playing'
   );
 }
@@ -955,14 +1037,8 @@ function requestMove(dir: Direction, seq: number): boolean {
   return true;
 }
 
-function showQualityControl(quality: GraphicsQuality): void {
-  const slot = document.querySelector<HTMLElement>('#hud-quality-slot');
-  if (slot) renderQualityControl(slot, quality, (q) => overworldScene?.setQuality(q));
-}
-
 function changeQuality(quality: GraphicsQuality): void {
   saveQuality(quality);
-  showQualityControl(quality);
   overworldScene?.setQuality(quality);
 }
 
@@ -984,6 +1060,14 @@ function destroyPhaser(): void {
     phaserGame = null;
     overworldScene = null;
   }
+}
+
+/** Only says something when the connection is lost (and in Ajustes). */
+function showConnection(): void {
+  const lost = document.querySelector<HTMLElement>('#hud-net-lost');
+  if (lost) lost.hidden = socket.connected;
+  const label = document.querySelector('#hud-net-status');
+  if (label) label.textContent = getTransportLabel();
 }
 
 function getTransportLabel(): string {
@@ -1025,29 +1109,20 @@ function renderGameShell(room: PublicRoomState): void {
   if (!document.querySelector('#game-shell')) {
     appEl.innerHTML = `
       <div id="game-shell" class="game-shell">
-        <div class="topbar">
-          <div class="topbar-left">
-            <span class="topbar-title">${GAME_TITLE}</span>
-            <button type="button" id="hud-copy-code-btn" class="badge topbar-code-btn" title="Copiar código de sala">
-              Sala: <strong id="hud-room-code"></strong>
-            </button>
-            <span class="badge" id="hud-region-name"></span>
-            <button type="button" class="badge gm-events-badge" id="hud-gm-events" hidden></button>
-          </div>
-          <div class="topbar-right">
-            <button type="button" id="hud-char-btn" class="btn" title="Personaje (Q)">👤 Personaje</button>
-            <button type="button" id="hud-progress-btn" class="btn btn-secondary">Guardar / Reiniciar</button>
-            <button type="button" id="hud-keys-btn" class="btn btn-secondary">Llaves</button>
-            <button type="button" id="hud-guide-btn" class="btn btn-secondary" title="Grimorio (G)">📖 Grimorio</button>
-            <button type="button" id="hud-tutorial-btn" class="btn btn-secondary">Tutorial</button>
-            <button type="button" id="hud-help-btn" class="btn btn-secondary" title="Ayuda (H)" aria-label="Ayuda (H)">?</button>
-            <div id="hud-quality-slot"></div>
-            <span class="badge" id="hud-net-status"></span>
-            <button type="button" id="hud-leave-btn" class="btn btn-secondary">Salir</button>
-          </div>
-        </div>
         <div class="game-main">
-          <div id="phaser-host" class="canvas-host"></div>
+          <div id="phaser-host" class="canvas-host">
+            <div class="hud-top">
+              <button type="button" class="wb hud-place" id="hud-region-name"></button>
+              <div class="hud-menus">
+                ${MENUS.map((m) => `<button type="button" id="hud-${m.id}-btn" class="wb" data-menu="${m.id}" title="${m.name} (${m.key})" aria-label="${m.name} (${m.key})">${menuIcon(m.icon)}<kbd>${m.key}</kbd>${badgeHtml(m.id)}</button>`).join('')}
+                <button type="button" id="hud-settings-btn" class="wb" title="Ajustes" aria-label="Ajustes">${menuIcon('ajustes')}</button>
+              </div>
+              <div class="hud-notes">
+                <button type="button" class="wb gm-events-badge" id="hud-gm-events" hidden></button>
+                <span class="wb red" id="hud-net-lost" role="status" hidden>Reconectando…</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     `;
@@ -1064,75 +1139,18 @@ function renderGameShell(room: PublicRoomState): void {
       syncInputLock();
     });
 
-    document.querySelector('#hud-copy-code-btn')?.addEventListener('click', async () => {
-      if (!currentRoom) return;
-      noteRoomCodeTap();
-      try {
-        await navigator.clipboard.writeText(currentRoom.code);
-        const codeEl = document.querySelector('#hud-room-code');
-        if (codeEl) {
-          const original = currentRoom.code;
-          codeEl.textContent = '¡Copiado!';
-          window.setTimeout(() => {
-            if (currentRoom?.code === original) {
-              codeEl.textContent = original;
-            }
-          }, 1500);
-        }
-      } catch {
-        // Ignore clipboard errors on restricted environments
-      }
-    });
-
-    document.querySelector('#hud-char-btn')?.addEventListener('click', toggleCharacter);
-
-    document.querySelector('#hud-help-btn')?.addEventListener('click', toggleHelp);
-
-    document.querySelector('#hud-keys-btn')?.addEventListener('click', () => {
-      if (!currentRoom) return;
-      showKeysModal(currentRoom);
-    });
-
-    document.querySelector('#hud-progress-btn')?.addEventListener('click', () => {
-      if (currentRoom && currentRoom.phase === 'playing') {
-        progressModal.show(currentRoom, myPlayerId);
-        syncInputLock();
-      }
-    });
-
-    document.querySelector('#hud-tutorial-btn')?.addEventListener('click', () => {
-      tutorialModal.show(myPlayer());
-      syncInputLock();
-    });
-
-    document.querySelector('#hud-guide-btn')?.addEventListener('click', () => {
-      guideModal.toggle(currentRoom, myPlayerId);
-    });
+    document.querySelector('#hud-settings-btn')?.addEventListener('click', openSettings);
 
     // Phase 11: first game starts with the practice fight
     if (!tutorialDone() && room.phase === 'playing') {
       tutorialModal.show(myPlayer(room));
     }
 
-    document.querySelector('#hud-leave-btn')?.addEventListener('click', () => {
-      clearSession();
-      socket.emit('leave_room');
-      eventModal.clearOutcome();
-      eventModal.hide();
-      combatModal.clearOutcome();
-      combatModal.hide();
-      destroyPhaser();
-      currentRoom = null;
-      myPlayerId = null;
-      renderApp();
-    });
-
     const host = document.querySelector<HTMLElement>('#phaser-host')!;
     minimap.mount(host);
     questTracker.mount(host);
     partyFrames.mount(host);
     startPhaser(host);
-    showQualityControl(getSavedQuality());
   }
 
   updateGameHud(room);
@@ -1148,42 +1166,15 @@ function renderGameShell(room: PublicRoomState): void {
   skillTreeModal.render(room, myPlayerId);
   talentModal.render(room, myPlayerId);
   characterModal.render(room, myPlayerId);
+  combatMenu.render(room, myPlayerId);
   questLogModal.render(room);
   syncInputLock();
-}
-
-/** Phase 40: the buttons of the character screen (Q), when it is open. */
-function updateMenuButtons(room: PublicRoomState): void {
-  const bagBtn = document.querySelector<HTMLButtonElement>('#hud-bag-btn');
-  if (bagBtn) {
-    const me = room.players.find((p) => p.id === myPlayerId);
-    const usedSlots = Object.values(me?.inventory ?? {}).filter((q) => q > 0).length;
-    bagBtn.textContent = `Mochila (${usedSlots}/${MAX_INVENTORY_SLOTS})`;
-    bagBtn.disabled = room.phase !== 'playing';
-  }
-
-  const skillsBtn = document.querySelector<HTMLButtonElement>('#hud-skills-btn');
-  if (skillsBtn) {
-    const me = room.players.find((p) => p.id === myPlayerId);
-    const pts = me?.skillPoints ?? 0;
-    skillsBtn.textContent = pts > 0 ? `Habilidades (${pts} pt${pts === 1 ? '' : 's'})` : 'Habilidades';
-    skillsBtn.disabled = room.phase !== 'playing';
-  }
-
-  const talentsBtn = document.querySelector<HTMLButtonElement>('#hud-talents-btn');
-  if (talentsBtn) {
-    const pts = freeTalentPoints(room.players.find((p) => p.id === myPlayerId));
-    talentsBtn.textContent = pts > 0 ? `Talentos (${pts} pt${pts === 1 ? '' : 's'})` : 'Talentos';
-    talentsBtn.disabled = room.phase !== 'playing';
-  }
 }
 
 let lastHudSignature = '';
 
 function updateGameHud(room: PublicRoomState): void {
-  const codeEl = document.querySelector('#hud-room-code');
   const regionEl = document.querySelector<HTMLElement>('#hud-region-name');
-  const netEl = document.querySelector('#hud-net-status');
   const hudSignature = [
     room.code,
     room.regionId,
@@ -1191,26 +1182,21 @@ function updateGameHud(room: PublicRoomState): void {
     room.map.modifierLabel ?? '',
   ].join('|');
 
-  if (netEl) netEl.textContent = getTransportLabel();
+  showConnection();
   updateGmBadge(room);
   gmPanel.updateRoom(room);
-  updateMenuButtons(room);
+  preloadFightScene(room.regionId);
   partyFrames.render(room, myPlayerId);
   const mine = room.players.find((p) => p.id === myPlayerId);
-  const points = (mine?.skillPoints ?? 0) + freeTalentPoints(mine);
-  const charBtn = document.querySelector<HTMLElement>('#hud-char-btn');
-  if (charBtn) charBtn.textContent = points > 0 ? `👤 Personaje (${points} pt${points === 1 ? '' : 's'})` : '👤 Personaje (Q)';
-  if (hudSignature === lastHudSignature && codeEl?.textContent) return;
+  setMenuBadges({ character: (mine?.skillPoints ?? 0) + freeTalentPoints(mine), combat: mine ? newActions(mine).length : 0 });
+  if (hudSignature === lastHudSignature && regionEl?.textContent) return;
   lastHudSignature = hudSignature;
 
-  if (codeEl) codeEl.textContent = room.code;
   if (regionEl) {
     regionEl.title = room.map.modifierLabel ?? '';
     // Phase 6: world level range and skulls
-    regionEl.textContent =
-      room.map.tier && room.map.minLv && room.map.maxLv
-        ? `${room.map.name} · ${worldLevelLabel(room.map.minLv, room.map.maxLv, room.map.tier)}`
-        : room.map.name;
+    const level = room.map.tier && room.map.minLv && room.map.maxLv ? worldLevelLabel(room.map.minLv, room.map.maxLv, room.map.tier) : '';
+    regionEl.innerHTML = `${escapeHtml(room.map.name)}${level ? `<small>${escapeHtml(level)}</small>` : ''}`;
   }
 }
 
@@ -1245,10 +1231,16 @@ function checkHints(room: PublicRoomState): void {
     hintOnce('night', 'Es de noche: hay luces, luciérnagas y eventos que de día no salen.');
   }
   if ((me.skillPoints ?? 0) > 0) {
-    hintOnce('skill-points', 'Tienes puntos de habilidad. Gástalos en Personaje (Q), Habilidades.', '#hud-char-btn');
+    hintOnce('skill-points', 'Tienes puntos de habilidad. Gástalos en Personaje (Q), Habilidades.', '#hud-character-btn');
   }
   if (freeTalentPoints(me) > 0) {
-    hintOnce('talent-points', 'Tienes puntos de talento. Aprende habilidades en Personaje (Q), Talentos.', '#hud-char-btn');
+    hintOnce('talent-points', 'Tienes puntos de talento. Aprende habilidades en Personaje (Q), Talentos.', '#hud-character-btn');
+  }
+  if (learnedActions(me).length > LOADOUT_MAX) {
+    hintOnce('combat-menu', 'Pulsa C para elegir tus habilidades y tu sitio en el combate.', '#hud-combat-btn');
+  }
+  if (usesMana(me)) {
+    hintOnce('mana', 'Desde ahora tus habilidades gastan Maná. Atacar lo recarga.');
   }
   if (me.subclass && SUBCLASSES[me.subclass]) {
     hintOnce('subclass', `Subclase ${SUBCLASSES[me.subclass].name}: su efecto está en el Grimorio, sección Razas.`);
@@ -1258,10 +1250,8 @@ function checkHints(room: PublicRoomState): void {
   }
   const owned = [
     ...Object.keys(me.inventory ?? {}).filter((id) => (me.inventory[id] ?? 0) > 0),
-    me.equippedWeaponId,
-    me.equippedArmorId,
-    me.equippedAmuletId,
-  ].filter((id): id is string => Boolean(id));
+    ...wornIds(me),
+  ];
   if (owned.some((id) => ITEMS_BY_ID[id]?.set)) {
     hintOnce('set-piece', 'Pieza de set: junta las 3 piezas del mismo set para ganar su bonus.');
   }
@@ -1324,6 +1314,7 @@ function renderApp(): void {
   shopModal.hide();
   workshopModal.hide();
   tavernModal.hide();
+  combatMenu.hide();
   characterModal.hide();
   inventoryModal.hide();
   chestModal.hide();
@@ -1380,6 +1371,8 @@ function noteInterior(room: PublicRoomState): PublicRoomState {
   if (room.map.interior && room.map.parentRegionId) registerInterior(room.map.id, room.map.parentRegionId);
   return room;
 }
+
+socket.on('combos', (list) => setCombos(list));
 
 socket.on('room_joined', (payload) => {
   lastError = null;
