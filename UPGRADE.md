@@ -736,7 +736,7 @@ Why: choosing skills is a small corner of the Q menu plus a rushed 10 s list bef
 - Sets stack: a player with both full sets has both effects.
 
 ## PHASE 53: MAP PICTURES FOR BOSSES, CAPTAINS AND HUNTS
-Add the sheet `bosses-1` (3×3, magenta) to `SHEET_LIST` with these ids, in order: `gruk`, `dragon_ceniza`, `colmillo_alfa`, `capataz_trasgo`, `rey_escorpion`, `capitan_brand`, `matriarca_salamandra`, `garrarroja`, `muelapiedra`. The boss, captain and hunt squares on the map draw that picture (with a soft red glow and a slow bob) instead of the emoji; the emoji stays only when the picture isn't uploaded. Their combat portraits use it too if they don't have one.
+No new pictures are needed: every boss, captain and hunt monster already has its portrait (`enemyArt(name)`, in `art/bosses` and `art/enemies`). Their squares on the map (also the GM's boss, `gmBossParts`) draw that portrait instead of the emoji, with a soft red glow and a slow bob. The emoji stays only if the picture doesn't load. Do the same for their mark on the minimap if it is an emoji there.
 
 ## PHASE 54: BATTLE BACKGROUNDS (pictures)
 The two-colour gradient behind the fights becomes a detailed pixel-art picture for each place. It can be done at any time after Phase 46; the two `_arriba` pictures are only used once Phase 50 (boss view) exists.
