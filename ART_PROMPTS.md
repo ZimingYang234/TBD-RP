@@ -1,4 +1,4 @@
-# Art prompts: everything still missing (155 pictures in 30 images + 3 scenes)
+# Art prompts: everything still missing (164 pictures in 31 images + 3 scenes)
 
 How to use: paste the prompt into Nano Banana. Then in the map editor, open the **Arte** tab, pick the sheet name shown in the heading, upload the image, check the preview and save. You never have to name the files yourself: the editor names each picture from its position in the grid (left to right, top to bottom), so keep the order. If one picture comes out wrong, untick it in the preview and generate that sheet again.
 
@@ -60,6 +60,23 @@ Wooden notice board on two posts with wanted posters of monsters and a red ribbo
 ```
 
 ## Enemigos
+
+### bosses-mapa (3×3)
+Saved as: `gruk`, `dragon_ceniza`, `colmillo_alfa`, `capataz_trasgo`, `rey_escorpion`, `capitan_brand`, `matriarca_salamandra`, `garrarroja`, `muelapiedra`
+
+```
+Pixel art sprite sheet, exactly 3 columns and 3 rows (9 pictures): separate full-body monsters for the map of a top-down RPG, all facing the viewer and slightly left, standing with both feet on the ground, each centered in its own equal square cell with generous empty space between cells. Solid flat pure magenta background #FF00FF everywhere, no shadows or gradients on the background. No borders, no grid lines, no text, no labels. 16-bit fantasy RPG style, crisp pixels, 1px dark outline, limited palette, soft light from the top left. Big and threatening, clear silhouettes.
+Left to right, top to bottom:
+1. Fat goblin king with a crooked gold crown, red cape and a huge club on his shoulder
+2. Big ash-grey dragon with open wings, glowing ember cracks and smoke from its mouth
+3. Huge grey alpha wolf with a white mane, one long fang and yellow eyes
+4. Stout goblin foreman with a miner helmet, a lit lamp and a big pickaxe
+5. Giant black scorpion with a golden crown, glowing orange cracks and a raised stinger
+6. Burnt armoured captain with charred skin, glowing embers and a flaming greatsword
+7. Huge red fire salamander with a crest of flames and a long curled tail
+8. Big one-eyed warg with dark red claws and scars
+9. Bulky goblin with huge stone teeth, grey rocky skin and a boulder in one hand
+```
 
 ### enemies-4 (2×1)
 Saved as: `garrarroja`, `muelapiedra`

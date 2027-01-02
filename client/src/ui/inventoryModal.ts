@@ -16,10 +16,14 @@ import {
   type EquipSlot,
   type PublicRoomState,
   SCROLL_ITEMS,
+  EQUIP_SLOTS,
+  slotLevel,
+  wornIds,
+  wornIn,
 } from '@tbd/shared';
 import { characterHtml, itemHtml, materialHtml } from './art';
 import { elementHtml, gearBoxHtml, modsHtml } from './itemMods';
-import { SLOT_LABELS, equippedIn, escapeHtml, setProgress, slotIcon } from './itemText';
+import { SLOT_LABELS, amuletTag, escapeHtml, setProgress, slotIcon } from './itemText';
 import { starsHtml, statBarsHtml } from './statBars';
 
 export interface InventoryModalCallbacks {
@@ -32,7 +36,6 @@ export interface InventoryModalCallbacks {
   onClosed: () => void;
 }
 
-const SLOTS: EquipSlot[] = ['weapon', 'armor', 'amulet'];
 
 export class InventoryModal {
   private overlayEl: HTMLElement | null = null;
@@ -101,8 +104,9 @@ export class InventoryModal {
     const upgrades = me.itemUpgrades ?? {};
     const lifted = me.cursesLifted ?? [];
 
-    const equipHtml = SLOTS.map((slot) => {
-      const id = equippedIn(me, slot);
+    // Phase 52: the slots of amulets that are still closed show in Personaje (Q)
+    const equipHtml = EQUIP_SLOTS.filter((slot) => slotLevel(slot) <= (me.level ?? 1) || wornIn(me, slot)).map((slot) => {
+      const id = wornIn(me, slot);
       const def = id ? ITEMS_BY_ID[id] : null;
       const color = def ? RARITY_COLORS[def.rarity] : 'var(--muted)';
       const lvl = id ? upgrades[id] ?? 0 : 0;
@@ -115,7 +119,7 @@ export class InventoryModal {
           </div>
           ${
             def
-              ? `<div class="item-rarity-line" style="color:${color}">${RARITY_LABELS[def.rarity]}</div>
+              ? `<div class="item-rarity-line" style="color:${color}">${RARITY_LABELS[def.rarity]} ${amuletTag(def)}</div>
                  ${statBarsHtml(def, me)}
                  ${def.trait ? `<div class="shop-item-desc">${escapeHtml(def.trait)}</div>` : ''}${modsHtml(def, me.itemMods?.[def.id])}`
               : ''
@@ -172,7 +176,7 @@ export class InventoryModal {
           <div class="inv-slot-info">
             <div class="shop-item-head">
               <strong style="color:${rarityColor}">${escapeHtml(name)}${lvl > 0 ? ` ${starsHtml(lvl)}` : ''}</strong>
-              <span class="shop-cat-pill" style="color:${rarityColor}; border-color:${rarityColor}55">${RARITY_LABELS[rarity]}${setName}</span>
+              <span class="shop-cat-pill" style="color:${rarityColor}; border-color:${rarityColor}55">${RARITY_LABELS[rarity]}${setName}</span>${def ? amuletTag(def) : ''}
               <span class="shop-owned-pill">×${qty}</span>
             </div>
             ${gear && def ? statBarsHtml(def, me) : ''}
@@ -317,8 +321,6 @@ export class InventoryModal {
     }
     const def = itemId ? ITEMS_BY_ID[itemId] : null;
     this.giftQty = Math.max(1, Math.min(owned || 1, this.giftQty));
-    const slot: EquipSlot | null =
-      def?.kind === 'weapon' ? 'weapon' : def?.kind === 'armor' ? 'armor' : def?.kind === 'amulet' ? 'amulet' : null;
     const gold = me.gold ?? 0;
     const goldOk = Number.isInteger(this.giftGold) && this.giftGold > 0 && this.giftGold <= gold;
 
@@ -327,8 +329,8 @@ export class InventoryModal {
         const used = Object.values(a.inventory ?? {}).filter((q) => q > 0).length;
         const free = Math.max(0, MAX_INVENTORY_SLOTS - used);
         const stacks = itemId ? (a.inventory?.[itemId] ?? 0) > 0 : false;
-        const wornId = slot ? equippedIn(a, slot) : null;
-        const worn = wornId ? ITEMS_BY_ID[wornId] : null;
+        // Phase 52: with 3 amulets, all of them
+        const worn = wornIds(a).map((id) => ITEMS_BY_ID[id]).filter((d) => d?.kind === def?.kind);
         let itemReason = '';
         if (!a.connected) itemReason = 'Desconectado';
         else if (!mat && free <= 0 && !stacks) itemReason = 'Mochila llena';
@@ -340,7 +342,7 @@ export class InventoryModal {
               <strong>${escapeHtml(a.name)}</strong>
               <span class="badge">Nv. ${a.level ?? 1}</span>
               <span class="gift-meta">Mochila: ${free} libre${free === 1 ? '' : 's'}</span>
-              ${slot ? `<span class="gift-meta">Lleva: ${worn ? escapeHtml(worn.name) : 'nada'}</span>` : ''}
+              ${isGear(def ?? undefined) ? `<span class="gift-meta">Lleva: ${worn.length ? escapeHtml(worn.map((d) => d.name).join(', ')) : 'nada'}</span>` : ''}
             </div>
             <div class="gift-btns">
               ${

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {
+  ACT_BRUISER_HEAVY_EVERY,
   BOSS_DMG_PARTY_FACTOR,
   BOSS_HP_PARTY_FACTOR,
   ENEMY_COUNT_BY_PARTY,
@@ -11,6 +12,7 @@ import {
   BOSS_HP_MULT_BY_REGION,
   BOSS_DMG_MULT_BY_REGION,
   CAPTAIN_DMG_MULT,
+  BOSS_BIG_MOVE_BY_REGION,
   BOSS_TELL_BY_REGION,
   AREA_CAPTAINS,
   GRUK_ADD,
@@ -31,6 +33,7 @@ import {
   enemyDefense,
   normalEnemyDmg,
   normalEnemyHp,
+  manaFightMults,
   partyFactor,
   type BossMechanic,
   type CombatEnemy,
@@ -126,7 +129,7 @@ export function spawnFromTemplates(
     const role = ENEMY_ROLES[tpl.role];
     const suffix = count > 1 && !tpl.miniBoss ? ` ${numerals[i] ?? String(i + 1)}` : '';
     const elite = i === eliteIndex && !tpl.miniBoss ? tuningOf(ELITE_TUNING, world.map) : undefined;
-    const maxHp = Math.max(1, Math.round(normalEnemyHp(x) * role.hp * mults.hp * hpFactor * partyFactor(elite?.hp ?? [1], players) * (tpl.hp ?? 1) * bigMult(tpl.name, 'hp', players)));
+    const maxHp = Math.max(1, Math.round(normalEnemyHp(x) * manaFightMults(level, players).hp * role.hp * mults.hp * hpFactor * partyFactor(elite?.hp ?? [1], players) * (tpl.hp ?? 1) * bigMult(tpl.name, 'hp', players)));
     const special = tpl.special ?? 'plain';
     enemies.push({
       id: crypto.randomUUID(),
@@ -135,12 +138,13 @@ export function spawnFromTemplates(
       maxHp,
       ac: Math.round(enemyDefense(level) * (tpl.def ?? 1)),
       level,
-      dmg: normalEnemyDmg(x) * factor * role.dmg * mults.dmg * (tpl.dmg ?? 1) * bigMult(tpl.name, 'dmg', players) * partyFactor(elite?.dmg ?? [1], players),
+      dmg: normalEnemyDmg(x) * manaFightMults(level, players).dmg * factor * role.dmg * mults.dmg * (tpl.dmg ?? 1) * bigMult(tpl.name, 'dmg', players) * partyFactor(elite?.dmg ?? [1], players),
       initiativeMod: tpl.initiativeMod,
       role: tpl.role,
       attacksMade: 0,
       special,
-      heavyEvery,
+      heavyEvery: tpl.act === 'bruiser' ? Math.min(ACT_BRUISER_HEAVY_EVERY, heavyEvery) : heavyEvery,
+      ...(tpl.act ? { act: tpl.act } : {}),
       ...(tpl.tell ? { tellMove: tpl.tell } : {}),
       ...(tpl.miniBoss ? { miniBoss: true } : {}),
       ...(tpl.hitWeak ? { hitWeak: true } : {}),
@@ -180,7 +184,7 @@ function withLeader(cap: Leader, mark: Pick<CombatEnemy, 'captainOf' | 'huntOf'>
   const mults = worldTierMults(world.tier);
   const maxHp = Math.max(
     1,
-    Math.round(normalEnemyHp(x) * role.hp * mults.hp * partyFactor(NORMAL_HP_PARTY_FACTOR, players) * cap.hpMult * bigMult(cap.name, 'hp', players))
+    Math.round(normalEnemyHp(x) * manaFightMults(level, players).hp * role.hp * mults.hp * partyFactor(NORMAL_HP_PARTY_FACTOR, players) * cap.hpMult * bigMult(cap.name, 'hp', players))
   );
   const captain: CombatEnemy = {
     id: crypto.randomUUID(),
@@ -189,7 +193,7 @@ function withLeader(cap: Leader, mark: Pick<CombatEnemy, 'captainOf' | 'huntOf'>
     maxHp,
     ac: enemyDefense(level),
     level,
-    dmg: normalEnemyDmg(x) * partyFactor(NORMAL_DMG_PARTY_FACTOR, players) * role.dmg * mults.dmg * cap.dmgMult * bigMult(cap.name, 'dmg', players),
+    dmg: normalEnemyDmg(x) * manaFightMults(level, players).dmg * partyFactor(NORMAL_DMG_PARTY_FACTOR, players) * role.dmg * mults.dmg * cap.dmgMult * bigMult(cap.name, 'dmg', players),
     initiativeMod: cap.initiativeMod,
     role: cap.role,
     attacksMade: 0,
@@ -220,7 +224,7 @@ export function spawnGoblinAdd(partySize: number, world: WorldSpawn, index: numb
   const mults = worldTierMults(world.tier);
   const maxHp = Math.max(
     1,
-    Math.round(normalEnemyHp(x) * role.hp * mults.hp * partyFactor(NORMAL_HP_PARTY_FACTOR, players) * GRUK_ADD.hp)
+    Math.round(normalEnemyHp(x) * manaFightMults(level, players).hp * role.hp * mults.hp * partyFactor(NORMAL_HP_PARTY_FACTOR, players) * GRUK_ADD.hp)
   );
   const numerals = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'];
   return {
@@ -230,7 +234,7 @@ export function spawnGoblinAdd(partySize: number, world: WorldSpawn, index: numb
     maxHp,
     ac: enemyDefense(level),
     level,
-    dmg: normalEnemyDmg(x) * partyFactor(NORMAL_DMG_PARTY_FACTOR, players) * role.dmg * mults.dmg * GRUK_ADD.dmg,
+    dmg: normalEnemyDmg(x) * manaFightMults(level, players).dmg * partyFactor(NORMAL_DMG_PARTY_FACTOR, players) * role.dmg * mults.dmg * GRUK_ADD.dmg,
     initiativeMod: 2,
     role: 'glass',
     attacksMade: 0,
@@ -254,7 +258,7 @@ function makeBoss(
   const players = Math.max(1, partySize);
   const x = partyX(avgLevel);
   const level = Math.max(1, Math.round(avgLevel));
-  const maxHp = Math.max(1, Math.round(bossHp(x, players) * partyFactor(BOSS_HP_PARTY_FACTOR, players) * hpMult));
+  const maxHp = Math.max(1, Math.round(bossHp(x, players) * manaFightMults(level, players).hp * partyFactor(BOSS_HP_PARTY_FACTOR, players) * hpMult));
   return {
     id: crypto.randomUUID(),
     name,
@@ -264,7 +268,7 @@ function makeBoss(
     maxHp,
     ac: enemyDefense(level),
     level,
-    dmg: bossDmg(x) * partyFactor(BOSS_DMG_PARTY_FACTOR, players) * dmgMult,
+    dmg: bossDmg(x) * manaFightMults(level, players).dmg * partyFactor(BOSS_DMG_PARTY_FACTOR, players) * dmgMult,
     initiativeMod,
     role: 'normal',
     attacksMade: 0,
@@ -290,6 +294,7 @@ export function spawnBossForRegion(regionId: string, partySize: number, world: W
   );
   // Phase 13: Gruk blows his horn
   if (BOSS_TELL_BY_REGION[key]) boss.tellMove = BOSS_TELL_BY_REGION[key];
+  if (BOSS_BIG_MOVE_BY_REGION[key]) boss.bigMove = BOSS_BIG_MOVE_BY_REGION[key];
   return boss;
 }
 

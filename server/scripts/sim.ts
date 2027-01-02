@@ -15,6 +15,7 @@ import {
   ENEMY_COUNT_BY_PARTY,
   HEAVY_MULT,
   HUNTS,
+  MANA,
   ITEMS_BY_ID,
   MAX_PLAYERS,
   REGION_BOSSES,
@@ -25,6 +26,7 @@ import {
   learnedActions,
   mapLevels,
   partyFactor,
+  skillReady,
   talentError,
   talentPointsLeft,
   treeOf,
@@ -147,7 +149,6 @@ function fight(mapId: string, foe: Foe, level: number, size: number, mode: 'simp
   }
   const combat = room.combat;
   if (!combat) throw new Error(`no fight: ${foe.name}`);
-  combat.prep = null;
   const main = combat.enemies[0] as CombatEnemy;
   const cut = 1 - damageReduction(rm.playerDef(room, room.players[0]));
   const shown = { hp: main.maxHp, hit: main.dmg * cut, heavy: main.dmg * cut * HEAVY_MULT };
@@ -177,7 +178,11 @@ function fight(mapId: string, foe: Foe, level: number, size: number, mode: 'simp
   const act = (p: PlayerState, socket: string): Step => {
     if (!chosen.has(p.id)) {
       const all = learnedActions(p);
+      // With a full bar, or the dearest skills would show no numbers
+      const mana = combat.manaByPlayer;
+      combat.manaByPlayer = { ...mana, [p.id]: MANA.max };
       const previews = guideFor(p, all);
+      combat.manaByPlayer = mana;
       combat.loadouts = { ...combat.loadouts, [p.id]: [...all].sort((a, b) => score(previews, b).value - score(previews, a).value).slice(0, 4) };
       chosen.add(p.id);
     }
@@ -195,12 +200,15 @@ function fight(mapId: string, foe: Foe, level: number, size: number, mode: 'simp
         if ('type' in both) return both as Step;
       }
     }
-    if (p.hp < p.maxHp * POTION_UNDER && (combat.potionsLeftByPlayer[p.id] ?? 0) > 0) choice = 'potion';
+    // Phase 50: a warning across the whole screen, so everybody gets ready for it
+    refreshIntents(combat, room.players, null);
+    const doom = combat.enemies.some((e) => e.hp > 0 && e.intent?.big === 'doom');
+    if (doom) choice = 'defend';
+    else if (p.hp < p.maxHp * POTION_UNDER && (combat.potionsLeftByPlayer[p.id] ?? 0) > 0) choice = 'potion';
     else if (said?.action === 'defend' && !guarded.has(p.id)) choice = 'defend';
     else {
-      const cds = combat.cooldownsByPlayer[p.id] ?? {};
       for (const a of combat.loadouts?.[p.id] ?? []) {
-        if ((cds[a] ?? 0) > 0) continue;
+        if (!skillReady(combat, p, a)) continue;
         const s = score(previews, a);
         if (s.value > best.value) {
           best = s;
@@ -209,7 +217,7 @@ function fight(mapId: string, foe: Foe, level: number, size: number, mode: 'simp
       }
     }
     // Never two turns in a row: whoever only defends does not win
-    if (choice === 'defend') guarded.add(p.id);
+    if (choice === 'defend' && !doom) guarded.add(p.id);
     else guarded.delete(p.id);
     const target = best.target ?? combat.enemies.find((e) => e.hp > 0)?.id;
     const res = manager.performCombatAction(socket, choice as 'attack', target, pick([0, 1, 2, 3]));
@@ -293,7 +301,7 @@ if (maps.length === 0) {
 }
 const sizes = sizeArg ? [Math.max(1, Math.min(MAX_PLAYERS, Number(sizeArg)))] : [1, 2];
 if (!process.env.SIM_CHILD) {
-  console.log(`${FIGHTS} combates por fila. Jugador medio: arma y armadura raras (+${forgeAt(1)} a +${forgeAt(15)}), talentos al azar, Atacar + su mejor habilidad, poción por debajo del ${pct(POTION_UNDER)}.`);
+  console.log(`${FIGHTS} combates por fila. Jugador medio: arma y armadura raras (+${forgeAt(1)} a +${forgeAt(15)}), talentos al azar, Atacar + su mejor habilidad, poción por debajo del ${pct(POTION_UNDER)}, Defender ante el Aliento del Fin.`);
   console.log('Golpe y Fuerte: lo que pierde el jugador con su Defensa. Rondas: lo que se tarda en ganar. "Gana si se cuida": esquiva bien y usa Defender, Dúo y Rescate cuando lo dice el Consejo.');
 }
 const jobs = sizes.flatMap((size) =>

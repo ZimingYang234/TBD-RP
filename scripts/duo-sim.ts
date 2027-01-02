@@ -13,7 +13,9 @@ import {
   WORLD_LEVELS,
   isHidden,
   isTreeAction,
+  onceKey,
   skillRank,
+  skillReady,
   talentError,
   talentPointsLeft,
   treeActionId,
@@ -29,7 +31,7 @@ const LEVELS = [5, 15, 30].filter((l) => !process.argv[3] || Number(process.argv
 /** World of each level. */
 const WORLD: Record<number, string> = { 5: 'valderroble', 15: 'solceniza', 30: 'abismo-cristal' };
 /** Gear of each level: rarity and forge level of the weapon, armor and amulet. */
-const GEAR: Record<number, { rarity: string; forge: number }> = { 5: { rarity: 'comun', forge: 0 }, 15: { rarity: 'epico', forge: 2 }, 30: { rarity: 'legendario', forge: 4 } };
+const GEAR: Record<number, { rarity: string; forge: number }> = { 5: { rarity: 'comun', forge: 0 }, 15: { rarity: 'epico', forge: 2 }, 30: { rarity: 'exclusivo', forge: 4 } };
 /** A skill fails when its owner, with an ally who only defends, wins this much more often than without talents. */
 const MAX_EXTRA_WINS = 0.35;
 /** And no skill may win nearly always like that. */
@@ -112,7 +114,6 @@ function fight(level: number, sub: SubclassId, must: TreeSkill | null, mode: Mod
   manager.startCombatForRoom(room.code, undefined, undefined, boss);
   const combat = room.combat;
   if (!combat) throw new Error('no fight');
-  combat.prep = null;
   // The skill under test always goes in, the rest is random
   for (const p of room.players) {
     const known = Object.keys(p.talents ?? {}).map((id) => `tree:${id}`);
@@ -130,10 +131,10 @@ function fight(level: number, sub: SubclassId, must: TreeSkill | null, mode: Mod
     if (mode === 'alone' && p === b) choice = 'defend';
     else if (p.hp < p.maxHp * 0.35 && (combat.potionsLeftByPlayer[p.id] ?? 0) > 0) choice = 'potion';
     else {
-      const cds = combat.cooldownsByPlayer[p.id] ?? {};
-      const ready = (combat.loadouts?.[p.id] ?? []).filter((x) => !(cds[x] > 0)).filter((x) => {
+      const ready = (combat.loadouts?.[p.id] ?? []).filter((x) => skillReady(combat, p, x)).filter((x) => {
         if (!isTreeAction(x)) return true;
         const s = TREE_SKILLS_BY_ID[treeActionId(x)];
+        if (s.once && combat.traitState?.[p.id]?.[onceKey(s.id)]) return false;
         const r = s.ranks[skillRank(p, s.id) - 1];
         // Heals wait until somebody needs them, and nobody pays the last of their life
         return !(r.heal && !r.dmg && !r.duo && low > 0.75) && !(r.cost && p.hp < p.maxHp * (r.cost + 0.1));

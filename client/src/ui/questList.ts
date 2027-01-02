@@ -10,10 +10,11 @@ import {
   areaHub,
   requestEnd,
   requestStatus,
+  requestsLeft,
   storyNow,
   type PublicRoomState,
 } from '@tbd/shared';
-import { objective, tilesOf, type Point } from '../questTargets';
+import { objective, requestTargets, tilesOf, type Point } from '../questTargets';
 
 export interface QuestObjective {
   /** The same while it is the same thing to do. */
@@ -50,6 +51,7 @@ function mainQuest(room: PublicRoomState): TrackedQuest | null {
   const quest = (thing: QuestObjective): TrackedQuest => ({ id: MAIN_QUEST, icon: '📜', name: `Capítulo ${now.chapter.number} · ${now.chapter.title}`, objective: thing });
   const base = { key: `step:${now.step.id}`, text: now.line, map: now.locked ? undefined : now.map, at: spot ? [spot] : [] };
   if (o.type === 'fight') return quest({ ...base, text: now.step.text, now: Math.min(o.count, room.story?.fights ?? 0), total: o.count, at: here ? tilesOf(room.map, 'combat') : [] });
+  if (o.type === 'requests') return quest({ ...base, text: now.line.replace(/ \(\d+\/\d+\)/, ''), now: o.ids.length - requestsLeft(room, o.ids).length, total: o.ids.length });
   if (o.type === 'keys') {
     const { pieces } = AREA_KEYS[o.hub];
     const have = room.keyPieces ?? [];
@@ -90,7 +92,8 @@ function sideQuests(room: PublicRoomState): TrackedQuest[] {
       const end = requestEnd(q);
       const who = goal.type === 'talk' ? `Habla con ${goal.name}` : 'Vuelve a por la recompensa';
       quest({ key: `back:${q.id}`, text: who, map: end.map, at: end.map === regionId ? npc(end.npc) : [] });
-    } else if (goal.type === 'kill') quest({ key: `goal:${q.id}`, text: goal.enemy, now: side!.active[q.id] ?? 0, total: goal.count });
+    } else if (goal.type === 'kill') quest({ key: `goal:${q.id}`, text: goal.enemy, now: side!.active[q.id] ?? 0, total: goal.count, ...(q.spawn ? { map: q.map, at: requestTargets(q, room) } : {}) });
+    else if (goal.type === 'guards') quest({ key: `goal:${q.id}`, text: `Vence a ${goal.name}`, map: q.map, at: requestTargets(q, room) });
     else if (goal.type === 'find') quest({ key: `goal:${q.id}`, text: `Busca: ${goal.thing.name}`, map: goal.map, at: goal.map === regionId ? (side!.spots ?? []).filter((s) => s.kind === 'lost' && s.id === q.id) : [] });
     else quest({ key: `goal:${q.id}`, text: q.text });
   }

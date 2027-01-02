@@ -5,12 +5,14 @@ import {
   ITEMS_BY_ID,
   itemStats,
   type BarStat,
-  type EquipSlot,
   type ItemDef,
   type ItemStats,
   type PublicPlayerState,
+  slotFor,
+  wornIn,
+  wornSlot,
 } from '@tbd/shared';
-import { decimal, equippedIn } from './itemText';
+import { decimal } from './itemText';
 
 export const STAT_INFO: Record<BarStat, { icon: string; label: string; color: string; unit?: string }> = {
   power: { icon: '⚔️', label: 'Poder', color: '#ff8a5c' },
@@ -56,10 +58,10 @@ function statsOf(def: ItemDef, me: PublicPlayerState | null | undefined, owned: 
   return itemStats(def, owned ? (me?.itemUpgrades?.[def.id] ?? 0) : 0, me?.subclass, owned ? me?.itemMods?.[def.id] : undefined);
 }
 
-/** One bar per stat of the item. With a player, each shows ▲ or ▼ against what they wear in that slot. */
-export function statBarsHtml(def: ItemDef, me?: PublicPlayerState | null, owned = true): string {
+/** One bar per stat of the item. With a player, each shows ▲ or ▼ against what they wear in its slot (`against`: that one). */
+export function statBarsHtml(def: ItemDef, me?: PublicPlayerState | null, owned = true, against?: string | null): string {
   const mine = statsOf(def, me, owned);
-  const wornId = me ? equippedIn(me, def.kind as EquipSlot) : null;
+  const wornId = me ? against !== undefined ? against : wornIn(me, wornSlot(me, def.id) ?? slotFor(me, def) ?? 'weapon') : null;
   const worn = wornId && wornId !== def.id ? statsOf(ITEMS_BY_ID[wornId], me, true) : null;
   const compare = Boolean(me) && wornId !== def.id;
   const rows = STATS.filter((k) => mine[k] || worn?.[k]).map((k) =>

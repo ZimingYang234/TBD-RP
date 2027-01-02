@@ -1,7 +1,8 @@
 // Phase 29: visible enemies that patrol the map (picture or emoji); the name shows on hover or tap.
 import Phaser from 'phaser';
-import { ART_SIZE, PATROL_CHASE_MS, PATROL_WALK_MS, TILE_SIZE, enemyArt, enemyEmoji, type PatrolSpot } from '@tbd/shared';
+import { HUNT_PATROL, PATROL_CHASE_MS, PATROL_WALK_MS, TILE_SIZE, enemyEmoji, foeArts, type PatrolSpot } from '@tbd/shared';
 import { withTexture } from './pictures';
+import { HUNT_SIZE, foeGlow, slowBob } from './bigFoe';
 import { SORT_ORDER, sortDepth } from './decorLayer';
 import type { NpcHost } from './npcLayer';
 
@@ -22,6 +23,8 @@ const TAP_LABEL_MS = 2500;
 interface PatrolSprite {
   container: Phaser.GameObjects.Container;
   alert: Phaser.GameObjects.Text;
+  /** Phase 53: parts of a hunted monster that move on their own. */
+  moving: Phaser.GameObjects.GameObject[];
   label: HTMLDivElement | null;
   spot: PatrolSpot;
   /** Who is drawn: another group needs another drawing. */
@@ -48,7 +51,9 @@ export class PatrolLayer {
 
   constructor(
     private readonly scene: Phaser.Scene,
-    private readonly host: NpcHost
+    private readonly host: NpcHost,
+    /** No movement: low quality or reduced motion. */
+    private readonly calm: () => boolean
   ) {}
 
   clear(): void {
@@ -148,11 +153,16 @@ export class PatrolLayer {
     // The feet of an elite glow in gold
     if (spot.elite) shadow.setFillStyle(0xfbbf24, 0.4).setStrokeStyle(2, 0xfde68a, 0.9);
     // The leader is the last one: in front
-    const body = this.scene.add.container(
-      0,
-      0,
-      spot.enemies.map((name, i) => this.figure(name, i)).reverse()
-    );
+    const hunt = spot.id.startsWith(HUNT_PATROL);
+    const figures = spot.enemies.map((name, i) => this.figure(name, i, hunt));
+    const moving: Phaser.GameObjects.GameObject[] = [];
+    const body = this.scene.add.container(0, 0, [...figures].reverse());
+    if (hunt) {
+      const glow = foeGlow(this.scene, HUNT_SIZE, this.calm());
+      body.addAt(glow, 0);
+      if (!this.calm()) slowBob(this.scene, figures[0]);
+      moving.push(glow, figures[0]);
+    }
     const alert = this.scene.add
       .text(0, -TILE_SIZE * 0.7, '!', {
         fontFamily: "'Segoe UI', Roboto, system-ui, sans-serif",
@@ -168,22 +178,23 @@ export class PatrolLayer {
     const container = this.scene.add
       .container(centre(spot.x), centre(spot.y), [shadow, body, alert])
       .setDepth(sortDepth(spot.y, SORT_ORDER.creature));
-    return { container, alert, label: null, spot, group: groupOf(spot) };
+    return { container, alert, moving, label: null, spot, group: groupOf(spot) };
   }
 
   /** One enemy of the group: its emoji until the PNG is loaded. */
-  private figure(name: string, index: number): Phaser.GameObjects.Container {
-    const size = index === 0 ? LEADER_SIZE : FRIEND_SIZE;
+  private figure(name: string, index: number, hunt: boolean): Phaser.GameObjects.Container {
+    const size = index === 0 ? (hunt ? HUNT_SIZE : LEADER_SIZE) : FRIEND_SIZE;
     const offset = index === 0 ? { x: 0, y: 0 } : FRIEND_OFFSET[(index - 1) % FRIEND_OFFSET.length];
     const figure = this.scene.add.container(offset.x * TILE_SIZE, offset.y * TILE_SIZE, [
       this.scene.add
         .text(0, TILE_SIZE * 0.42, enemyEmoji(name), { fontSize: `${Math.round(TILE_SIZE * 0.64 * size)}px`, resolution: 2 })
         .setOrigin(0.5, 1),
     ]);
-    withTexture(this.scene, enemyArt(name), (key) => {
+    withTexture(this.scene, foeArts(name, 'map'), (key) => {
       if (!figure.active) return;
       figure.removeAll(true);
-      figure.add(this.scene.add.image(0, TILE_SIZE * 0.45, key).setOrigin(0.5, 1).setScale((TILE_SIZE * size) / ART_SIZE));
+      const picture = this.scene.add.image(0, TILE_SIZE * 0.45, key).setOrigin(0.5, 1);
+      figure.add(picture.setScale((TILE_SIZE * size) / picture.height));
     });
     return figure;
   }
@@ -193,7 +204,7 @@ export class PatrolLayer {
   }
 
   private remove(s: PatrolSprite): void {
-    this.scene.tweens.killTweensOf(s.container);
+    this.scene.tweens.killTweensOf([s.container, ...s.moving]);
     s.label?.remove();
     s.container.destroy();
   }

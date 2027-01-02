@@ -1,8 +1,11 @@
 // Phase 43: H opens the keys, the symbols of the map and how to play, all on one screen.
+import { MANA } from '@tbd/shared';
+
 const KEYS: Array<[string, string]> = [
   ['WASD · Flechas · Clic', 'Moverte'],
   ['E · Espacio', 'Hablar o recoger'],
   ['Q', 'Personaje: equipo, mochila y talentos'],
+  ['C', 'Combate: habilidades, fila y equipos guardados'],
   ['M', 'Mapa grande'],
   ['J', 'Misiones'],
   ['L', 'Ver u ocultar las misiones en pantalla'],
@@ -26,6 +29,9 @@ const SYMBOLS: Array<[string, string]> = [
 const HOW_TO: string[] = [
   '<b>Explora</b>: abre cofres, busca lugares secretos y habla con los aldeanos. Los que tienen ❗ dan misiones.',
   '<b>Combate</b>: empieza al tocar un enemigo o su casilla. En su turno, esquiva cuando la marca esté en la zona verde.',
+  `<b>Maná</b> 💧: desde el nivel ${MANA.fromLevel}, tus habilidades gastan Maná. Cada pelea empieza con ${MANA.start} y Atacar da +${MANA.attack}.`,
+  '<b>Filas</b>: elige en Combate (C) si luchas Delante (haces y recibes +15% de daño) o Detrás (recibes -25%, pero de cerca pegas -15%).',
+  '<b>Cadenas</b> 🔗: usa seguidas dos habilidades que encajan. Míralas en Combate (C).',
   '<b>Jefes</b>: su casilla pide 2 llaves de monstruo, que sueltan los enemigos de ese reino.',
   '<b>Misiones</b>: están arriba a la derecha. La principal abre reinos nuevos.',
   '<b>Calor</b>: en Solceniza sube al caminar. Baja con Agua fresca, cerca de una fuente o en Roca fría.',

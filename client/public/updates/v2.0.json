@@ -37,7 +37,7 @@
     ],
     [
      "⚒️",
-     "Taller de Bruno: 22 materiales, 48 recetas (6 secretas, ¡a experimentar!), mejoras de +1 a +5 y desguazar."
+     "Taller de Bruno: 23 materiales, 55 recetas (3 secretas, ¡a experimentar!), mejoras de +1 a +5 y desguazar."
     ],
     [
      "💎",
@@ -46,6 +46,18 @@
     [
      "⛏️",
      "Recolecta: vetas de mineral y plantas por los mapas."
+    ],
+    [
+     "🏆",
+     "Trofeos de jefe: vence a Gruk o al Dragón, consigue los planos de sus 3 trofeos y fabrícalos en la Herrería. No ocupan hueco y cuentan todos a la vez. Están en Personaje (Q)."
+    ],
+    [
+     "🗺️",
+     "Jefes, capitanes y cazas se ven en el mapa con su dibujo, más grandes y con un brillo rojo. Un jefe vencido se queda transparente hasta que vuelve."
+    ],
+    [
+     "📿",
+     "3 huecos de amuleto (niveles 1, 10 y 20) y 4 amuletos Activos con un botón en la pelea: más Maná, cambiar de fila, quitar estados malos o un Escudo."
     ],
     [
      "📜",
@@ -90,7 +102,7 @@
     ],
     [
      "🎒",
-     "Elige tus 4 habilidades desde el menú Q; si se acaba el tiempo antes de una pelea, se usan esas."
+     "Menú de Combate (C): elige con calma tus 4 habilidades y tu fila, y guarda 2 equipos distintos. Las peleas empiezan al momento."
     ],
     [
      "🌋",
@@ -110,11 +122,63 @@
     ],
     [
      "✨",
-     "Talentos más fuertes: los Legendarios ahora sí son legendarios (menos espera, más daño)."
+     "Talentos más fuertes: los Legendarios ahora sí son legendarios."
     ],
     [
      "🖥️",
      "Pantalla limpia: sin barra lateral; avisos importantes abajo a la izquierda y vuestro grupo arriba a la izquierda."
+    ],
+    [
+     "👑",
+     "Los Exclusivos son ahora lo más fuerte del juego: mismos números que los antiguos legendarios y rasgos mejores."
+    ],
+    [
+     "🪙",
+     "Los objetos Legendarios se retiran. Si tenías alguno, te lo cambiamos por oro y materiales."
+    ],
+    [
+     "💧",
+     "Maná: desde el nivel 5 tus habilidades ya no tienen recarga, gastan Maná. Empiezas cada pelea con 50 y Atacar da +25."
+    ],
+    [
+     "↕️",
+     "Filas en combate: elige en el menú de Combate (C) si luchas Delante (haces y recibes más daño) o Detrás (recibes menos)."
+    ],
+    [
+     "🏹",
+     "Enemigos con rol: sanadores que curan a los suyos, guardias que los protegen, tiradores que buscan al más débil y brutos de golpe pesado."
+    ],
+    [
+     "🔗",
+     "Cadenas: 18 parejas de habilidades que se potencian si las usas en turnos seguidos. El menú de Combate (C) te enseña cuáles."
+    ],
+    [
+     "🎬",
+     "Los jefes se ven desde arriba: enormes, con su barra de vida, su nombre al empezar y un aviso en cada fase. Los capitanes también tienen barra."
+    ],
+    [
+     "🏏",
+     "Gruk furioso da un Garrotazo que aplasta y aturde a la primera fila. Avisa una ronda antes: Detrás estás a salvo."
+    ],
+    [
+     "☠️",
+     "El dragón guarda su Aliento del Fin: 90% de la vida de todos. Usa Defender o quédate Detrás, junto a las fuentes que bajan el Calor."
+    ],
+    [
+     "🌲",
+     "El Bosque se gana: habla con el Anciano y ayuda a Pablito y al Granjero Tomás para que la guardia abra el paso."
+    ],
+    [
+     "🆘",
+     "Rescates en Solceniza: en cada piso hay un superviviente atrapado. Sin su ayuda la escalera no se abre, y después os espera en el campamento."
+    ],
+    [
+     "🦂",
+     "Tablón de caza en el campamento de Solceniza, con dos monstruos nuevos: Colacandente y Yunque."
+    ],
+    [
+     "🏕️",
+     "El campamento de Solceniza pide ayuda: 4 peticiones que pagan con oro y materiales. Y dicen que una pared del Piso 4 suena a hueco..."
     ],
     [
      "👆",

@@ -5,6 +5,7 @@ import {
   AREA_CAPTAINS,
   COLLECTIBLE_SETS,
   HUNTS,
+  SURVIVORS,
   VILLAGER_REQUESTS,
   AREA_KEYS,
   ATTACK_CRIT_PCT,
@@ -19,7 +20,6 @@ import {
   BOSS_HP_PARTY_FACTOR,
   BOSS_MECHANICS,
   BOSS_MECHANIC_BY_REGION,
-  BOSS_REPEAT_DROP_CHANCE,
   BOSS_TELL_BY_REGION,
   CATCHUP_XP_MULTS,
   CHEST_RESPAWN_MS,
@@ -46,6 +46,13 @@ import {
   REGION_FIRE_BURN_BONUS,
   STORY,
   DISCOVER_BOSS_PREFIX,
+  COMBO_LIST,
+  comboHint,
+  comboParts,
+  comboText,
+  DISCOVER_COMBO_PREFIX,
+  SKILL_CHAINS,
+  TREE_SKILLS_BY_ID,
   DISCOVER_ELITE_PREFIX,
   DMG_PER_ATK,
   NIGHT_STARTS,
@@ -61,6 +68,7 @@ import {
   ELITE_CHANCE_BY_TIER,
   ELITE_TRAITS,
   ENEMY_ROLES,
+  enemyRow,
   ENEMY_SPECIAL_LABELS,
   EVENT_REPEAT_REWARD_MS,
   EVENT_TILE_COOLDOWN_MS,
@@ -71,17 +79,20 @@ import {
   FORGE_SUCCESS_PCT,
   FORGE_WEAPON_DMG_PER_LEVEL,
   FORMATION_ROLES,
+  ENEMY_ACTS,
+  ROW,
+  ROW_INFO,
   FREE_POTIONS_PER_FIGHT,
   GIFT_GOLD_PRESETS,
+  BOSS_BIG_MOVES,
+  BOSS_BIG_MOVE_BY_REGION,
   GRUK_HORN_EVERY,
   GUIDE_REGION_ORDER,
   HEAVY_MULT,
   ITEMS_BY_ID,
   isGear,
   ITEM_SETS,
-  LEGENDARY_BY_REGION,
   LOADOUT_MAX,
-  LOADOUT_MS,
   LUCK_CHANCE,
   LUCK_FAIL_HP_PCT,
   LUCK_PER_POINT,
@@ -167,18 +178,18 @@ import {
   PATROL_CHASE_SQUARES,
   PATROL_RESPAWN_MS,
   PATROL_SIGHT,
-  enemyArt,
   enemyDefense,
   enemyDiscoverId,
-  enemyEmoji,
   forgeCap,
   milestoneChest,
   normalEnemyDmg,
   normalEnemyHp,
+  manaFightMults,
   respecCost,
   sellPrice,
   skillArt,
-  rechargeText,
+  MANA,
+  baseManaCost,
   skillText,
   slotCost,
   traitArt,
@@ -186,6 +197,7 @@ import {
   worldTierMults,
   type CombatGroup,
   type EliteTrait,
+  type BossBigMove,
   type EnemyTellKind,
   type EnemyTemplateDef,
   type ItemDef,
@@ -196,12 +208,17 @@ import {
   type SubclassId,
   type TreeRank,
   type TreeSkill,
+  AMULET_SLOTS,
+  BOSS_SETS,
+  activeAmulet,
+  setPiecesOf,
+  type BossSetId,
 } from '@tbd/shared';
-import { artHtml, itemHtml, skillHtml, statusHtml } from './art';
+import { artHtml, enemyHtml, itemHtml, skillHtml, statusHtml } from './art';
 import { escapeHtml } from './itemText';
 import { STAT_INFO, barHtml, statBarsHtml } from './statBars';
 
-export type CardType = 'reglas' | 'enemigos' | 'jefes' | 'objetos' | 'habilidades' | 'estados' | 'razas' | 'mapas';
+export type CardType = 'reglas' | 'enemigos' | 'jefes' | 'objetos' | 'habilidades' | 'estados' | 'combos' | 'razas' | 'mapas';
 
 export const CARD_TYPES: Array<{ id: CardType; label: string; icon: string }> = [
   { id: 'reglas', label: 'Reglas', icon: '📜' },
@@ -210,6 +227,7 @@ export const CARD_TYPES: Array<{ id: CardType; label: string; icon: string }> = 
   { id: 'objetos', label: 'Objetos', icon: '🎒' },
   { id: 'habilidades', label: 'Habilidades', icon: '✨' },
   { id: 'estados', label: 'Estados', icon: '🔥' },
+  { id: 'combos', label: 'Combos', icon: '🔗' },
   { id: 'razas', label: 'Razas', icon: '🧝' },
   { id: 'mapas', label: 'Mapas', icon: '🗺️' },
 ];
@@ -248,15 +266,17 @@ export interface GuideCard {
 }
 
 export const RARITY_ORDER: ItemRarity[] = ['comun', 'raro', 'epico', 'legendario', 'maldita', 'exclusivo'];
+/** Phase 52: no item is legendario, only skills and scrolls. */
+const GEAR_RARITIES = RARITY_ORDER.filter((r) => r !== 'legendario');
 export const UNKNOWN = '???';
 /** Item group that does not count for the collection. */
 export const CONSUMABLES = 'Consumibles';
-const MAX_LINES = 3;
+const MAX_LINES = 4;
 const NEUTRAL = '#64748b';
 const GOLD = RARITY_COLORS.legendario;
 const TIER_COLORS = [RARITY_COLORS.comun, RARITY_COLORS.raro, RARITY_COLORS.epico, RARITY_COLORS.legendario, RARITY_COLORS.maldita];
-const KIND_LABEL: Record<string, string> = { weapon: 'Arma', armor: 'Armadura', amulet: 'Amuleto', consumable: 'Consumible' };
-const KIND_ICON: Record<string, string> = { weapon: '🗡️', armor: '🛡️', amulet: '📿', consumable: '🧪' };
+const KIND_LABEL: Record<string, string> = { trophy: 'Trofeo de jefe', weapon: 'Arma', armor: 'Armadura', amulet: 'Amuleto', consumable: 'Consumible' };
+const KIND_ICON: Record<string, string> = { trophy: '🏆', weapon: '🗡️', armor: '🛡️', amulet: '📿', consumable: '🧪' };
 const ROLE_LABEL: Record<string, string> = { tank: 'Tanque', glass: 'Frágil', normal: 'Normal' };
 const ELITE_EMOJI: Record<EliteTrait, string> = {
   vampirico: '🧛',
@@ -296,6 +316,7 @@ const STATUS_SOURCE: Record<StatusKind, string> = {
   chilled: 'Hacha de Hielo.',
   cursed: 'Enemigos de élite malditos.',
   sentenced: 'Sentencia, el Legendario de Sombra del Pícaro.',
+  exposed: 'Los combos que lo dejan.',
 };
 
 const pct = (n: number): string => `${Math.round(n * 1000) / 10}%`;
@@ -314,6 +335,13 @@ function sentences(text: string): string[] {
 }
 
 /** Main map of any map: the hub of an area, the parent of a mini world. */
+/** Phase 50: the big move of a boss. */
+function bigLine(move: BossBigMove): string {
+  const { phase, every } = BOSS_BIG_MOVES[move];
+  const { icon, name, warn, counter } = TELL_INFO[move];
+  return `${icon} ${name} (fase ${phase}, cada ${every} rondas): ${warn}. ${counter}.`;
+}
+
 export function rootWorld(rid: string): string {
   return WORLD_LEVELS[rid]?.parent ?? rid;
 }
@@ -330,19 +358,20 @@ function fightChips(rid: string, kind: Pick<EnemyTemplateDef, 'role' | 'hp' | 'd
   const mults = worldTierMults(lv.tier);
   const at = (level: number): { hp: number; dmg: number; def: number } => {
     const x = level - 1;
+    const mana = manaFightMults(level, 1);
     const def = Math.round(damageReduction(Math.round(enemyDefense(level) * (kind === 'boss' ? 1 : kind.def ?? 1))) * 100);
     if (kind === 'boss') {
       const big = (by: 'hp' | 'dmg'): number => bigMult(REGION_BOSSES[rid]?.name ?? '', by, 1);
       return {
-        hp: Math.round(bossHp(x, 1) * BOSS_HP_PARTY_FACTOR[0] * mults.bossHp * (BOSS_HP_MULT_BY_REGION[rid] ?? 1) * big('hp')),
-        dmg: Math.round(bossDmg(x) * BOSS_DMG_PARTY_FACTOR[0] * mults.bossDmg * (BOSS_DMG_MULT_BY_REGION[rid] ?? 1) * big('dmg')),
+        hp: Math.round(bossHp(x, 1) * mana.hp * BOSS_HP_PARTY_FACTOR[0] * mults.bossHp * (BOSS_HP_MULT_BY_REGION[rid] ?? 1) * big('hp')),
+        dmg: Math.round(bossDmg(x) * mana.dmg * BOSS_DMG_PARTY_FACTOR[0] * mults.bossDmg * (BOSS_DMG_MULT_BY_REGION[rid] ?? 1) * big('dmg')),
         def,
       };
     }
     const role = ENEMY_ROLES[kind.role];
     return {
-      hp: Math.round(normalEnemyHp(x) * role.hp * mults.hp * NORMAL_HP_PARTY_FACTOR[0] * (kind.hp ?? 1)),
-      dmg: Math.round(normalEnemyDmg(x) * role.dmg * mults.dmg * NORMAL_DMG_PARTY_FACTOR[0] * (kind.dmg ?? 1)),
+      hp: Math.round(normalEnemyHp(x) * mana.hp * role.hp * mults.hp * NORMAL_HP_PARTY_FACTOR[0] * (kind.hp ?? 1)),
+      dmg: Math.round(normalEnemyDmg(x) * mana.dmg * role.dmg * mults.dmg * NORMAL_DMG_PARTY_FACTOR[0] * (kind.dmg ?? 1)),
       def,
     };
   };
@@ -414,7 +443,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       type: 'enemigos' as const,
       id: enemyCardId(name),
       group: mapName(rootWorld(home)),
-      pic: artHtml(enemyArt(name), enemyEmoji(name)),
+      pic: enemyHtml(name),
       worlds,
     };
     if (!found.has(enemyDiscoverId(name))) {
@@ -428,13 +457,14 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       name,
       line: tell ? `${tell.icon} ${tell.name}: ${tell.counter}.` : `${heavy}.`,
       lines: [
+        ...(e.act ? [`${ENEMY_ACTS[e.act].icon} ${ENEMY_ACTS[e.act].name}: ${ENEMY_ACTS[e.act].desc}`] : []),
         ...(tell ? [`${tell.icon} ${tell.warn}. Qué hacer: ${tell.counter}.`] : []),
         `💢 ${heavy}.`,
         ...(e.hitWeak ? ['💔 Cada golpe suyo deja Débil a quien no use Defender.'] : []),
         ...(e.miniBoss ? ['🛡️ Mini-jefe: mucha más vida y mejor botín. Aparece poco.'] : []),
         ...(maps.length > 0 ? [`📍 ${maps.map(mapName).join(', ')}.`] : []),
       ],
-      chips: [...fightChips(home, { ...e, hp: (e.hp ?? 1) * bigMult(e.name, 'hp', 1), dmg: (e.dmg ?? 1) * bigMult(e.name, 'dmg', 1) }), chip('🎭', ROLE_LABEL[e.role], 'Tipo')],
+      chips: [...fightChips(home, { ...e, hp: (e.hp ?? 1) * bigMult(e.name, 'hp', 1), dmg: (e.dmg ?? 1) * bigMult(e.name, 'dmg', 1) }), chip('🎭', ROLE_LABEL[e.role], 'Tipo'), chip(e.act ? ENEMY_ACTS[e.act].icon : ROW_INFO.front.icon, `${e.act ? `${ENEMY_ACTS[e.act].name} · ` : ''}${ROW_INFO[enemyRow(e)].name}`, 'Rol y fila')],
       bars: profileBarsHtml(e),
     });
   }
@@ -443,7 +473,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       type: 'enemigos' as const,
       id: `captain:${areaId}`,
       group: 'Capitanes',
-      pic: artHtml(enemyArt(cap.name), enemyEmoji(cap.name)),
+      pic: enemyHtml(cap.name),
       color: RARITY_COLORS.epico,
       worlds: [rootWorld(areaId)],
     };
@@ -471,12 +501,12 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       type: 'enemigos' as const,
       id: `hunt:${h.id}`,
       group: 'Cazas',
-      pic: artHtml(enemyArt(h.name), enemyEmoji(h.name)),
+      pic: enemyHtml(h.name),
       color: RARITY_COLORS.epico,
       worlds: [rootWorld(h.map)],
     };
     if (!found.has(enemyDiscoverId(h.name))) {
-      addHidden(base, 'Lee el Tablón de caza de la aldea para saber dónde ronda.');
+      addHidden(base, `Lee el Tablón de caza ${h.board === 'valderroble' ? 'de la aldea' : 'del campamento de Solceniza'} para saber dónde ronda.`);
       continue;
     }
     const tell = TELL_INFO[h.tell];
@@ -510,7 +540,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       type: 'jefes' as const,
       id: `boss:${rid}`,
       group: 'Jefes',
-      pic: artHtml(enemyArt(boss.name), enemyEmoji(boss.name)),
+      pic: enemyHtml(boss.name),
       color: GOLD,
       worlds: [rid],
     };
@@ -519,7 +549,8 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       continue;
     }
     const mech = BOSS_MECHANICS[BOSS_MECHANIC_BY_REGION[rid]];
-    const legendary = LEGENDARY_BY_REGION[rid];
+    // Phase 52: its trophies
+    const trophies = Object.values(BOSS_SETS).find((s) => s.hub === rid)?.pieces ?? [];
     add({
       ...base,
       name: boss.name,
@@ -529,18 +560,18 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
         ...(BOSS_TELL_BY_REGION[rid] === 'horn'
           ? [`📯 Cada ${GRUK_HORN_EVERY} rondas llama a un Trasgo Saqueador y enfurece a sus trasgos.`]
           : []),
+        ...(BOSS_BIG_MOVE_BY_REGION[rid] ? [bigLine(BOSS_BIG_MOVE_BY_REGION[rid])] : []),
       ],
       chips: [
         ...fightChips(rid, 'boss'),
         ...(mech ? [chip('🌀', mech.name, 'Mecánica')] : []),
         beaten ? chip('✓', 'Derrotado', 'Ya lo habéis vencido') : chip('○', 'Sin derrotar', 'Aún no lo habéis vencido'),
       ],
-      links: [`map:${map}`, ...(legendary ? [`item:${legendary}`] : [])],
+      links: [`map:${map}`, ...trophies.map((id) => `item:${id}`)],
     });
   }
 
   // ---------------- Objetos
-  const legendaryFrom = new Map(Object.entries(LEGENDARY_BY_REGION).map(([rid, id]) => [id, rid]));
   const exclusiveFrom = new Map(Object.entries(EXCLUSIVE_BY_REGION).map(([rid, id]) => [id, rid]));
   const collectible = new Set(COLLECTION_ITEM_IDS);
   const items = Object.values(ITEMS_BY_ID);
@@ -549,14 +580,18 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
     const have = defs.filter((d) => found.has(d.id)).length;
     for (const d of defs) addItem(d, `${RARITY_LABELS[rarity]} (${have}/${defs.length})`);
   }
+  for (const [id, set] of Object.entries(BOSS_SETS) as Array<[BossSetId, (typeof BOSS_SETS)[BossSetId]]>) {
+    const have = me ? setPiecesOf(me, id) : 0;
+    for (const piece of set.pieces) addItem(ITEMS_BY_ID[piece], `${set.name} (${have}/3)`);
+  }
   for (const d of items) if (d.kind === 'consumable') addItem(d, CONSUMABLES);
 
   function addItem(d: ItemDef, group: string): void {
-    const from = legendaryFrom.get(d.id) ?? exclusiveFrom.get(d.id) ?? d.world ?? SCROLL_SKILLS.find((s) => s.id === d.id)?.world;
+    const from = exclusiveFrom.get(d.id) ?? d.world ?? SCROLL_SKILLS.find((s) => s.id === d.id)?.world;
     const shop = SHOP_ITEMS.find((s) => s.id === d.id);
     const scroll = SCROLL_SKILLS.find((s) => s.id === d.id);
-    const where = legendaryFrom.has(d.id)
-      ? `Lo suelta el jefe de ${mapName(from!)}.`
+    const where = d.kind === 'trophy'
+      ? `${RECIPES_BY_ID[d.id].where} para tener su plano y fabrícalo en la Herrería.`
       : from
         ? `${scroll ? 'Lo sueltan los capitanes de' : 'Solo cae en'} ${mapName(from)}.`
         : shop
@@ -577,6 +612,11 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       worlds: from ? [from] : [],
     };
     const kindChip = chip(KIND_ICON[d.kind] ?? '🎁', KIND_LABEL[d.kind] ?? d.kind, 'Tipo');
+    const trophy = d.kind === 'trophy' ? Object.values(BOSS_SETS).find((s) => s.pieces.includes(d.id)) : undefined;
+    if (trophy && !me?.recipes?.includes(d.id) && !me?.trophies?.includes(d.id)) {
+      addHidden({ ...base, chips: [kindChip] }, where);
+      return;
+    }
     if (collectible.has(d.id) && !found.has(d.id)) {
       addHidden({ ...base, chips: [kindChip] }, where);
       return;
@@ -589,27 +629,32 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       name: d.name,
       line: sentences(text)[0],
       lines: [
-        ...sentences(text).slice(0, 2),
+        ...(trophy ? [`Con 2 trofeos: ${trophy.two}`, `Con 3 trofeos: ${trophy.three}`, 'No ocupan hueco y cuentan todos a la vez.'] : sentences(text).slice(0, 2)),
         set ? `Set ${set.name} (3 piezas): ${set.bonus}` : d.rarity === 'maldita' ? 'Romper la maldición cuesta oro en el Taller.' : where,
       ],
       chips: [
         kindChip,
+        ...(d.kind === 'amulet' ? [activeAmulet(d.id) ? chip('🔘', 'Activo', 'Un botón en el combate, una vez por combate y sin gastar turno') : chip('♾️', 'Pasivo', 'Siempre funciona')] : []),
         ...(shop ? [chip('🪙', `${shop.price} oro`, 'Precio'), chip('🎒', `máx. ${shop.maxOwned}`, 'Cuántos puedes llevar')] : []),
         ...(collectible.has(d.id) ? [chip('💰', `${sellPrice(d.rarity)} oro`, 'Precio al vender')] : []),
         ...(d.rarity === 'maldita' ? [chip('🔓', `${curseLiftCost(1)}+ oro`, 'Romper la maldición')] : []),
       ],
-      links: d.set
+      links: trophy
+        ? [`boss:${trophy.hub}`, ...trophy.pieces.filter((id) => id !== d.id).map((id) => `item:${id}`)]
+        : d.set
         ? COLLECTION_ITEM_IDS.filter((id) => id !== d.id && ITEMS_BY_ID[id].set === d.set).map((id) => `item:${id}`)
         : scroll
           ? [`skill:${scroll.id}`]
           : from
-            ? [legendaryFrom.has(d.id) ? `boss:${from}` : `map:${from}`]
+            ? [`map:${from}`]
             : [],
     });
   }
 
   // ---------------- Habilidades
-  const turns = (n: number): GuideChip => chip('⏳', `${n} turnos`, 'Recarga');
+  /** Phase 47: Maná from level 5, and the cooldown for what can be used before. */
+  const turns = (n: number): GuideChip => chip('⏳', `${n} turnos`, `Recarga antes del nivel ${MANA.fromLevel}`);
+  const mana = (action: string): GuideChip => chip('💧', String(baseManaCost(action)), 'Coste de Maná');
   for (const c of PLAYER_CLASS_LIST) {
     const info = PLAYER_CLASSES[c];
     add({
@@ -621,7 +666,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       rarity: 'comun',
       line: `${info.specialDesc}.`,
       lines: [`${info.specialDesc}.`, `Especial de ${info.name}.`],
-      chips: [turns(SKILL_COOLDOWNS.special)],
+      chips: [mana('special'), turns(SKILL_COOLDOWNS.special)],
     });
   }
   for (const r of RACE_LIST) {
@@ -635,7 +680,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       rarity: 'comun',
       line: capital(text),
       lines: [capital(text), `Habilidad de ${RACES[r].name}.`],
-      chips: [turns(RACE_SKILL[r].cooldown)],
+      chips: [mana('skill_race'), turns(RACE_SKILL[r].cooldown)],
       links: [`race:${r}`],
     });
   }
@@ -654,7 +699,7 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       chips: [
         chip(BRANCH_EMOJI[n.branch] ?? '✨', n.branch, 'Rama'),
         chip('⭐', `${n.cost} ${n.cost === 1 ? 'punto' : 'puntos'}`, 'Coste en puntos de habilidad'),
-        cooldown ? turns(cooldown) : chip('♾️', 'Pasiva', 'Siempre activa'),
+        ...(n.combatAction && cooldown ? [mana(n.combatAction), turns(cooldown)] : [chip('♾️', 'Pasiva', 'Siempre activa')]),
       ],
       links: ['rule:puntos-habilidad'],
     });
@@ -695,7 +740,8 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
       ],
       chips: [
         ...nums.flatMap(([icon, text, title]) => (text ? [chip(icon, text, title)] : [])),
-        s.once ? chip('⏳', rechargeText(s), 'Recarga') : turns(s.cooldown),
+        mana(`tree:${s.id}`),
+        ...(s.once ? [chip('1️⃣', '1 vez por combate', 'Usos')] : s.subclass ? [] : [turns(s.cooldown)]),
         ...(s.subclass ? [chip('🌿', TREE_PATHS[s.subclass]?.[s.path] ?? '', 'Camino')] : []),
       ],
     };
@@ -721,6 +767,31 @@ export function buildGuideCards(room: PublicRoomState | null, myId: string | nul
         chip('⏳', d.maxTurns > 1 ? `1-${d.maxTurns} turnos` : '1 turno', 'Duración'),
         ...(boss !== null ? [chip('👑', `${pct(boss)} en jefes`, 'En jefes')] : []),
       ],
+    });
+  }
+
+  // ---------------- Combos (Phase 49)
+  for (const c of COMBO_LIST) {
+    const base = { type: 'combos' as const, id: `combo:${c.id}`, group: 'Combos de estados', pic: c.emoji, color: c.color };
+    if (!found.has(`${DISCOVER_COMBO_PREFIX}${c.id}`)) {
+      addHidden({ ...base, color: NEUTRAL, pic: '❔' }, comboHint(c, STATUS_DEFS));
+      continue;
+    }
+    const parts = comboParts(c, STATUS_DEFS);
+    add({ ...base, name: c.name, line: parts, lines: [`${parts} en el mismo objetivo, en cualquier orden.`, comboText(c, STATUS_DEFS), 'También os puede pasar a vosotros.'], links: [...c.parts.flat(), ...c.adds.map((a) => a.kind)].map((k) => `status:${k}`) });
+  }
+  for (const c of SKILL_CHAINS) {
+    const [a, b] = [TREE_SKILLS_BY_ID[c.from], TREE_SKILLS_BY_ID[c.to]];
+    add({
+      type: 'combos',
+      id: `chain:${c.from}`,
+      group: 'Cadenas de habilidades',
+      name: `${a.name} → ${b.name}`,
+      pic: skillHtml(b),
+      rarity: b.rarity,
+      line: `${b.subclass ? `${SUBCLASSES[b.subclass].name}: ` : ''}${c.text}`,
+      lines: [`Usa ${a.name} y, en tu turno siguiente, ${b.name}.`, `Premio: ${c.text}.`],
+      links: [`skill:${a.id}`, `skill:${b.id}`],
     });
   }
 
@@ -845,14 +916,20 @@ function addRules(
     chip('💥', LUCK_STREAK_MULTS.map((m) => `x${m}`).join(' '), 'Daño por racha'),
     chip('💔', `-${pct(LUCK_FAIL_HP_PCT)}`, 'Vida al fallar'),
   ]);
+  rule(C, '🔗', COMBO_LIST.length > 0 ? 'Combos y cadenas' : 'Cadenas', [...(COMBO_LIST.length > 0 ? ['Combo: dos estados que reaccionan en el mismo objetivo, los ponga quien los ponga.'] : []), 'Cadena: usa una habilidad y en tu turno siguiente la que encaja con ella. Su botón brilla con 🔗.', 'En el menú de Combate (C) ves cuáles encajan. Están todas en la página Combos.']);
   rule(C, '🧪', 'Poción', ['Cura parte de tu vida. Tienes algunas gratis en cada combate.'], [
     chip('💚', pct(POTION_HEAL_PCT), 'Vida curada'),
     chip('🎁', `${FREE_POTIONS_PER_FIGHT} gratis`, 'Por combate'),
   ]);
   rule(C, '✨', 'Habilidades en combate', [
-    `Antes de pelear eliges hasta ${LOADOUT_MAX} habilidades en ${LOADOUT_MS / 1000} segundos.`,
-    'Si no eliges, llevas las últimas.',
-    'La recarga son turnos tuyos hasta poder repetirla.',
+    `Llevas hasta ${LOADOUT_MAX}. Se eligen en el menú de Combate (C), fuera de las peleas.`,
+    'Puedes guardar 2 equipos de habilidades, cada uno con su fila.',
+    `Desde el nivel ${MANA.fromLevel} gastan Maná. Antes tienen recarga: turnos tuyos hasta poder repetirlas.`,
+  ]);
+  rule(C, '💧', 'Maná', [`Desde el nivel ${MANA.fromLevel}, cada habilidad gasta Maná. Las más raras cuestan más.`, 'Atacar lo recarga, aunque falles. No pasa de una pelea a otra.'], [
+    chip('▶️', String(MANA.start), 'Al empezar cada pelea'),
+    chip('⚔️', `+${MANA.attack}`, 'Por cada Atacar'),
+    chip('🔝', String(MANA.max), 'Máximo'),
   ]);
   rule(C, '📊', 'Estadísticas', [
     `Ataque: +${pct(DMG_PER_ATK)} de daño por punto.`,
@@ -870,9 +947,9 @@ function addRules(
       t === 'aim' ? 'Apunta a un jugador con un disparo muy fuerte.' : `${TELL_INFO[t].warn}.`,
       `Qué hacer: ${TELL_INFO[t].counter}.`,
     ], [], { worlds });
-  for (const t of ['steal', 'howl', 'aim', 'cover', 'bomb', 'chant', 'charge', 'web', 'lob', 'bite', 'shadow'] as const) tellRule(t);
+  for (const t of ['steal', 'howl', 'aim', 'cover', 'bomb', 'chant', 'charge', 'web', 'lob', 'bite', 'shadow', 'smash'] as const) tellRule(t);
   if (!DISABLED_REGIONS.has(DUNGEON_ENTRY)) {
-    for (const t of ['swell', 'magma', 'blessing', 'burrow', 'smoke', 'strike', 'venom', 'oath', 'kindle', 'gust'] as const) tellRule(t, [DUNGEON_ENTRY]);
+    for (const t of ['swell', 'magma', 'blessing', 'burrow', 'smoke', 'strike', 'venom', 'oath', 'kindle', 'gust', 'doom'] as const) tellRule(t, [DUNGEON_ENTRY]);
   }
   rule(C, '🎯', 'Peleas con objetivo', [
     'En Valderroble, 1 de cada 6 peleas pide algo más: proteger a un aldeano o aguantar unas rondas.',
@@ -882,7 +959,14 @@ function addRules(
     chip('🛡️', `-${pct(GOAL_VILLAGER_GUARD)}`, 'Daño al aldeano si alguien usa Defender'),
     chip('✨', `+${pct(GOAL_XP_BONUS)}`, 'EXP'),
   ]);
-  for (const r of Object.values(FORMATION_ROLES)) rule(C, r.icon, `Formación: ${r.name}`, [r.desc]);
+  rule(C, '↕️', 'Filas', [
+    `${ROW_INFO.front.name}: ${ROW_INFO.front.desc}`,
+    `${ROW_INFO.back.name}: ${ROW_INFO.back.desc}`,
+    'Eliges la tuya en el menú de Combate (C). En los duelos no cuentan.',
+  ], [chip('⚔️', '2 de cada 3', 'Ataques enemigos que van Delante'), chip('🛡️', `-${pct(1 - ROW.backTaken)}`, 'Daño que recibes Detrás')]);
+  for (const a of Object.values(ENEMY_ACTS)) rule(C, a.icon, `Rol: ${a.name}`, [a.desc, `Lucha ${ROW_INFO[a.row].name}.`]);
+  // The worlds whose enemies have no roles of their own
+  if (Object.keys(REGION_ENEMIES).some((rid) => !DISABLED_REGIONS.has(rid) && !REGION_ENEMIES[rid].some((e) => e.act) && !REGION_ENEMIES[rootWorld(rid)]?.some((e) => e.act))) for (const r of Object.values(FORMATION_ROLES)) rule(C, r.icon, `Formación: ${r.name}`, [r.desc]);
   rule(C, '🌟', 'Élites', ['Nombre dorado y un rasgo extra. Dan mejor botín.', 'La probabilidad sube con la dificultad del mundo.'], [
     chip('🎲', `${ELITE_CHANCE_BY_TIER.map((c) => pct(c)).join(' / ')}`, 'Probabilidad por dificultad del mundo'),
   ]);
@@ -949,7 +1033,7 @@ function addRules(
   rule(W, '💾', 'Guardar', ['Guardar / Reiniciar crea un código TBD2-.', 'Pégalo en otra partida para recuperar tu personaje.']);
   rule(W, '📜', 'Historia y Misiones', ['J abre Misiones: el capítulo, el paso actual y su recompensa.', 'La historia es de todo el grupo. Cada personaje cobra un paso solo una vez.', 'Un aldeano con ❗ tiene algo que contaros.'], STORY.map((c) => chip('📖', `Capítulo ${c.number}`, c.title)));
   rule(W, '❗', 'Misiones secundarias', [
-    'Peticiones de aldeanos, cazas del tablón de la plaza y colecciones escondidas en cada mapa.',
+    'Peticiones de aldeanos, cazas de los tablones y colecciones escondidas en cada mapa.',
     'Se ven en la segunda pestaña de Misiones y las comparte todo el grupo.',
     'Con 📌 eliges hasta 4 para verlas sobre el mapa. L las muestra y las oculta.',
     'Lo escondido solo se ve cuando estás cerca.',
@@ -958,6 +1042,11 @@ function addRules(
     chip('🐺', `${HUNTS.length}`, 'Cazas'),
     chip('🌰', `${Object.keys(COLLECTIBLE_SETS).length}`, 'Colecciones'),
   ]);
+  rule(W, '🔒', 'Caminos cerrados', [
+    'El Bosque se abre al hablar con el Anciano y ayudar a Pablito y al Granjero Tomás.',
+    'En Solceniza cada escalera pide dos cosas: vencer al capitán (o activar los interruptores) y rescatar a un superviviente.',
+    'El cartel del camino y las Misiones dicen lo que falta.',
+  ], [chip('🆘', `${SURVIVORS.length}`, 'Supervivientes')]);
   rule(W, '⭐', 'Objetivo y mapa', ['La estrella dorada marca tu próximo objetivo.', 'El mapa se descubre al caminar y se comparte con el grupo.']);
   rule(W, '🔓', 'Botones de combate', [
     `Se abren al subir de nivel. ${COMBAT_GROUP_NAMES.team} sale para todos si alguien tiene nivel ${TEAM_GROUP_EARLY_LEVEL}.`,
@@ -1015,9 +1104,15 @@ function addRules(
     chip('🛒', 'Tienda', 'Compra y vende'),
   ]);
   rule(W, '🌳', 'Decorados', ['Árboles, casas, rocas y tiendas cortan el paso.', 'Si pasas por detrás, su parte alta se vuelve transparente.']);
-  rule(W, '🏆', 'Botín de jefe', ['Su legendario es seguro la primera vez que lo vence la sala.', 'Cada jefe da también una Ficha Dorada.'], [
-    chip('🎲', pct(BOSS_REPEAT_DROP_CHANCE), 'Legendario las veces siguientes'),
-  ]);
+  rule(W, '🏆', 'Trofeos de jefe', [
+    'Vencer a un jefe da su material y los planos de sus 3 trofeos. Fabrícalos en la Herrería.',
+    'No ocupan hueco y todos cuentan a la vez. Están en Personaje (Q).',
+    'Cada jefe da también un objeto y una Ficha Dorada.',
+  ], Object.values(BOSS_SETS).flatMap((s) => [chip('2️⃣', s.two, `${s.name}: 2 piezas`), chip('3️⃣', s.three, `${s.name}: 3 piezas`)]));
+  rule(W, '📿', 'Amuletos', [
+    'Puedes llevar 3 amuletos distintos a la vez.',
+    'Pasivos: siempre funcionan. Activos: un botón en el combate, una vez por combate y sin gastar turno.',
+  ], AMULET_SLOTS.map((s, i) => chip('📿', `Hueco ${i + 1}`, `Se abre en el nivel ${s.level}`)));
   for (const [hub, key] of Object.entries(AREA_KEYS)) {
     const have = new Set(room?.keyPieces ?? []);
     // Secret spots are placed per map in the editor (the server sends the counts)
@@ -1069,13 +1164,13 @@ function addRules(
     'Con 3 y con 5 estrellas, el objeto gana un rasgo ✦ al azar.',
   ], [
     ...ELEMENT_LIST.map((e) => chip(e.emoji, e.name, `Arma: ${[...e.procs.map((p) => `${pct(p.chance)} de ${STATUS_DEFS[p.kind].name}`), ...(e.heal ? [`te cura el ${pct(e.heal)} del daño`] : [])].join(', ')}. Armadura: lo resiste. Gema: ${MATERIALS[e.gem].name}`)),
-    chip('🕳️', RARITY_ORDER.filter((r) => ENCHANT.sockets[r]).map((r) => `${RARITY_LABELS[r]} ${ENCHANT.sockets[r]}`).join(' · '), 'Huecos para gemas'),
+    chip('🕳️', GEAR_RARITIES.filter((r) => ENCHANT.sockets[r]).map((r) => `${RARITY_LABELS[r]} ${ENCHANT.sockets[r]}`).join(' · '), 'Huecos para gemas'),
   ]);
   rule(W, '⛏️', 'Recolectar', ['Hay vetas en la Mina y hierbas en el Bosque y la Aldea.', 'Ponte al lado y pulsa E, o tócalas. Lo que sale es para ti.'], [
     chip('🎒', `${NODE_AMOUNT[0]}-${NODE_AMOUNT[1]}`, 'Materiales cada vez'),
     chip('⏱️', `${NODE_RESPAWN_MS / 60_000} min`, 'Lo que tarda en volver a salir'),
   ]);
-  rule(W, '💰', 'Vender', ['Vende lo que no uses en la Tienda.'], RARITY_ORDER.map((r) => chip('🪙', `${RARITY_LABELS[r]} ${sellPrice(r)}`, 'Oro')));
+  rule(W, '💰', 'Vender', ['Vende lo que no uses en la Tienda.'], GEAR_RARITIES.map((r) => chip('🪙', `${RARITY_LABELS[r]} ${sellPrice(r)}`, 'Oro')));
   rule(W, '🧩', 'Sets', ['Lleva las 3 piezas del mismo set para ganar su bonus.'], Object.values(ITEM_SETS).map((s) => chip('🧩', s.name, s.bonus)));
   rule(W, '🎁', 'Regalos', ['Mochila, Regalar: da objetos u oro a un aliado.'], [
     chip('🪙', GIFT_GOLD_PRESETS.join(' / '), 'Oro rápido'),

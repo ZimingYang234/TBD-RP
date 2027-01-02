@@ -8,6 +8,8 @@ import {
   STATUS_DEFS,
   TREE_SKILLS_BY_ID,
   characterArt,
+  enemyEmoji,
+  foeArts,
   itemArt,
   skillArt,
   statusArt,
@@ -16,6 +18,7 @@ import {
   type PublicPlayerState,
   type StatusKind,
   type TreeSkill,
+  activeAmulet,
 } from '@tbd/shared';
 import { ICON_ECLIPSE_KEY, ICON_POTION } from './icons';
 import { escapeHtml, slotIcon } from './itemText';
@@ -75,6 +78,11 @@ export function characterHtml(p: Pick<PublicPlayerState, 'playerClass' | 'race'>
   return artHtml(characterArt(p.playerClass, p.race), fallback, cls);
 }
 
+/** Phase 53: an enemy's portrait, or the picture it has on the map, or its emoji. */
+export function enemyHtml(name: string, cls = ''): string {
+  return foeArts(name, 'fight').reduceRight((fallback, ref) => artHtml(ref, fallback, cls), enemyEmoji(name));
+}
+
 export function statusHtml(kind: StatusKind): string {
   return artHtml(statusArt(kind), STATUS_DEFS[kind].emoji);
 }
@@ -83,10 +91,15 @@ export function skillHtml(s: TreeSkill, cls = ''): string {
   return artHtml(skillArt(s.id), s.emoji, cls);
 }
 
+const TROPHY_EMOJI: Record<string, string> = { gruk_corona: '👑', gruk_garrote: '🏏', gruk_cuerno: '📯', dragon_escama: '🐉', dragon_garra: '🦖', dragon_corazon: '❤️‍🔥' };
+
 function itemFallback(itemId: string): string {
   const mat = materialOfItem(itemId);
   if (mat) return mat.emoji;
   const def = ITEMS_BY_ID[itemId];
+  const active = activeAmulet(itemId);
+  if (active) return active.icon;
+  if (def?.kind === 'trophy') return TROPHY_EMOJI[itemId] ?? '🏆';
   if (def?.kind === 'weapon' || def?.kind === 'armor' || def?.kind === 'amulet') return slotIcon(def.kind);
   if (itemId === 'potion' || itemId === 'elixir' || itemId === 'pocion_sanadora') return ICON_POTION;
   if (itemId === 'bomb' || itemId.startsWith('bomba_')) return '💣';

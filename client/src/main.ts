@@ -16,6 +16,10 @@ import {
   type NpcDialoguePayload,
   SUBCLASSES,
   SUBCLASS_MIN_LEVEL,
+  usesMana,
+  learnedActions,
+  newActions,
+  LOADOUT_MAX,
   SUPPORT_MIN_PLAYERS,
   combatGroupUnlocked,
   GAME_TITLE,
@@ -42,6 +46,8 @@ import {
   STORY_DONE_MS,
   storyNow,
   type StoryBeat,
+  setCombos,
+  wornIds,
 } from '@tbd/shared';
 import './style.css';
 import {
@@ -60,6 +66,7 @@ import { TavernModal } from './ui/tavernModal';
 import { TutorialModal, tutorialDone } from './ui/tutorialModal';
 import { GuideModal } from './ui/guideModal';
 import { hintOnce } from './ui/hints';
+import { CombatMenu } from './ui/combatMenu';
 import { CharacterModal, type MenuAction } from './ui/characterModal';
 import { InventoryModal } from './ui/inventoryModal';
 import { ChestModal } from './ui/chestModal';
@@ -352,9 +359,6 @@ const combatModal = new CombatModal({
   onAction: (action, targetId, qteScore) => {
     socket.emit('combat_action', { action, targetId, qteScore });
   },
-  onLoadout: (skills) => {
-    socket.emit('set_loadout', { skills });
-  },
   onDodge: (quality) => {
     socket.emit('combat_dodge', { quality });
   },
@@ -369,6 +373,9 @@ const combatModal = new CombatModal({
   },
   onSupport: (kind) => {
     socket.emit('combat_support', { kind });
+  },
+  onAmulet: (itemId) => {
+    socket.emit('use_amulet', { itemId });
   },
   onDuoRespond: (accept) => {
     socket.emit('duo_respond', { accept });
@@ -503,14 +510,11 @@ const talentModal = new TalentModal({
 // Phase 40: the big character screen. Bag, talents and skills open over it and go back to it.
 const characterModal = new CharacterModal({
   onAction: menuAction,
-  onEquip: (itemId, confirmCursed) => {
-    socket.emit('equip_item', { itemId, confirmCursed });
+  onEquip: (itemId, confirmCursed, slot) => {
+    socket.emit('equip_item', { itemId, confirmCursed, slot });
   },
   onUnequip: (slot) => {
     socket.emit('unequip_item', { slot });
-  },
-  onLoadout: (skills) => {
-    socket.emit('set_loadout', { skills });
   },
   onTitle: (title) => {
     socket.emit('set_title', { title });
@@ -525,6 +529,28 @@ const characterModal = new CharacterModal({
     syncInputLock();
   },
 });
+
+// Phase 48B: the skills, the row and the 2 builds for the fights
+const combatMenu = new CombatMenu({
+  onLoadout: (skills) => socket.emit('set_loadout', { skills }),
+  onRow: (row) => socket.emit('set_row', { row }),
+  onBuild: (build) => socket.emit('set_build', { build }),
+  onRename: (build, name) => socket.emit('rename_build', { build, name }),
+  onSeen: () => socket.emit('skills_seen'),
+  onClosed: () => syncInputLock(),
+});
+
+/** C, or its button in the character screen (it opens over it). */
+function toggleCombatMenu(): void {
+  if (combatMenu.isOpen()) {
+    combatMenu.hide();
+    return;
+  }
+  if (!currentRoom || currentRoom.phase !== 'playing' || minimap.isBigMapOpen()) return;
+  if (characterModal.isOpen() ? !characterModal.isOnTop() : gameCovered()) return;
+  combatMenu.show(currentRoom, myPlayerId);
+  syncInputLock();
+}
 
 function toggleCharacter(): void {
   if (characterModal.isOpen()) {
@@ -542,6 +568,7 @@ function menuAction(action: MenuAction): void {
   if (action === 'bag') inventoryModal.show(room, myPlayerId);
   else if (action === 'skills') skillTreeModal.show(room, myPlayerId);
   else if (action === 'talents') talentModal.show(room, myPlayerId);
+  else if (action === 'combat') toggleCombatMenu();
   else if (action === 'quests') {
     characterModal.hide();
     toggleQuestLog();
@@ -767,12 +794,13 @@ function openQuestLog(questId?: string): void {
 
 window.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
-  if ((key !== 'j' && key !== 'l' && key !== 'q' && key !== 'h') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if ((key !== 'j' && key !== 'l' && key !== 'q' && key !== 'h' && key !== 'c') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target as HTMLElement | null;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
   if (key === 'j') toggleQuestLog();
   else if (key === 'q') toggleCharacter();
   else if (key === 'h') toggleHelp();
+  else if (key === 'c') toggleCombatMenu();
   // Phase 39: L shows and hides the quests over the map
   else if (currentRoom && !gameCovered()) questTracker.toggle();
 });
@@ -920,6 +948,7 @@ function gameCovered(): boolean {
     tutorialModal.isOpen() ||
     inventoryModal.isOpen() ||
     characterModal.isOpen() ||
+    combatMenu.isOpen() ||
     chestModal.isOpen() ||
     levelUpBanner.isOpen() ||
     skillTreeModal.isOpen() ||
@@ -1136,6 +1165,7 @@ function renderGameShell(room: PublicRoomState): void {
   skillTreeModal.render(room, myPlayerId);
   talentModal.render(room, myPlayerId);
   characterModal.render(room, myPlayerId);
+  combatMenu.render(room, myPlayerId);
   questLogModal.render(room);
   syncInputLock();
 }
@@ -1156,6 +1186,13 @@ function updateMenuButtons(room: PublicRoomState): void {
     const pts = me?.skillPoints ?? 0;
     skillsBtn.textContent = pts > 0 ? `Habilidades (${pts} pt${pts === 1 ? '' : 's'})` : 'Habilidades';
     skillsBtn.disabled = room.phase !== 'playing';
+  }
+
+  const combatBtn = document.querySelector<HTMLButtonElement>('#hud-combat-btn');
+  if (combatBtn) {
+    const me = room.players.find((p) => p.id === myPlayerId);
+    combatBtn.textContent = `⚔️ Combate (C)${me && newActions(me).length > 0 ? ' · NUEVA' : ''}`;
+    combatBtn.disabled = room.phase !== 'playing';
   }
 
   const talentsBtn = document.querySelector<HTMLButtonElement>('#hud-talents-btn');
@@ -1238,6 +1275,12 @@ function checkHints(room: PublicRoomState): void {
   if (freeTalentPoints(me) > 0) {
     hintOnce('talent-points', 'Tienes puntos de talento. Aprende habilidades en Personaje (Q), Talentos.', '#hud-char-btn');
   }
+  if (learnedActions(me).length > LOADOUT_MAX) {
+    hintOnce('combat-menu', 'Pulsa C para elegir tus habilidades y tu sitio en el combate.', '#hud-char-btn');
+  }
+  if (usesMana(me)) {
+    hintOnce('mana', 'Desde ahora tus habilidades gastan Maná. Atacar lo recarga.');
+  }
   if (me.subclass && SUBCLASSES[me.subclass]) {
     hintOnce('subclass', `Subclase ${SUBCLASSES[me.subclass].name}: su efecto está en el Grimorio, sección Razas.`);
   }
@@ -1246,10 +1289,8 @@ function checkHints(room: PublicRoomState): void {
   }
   const owned = [
     ...Object.keys(me.inventory ?? {}).filter((id) => (me.inventory[id] ?? 0) > 0),
-    me.equippedWeaponId,
-    me.equippedArmorId,
-    me.equippedAmuletId,
-  ].filter((id): id is string => Boolean(id));
+    ...wornIds(me),
+  ];
   if (owned.some((id) => ITEMS_BY_ID[id]?.set)) {
     hintOnce('set-piece', 'Pieza de set: junta las 3 piezas del mismo set para ganar su bonus.');
   }
@@ -1312,6 +1353,7 @@ function renderApp(): void {
   shopModal.hide();
   workshopModal.hide();
   tavernModal.hide();
+  combatMenu.hide();
   characterModal.hide();
   inventoryModal.hide();
   chestModal.hide();
@@ -1368,6 +1410,8 @@ function noteInterior(room: PublicRoomState): PublicRoomState {
   if (room.map.interior && room.map.parentRegionId) registerInterior(room.map.id, room.map.parentRegionId);
   return room;
 }
+
+socket.on('combos', (list) => setCombos(list));
 
 socket.on('room_joined', (payload) => {
   lastError = null;
