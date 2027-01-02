@@ -506,7 +506,7 @@
   {
    "id": "superviviente-1",
    "name": "Superviviente",
-   "pic": "aldeana",
+   "pic": "superviviente_solc",
    "x": 33,
    "y": 38,
    "lines": [
@@ -528,7 +528,7 @@
   {
    "id": "superviviente-2",
    "name": "Herido",
-   "pic": "aldeano",
+   "pic": "herido_solc",
    "x": 49,
    "y": 37,
    "lines": [

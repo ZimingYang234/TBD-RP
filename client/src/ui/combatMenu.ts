@@ -30,7 +30,7 @@ import {
   type SkillFacts,
   type SkillKind,
 } from '@tbd/shared';
-import { artHtml, characterHtml } from './art';
+import { artHtml, characterHtml, markHtml } from './art';
 import { fxReduced } from './combatFx';
 import { escapeHtml } from './itemText';
 
@@ -346,7 +346,7 @@ export class CombatMenu {
         .join('');
       return `<div class="cb-line${mine ? ' mine' : ''}">
         <button type="button" class="cb-line-btn" data-row="${row}" data-k="row:${row}" aria-pressed="${mine}" aria-label="${ROW_INFO[row].name}. ${ROW_INFO[row].desc}"></button>
-        <span class="cb-line-text"><strong>${ROW_INFO[row].icon} ${ROW_INFO[row].name}</strong><span>${ROW_INFO[row].desc}</span></span>
+        <span class="cb-line-text"><strong>${markHtml(`row_${row}`, ROW_INFO[row].icon)} ${ROW_INFO[row].name}</strong><span>${ROW_INFO[row].desc}</span></span>
         <span class="cb-units">${units}</span>
       </div>`;
     };

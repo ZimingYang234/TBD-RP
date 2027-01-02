@@ -1522,7 +1522,7 @@
   {
    "id": "prisionera",
    "name": "Lucía, prisionera",
-   "pic": "aldeana",
+   "pic": "lucia_prisionera",
    "x": 32,
    "y": 8,
    "lines": [
@@ -1541,7 +1541,7 @@
   {
    "id": "prisionero",
    "name": "Joaquín, prisionero",
-   "pic": "anciano",
+   "pic": "joaquin_prisionero",
    "x": 36,
    "y": 8,
    "lines": [

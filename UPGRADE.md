@@ -735,13 +735,13 @@ Why: choosing skills is a small corner of the Q menu plus a rushed 10 s list bef
   - **Dragón:** you don't gain Calor during fights and your Quemaduras last 1 more turn.
 - Sets stack: a player with both full sets has both effects.
 
-## PHASE 53: MAP PICTURES FOR BOSSES, CAPTAINS AND HUNTS
-No new pictures are needed: every boss, captain and hunt monster already has its portrait (`enemyArt(name)`, in `art/bosses` and `art/enemies`). Their squares on the map (also the GM's boss, `gmBossParts`) draw that portrait instead of the emoji, with a soft red glow and a slow bob. The emoji stays only if the picture doesn't load. Do the same for their mark on the minimap if it is an emoji there.
+## PHASE 53: MAP PICTURES FOR BOSSES, CAPTAINS AND HUNTS (done)
+Sheet `bosses-mapa`: full-body pictures for the map squares of bosses, captains and hunts. All 9 pictures are in the game.
 
 ## PHASE 54: BATTLE BACKGROUNDS (pictures)
 The two-colour gradient behind the fights becomes a detailed pixel-art picture for each place. It can be done at any time after Phase 46; the two `_arriba` pictures are only used once Phase 50 (boss view) exists.
 
-**1. Pictures.** They use the existing `scenes` art type: `client/public/art/scenes/<id>.png`, 16:9, 960×540, saved with the editor (Arte → Escena) or committed. Add these ids to `SCENE_ART` so the editor lists them:
+**1. Pictures.** They use the existing `scenes` art type: `client/public/art/scenes/<id>.png`, 16:9, 960×540, saved with the editor (Arte → Escena) or committed. **The 17 pictures are already in `client/public/art/scenes/` and their ids are in `SCENE_ART`. What is left is showing them (points 1, last line, to 4).** The ids:
 
 | Id | Place | Used in |
 |---|---|---|

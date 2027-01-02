@@ -166,7 +166,7 @@ export const SURVIVORS: Survivor[] = [
   {
     id: 'rescate-clara',
     name: 'Clara la enfermera',
-    pic: 'aldeana',
+    pic: 'clara_enfermera',
     emoji: '👩',
     floor: 'solceniza-3',
     x: 33,
@@ -184,7 +184,7 @@ export const SURVIVORS: Survivor[] = [
   {
     id: 'rescate-fermin',
     name: 'Fermín el armero',
-    pic: 'aldeano',
+    pic: 'fermin_armero',
     emoji: '👨',
     floor: 'solceniza-4',
     x: 50,
@@ -203,7 +203,7 @@ export const SURVIVORS: Survivor[] = [
   {
     id: 'rescate-ines',
     name: 'Inés la mensajera',
-    pic: 'anciana',
+    pic: 'ines_mensajera',
     emoji: '👵',
     floor: 'solceniza-5',
     x: 66,

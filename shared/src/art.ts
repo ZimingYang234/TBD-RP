@@ -3,7 +3,7 @@ import { baseItemId } from './crafting.js';
 import { CELESTIAL_NAME_PREFIX, DISCOVER_ENEMY_PREFIX, ITEMS_BY_ID, REGION_BOSSES, REGION_TRAITS } from './constants.js';
 import { DECOR_BY_ID } from './decor.js';
 import { isTreeAction, treeActionId } from './loadout.js';
-import type { PlayerClass, PublicPlayerState, Race, SlotSymbol, StatusKind } from './types.js';
+import type { CombatRow, EnemyAct, PlayerClass, PublicPlayerState, Race, SlotSymbol, StatusKind } from './types.js';
 
 export const ART_TYPES = ['characters', 'npcs', 'enemies', 'bosses', 'items', 'skills', 'statuses', 'traits', 'tiles', 'ground', 'critters', 'nodes', 'elements', 'scenes'] as const;
 export type ArtType = (typeof ART_TYPES)[number];
@@ -20,6 +20,24 @@ export const SCENE_ART: Record<string, string> = {
   title: 'Portada (inicio del juego)',
   chapter_1: 'Capítulo 1',
   chapter_2: 'Capítulo 2',
+  // Phase 54: behind the fights (`_noche`: at night, `_arriba`: seen from above, for the bosses)
+  fight_aldea: 'Pelea · Aldea',
+  fight_aldea_noche: 'Pelea · Aldea de noche',
+  fight_bosque: 'Pelea · Bosque',
+  fight_bosque_noche: 'Pelea · Bosque de noche',
+  fight_mina: 'Pelea · Mina',
+  fight_campamento: 'Pelea · Campamento',
+  fight_campamento_noche: 'Pelea · Campamento de noche',
+  fight_claro: 'Pelea · Claro Secreto',
+  fight_claro_noche: 'Pelea · Claro Secreto de noche',
+  fight_solceniza_1: 'Pelea · Solceniza, piso 1',
+  fight_solceniza_2: 'Pelea · Solceniza, piso 2',
+  fight_solceniza_3: 'Pelea · Solceniza, piso 3',
+  fight_solceniza_4: 'Pelea · Solceniza, piso 4',
+  fight_solceniza_5: 'Pelea · Solceniza, piso 5',
+  fight_duelo: 'Pelea · Duelo entre jugadores',
+  fight_gruk_arriba: 'Pelea · Gruk, desde arriba',
+  fight_dragon_arriba: 'Pelea · Dragón, desde arriba',
 };
 export const SCENE_WIDTH = 960;
 export const SCENE_HEIGHT = 540;
@@ -90,8 +108,20 @@ export function characterBackArt(playerClass: PlayerClass, race: Race | null | u
   return { type: 'characters', id: `${characterArt(playerClass, race).id}_back` };
 }
 
+/** Speakers whose picture is not called like them. */
+const SPEAKER_ART: Record<string, string> = {
+  nuria_la_aguadora: 'superviviente_solc',
+  mateo_el_zapador: 'herido_solc',
+  clara_la_enfermera: 'clara_enfermera',
+  fermin_el_armero: 'fermin_armero',
+  ines_la_mensajera: 'ines_mensajera',
+  ines_la_lenadora: 'ines_lenadora',
+  rosa_la_panadera: 'rosa_panadera',
+};
+
 export function npcArt(speaker: string): ArtRef {
-  return { type: 'npcs', id: artSlug(speaker) };
+  const id = artSlug(speaker);
+  return { type: 'npcs', id: SPEAKER_ART[id] ?? id };
 }
 
 /** Items that use the picture of another one. Phase 52: trophies take the ones of retired items. */
@@ -106,6 +136,12 @@ export function itemArt(itemId: string): ArtRef {
   // Phase 37: a crafted item uses the picture of the one enemies drop. Phase 38: gems have no "mat_"
   if (itemId.startsWith('mat_gem_')) return { type: 'items', id: itemId.slice('mat_'.length) };
   return { type: 'items', id: SHARED_ITEM_ART[itemId] ?? baseItemId(itemId) };
+}
+
+/** Icons of the fight that are not statuses: Maná, the rows and the job of an enemy. */
+export type FightMark = 'mana' | `row_${CombatRow}` | `act_${EnemyAct}`;
+export function markArt(mark: FightMark): ArtRef {
+  return { type: 'statuses', id: mark };
 }
 
 export function statusArt(kind: StatusKind): ArtRef {
@@ -368,6 +404,14 @@ const SHEET_LIST: ArtSheet[] = [
     ids: ['exposed'],
   },
   {
+    // Icons of the fight that are not statuses: Maná, rows and what an enemy does (see markArt)
+    id: 'statuses-5', type: 'statuses', cols: 4, rows: 2,
+    ids: [
+      'mana', 'row_front', 'row_back', 'act_healer',
+      'act_guard', 'act_archer', 'act_bruiser',
+    ],
+  },
+  {
     id: 'traits-1', type: 'traits', cols: 4, rows: 2,
     ids: [
       'trampas_trasgas', 'sol_abrasador', 'viento_helado', 'inversion_astral',
@@ -621,6 +665,15 @@ const SHEET_LIST: ArtSheet[] = [
     ],
   },
   {
+    // The survivors of Solceniza and the villagers that are in the fights
+    id: 'npcs-8', type: 'npcs', cols: 3, rows: 3,
+    ids: [
+      'clara_enfermera', 'fermin_armero', 'ines_mensajera',
+      'ines_lenadora', 'abuela_remedios', 'minero_luis',
+      'minero_beltran', 'hugo_prisionero', 'carmen_prisionera',
+    ],
+  },
+  {
     id: 'tiles-7', type: 'tiles', cols: 3, rows: 3,
     ids: [
       'anvil', 'forge_furnace', 'tool_rack',
@@ -664,6 +717,7 @@ const SHEET_LIST: ArtSheet[] = [
       'wizard_human_back', 'wizard_elf_back', 'wizard_dwarf_back',
       'rogue_human_back', 'rogue_elf_back', 'rogue_dwarf_back',
     ],
+    sizes: Object.fromEntries(['fighter', 'wizard', 'rogue'].flatMap((c) => ['human', 'elf', 'dwarf'].map((r) => [`${c}_${r}_back`, 128]))),
   },
   {
     // Phase 51: the hunts of the camp and what the survivors lost

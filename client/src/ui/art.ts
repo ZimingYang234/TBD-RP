@@ -11,10 +11,12 @@ import {
   enemyEmoji,
   foeArts,
   itemArt,
+  markArt,
   skillArt,
   statusArt,
   type ArtRef,
   type ArtType,
+  type FightMark,
   type PublicPlayerState,
   type StatusKind,
   type TreeSkill,
@@ -48,6 +50,11 @@ export function hasArt(ref: ArtRef): boolean {
 export function artHtml(ref: ArtRef, fallback: string, cls = ''): string {
   if (!hasArt(ref)) return fallback;
   return `<img class="art-img${cls ? ` ${cls}` : ''}" src="${artUrl(ref.type, ref.id)}" alt="" decoding="sync" draggable="false" data-art="${escapeHtml(keyOf(ref))}" data-art-fallback="${escapeHtml(fallback)}" />`;
+}
+
+/** Icon of Maná, a row or the job of an enemy, as big as the text next to it. */
+export function markHtml(mark: FightMark, fallback: string): string {
+  return artHtml(markArt(mark), fallback, 'art-mark');
 }
 
 // Same as an onerror on each picture (error events do not bubble, so this listens while capturing)

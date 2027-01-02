@@ -2367,16 +2367,16 @@ export const GOAL_VILLAGER_HITS = { base: 1, perEnemy: 0.8 };
 /** Who needs help in each map. */
 export const GOAL_VILLAGERS: Record<string, Array<{ name: string; pic: string; emoji: string }>> = {
   'valderroble-bosque': [
-    { name: 'Inés la leñadora', pic: 'aldeana', emoji: '👩‍🌾' },
-    { name: 'Abuela Remedios', pic: 'anciana', emoji: '👵' },
+    { name: 'Inés la leñadora', pic: 'ines_lenadora', emoji: '👩‍🌾' },
+    { name: 'Abuela Remedios', pic: 'abuela_remedios', emoji: '👵' },
   ],
   'valderroble-mina': [
-    { name: 'Minero Luis', pic: 'aldeano', emoji: '🧑‍🌾' },
-    { name: 'Minero Beltrán', pic: 'anciano', emoji: '👴' },
+    { name: 'Minero Luis', pic: 'minero_luis', emoji: '🧑‍🌾' },
+    { name: 'Minero Beltrán', pic: 'minero_beltran', emoji: '👴' },
   ],
   'valderroble-campamento': [
-    { name: 'Hugo, prisionero', pic: 'aldeano', emoji: '🧑‍🌾' },
-    { name: 'Carmen, prisionera', pic: 'aldeana', emoji: '👩‍🌾' },
+    { name: 'Hugo, prisionero', pic: 'hugo_prisionero', emoji: '🧑‍🌾' },
+    { name: 'Carmen, prisionera', pic: 'carmen_prisionera', emoji: '👩‍🌾' },
   ],
 };
 export const GOAL_VILLAGER_ID = 'goal-villager';

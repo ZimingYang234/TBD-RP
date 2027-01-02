@@ -4916,6 +4916,9 @@ body:has(.dialogue-box) .map-npc-hint {
 }
 .art-img.art-lg { width: 128px; height: 128px; image-rendering: pixelated; }
 .art-img.art-node { width: 32px; height: 32px; }
+/* Maná, rows and the job of an enemy: as big as the text next to it */
+.art-img.art-mark { width: 1.3em; height: 1.3em; vertical-align: -0.28em; }
+.cb-line-text .art-img.art-mark { width: 1.9em; height: 1.9em; vertical-align: -0.6em; }
 .art-img.art-hud { width: 32px; height: 32px; margin-right: 6px; vertical-align: middle; }
 .art-img.art-equip { width: 32px; height: 32px; vertical-align: middle; }
 .art-box {

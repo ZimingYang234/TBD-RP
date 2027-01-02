@@ -90,7 +90,7 @@ import {
 import { ICON_HEART, ICON_LUCK, ICON_POTION, ICON_RAPHAEL, ICON_SHIELD, ICON_SWORD, ICON_URIEL } from './icons';
 import { craftGainHtml } from './itemText';
 import { statBarsHtml } from './statBars';
-import { artHtml, characterHtml, enemyHtml, hasArt, itemBoxHtml, itemHtml, materialHtml, preloadArt, statusHtml } from './art';
+import { artHtml, characterHtml, enemyHtml, hasArt, itemBoxHtml, itemHtml, markHtml, materialHtml, preloadArt, statusHtml } from './art';
 import { actionEffect, dazeInner, floatNumber, lostTurnEffect, flyTo, fxReduced, lunge, shakePortrait, shakeScreen, showBanner, type ActionFx, type FloatKind } from './combatFx';
 import { CombatRule } from './regionRule';
 import { BossShow, arenaStyle, bossBarHtml, bossOf, characterBackHtml, springsHtml } from './bossView';
@@ -478,7 +478,7 @@ export class CombatModal {
           const guard = isDead ? null : guardOf(combat.enemies, enemy);
           const healLine = enemy.healText && !isDead ? `<div class="enemy-tell">${this.escapeHtml(enemy.healText)}</div>` : '';
           const jobLine =
-            (job && isSelected ? `<div class="enemy-act">${job.icon} <b>${job.name}</b>: ${job.short}</div>` : '') +
+            (job && isSelected ? `<div class="enemy-act">${markHtml(`act_${enemy.act!}`, job.icon)} <b>${job.name}</b>: ${job.short}</div>` : '') +
             (guard ? `<div class="enemy-act guarded" title="Recibe la mitad del daño: la otra mitad es para ${this.escapeHtml(guard.name)}.">🛡️ Lo protege ${this.escapeHtml(guard.name)}</div>` : '');
           const tags = `${weakLine}${captainBadge}${addBadge}${eliteBadge}${mechBadge}`;
           const cls = [
@@ -502,7 +502,7 @@ export class CombatModal {
                 ${healLine}
                 ${fireLine}
                 <div class="bt-name-row">
-                  ${job ? `<span class="bt-act" title="${this.escapeHtml(`${job.name}: ${job.desc}`)}" role="img" aria-label="${job.name}">${job.icon}</span>` : ''}
+                  ${job ? `<span class="bt-act" title="${this.escapeHtml(`${job.name}: ${job.desc}`)}" role="img" aria-label="${job.name}">${markHtml(`act_${enemy.act!}`, job.icon)}</span>` : ''}
                   <strong class="bt-name ${elite ? 'elite-name' : ''}">${this.escapeHtml(enemy.name)}</strong>
                   <span class="bt-lv">Nv.${enemy.level}</span>
                 </div>
@@ -800,7 +800,7 @@ export class CombatModal {
         <span class="cc-key">${i + 1}</span>
         ${it.chain ? `<span class="cc-chain" role="img" aria-label="En cadena: ${this.escapeHtml(it.chain)}">🔗</span>` : ''}
         <span class="cc-sub-title">${subTrap ? '🪤 ' : ''}${it.icon} ${this.escapeHtml(it.label)}</span>
-        ${it.mana ? `<span class="mana-cost${it.poor ? ' poor' : ''}" aria-label="Cuesta ${it.mana} de Maná">💧 ${it.mana}</span>` : ''}
+        ${it.mana ? `<span class="mana-cost${it.poor ? ' poor' : ''}" aria-label="Cuesta ${it.mana} de Maná">${markHtml('mana', '💧')} ${it.mana}</span>` : ''}
         ${sub ? `<span class="cc-big-sub">${this.escapeHtml(sub)}</span>` : ''}
       </button>`;
     };
@@ -855,7 +855,7 @@ export class CombatModal {
             <span class="cc-key">${i + 1}</span>
             ${fresh ? '<span class="cc-new-tag">¡Nuevo!</span>' : ''}
             <span class="cc-sub-title">${trapped ? '🪤 ' : ''}${info.icon} ${info.label}</span>
-            ${g === 'attack' && usesMana(me) ? `<span class="mana-cost gain" aria-label="Da ${attackMana(me)} de Maná">+${attackMana(me)} 💧</span>` : ''}
+            ${g === 'attack' && usesMana(me) ? `<span class="mana-cost gain" aria-label="Da ${attackMana(me)} de Maná">+${attackMana(me)} ${markHtml('mana', '💧')}</span>` : ''}
           </button>`;
         });
       for (const it of items.skills) btns.push(subBtn(it, btns.length));
@@ -2270,7 +2270,7 @@ export class CombatModal {
       .map((row) => {
         const units = unitsOf(row).filter(Boolean);
         if (units.length === 0) return '';
-        return `<div class="bt-line bt-line-${row}" style="--n:${units.length}"><span class="bt-line-name" title="${ROW_INFO[row].desc}">${ROW_INFO[row].icon} ${ROW_INFO[row].name}</span><div class="bt-line-units">${units.join('')}</div></div>`;
+        return `<div class="bt-line bt-line-${row}" style="--n:${units.length}"><span class="bt-line-name" title="${ROW_INFO[row].desc}">${markHtml(`row_${row}`, ROW_INFO[row].icon)} ${ROW_INFO[row].name}</span><div class="bt-line-units">${units.join('')}</div></div>`;
       })
       .join('');
   }

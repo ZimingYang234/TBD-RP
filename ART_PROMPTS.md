@@ -1,5 +1,7 @@
 # Art prompts: everything still missing (164 pictures in 31 images + 3 scenes)
 
+> **2 January 2027: nothing is missing.** Every picture of the sheets (488) and the 20 wide scenes are in the game. Keep this file only to redo one.
+
 How to use: paste the prompt into Nano Banana. Then in the map editor, open the **Arte** tab, pick the sheet name shown in the heading, upload the image, check the preview and save. You never have to name the files yourself: the editor names each picture from its position in the grid (left to right, top to bottom), so keep the order. If one picture comes out wrong, untick it in the preview and generate that sheet again.
 
 ## Personajes

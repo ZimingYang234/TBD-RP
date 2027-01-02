@@ -71,7 +71,7 @@ export const STORY_ITEMS: Record<string, { name: string; emoji: string; text: st
 /** Villagers the story needs. The map file decides how they are; this one is used when they are not in it. */
 export const STORY_NPCS: Record<string, Array<MapNpcDef & { lines: DialogueLine[] }>> = {
   valderroble: [
-    { id: 'anciano', name: 'Anciano Bartolomé', pic: 'anciano', emoji: '👴', x: 44, y: 26, lines: [{ text: 'Bienvenidos a Valderroble.' }] },
+    { id: 'anciano', name: 'Anciano Bartolomé', pic: 'anciano_bartolome', emoji: '👴', x: 44, y: 26, lines: [{ text: 'Bienvenidos a Valderroble.' }] },
   ],
   'solceniza-3': [
     {
