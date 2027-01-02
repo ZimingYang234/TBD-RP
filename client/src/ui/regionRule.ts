@@ -2,6 +2,7 @@
 import { REGION_TRAITS, dangerLabel, traitArt, type RegionMap, type RegionCombatState } from '@tbd/shared';
 import { artHtml } from './art';
 import { floatNumber, fxReduced } from './combatFx';
+import { picText } from './picText';
 import { escapeHtml } from './itemText';
 
 const CARD_MS = 2000;
@@ -38,16 +39,16 @@ export class CombatRule {
   html(region: RegionCombatState | null | undefined, live: string[]): string {
     const trait = region && REGION_TRAITS[region.id];
     if (!region || !trait) return '';
-    return `<div class="rule-chip${this.open ? ' open' : ''}${this.more ? ' more' : ''}" style="--rule:${trait.color}">
+    return `<div class="rule-chip${this.open ? ' open' : ''}${this.more ? ' more' : ''}" style="--rule:${trait.color};--rar:${trait.color}">
       <button type="button" class="rule-chip-btn" data-rule="open" aria-expanded="${this.open}" aria-label="Regla de la zona: ${escapeHtml(trait.name)}">
-        <span class="rule-pic">${ruleIconHtml(region.id)}</span>${live.length ? `<span class="rule-live">${escapeHtml(live.join(' · '))}</span>` : ''}
+        <span class="rule-pic">${ruleIconHtml(region.id)}</span>${live.length ? `<span class="rule-live">${picText(escapeHtml(live.join(' · ')))}</span>` : ''}
       </button>
-      <div class="rule-pop">
-        <strong>${escapeHtml(trait.name)}</strong>
+      <div class="rule-pop parch">
+        <strong class="rar-ink">${escapeHtml(trait.name)}</strong>
         <p>${escapeHtml(trait.short)}</p>
-        ${live.length ? `<p class="rule-now">${escapeHtml(live.join(' · '))}</p>` : ''}
+        ${live.length ? `<p class="rule-now">${picText(escapeHtml(live.join(' · ')))}</p>` : ''}
         <ul>${trait.details.map((line) => `<li>${escapeHtml(line)}</li>`).join('')}</ul>
-        <button type="button" class="btn btn-sm btn-secondary" data-rule="more">${this.more ? 'Ver menos' : 'Ver más'}</button>
+        <button type="button" class="wb" data-rule="more">${this.more ? 'Ver menos' : 'Ver más'}</button>
       </div>
     </div>`;
   }
@@ -102,10 +103,10 @@ export class CombatRule {
     const trait = REGION_TRAITS[regionId];
     document.querySelector('.rule-card')?.remove();
     const card = document.createElement('div');
-    card.className = 'rule-card';
+    card.className = 'rule-card parch';
     card.setAttribute('role', 'status');
-    card.style.setProperty('--rule', trait.color);
-    card.innerHTML = `<span class="rule-pic">${ruleIconHtml(regionId)}</span><div><strong>${escapeHtml(trait.name)}</strong><p>${escapeHtml(trait.short)}</p></div>`;
+    card.style.setProperty('--rar', trait.color);
+    card.innerHTML = `<span class="rule-pic">${ruleIconHtml(regionId)}</span><div><strong class="rar-ink">${escapeHtml(trait.name)}</strong><p>${escapeHtml(trait.short)}</p></div>`;
     document.body.appendChild(card);
     window.setTimeout(() => card.classList.add('out'), CARD_MS - 250);
     window.setTimeout(() => card.remove(), CARD_MS);
