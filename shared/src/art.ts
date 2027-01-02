@@ -8,6 +8,9 @@ import type { CombatRow, EnemyAct, PlayerClass, PublicPlayerState, Race, SlotSym
 export const ART_TYPES = ['characters', 'npcs', 'enemies', 'bosses', 'items', 'skills', 'statuses', 'traits', 'tiles', 'ground', 'critters', 'nodes', 'elements', 'scenes'] as const;
 export type ArtType = (typeof ART_TYPES)[number];
 
+/** The wide scenes are 1920x1080 WebP (a PNG of that size is too heavy); everything else is PNG. */
+export const artExt = (type: ArtType): 'png' | 'webp' => (type === 'scenes' ? 'webp' : 'png');
+
 export interface ArtRef {
   type: ArtType;
   id: string;
@@ -39,8 +42,8 @@ export const SCENE_ART: Record<string, string> = {
   fight_gruk_arriba: 'Pelea · Gruk, desde arriba',
   fight_dragon_arriba: 'Pelea · Dragón, desde arriba',
 };
-export const SCENE_WIDTH = 960;
-export const SCENE_HEIGHT = 540;
+export const SCENE_WIDTH = 1920;
+export const SCENE_HEIGHT = 1080;
 
 /** The pictures of the slot machine. */
 export function slotArt(symbol: SlotSymbol): ArtRef {

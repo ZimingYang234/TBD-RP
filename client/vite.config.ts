@@ -12,8 +12,9 @@ function artFiles(): string[] {
     .flatMap((dir) =>
       fs
         .readdirSync(path.join(root, dir.name))
-        .filter((file) => file.endsWith('.png'))
-        .map((file) => `${dir.name}/${file.slice(0, -'.png'.length)}`)
+        // The wide scenes are WebP, the rest PNG (artExt in shared/src/art.ts)
+        .filter((file) => file.endsWith(dir.name === 'scenes' ? '.webp' : '.png'))
+        .map((file) => `${dir.name}/${path.parse(file).name}`)
     );
 }
 

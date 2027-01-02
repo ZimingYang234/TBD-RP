@@ -1,4 +1,4 @@
-// Phase 54: the picture behind each fight (client/public/art/scenes/<id>.png) and the light of its fire.
+// Phase 54: the picture behind each fight (client/public/art/scenes/<id>.webp) and the light of its fire.
 import type { ArtRef } from './art.js';
 import { REGION_BOSSES, areaHub } from './constants.js';
 import { dayPhase } from './living.js';

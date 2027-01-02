@@ -21,6 +21,7 @@ import {
   type StatusKind,
   type TreeSkill,
   activeAmulet,
+  artExt,
 } from '@tbd/shared';
 import { ICON_ECLIPSE_KEY, ICON_POTION } from './icons';
 import { escapeHtml, slotIcon } from './itemText';
@@ -35,7 +36,7 @@ const preloaded = new Map<string, HTMLImageElement>();
 const keyOf = (ref: ArtRef): string => `${ref.type}/${ref.id}`;
 
 export function artUrl(type: ArtType, id: string): string {
-  return `/art/${type}/${encodeURIComponent(id)}.png`;
+  return `/art/${type}/${encodeURIComponent(id)}.${artExt(type)}`;
 }
 
 export function hasArt(ref: ArtRef): boolean {

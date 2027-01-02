@@ -247,7 +247,7 @@
         <input type="file" id="sceneFile" accept="image/png,image/webp,image/jpeg" aria-label="Imagen de la escena" />
         <button class="primary" id="sceneSave" disabled>💾 Guardar en GitHub</button></div>
       <p class="hint">Imagen ancha (16:9). Sale detrás de la tarjeta de su capítulo o del menú de inicio. Se guarda a 960x540, sin quitar el magenta.</p>
-      <canvas id="sceneView" style="display:none; width:100%; max-width:640px; border-radius:6px; image-rendering:pixelated"></canvas>
+      <canvas id="sceneView" style="display:none; width:100%; max-width:640px; border-radius:6px"></canvas>
       <div id="sceneStatus" class="hint" role="status"></div>
     </div>
     <div class="panel">
@@ -2610,7 +2610,7 @@
   function artMsg(msg, bad) { $('artMsg').textContent = msg; $('artMsg').style.color = bad ? '#fcd34d' : '#9fb3c8'; }
   function artStatus(msg, ok) { $('artStatus').textContent = msg; $('artStatus').style.color = ok === false ? '#fca5a5' : ok ? '#86efac' : '#cbd5e1'; }
 
-  // Phase 42: scenes (client/public/art/scenes/<id>.png), one wide picture each
+  // Phase 42: scenes (client/public/art/scenes/<id>.webp), one wide picture each
   let sceneReady = false; // a new picture, not saved yet
   function sceneStatus(msg, ok) { $('sceneStatus').textContent = msg; $('sceneStatus').style.color = ok === false ? '#fca5a5' : ok ? '#86efac' : '#cbd5e1'; }
   function sceneDraw(pic) {
@@ -2618,7 +2618,7 @@
     cv.width = data.sceneSize.w;
     cv.height = data.sceneSize.h;
     const ctx = cv.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(pic, 0, 0, cv.width, cv.height);
     cv.style.display = '';
   }
@@ -2633,7 +2633,7 @@
     const now = new Image();
     now.onload = () => { if ($('sceneSel').value === id && !sceneReady) sceneDraw(now); };
     now.onerror = () => { if ($('sceneSel').value === id && !sceneReady) sceneStatus('Esta escena todavía no tiene imagen.'); };
-    now.src = artSaved[`scenes/${id}`] || `/art/scenes/${id}.png`;
+    now.src = artSaved[`scenes/${id}`] || `/art/scenes/${id}.webp`;
   }
   $('sceneSel').addEventListener('change', sceneShow);
   $('sceneFile').addEventListener('change', async (e) => {
@@ -2657,8 +2657,9 @@
     const parts = ['sceneSel', 'sceneFile', 'sceneSave'];
     parts.forEach((k) => { $(k).disabled = true; });
     try {
-      const url = $('sceneView').toDataURL('image/png');
-      const changed = await commitFiles([{ path: `client/public/art/scenes/${id}.png`, base64: url.split(',')[1] }], `Editor: update scene ${id}`, sceneStatus);
+      const url = $('sceneView').toDataURL('image/webp', 0.88);
+      if (!url.startsWith('data:image/webp')) throw new Error('Este navegador no puede guardar WebP. Usa Chrome.');
+      const changed = await commitFiles([{ path: `client/public/art/scenes/${id}.webp`, base64: url.split(',')[1] }], `Editor: update scene ${id}`, sceneStatus);
       artSaved[`scenes/${id}`] = url;
       sceneReady = false;
       sceneStatus(changed ? '✅ Escena guardada. Render la publicará en 3-5 minutos.' : 'Esta escena ya estaba guardada.', true);

@@ -10,6 +10,7 @@ import {
   VILLAGER_REQUESTS,
   ART_SHEETS,
   ART_TYPES,
+  artExt,
   CELESTIAL_ART_ID,
   DECOR_DEFS,
   ELEMENT_LIST,
@@ -142,13 +143,13 @@ let done = 0;
 let total = 0;
 for (const type of ART_TYPES) {
   const rows = [...lists[type]].map(([id, name]) => {
-    const exists = fs.existsSync(path.join(ART_DIR, type, `${id}.png`));
+    const exists = fs.existsSync(path.join(ART_DIR, type, `${id}.${artExt(type)}`));
     total += 1;
     if (exists) done += 1;
     // Speakers are typed in the editor, so nobody writes a description for them
     const text = ART_DESCRIPTIONS[type][id] ?? (type === 'npcs' ? 'fantasy villager' : '');
     if (!text) missing.push(`${type}/${id}`);
-    return `- [${exists ? 'x' : ' '}] \`${type}/${id}.png\` — ${name} — ${text}`;
+    return `- [${exists ? 'x' : ' '}] \`${type}/${id}.${artExt(type)}\` — ${name} — ${text}`;
   });
   sections.push(`## ${TYPE_TITLES[type]}\n\n${rows.length > 0 ? rows.join('\n') : 'None yet.'}`);
 }

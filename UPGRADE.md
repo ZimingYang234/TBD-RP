@@ -492,7 +492,7 @@ Sheets already in `ART_SHEETS` (the user is drawing them); use exactly these ids
 - **Volcano decorations** (`tiles-9`): brazier_lit / brazier_unlit [1,1]/[1,1.5] block (the "Brasero" trigger preset swaps unlit → lit when pressed, saved per room); obsidian_spikes [1,1]/[1,1.25] block; obsidian_crystals [1,1]/[1,1.5] block; ember_vent [1,1]/[1,1] walkable, flat, small spark animation (off on low quality); lava_rock [1,1]/[1,1] block; burned_banner [1,1]/[1,2.25] block; broken_statue [1,1]/[1,2] block; knight_skeleton [1,1]/[1,1] walkable, flat. Palette group "Volcán".
 - **Volcano critters** (`critters-2`): fire_bat (flies, Solceniza floors), ember_fly (glows at night or underground, replaces fireflies there), lava_lizard (runs on basalt/ash), ash_crow (hops on ash). Per-map critter sets: Solceniza floors use these instead of birds/rabbits/butterflies.
 - **Slot symbols** (`items-19`): slot_moneda, slot_espada, slot_pocion, slot_gema, slot_estrella replace the emoji on the reels and in the prize table.
-- **Scenes** (new art type `scenes`, wide 16:9 PNG, not cut from sheets): `scenes/chapter_1.png` (Capítulo 1), `scenes/chapter_2.png` (Capítulo 2), `scenes/title.png` (lobby). Shown behind the chapter cards (dimmed, title on top) and as the lobby background (with a dark gradient so the menu stays readable); pixelated scaling. Add an "Escena" upload to the editor's Arte tab: pick one of the 3 names, upload any 16:9 image, it is scaled to 960x540 with nearest-neighbour (no magenta removal) and saved to GitHub like the other art.
+- **Scenes** (new art type `scenes`, wide 16:9 PNG, not cut from sheets): `scenes/chapter_1.png` (Capítulo 1), `scenes/chapter_2.png` (Capítulo 2), `scenes/title.png` (lobby). Shown behind the chapter cards (dimmed, title on top) and as the lobby background (with a dark gradient so the menu stays readable); pixelated scaling. Add an "Escena" upload to the editor's Arte tab: pick one of the 3 names, upload any 16:9 image, it is scaled to 960x540 with nearest-neighbour (no magenta removal) and saved to GitHub like the other art. (Since 2 January 2027 they are 1920x1080 WebP: `scenes/<id>.webp`, smooth scaling.)
 
 ## PHASE 43: CLEAN SCREEN (no sidebar, message feed, party frames, help screen)
 Do this after Phase 40-42 are on `main`.
@@ -741,7 +741,7 @@ Sheet `bosses-mapa`: full-body pictures for the map squares of bosses, captains 
 ## PHASE 54: BATTLE BACKGROUNDS (pictures)
 The two-colour gradient behind the fights becomes a detailed pixel-art picture for each place. It can be done at any time after Phase 46; the two `_arriba` pictures are only used once Phase 50 (boss view) exists.
 
-**1. Pictures.** They use the existing `scenes` art type: `client/public/art/scenes/<id>.png`, 16:9, 960×540, saved with the editor (Arte → Escena) or committed. **The 17 pictures are already in `client/public/art/scenes/` and their ids are in `SCENE_ART`. What is left is showing them (points 1, last line, to 4).** The ids:
+**1. Pictures.** They use the existing `scenes` art type: `client/public/art/scenes/<id>.webp`, 16:9, 960×540, saved with the editor (Arte → Escena) or committed. **The 17 pictures are already in `client/public/art/scenes/` and their ids are in `SCENE_ART`. What is left is showing them (points 1, last line, to 4).** The ids:
 
 | Id | Place | Used in |
 |---|---|---|
