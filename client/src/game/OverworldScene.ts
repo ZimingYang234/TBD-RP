@@ -41,6 +41,7 @@ import {
   type RegionMap,
   type ThemePalette,
   type TileType,
+  characterWalkArt,
 } from '@tbd/shared';
 import { VIEW_HEIGHT, VIEW_WIDTH } from './view';
 import { serverNow } from '../clock';
@@ -57,6 +58,7 @@ import { NpcLayer, type NpcHost } from './npcLayer';
 import { NodeLayer } from './nodeLayer';
 import { QuestLayer } from './questLayer';
 import { PatrolLayer } from './patrolLayer';
+import { PlayerWalker } from './playerWalker';
 import { BOSS_RING, BOSS_SIZE, CAPTAIN_RING, CAPTAIN_SIZE, bigFoe } from './bigFoe';
 import { findPath, type Step } from './pathfinding';
 import { SceneActor } from './sceneActor';
@@ -75,9 +77,6 @@ const CREATURE_GLIDE_MS = 360;
 /** Phase 17: walking bounce (art px, before ART_SCALE) and lean (degrees). */
 const WALK_BOB_PX = 4;
 const WALK_LEAN_DEG = 7;
-/** Phase 17: players hop square by square (no slide): hop height (art px) and time. */
-const HOP_PX = 7;
-const HOP_MS = 110;
 /** Squares that can start something when stepped on: a trip, a fight, a window... */
 const STOP_TILES: ReadonlySet<TileType> = new Set<TileType>([
   'portal', 'event', 'combat', 'boss', 'captain', 'shop', 'minigame', 'secret_question', 'slot',
@@ -96,10 +95,7 @@ const VEIL_FADE_MS = 160;
 
 interface PlayerSpriteBundle {
   container: Phaser.GameObjects.Container;
-  /** Phase 17: bobs and leans while walking (the ring stays on the ground). */
-  body: Phaser.GameObjects.Container;
-  avatar: Phaser.GameObjects.Container;
-  ring: Phaser.GameObjects.Ellipse | null;
+  walker: PlayerWalker;
   labelEl: HTMLDivElement | null;
   tileX: number;
   tileY: number;
@@ -177,6 +173,8 @@ export class OverworldScene extends Phaser.Scene {
   /** Phase 19: treasure chests and the boss assault marker. */
   private gmSprites = new Map<string, Phaser.GameObjects.Container>();
   private playerSprites = new Map<string, PlayerSpriteBundle>();
+  /** Level of each player the last time, to celebrate the next one. */
+  private readonly playerLevels = new Map<string, number>();
   private lastHoverTileKey = '';
   private bannerContainer: Phaser.GameObjects.Container | null = null;
 
@@ -942,6 +940,7 @@ export class OverworldScene extends Phaser.Scene {
     if (this.fpsCheck.frame(!this.inputBlocked && !this.veil && this.quality !== 'low')) this.onSlow?.();
     this.animateMap(time, delta);
     this.tickWalkAnims(time, delta);
+    this.walkPlayers(delta);
     if (time - this.slowTickAt >= SLOW_TICK_MS) {
       this.slowTickAt = time;
       this.refreshDomLabels();
@@ -1156,13 +1155,7 @@ export class OverworldScene extends Phaser.Scene {
   }
 
   private rebuildPlayerSprites(): void {
-    for (const bundle of this.playerSprites.values()) {
-      this.tweens.killTweensOf(bundle.avatar);
-      this.tweens.killTweensOf(bundle.container);
-      bundle.labelEl?.remove();
-      bundle.container.destroy();
-    }
-    this.playerSprites.clear();
+    for (const id of [...this.playerSprites.keys()]) this.removePlayer(id);
 
     if (this.room) {
       this.syncPlayers(this.room.players, true);
@@ -1822,13 +1815,6 @@ export class OverworldScene extends Phaser.Scene {
   private createHeroAvatar(playerClass: PlayerClass): Phaser.GameObjects.Container {
     const cfg = PLAYER_CLASSES[playerClass];
     const avatar = this.add.container(0, 0);
-    const q = this.quality;
-
-    if (q === 'high') {
-      const shadow = this.add.ellipse(0, 18, 34, 14, 0x000000, 0.38);
-      avatar.add(shadow);
-    }
-
     // Cloak / torso
     const cloak = this.add
       .ellipse(0, 5, 28, 26, cfg.colorNum, 1)
@@ -1892,17 +1878,6 @@ export class OverworldScene extends Phaser.Scene {
       .setOrigin(0.5);
     avatar.add(crest);
 
-    if (q === 'high') {
-      this.tweens.add({
-        targets: avatar,
-        y: -2.5,
-        duration: 900,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-      });
-    }
-
     return avatar;
   }
 
@@ -1911,13 +1886,10 @@ export class OverworldScene extends Phaser.Scene {
 
     const activeIds = new Set(players.map((p) => p.id));
 
-    for (const [id, bundle] of this.playerSprites.entries()) {
+    for (const id of [...this.playerSprites.keys()]) {
       if (!activeIds.has(id)) {
-        this.tweens.killTweensOf(bundle.avatar);
-        this.tweens.killTweensOf(bundle.container);
-        bundle.labelEl?.remove();
-        bundle.container.destroy();
-        this.playerSprites.delete(id);
+        this.removePlayer(id);
+        this.playerLevels.delete(id);
       }
     }
 
@@ -1925,6 +1897,10 @@ export class OverworldScene extends Phaser.Scene {
 
     for (const player of players) {
       let bundle = this.playerSprites.get(player.id);
+      if (bundle && bundle.walker.artId !== characterWalkArt(player.playerClass, player.race).id) {
+        this.removePlayer(player.id);
+        bundle = undefined;
+      }
       const tile = player.id === this.myPlayerId ? this.myTile(player) : player;
       const targetX = tile.x * TILE_SIZE + TILE_SIZE / 2;
       const targetY = tile.y * TILE_SIZE + TILE_SIZE / 2;
@@ -1933,41 +1909,43 @@ export class OverworldScene extends Phaser.Scene {
         const isMe = player.id === this.myPlayerId;
         const container = this.add.container(targetX, targetY);
 
-        const ring = isMe
-          ? this.add
-              .ellipse(0, 16, 44, 22, 0xf0b44c, 0.22)
-              .setStrokeStyle(2, 0xf0b44c, 0.9)
-          : null;
-
-        const avatar = this.createHeroAvatar(player.playerClass);
-
-        // Phase 17: the body bobs and leans while walking; the ring stays on the ground
-        const body = this.add.container(0, 0, [avatar]);
-        if (ring) container.add(ring);
-        container.add([body]);
-        // Phase 16: the avatar fits one small square
+        // Phase 16: drawn for big squares, it fits one small square
         container.setScale(ART_SCALE);
+        if (this.quality === 'high') container.add(this.add.ellipse(0, 22, 34, 12, 0x000000, 0.34));
+        if (isMe) container.add(this.add.ellipse(0, 20, 44, 22, 0xf0b44c, 0.22).setStrokeStyle(2, 0xf0b44c, 0.9));
+        // Phase 17: the body moves; the ring stays on the ground
+        const body = this.add.container(0, 0);
+        container.add(body);
 
         let labelEl: HTMLDivElement | null = null;
         if (overlay) {
           labelEl = document.createElement('div');
           labelEl.className = `map-player-label${isMe ? ' me' : ''}`;
           overlay.appendChild(labelEl);
-          this.positionDomLabel(labelEl, targetX, targetY - TILE_SIZE * 0.6);
         }
 
-        bundle = {
+        const walker = new PlayerWalker(
+          this,
           container,
           body,
-          avatar,
-          ring,
+          player,
+          () => this.createHeroAvatar(player.playerClass),
+          () => this.placePlayerLabel(this.playerSprites.get(player.id))
+        );
+        bundle = {
+          container,
+          walker,
           labelEl,
           tileX: tile.x,
           tileY: tile.y,
           steps: 0,
         };
         this.playerSprites.set(player.id, bundle);
+        this.placePlayerLabel(bundle);
       }
+      const level = this.playerLevels.get(player.id);
+      if (level !== undefined && player.level > level) bundle.walker.cheer();
+      this.playerLevels.set(player.id, player.level);
 
       bundle.container.setAlpha(player.connected ? 1 : 0.45);
       if (bundle.labelEl) {
@@ -1984,15 +1962,12 @@ export class OverworldScene extends Phaser.Scene {
 
       if (bundle.tileX !== tile.x || bundle.tileY !== tile.y) {
         if (snapImmediately) {
-          this.tweens.killTweensOf(bundle.container);
           bundle.tileX = tile.x;
           bundle.tileY = tile.y;
-          bundle.container.setPosition(targetX, targetY);
-          if (bundle.labelEl) {
-            this.positionDomLabel(bundle.labelEl, targetX, targetY - TILE_SIZE * 0.6);
-          }
+          bundle.walker.jumpTo(tile.x, tile.y);
+          this.placePlayerLabel(bundle);
         } else {
-          this.hopPlayer(player.id, bundle, tile.x, tile.y);
+          this.stepPlayer(player.id, bundle, tile.x, tile.y);
         }
       }
       this.sortPlayer(player.id, bundle);
@@ -2009,7 +1984,7 @@ export class OverworldScene extends Phaser.Scene {
       this.nodes.setMe(bundle.tileX, bundle.tileY);
       this.preloadNextMap(bundle.tileX, bundle.tileY);
     }
-    bundle.container.setDepth(sortDepth(bundle.tileY, playerId === this.myPlayerId ? SORT_ORDER.me : SORT_ORDER.friend));
+    this.setPlayerDepth(playerId, bundle);
   }
 
   private fadeDecor(instant = false): void {
@@ -2021,9 +1996,11 @@ export class OverworldScene extends Phaser.Scene {
   private predictMyStep(dir: Direction): void {
     const bundle = this.myPlayerId ? this.playerSprites.get(this.myPlayerId) : undefined;
     if (!bundle) return;
+    // It also turns when something is in the way
+    bundle.walker.face(dir);
     const to = this.stepFrom({ x: bundle.tileX, y: bundle.tileY }, dir);
     this.predictedSteps.push({ seq: this.stepSeq, dir, ...to });
-    if (to.x !== bundle.tileX || to.y !== bundle.tileY) this.hopPlayer(this.myPlayerId!, bundle, to.x, to.y);
+    if (to.x !== bundle.tileX || to.y !== bundle.tileY) this.stepPlayer(this.myPlayerId!, bundle, to.x, to.y);
   }
 
   /** The square a step leads to: the same one when something is in the way. */
@@ -2088,38 +2065,46 @@ export class OverworldScene extends Phaser.Scene {
     if (!bundle) return;
     const { x, y } = playerId === this.myPlayerId ? this.myTile({ x: tileX, y: tileY }) : { x: tileX, y: tileY };
     if (bundle.tileX === x && bundle.tileY === y) return;
-    this.hopPlayer(playerId, bundle, x, y);
+    this.stepPlayer(playerId, bundle, x, y);
   }
 
-  /** Phase 17: one square at a time: the player jumps to the square with a small hop (no slide). */
-  private hopPlayer(playerId: string, bundle: PlayerSpriteBundle, tileX: number, tileY: number): void {
-    const dir = Math.sign(tileX - bundle.tileX);
+  /** The player is on the new square from now on; its picture walks there. */
+  private stepPlayer(playerId: string, bundle: PlayerSpriteBundle, tileX: number, tileY: number): void {
     const far = Math.abs(tileX - bundle.tileX) + Math.abs(tileY - bundle.tileY) > 2;
     bundle.tileX = tileX;
     bundle.tileY = tileY;
-    const targetX = tileX * TILE_SIZE + TILE_SIZE / 2;
-    const targetY = tileY * TILE_SIZE + TILE_SIZE / 2;
-    this.tweens.killTweensOf(bundle.container);
-    bundle.container.setPosition(targetX, targetY);
+    bundle.walker.walkTo(tileX, tileY, this.reducedMotion());
+    this.placePlayerLabel(bundle);
     this.sortPlayer(playerId, bundle);
     this.fadeDecor();
-    if (bundle.labelEl) this.positionDomLabel(bundle.labelEl, targetX, targetY - TILE_SIZE * 0.6);
     if (far) return;
-
-    if (!this.reducedMotion()) {
-      this.tweens.killTweensOf(bundle.body);
-      bundle.body.setPosition(0, 0).setAngle(dir * WALK_LEAN_DEG);
-      this.tweens.add({
-        targets: bundle.body,
-        y: -HOP_PX,
-        duration: HOP_MS / 2,
-        yoyo: true,
-        ease: 'Quad.easeOut',
-      });
-      this.tweens.add({ targets: bundle.body, angle: 0, duration: HOP_MS, ease: 'Quad.easeOut' });
-    }
     bundle.steps += 1;
-    if (bundle.steps % 2 === 0) this.spawnDust(targetX, targetY);
+    if (bundle.steps % 2 === 0) this.spawnDust(bundle.container.x, bundle.container.y);
   }
 
+  private walkPlayers(delta: number): void {
+    const calm = this.reducedMotion();
+    for (const [id, bundle] of this.playerSprites) {
+      if (!bundle.walker.update(delta, this.inputBlocked || this.veil !== null, calm)) continue;
+      this.placePlayerLabel(bundle);
+      this.setPlayerDepth(id, bundle);
+    }
+  }
+
+  private placePlayerLabel(bundle: PlayerSpriteBundle | undefined): void {
+    if (bundle?.labelEl) this.positionDomLabel(bundle.labelEl, bundle.container.x, bundle.container.y - bundle.walker.labelY);
+  }
+
+  private setPlayerDepth(playerId: string, { container, walker }: PlayerSpriteBundle): void {
+    container.setDepth(sortDepth(walker.row(), playerId === this.myPlayerId ? SORT_ORDER.me : SORT_ORDER.friend));
+  }
+
+  private removePlayer(playerId: string): void {
+    const bundle = this.playerSprites.get(playerId);
+    if (!bundle) return;
+    if (bundle.labelEl) this.domAnchors.delete(bundle.labelEl);
+    bundle.labelEl?.remove();
+    bundle.container.destroy();
+    this.playerSprites.delete(playerId);
+  }
 }

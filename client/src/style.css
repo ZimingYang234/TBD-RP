@@ -448,6 +448,7 @@ body:has(.dialogue-box) .map-npc-hint {
 }
 
 .map-player-label.me {
+  z-index: 1;
   border-color: rgba(240, 180, 76, 0.75);
   color: #fde68a;
 }

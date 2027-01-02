@@ -108,6 +108,11 @@ export function characterBackArt(playerClass: PlayerClass, race: Race | null | u
   return { type: 'characters', id: `${characterArt(playerClass, race).id}_back` };
 }
 
+/** Its walking pictures for the map: 3 x 4 squares of 96 px (front, side, back, and sitting / happy / looking around). */
+export function characterWalkArt(playerClass: PlayerClass, race: Race | null | undefined): ArtRef {
+  return { type: 'characters', id: `${characterArt(playerClass, race).id}_walk` };
+}
+
 /** Speakers whose picture is not called like them. */
 const SPEAKER_ART: Record<string, string> = {
   nuria_la_aguadora: 'superviviente_solc',
