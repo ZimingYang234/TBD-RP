@@ -741,7 +741,7 @@ Sheet `bosses-mapa`: full-body pictures for the map squares of bosses, captains 
 ## PHASE 54: BATTLE BACKGROUNDS (pictures)
 The two-colour gradient behind the fights becomes a detailed pixel-art picture for each place. It can be done at any time after Phase 46; the two `_arriba` pictures are only used once Phase 50 (boss view) exists.
 
-**1. Pictures.** They use the existing `scenes` art type: `client/public/art/scenes/<id>.webp`, 16:9, 960×540, saved with the editor (Arte → Escena) or committed. **The 17 pictures are already in `client/public/art/scenes/` and their ids are in `SCENE_ART`. What is left is showing them (points 1, last line, to 4).** The ids:
+**1. Pictures.** They use the existing `scenes` art type: `client/public/art/scenes/<id>.webp`, 16:9, 1920×1080, saved with the editor (Arte → Escena) or committed. **The 17 pictures are already in `client/public/art/scenes/` and their ids are in `SCENE_ART`. What is left is showing them (points 1, last line, to 4).** The ids:
 
 | Id | Place | Used in |
 |---|---|---|
