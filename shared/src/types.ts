@@ -924,6 +924,8 @@ export interface CombatState {
   /** Phase 38: statuses that last 1 turn less on each player (armor elements). Set when the fight starts. */
   resists?: Record<string, StatusKind[]>;
   id: string;
+  /** Phase 54: server time at the start. The background keeps the day or night of that moment. */
+  startedAt?: number;
   mode: 'pve' | 'pvp';
   isBoss?: boolean;
   isBlueCreature?: boolean;

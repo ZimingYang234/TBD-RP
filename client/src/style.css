@@ -4095,7 +4095,7 @@ body:has(.dialogue-box) .map-npc-hint {
 .bt-party .bt-line-front { padding-bottom: 14px; }
 .bt-line-back .bt-stage { transform: scale(0.86); transform-origin: 50% 100%; }
 .bt-foes .bt-line-back .bt-stage { transform-origin: 50% 0; }
-.bt-line-name { flex: none; padding: 0 8px; font-size: 0.66rem; font-weight: 800; line-height: 1.5; color: #e2e8f0; background: rgba(10, 14, 24, 0.6); border-radius: 999px; margin: 2px 0; white-space: nowrap; }
+.bt-line-name { flex: none; padding: 0 8px; font-size: 0.66rem; font-weight: 800; line-height: 1.5; color: #e2e8f0; background: rgba(10, 14, 24, 0.82); border-radius: 999px; margin: 2px 0; white-space: nowrap; }
 .bt-act { flex: none; font-size: 0.86rem; }
 .enemy-act { margin-top: 3px; font-size: 0.68rem; line-height: 1.25; color: #bae6fd; }
 .enemy-act.guarded { color: #fde68a; font-weight: 700; }
@@ -5796,4 +5796,33 @@ button.cb-unit { pointer-events: auto; cursor: pointer; }
   .cc-support-row:has(.cc-amulet-btn) { gap: 6px; }
   .cc-support-row:has(.cc-amulet-btn) .cc-support-label { display: none; }
   .cc-amulet-btn { padding: 6px 8px; font-size: 0.78rem; }
+}
+
+/* ---------------------------------------------------------------------------
+   Phase 54: the picture behind the fight, over the gradient
+   --------------------------------------------------------------------------- */
+.bt-scene { isolation: isolate; }
+.bt-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; container-type: size; opacity: 0; transition: opacity 0.35s ease; pointer-events: none; }
+.bt-bg.ready { opacity: 1; }
+/* Covers the scene with 4% to spare, standing on the bottom: what does not fit is cut, never stretched */
+.bt-bg-pic {
+  position: absolute; left: 50%; bottom: 0; width: 100%; height: 100%;
+  width: max(104cqw, 104cqh * 16 / 9); height: auto; aspect-ratio: 16 / 9;
+  transform: translateX(-50%); animation: bt-bg-drift 25s ease-in-out var(--bg-at, 0s) infinite alternate;
+}
+/* The pictures are never enlarged by a whole number, so they stay smooth */
+.bt-bg-pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; image-rendering: auto; }
+.bt-bg-pic i { position: absolute; background: radial-gradient(closest-side, rgba(255, 150, 50, 0.5), rgba(255, 110, 30, 0.2) 50%, transparent); animation: bt-bg-glow 3.6s ease-in-out var(--bg-at, 0s) infinite; }
+.bt-bg-pic i:nth-of-type(2) { animation-duration: 3.1s; }
+.bt-bg-pic i:nth-of-type(3) { animation-duration: 4s; }
+.bt-bg.tint::after { content: ''; position: absolute; inset: 0; background: rgba(255, 120, 50, 0.17); }
+/* The feet need a shadow over a detailed ground */
+.bt-ground { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.68) 0%, rgba(0, 0, 0, 0.36) 55%, transparent 74%); box-shadow: none; }
+@keyframes bt-bg-drift { from { transform: translateX(-51.8%); } to { transform: translateX(-48.2%); } }
+@keyframes bt-bg-glow { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+.bt-reduced .bt-bg-pic { animation: none; }
+.bt-reduced .bt-bg-pic i { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .bt-bg-pic { animation: none; }
+  .bt-bg-pic i { display: none; }
 }

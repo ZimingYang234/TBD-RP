@@ -94,6 +94,7 @@ import { artHtml, characterHtml, enemyHtml, hasArt, itemBoxHtml, itemHtml, markH
 import { actionEffect, dazeInner, floatNumber, lostTurnEffect, flyTo, fxReduced, lunge, shakePortrait, shakeScreen, showBanner, type ActionFx, type FloatKind } from './combatFx';
 import { CombatRule } from './regionRule';
 import { BossShow, arenaStyle, bossBarHtml, bossOf, characterBackHtml, springsHtml } from './bossView';
+import { FightBackdrop } from './fightBackdrop';
 
 /** Phase 7: the 4 big + 2 small buttons (same place and color every turn). */
 const GROUP_INFO: Record<CombatGroup, { label: string; icon: string; tip: string }> = {
@@ -219,6 +220,7 @@ export class CombatModal {
   private lastCombatRoom: PublicRoomState | null = null;
   private bossBannerUntil = 0;
   private readonly bossShow = new BossShow();
+  private readonly backdrop = new FightBackdrop();
   // Phase 14: battle screen
   private turnBannerKey: string | null = null;
   private logExpanded = false;
@@ -625,6 +627,7 @@ export class CombatModal {
       </div>
     `;
 
+    this.backdrop.place(overlay.querySelector<HTMLElement>('.bt-scene'), combat, room.regionId);
     this.lastCombatRoom = room;
     this.playHitFx(room, combat);
     this.rule.bind(overlay);

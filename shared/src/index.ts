@@ -21,3 +21,4 @@ export * from './groundBlend.js';
 export * from './rows.js';
 export * from './combos.js';
 export * from './comboRules.js';
+export * from './fightScene.js';

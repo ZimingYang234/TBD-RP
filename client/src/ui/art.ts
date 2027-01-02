@@ -43,6 +43,11 @@ export function hasArt(ref: ArtRef): boolean {
   return !broken.has(key) && (!existing || existing.has(key));
 }
 
+/** This picture did not load: it is not asked for again. */
+export function markBroken(ref: ArtRef): void {
+  broken.add(keyOf(ref));
+}
+
 /**
  * The picture, or `fallback` (trusted HTML: an emoji or an icon) while there is none.
  * By default it is as big as the text around it; `cls` changes that.

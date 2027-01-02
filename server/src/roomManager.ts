@@ -3653,6 +3653,7 @@ export class RoomManager {
 
     room.combat = {
       id: crypto.randomUUID(),
+      startedAt: Date.now(),
       mode: 'pve',
       isBoss,
       isBlueCreature,
@@ -3763,6 +3764,7 @@ export class RoomManager {
     const pvpIntro = regionTraits.introLine(pvpRegion);
     room.combat = {
       id: crypto.randomUUID(),
+      startedAt: Date.now(),
       mode: 'pvp',
       round: 1,
       enemies: [],

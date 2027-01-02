@@ -57,6 +57,7 @@ import {
   saveSession,
 } from './network';
 import { noteServerTime, serverNow } from './clock';
+import { preloadFightScene } from './ui/fightBackdrop';
 import { LobbyUI } from './ui/lobby';
 import { EventModal } from './ui/eventModal';
 import { CombatModal } from './ui/combatModal';
@@ -1220,6 +1221,7 @@ function updateGameHud(room: PublicRoomState): void {
   updateGmBadge(room);
   gmPanel.updateRoom(room);
   updateMenuButtons(room);
+  preloadFightScene(room.regionId);
   partyFrames.render(room, myPlayerId);
   const mine = room.players.find((p) => p.id === myPlayerId);
   const points = (mine?.skillPoints ?? 0) + freeTalentPoints(mine);
