@@ -1,5 +1,5 @@
 // Phase 27B: pictures of the ground (art/ground/<type>.png). A type without a picture is drawn in code (ground.ts).
-import { GROUND_ART, TILE_SIZE, groundPainter, type GroundArtId, type GroundPainter, type RegionMap, type TileType } from '@tbd/shared';
+import { GROUND_ART, THEME_PALETTES, TILE_SIZE, groundBase, groundPainter, type GroundArtId, type GroundPainter, type RegionMap, type RegionTheme, type TileType } from '@tbd/shared';
 import { artUrl, hasArt } from '../ui/art';
 import { paintRect, type GroundRequest, type SquareRect } from './groundRect';
 
@@ -52,6 +52,20 @@ function painterFor(map: RegionMap): GroundPainter {
     painters.set(map.theme, painter);
   }
   return painter;
+}
+
+/** Phase 55: main colour of a ground in a world, 0-1 (the shader looks for it). */
+export function groundColor(type: GroundArtId, theme: RegionTheme): [number, number, number] {
+  const px = pictures.get(type);
+  // The pictures are made for the green world; the others give them their own colour
+  if (theme === 'verdant' && px) {
+    const sum = [0, 0, 0];
+    for (let i = 0; i < px.length; i++) if (i % 4 < 3) sum[i % 4] += px[i];
+    const all = (px.length / 4) * 255;
+    return [sum[0] / all, sum[1] / all, sum[2] / all];
+  }
+  const color = type === 'water' ? (THEME_PALETTES[theme] ?? THEME_PALETTES.verdant).waterBase : groundBase(type, THEME_PALETTES[theme] ?? THEME_PALETTES.verdant) ?? 0x3a78b0;
+  return [(color >> 16) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255];
 }
 
 /** Ground type of a square whose picture is drawn, or null when the code draws it. */

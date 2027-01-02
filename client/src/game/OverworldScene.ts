@@ -48,7 +48,9 @@ import { serverNow } from '../clock';
 import { getSavedQuality, type GraphicsQuality } from '../ui/quality';
 import { DecorLayer, SORT_ORDER, sortDepth } from './decorLayer';
 import { ChunkGrid } from './chunkGrid';
-import { FpsCheck } from './fpsCheck';
+import { Pace } from './pace';
+import { scaleCamera } from './crispCamera';
+import { MapShaders } from './shaders';
 import { loadGroundArt } from './groundArt';
 import { addInsideLight } from './insideLight';
 import { LivingMap } from './livingMap';
@@ -131,7 +133,10 @@ export class OverworldScene extends Phaser.Scene {
   private readonly grid = new ChunkGrid();
   /** Phase 34: covers the map until it is drawn. Nobody walks under it. */
   private veil: { el: HTMLDivElement | null; since: number } | null = null;
-  private readonly fpsCheck = new FpsCheck();
+  private readonly pace = new Pace();
+  /** Phase 55: water and light of the graphics card. */
+  private shaders: MapShaders | null = null;
+  private onPixels: (() => void) | null = null;
   private onSlow: (() => void) | null = null;
   private slowTickAt = 0;
   private readonly playerSquares: Step[] = [];
@@ -358,6 +363,8 @@ export class OverworldScene extends Phaser.Scene {
   public setQuality(quality: GraphicsQuality): void {
     if (this.quality === quality) return;
     this.quality = quality;
+    this.pace.reset();
+    this.onPixels?.();
 
     if (!this.isSceneReady) return;
 
@@ -752,6 +759,8 @@ export class OverworldScene extends Phaser.Scene {
 
   public create(): void {
     this.isSceneReady = true;
+    scaleCamera(this.cameras.main);
+    this.shaders = new MapShaders(this);
     this.cameras.main.setRoundPixels(true);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -937,7 +946,7 @@ export class OverworldScene extends Phaser.Scene {
     this.decor.cull(this.cameras.main);
     this.baker?.update(this.cameras.main, this.veil !== null);
     this.liftVeil();
-    if (this.fpsCheck.frame(!this.inputBlocked && !this.veil && this.quality !== 'low')) this.onSlow?.();
+    this.keepPace();
     this.animateMap(time, delta);
     this.tickWalkAnims(time, delta);
     this.walkPlayers(delta);
@@ -995,6 +1004,7 @@ export class OverworldScene extends Phaser.Scene {
     }
     squares.length = count;
     this.living.update(time, delta, this.cameras.main, squares, paused);
+    this.shaders?.update(time, serverNow(), this.reducedMotion());
   }
 
   private showTimedSigns(): void {
@@ -1166,7 +1176,7 @@ export class OverworldScene extends Phaser.Scene {
   private dropVeil(): void {
     this.veil?.el?.remove();
     this.veil = { el: null, since: performance.now() };
-    this.fpsCheck.stop();
+    this.pace.stop();
   }
 
   private liftVeil(): void {
@@ -1188,7 +1198,7 @@ export class OverworldScene extends Phaser.Scene {
     if (bannerAfterVeil && bannerAfterVeil.id === this.renderedRegionId) this.showMapBanner(bannerAfterVeil);
     veil.el?.classList.add('fade-out');
     window.setTimeout(() => veil.el?.remove(), VEIL_FADE_MS);
-    this.fpsCheck.start();
+    this.pace.start();
     const map = this.renderedRegionId ?? '';
     this.game.events.once(Phaser.Core.Events.POST_RENDER, () => noteMapLoad(map, performance.now() - veil.since));
   }
@@ -1196,6 +1206,29 @@ export class OverworldScene extends Phaser.Scene {
   /** Phase 34: who lowers the quality when the map goes slow. */
   public setSlowHandler(onSlow: () => void): void {
     this.onSlow = onSlow;
+  }
+
+  /** Phase 55: who gives the canvas another size when the quality or the pace change. */
+  public setPixelsHandler(onPixels: () => void): void {
+    this.onPixels = onPixels;
+  }
+
+  public get graphics(): GraphicsQuality {
+    return this.quality;
+  }
+
+  /** Part of the pixels of the screen that are drawn. */
+  public get pixelShare(): number {
+    return this.pace.level.share;
+  }
+
+  /** Phase 55: a slow map loses pixels and effects first; the quality goes down only when that was not enough. */
+  private keepPace(): void {
+    const slow = this.pace.frame(!this.inputBlocked && !this.veil);
+    if (slow === 'end' && this.quality !== 'low') this.onSlow?.();
+    if (slow !== 'less') return;
+    this.onPixels?.();
+    if (this.room) this.shaders?.build(this.room.map, this.quality, this.pace.level.effects);
   }
 
   /** Phase 34: near a portal the pictures of the next map are made ready. */
@@ -1260,6 +1293,7 @@ export class OverworldScene extends Phaser.Scene {
     const plan = this.decor.build(map, q, atlas, this.grid);
     this.baker.start(map, q, plan, atlas);
     this.living.build(map, q, this.reducedMotion(), atlas);
+    this.shaders?.build(map, q, this.pace.level.effects);
 
     this.spawnQuestBoards(map);
 

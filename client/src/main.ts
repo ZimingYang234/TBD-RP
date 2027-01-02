@@ -1075,6 +1075,36 @@ function getTransportLabel(): string {
   return socket.connected ? `Conectado (${transportName})` : 'Reconectando...';
 }
 
+function startPhaser(host: HTMLElement): void {
+  if (phaserLoading) return;
+  phaserLoading = true;
+  void import('./game/phaserGame').then(({ createPhaserGame }) => {
+    phaserLoading = false;
+    if (!currentRoom || !document.querySelector('#phaser-host')) return;
+    const created = createPhaserGame(host, currentRoom, getSavedQuality(), () => restartPhaser(host));
+    phaserGame = created.game;
+    overworldScene = created.scene;
+    overworldScene.setSlowHandler(lowerQuality);
+    overworldScene.setTalkHandler((npcId) => socket.emit('talk_npc', { npcId }));
+    overworldScene.setGatherHandler((nodeId) => socket.emit('gather_node', { nodeId }));
+    if (myPlayerId) {
+      overworldScene.configure(currentRoom, myPlayerId, requestMove);
+    }
+    syncInputLock();
+  });
+}
+
+/** Phase 55: the graphics card failed: the same game goes on with the plain canvas. */
+function restartPhaser(host: HTMLElement): void {
+  if (!phaserGame || !host.isConnected) return;
+  phaserGame.destroy(true);
+  phaserGame = null;
+  overworldScene = null;
+  // Its labels are not in the canvas
+  host.querySelectorAll('.map-dom-overlay').forEach((el) => el.remove());
+  startPhaser(host);
+}
+
 function renderGameShell(room: PublicRoomState): void {
   if (!document.querySelector('#game-shell')) {
     appEl.innerHTML = `
@@ -1120,24 +1150,7 @@ function renderGameShell(room: PublicRoomState): void {
     minimap.mount(host);
     questTracker.mount(host);
     partyFrames.mount(host);
-    const initialQuality = getSavedQuality();
-    if (!phaserLoading) {
-      phaserLoading = true;
-      void import('./game/phaserGame').then(({ createPhaserGame }) => {
-        phaserLoading = false;
-        if (!currentRoom || !document.querySelector('#phaser-host')) return;
-        const created = createPhaserGame(host, currentRoom, initialQuality);
-        phaserGame = created.game;
-        overworldScene = created.scene;
-        overworldScene.setSlowHandler(lowerQuality);
-        overworldScene.setTalkHandler((npcId) => socket.emit('talk_npc', { npcId }));
-        overworldScene.setGatherHandler((nodeId) => socket.emit('gather_node', { nodeId }));
-        if (myPlayerId) {
-          overworldScene.configure(currentRoom, myPlayerId, requestMove);
-        }
-        syncInputLock();
-      });
-    }
+    startPhaser(host);
   }
 
   updateGameHud(room);

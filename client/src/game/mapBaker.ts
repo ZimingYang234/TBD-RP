@@ -10,8 +10,11 @@ import { groundPixels, groundPixelsNow, loadGroundArt } from './groundArt';
 import type { SquareRect } from './groundRect';
 import { drawSquare } from './groundTiles';
 import type { MapAtlas } from './mapAtlas';
+import { hasShaders, lightGround } from './shaders';
+import { drawSunShadows } from './sunShadows';
 
 const GROUND_DEPTH = 1;
+const SEAM_PX = 2;
 /** Work per frame: behind the veil, and while the player already walks. */
 const VEIL_BUDGET_MS = 40;
 const WALK_BUDGET_MS = 4;
@@ -149,6 +152,9 @@ export class MapBaker {
 
   private show(c: Chunk): void {
     c.image = this.scene.add.image(c.x, c.y, c.texture!).setOrigin(0, 0).setDepth(GROUND_DEPTH);
+    // Phase 55: each piece reaches a little under the next one: the rounding of a scaled canvas could leave a line between them
+    c.image.setDisplaySize(c.w + SEAM_PX, c.h + SEAM_PX);
+    lightGround(c.image);
   }
 
   /** Everything the player sees first is drawn. */
@@ -266,12 +272,16 @@ export class MapBaker {
     }
     shadows.clear();
     yield;
+    drawSunShadows(ctx, map, atlas, chunk);
+    yield;
     for (const p of plan.standing) this.stamp(ctx, atlas, p, chunk);
     yield;
 
     this.made += 1;
     chunk.texture = `bake-${map.id}-${this.made}`;
     this.scene.textures.addCanvas(chunk.texture, canvas);
+    // Phase 55: the graphics card has it now, so the copy of the page can go (half the memory)
+    if (hasShaders(this.scene)) canvas.width = canvas.height = 0;
     this.show(chunk);
     // The old look under it is not needed any more
     this.old = this.old.filter((c) => {

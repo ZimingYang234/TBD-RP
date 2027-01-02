@@ -775,6 +775,13 @@ One table in `shared/` maps the map id (and PvP / boss) to its picture. Before P
 
 **Check:** one fight on each map, by day and by night; PvP; a missing picture shows the gradient; 1366×768, 390×844 and 844×390.
 
+## PHASE 55: SHADERS AND CHROMEBOOK SPEED (done, client only)
+- The map is drawn with WebGL when there is a real graphics card; without one, or after it fails once, the plain canvas is used (`?render=canvas` / `?render=webgl` compares them).
+- `view.ts`: the game thinks in view pixels and the canvas has the pixels of the screen. `crispCamera.ts` scales the drawing, so use `cam.scrollX/Y` with `VIEW_WIDTH/HEIGHT` as always.
+- `shaders.ts`: ground shader (water, lava, wind, clouds) on every quality with no extra pass; screen shader (glow, sun rays, colour) on Media and Alta. `sunShadows.ts`: baked shadows, never for the houses.
+- `pace.ts`: when a map runs under 48 FPS it takes away pixels, then the screen shader, then lowers the quality.
+- Solceniza has no day and night: it is inside the volcano, so its light is fixed (`VOLCANO` in `living.ts`) and the night events do not happen there. No dusk or dawn tint in its fights either (Phase 54).
+
 ## PHASE 56: NEW LOOK, PART 1 (DONE)
 Wood, iron and parchment instead of blue boxes. Done: start screen, waiting room, map (icons instead of the top bar), Ajustes, Personaje, Mochila, Misiones, Combate menu. **Use its pieces, do not make new ones** (the list is at the top of `client/src/skin.css`):
 - `skin.css` + `client/src/skin/`: `.frame` `.parch` `.leather` `.cork` `.ribbon` `.wb` (`.gold` `.iron` `.red` `.big`) `.slot` `.hole` `.bar` `.pin` `.mi mi-<icon>`. Fonts: `--title-font` for titles and buttons, `--text-font` for text.
