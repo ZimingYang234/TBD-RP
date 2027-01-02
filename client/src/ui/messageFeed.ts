@@ -1,5 +1,7 @@
 // Phase 43: what just happened, bottom left over the game. The server already left out what is only flavour.
 import type { FeedKind } from '@tbd/shared';
+import { itemHtml } from './art';
+import { menuIcon } from './menuTabs';
 
 const MAX_LINES = 3;
 const SHOW_MS = 8000;
@@ -8,7 +10,8 @@ const FADE_MS = 500;
 const GROUP_MS = 1500;
 const TICK_MS = 250;
 const PART = ' · ';
-const ICONS: Record<FeedKind, string> = { loot: '💰', reward: '⭐', party: '👥', warn: '⚠️' };
+/** Trusted HTML. */
+const ICONS: Record<FeedKind, () => string> = { loot: () => itemHtml('slot_moneda'), reward: () => itemHtml('slot_estrella'), party: () => menuIcon('personaje'), warn: () => '⚠️' };
 
 interface Line {
   kind: FeedKind;
@@ -58,7 +61,8 @@ export class MessageFeed {
     line.at = now;
     line.left = SHOW_MS;
     line.el.classList.remove('out');
-    line.el.textContent = `${ICONS[kind]} ${line.parts.join(PART)}`;
+    line.el.innerHTML = `<span class="feed-icon" aria-hidden="true">${ICONS[kind]()}</span>`;
+    line.el.append(line.parts.join(PART));
     this.tick(0);
   }
 

@@ -20,8 +20,11 @@ import {
   type PublicRoomState,
   type TreeSkill,
 } from '@tbd/shared';
-import { skillHtml } from './art';
+import { itemHtml, skillHtml } from './art';
 import { escapeHtml } from './itemText';
+import { menuIcon, showPart } from './menuTabs';
+import { picText } from './picText';
+import { drawWindow, windowHtml, windowLayer } from './window';
 
 export interface TalentModalCallbacks {
   onLearn: (skillId: string) => void;
@@ -66,11 +69,7 @@ export class TalentModal {
     }
     this.last = { room, id: myPlayerId };
     if (!this.overlayEl) {
-      const el = document.createElement('div');
-      el.id = 'talent-modal-overlay';
-      el.className = 'modal-overlay';
-      document.body.appendChild(el);
-      this.overlayEl = el;
+      this.overlayEl = windowLayer('talent-modal-overlay');
     }
 
     const tree = treeOf(me.subclass);
@@ -86,46 +85,39 @@ export class TalentModal {
     if (spent > 0) {
       respecHtml =
         cost === 0
-          ? `<button type="button" id="talent-respec-btn" class="btn btn-secondary">${this.confirmRespec ? '¿Seguro? Toca otra vez' : 'Reiniciar gratis'}</button>`
-          : `<span class="tal-note">Reiniciar: ${cost} monedas en la Tienda o con un Maestro.</span>`;
+          ? `<button type="button" id="talent-respec-btn" class="wb">${this.confirmRespec ? '¿Seguro? Toca otra vez' : 'Reiniciar gratis'}</button>`
+          : `<span class="win-sub">Reiniciar: ${cost} monedas en la Tienda o con un Maestro.</span>`;
     }
 
-    const html = `
-      <div class="modal-card tutorial-modal-card tal-card" role="dialog" aria-modal="true" aria-labelledby="talent-title">
-        <div class="modal-header">
-          <div>
-            <div class="modal-kicker">${me.subclass ? escapeHtml(SUBCLASSES[me.subclass].name) : 'Sin subclase'} • Nivel ${me.level ?? 1}</div>
-            <h2 id="talent-title" class="modal-title">Talentos</h2>
-          </div>
-          <span class="gold-badge">${points} punto${points === 1 ? '' : 's'}</span>
-        </div>
-        <div class="tal-scroll">
+    const html = windowHtml({
+      id: 'talent-title',
+      title: 'Talentos',
+      sub: `${me.subclass ? escapeHtml(SUBCLASSES[me.subclass].name) : 'Sin subclase'} • Nivel ${me.level ?? 1} • <b class="win-gold">${points} punto${points === 1 ? '' : 's'}</b>`,
+      close: 'talent-close-btn',
+      cls: 'two tal',
+      body: `
+        <div class="tal-board win-scroll">
           ${tree.length > 0 ? this.treeHtml(me, tree) : `<div class="tal-empty">${this.emptyText(me)}</div>`}
           ${
             scrolls.length > 0
-              ? `<div class="tal-path-title">📜 Pergaminos</div><div class="tal-scrolls">${scrolls.map((s) => this.nodeHtml(me, s)).join('')}</div>`
+              ? `<div class="tal-path-title">${itemHtml('scroll_oak')} Pergaminos</div><div class="tal-scrolls">${scrolls.map((s) => this.nodeHtml(me, s)).join('')}</div>`
               : ''
           }
         </div>
-        ${selected ? this.detailHtml(me, selected) : ''}
-        <div class="modal-footer tal-footer">
-          ${respecHtml || '<span class="tal-note">1 punto cada 2 niveles. Solo un Legendario por árbol.</span>'}
-          <button type="button" id="talent-close-btn" class="btn">Cerrar</button>
-        </div>
-      </div>`;
+        <section class="parch bg-read win-scroll" aria-live="polite">${selected ? this.detailHtml(me, selected) : ''}</section>`,
+      foot: respecHtml || '<span class="win-sub">1 punto cada 2 niveles. Solo un Legendario por árbol.</span>',
+    });
     // Room updates arrive often: only redraw when something changed
     if (html === this.html) return;
     this.html = html;
-    const scroll = this.overlayEl.querySelector('.tal-scroll')?.scrollTop ?? 0;
-    this.overlayEl.innerHTML = html;
-    const scrollEl = this.overlayEl.querySelector('.tal-scroll');
-    if (scrollEl) scrollEl.scrollTop = scroll;
+    drawWindow(this.overlayEl, html);
 
     this.overlayEl.querySelectorAll<HTMLButtonElement>('[data-talent]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.selectedId = btn.dataset.talent ?? null;
         this.confirmRespec = false;
         this.rerender();
+        showPart(this.overlayEl?.querySelector('.bg-read'));
       });
     });
     this.overlayEl.querySelector('#talent-learn-btn')?.addEventListener('click', () => {
@@ -158,8 +150,8 @@ export class TalentModal {
           ${tree
             .filter((s) => s.path === path)
             .sort((a, b) => a.tier - b.tier)
-            .map((s) => this.nodeHtml(me, s))
-            .join('<div class="tal-link" aria-hidden="true"></div>')}
+            .map((s, i, list) => `${i ? `<i class="tal-link${skillRank(me, list[i - 1].id) > 0 ? ' lit' : ''}"></i>` : ''}${this.nodeHtml(me, s)}`)
+            .join('')}
         </div>`
       )
       .join('')}</div>`;
@@ -173,8 +165,8 @@ export class TalentModal {
     const cls = ['tal-node', state, canLearn ? 'can' : '', s.id === this.selectedId ? 'selected' : ''].filter(Boolean).join(' ');
     const pips = s.subclass ? `<span class="tal-pips">${s.ranks.map((_, i) => (i < rank ? '●' : '○')).join('')}</span>` : '';
     return `<button type="button" class="${cls}" data-talent="${s.id}" style="--rar:${RARITY_COLORS[s.rarity]}">
-      ${s.exclusive ? '<span class="tal-excl" title="Exclusivo: solo uno de los dos">⚔️</span>' : ''}
-      <span class="tal-emoji">${lock ? '🚫' : rank === 0 && !canLearn ? '🔒' : skillHtml(s, 'art-node')}</span>
+      ${s.exclusive ? `<span class="tal-excl" title="Exclusivo: solo uno de los dos">${menuIcon('combate')}</span>` : ''}
+      <span class="slot">${skillHtml(s)}${lock ? '<em>🚫</em>' : rank === 0 && !canLearn ? '<em>🔒</em>' : ''}</span>
       <span class="tal-name">${escapeHtml(s.name)}</span>
       ${pips}
     </button>`;
@@ -183,28 +175,24 @@ export class TalentModal {
   private detailHtml(me: PublicPlayerState, s: TreeSkill): string {
     const rank = skillRank(me, s.id);
     const max = s.ranks.length;
-    const color = RARITY_COLORS[s.rarity];
     const error = s.subclass ? talentError(me, s) : null;
     const pair = s.exclusive ? treeOf(s.subclass).find((o) => o.exclusive && o.id !== s.id) : null;
-    const next = rank > 0 && rank < max ? `<div class="tal-next">Rango ${rank + 1}: ${escapeHtml(skillText(s, rank + 1))}</div>` : '';
+    const next = rank > 0 && rank < max ? `<p class="tal-next">Rango ${rank + 1}: ${escapeHtml(skillText(s, rank + 1))}</p>` : '';
     const action = !s.subclass
       ? '<span class="tal-note">Aprendida de un pergamino.</span>'
       : rank >= max
         ? '<span class="tal-note">Rango máximo.</span>'
-        : `<button type="button" id="talent-learn-btn" class="btn" ${error ? 'disabled' : ''}>${rank > 0 ? 'Mejorar' : 'Aprender'} (1 pt)</button>
+        : `<button type="button" id="talent-learn-btn" class="wb gold big" ${error ? 'disabled' : ''}>${rank > 0 ? 'Mejorar' : 'Aprender'} (1 pt)</button>
            ${error ? `<span class="tal-note warn">${escapeHtml(error)}</span>` : ''}`;
     return `
-      <div class="tal-detail" style="border-left-color:${color}">
-        <div class="tal-detail-head">
-          <strong>${skillHtml(s)} ${escapeHtml(s.name)}</strong>
-          <span class="shop-cat-pill" style="color:${color}; border-color:${color}55">${RARITY_LABELS[s.rarity]}</span>
-          <span class="tal-note">${s.subclass ? `Rango ${rank}/${max} · ` : ''}${rechargeText(skillActionInfo(`tree:${s.id}`, me))}</span>
-        </div>
-        <div>${escapeHtml(skillText(s, Math.max(1, rank)))}</div>
-        ${s.extra ? `<div class="tal-extra">✨ ${escapeHtml(s.extra)}</div>` : ''}
-        ${next}
-        ${pair ? `<div class="tal-note">⚔️ Exclusivo con ${escapeHtml(pair.name)}.</div>` : ''}
-        <div class="tal-detail-foot">${action}</div>
-      </div>`;
+      <div class="slot bg-pic" style="--rar:${RARITY_COLORS[s.rarity]}">${skillHtml(s)}</div>
+      <h3>${escapeHtml(s.name)}</h3>
+      <div class="bg-kind" style="--rar:${RARITY_COLORS[s.rarity]}">${RARITY_LABELS[s.rarity]}</div>
+      <p class="tal-note">${s.subclass ? `Rango ${rank}/${max} · ` : ''}${picText(rechargeText(skillActionInfo(`tree:${s.id}`, me)))}</p>
+      <p>${escapeHtml(skillText(s, Math.max(1, rank)))}</p>
+      ${s.extra ? `<p class="tal-extra">${itemHtml('slot_estrella')} ${escapeHtml(s.extra)}</p>` : ''}
+      ${next}
+      ${pair ? `<p class="tal-note">${menuIcon('combate')} Exclusivo con ${escapeHtml(pair.name)}.</p>` : ''}
+      <div class="bg-btns">${action}</div>`;
   }
 }

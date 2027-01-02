@@ -44,13 +44,14 @@ import {
   wornIds,
   wornSlot,
 } from '@tbd/shared';
-import { itemBoxHtml, materialHtml } from './art';
-import { ICON_COIN } from './icons';
+import { itemBoxHtml, itemHtml, materialHtml } from './art';
 import { elementHtml, elementText, gearBoxHtml, gemText, modsHtml } from './itemMods';
 import { fxReduced } from './combatFx';
 import { ForgeFx } from './forgeFx';
 import { escapeHtml } from './itemText';
+import { menuIcon } from './menuTabs';
 import { starsHtml, statBarsHtml, upgradeBarsHtml } from './statBars';
+import { drawWindow, windowHtml, windowLayer } from './window';
 
 export interface WorkshopCallbacks {
   onCraft: (mats: Materials) => void;
@@ -183,32 +184,23 @@ export class WorkshopModal {
     this.dust = Math.min(this.dust, me.materials?.polvo ?? 0);
 
     if (!this.overlayEl) {
-      this.overlayEl = document.createElement('div');
-      this.overlayEl.id = 'workshop-overlay';
-      this.overlayEl.className = 'modal-overlay';
-      document.body.appendChild(this.overlayEl);
+      this.overlayEl = windowLayer('workshop-overlay');
       this.bind(this.overlayEl);
     }
-    const scroll = [...this.overlayEl.querySelectorAll('.ws-col, .modal-card')].map((c) => c.scrollTop);
-    this.overlayEl.innerHTML = `
-      <div class="modal-card ws-card" role="dialog" aria-modal="true" aria-labelledby="ws-title">
-        <div class="modal-header">
-          <div>
-            <div class="modal-kicker">Herrero Bruno</div>
-            <h2 id="ws-title" class="modal-title">Taller</h2>
-          </div>
-          <span class="gold-badge stat-row-inline">${ICON_COIN} ${me.gold ?? 0} monedas</span>
-        </div>
-        <div class="ws-grid">
-          <section class="ws-col ws-bag" aria-label="Materiales y equipo">${this.bagHtml(me)}</section>
-          <section class="ws-col ws-table" aria-label="Mesa de trabajo">${this.itemId ? this.itemHtml(me, this.itemId) : this.craftHtml(me)}</section>
-          <section class="ws-col ws-book" aria-label="Libro de recetas">${this.bookHtml(me)}</section>
-        </div>
-        <div class="modal-footer" style="justify-content: flex-end;">
-          <button type="button" class="btn" data-do="close">Cerrar taller</button>
-        </div>
-      </div>`;
-    this.overlayEl.querySelectorAll('.ws-col, .modal-card').forEach((c, i) => (c.scrollTop = scroll[i] ?? 0));
+    drawWindow(
+      this.overlayEl,
+      windowHtml({
+        id: 'ws-title',
+        title: 'Taller',
+        sub: `Herrero Bruno • <span class="ws-gold">${itemHtml('slot_moneda')} ${me.gold ?? 0} monedas</span>`,
+        close: 'ws-close',
+        cls: 'ws',
+        body: `
+          <section class="ws-col ws-bag win-scroll" aria-label="Materiales y equipo">${this.bagHtml(me)}</section>
+          <section class="ws-col ws-table win-scroll" aria-label="Mesa de trabajo">${this.itemId ? this.itemHtml(me, this.itemId) : this.craftHtml(me)}</section>
+          <section class="ws-col ws-book parch win-scroll" aria-label="Libro de recetas">${this.bookHtml(me)}</section>`,
+      })
+    );
   }
 
   // ---------------------------------------------------------------- left: materials and equipment
@@ -246,7 +238,7 @@ export class WorkshopModal {
   // ---------------------------------------------------------------- middle: the table
 
   private messageHtml(): string {
-    return this.message ? `<p class="ws-message ${this.message.ok ? 'ok' : 'bad'}" role="status">${escapeHtml(this.message.text)}</p>` : '';
+    return this.message ? `<p class="win-msg ${this.message.ok ? 'ok' : 'bad'}" role="status">${escapeHtml(this.message.text)}</p>` : '';
   }
 
   private craftHtml(me: PublicPlayerState): string {
@@ -257,7 +249,7 @@ export class WorkshopModal {
       const m = MATERIALS[at[0]];
       return `<div class="ws-slot" data-drop="mat" style="--rar:${RARITY_COLORS[m.rarity]}">
         ${materialHtml(m.id, 'ws-pic')}<span class="ws-count">${at[1]}</span><span class="ws-cell-name">${escapeHtml(m.name)}</span>
-        <div class="ws-step"><button type="button" class="btn btn-secondary btn-sm" data-less="${m.id}" aria-label="Quitar 1 ${escapeHtml(m.name)}">−</button><button type="button" class="btn btn-secondary btn-sm" data-more="${m.id}" aria-label="Poner 1 ${escapeHtml(m.name)}">+</button></div>
+        <div class="ws-step"><button type="button" class="wb" data-less="${m.id}" aria-label="Quitar 1 ${escapeHtml(m.name)}">−</button><button type="button" class="wb" data-more="${m.id}" aria-label="Poner 1 ${escapeHtml(m.name)}">+</button></div>
       </div>`;
     }).join('');
     const ready = sumMaterials(this.mats) >= CRAFT.minToTry;
@@ -279,17 +271,17 @@ export class WorkshopModal {
       ${owned ? '<p class="ws-note">Ya tienes este trofeo.</p>' : ''}
       ${this.messageHtml()}
       <div class="ws-actions">
-        ${ready && !capped && !owned ? '<button type="button" class="btn" data-do="craft">⚒️ Fabricar</button>' : ''}
-        ${placed.length ? '<button type="button" class="btn btn-secondary" data-do="clear">Vaciar</button>' : ''}
+        ${ready && !capped && !owned ? `<button type="button" class="wb gold big" data-do="craft">${itemHtml('lost_hammer')} Fabricar</button>` : ''}
+        ${placed.length ? '<button type="button" class="wb" data-do="clear">Vaciar</button>' : ''}
       </div>`;
   }
 
   /** What comes out, before crafting it. */
   private previewHtml(me: PublicPlayerState, id: string): string {
     const def = ITEMS_BY_ID[id];
-    return `<div class="ws-preview" style="--rar:${RARITY_COLORS[def.rarity]}">
+    return `<div class="ws-preview parch" style="--rar:${RARITY_COLORS[def.rarity]}">
       ${itemBoxHtml(id)}
-      <div><div class="modal-kicker">Vas a fabricar</div><strong>${escapeHtml(def.name)}</strong> <span class="ws-rarity">${RARITY_LABELS[def.rarity]}</span>
+      <div><div class="ws-kicker">Vas a fabricar</div><strong>${escapeHtml(def.name)}</strong> <span class="ws-rarity">${RARITY_LABELS[def.rarity]}</span>
         ${isGear(def) ? statBarsHtml(def, me, false) : ''}
         <div class="shop-item-desc">${escapeHtml(def.trait ?? def.description)}</div></div>
     </div>`;
@@ -299,15 +291,15 @@ export class WorkshopModal {
     const def = ITEMS_BY_ID[id];
     const level = me.itemUpgrades?.[id] ?? 0;
     const mods = me.itemMods?.[id];
-    const tabs: Array<[Tab, string]> = [['upgrade', '⬆️ Mejorar'], ...(canInfuse(def.kind) ? [['element', '🔥 Infundir'] as [Tab, string]] : []), ['gems', '💠 Engastar']];
+    const tabs: Array<[Tab, string]> = [['upgrade', `${itemHtml('lost_hammer')} Mejorar`], ...(canInfuse(def.kind) ? [['element', `${elementHtml('fuego')} Infundir`] as [Tab, string]] : []), ['gems', `${itemHtml('gem_zafiro')} Engastar`]];
     const tab = tabs.some(([t]) => t === this.tab) ? this.tab : 'upgrade';
     const head = `
-      <div class="ws-item-slot" data-drop="item" style="--rar:${RARITY_COLORS[def.rarity]}">
+      <div class="ws-item-slot parch" data-drop="item" style="--rar:${RARITY_COLORS[def.rarity]}">
         ${gearBoxHtml(id, mods)}
         <div><strong>${escapeHtml(def.name)}</strong> ${starsHtml(level)}<div class="shop-item-desc">${RARITY_LABELS[def.rarity]}${def.trait ? ` · ${escapeHtml(def.trait)}` : ''}</div>${modsHtml(def, mods)}</div>
-        <button type="button" class="btn btn-secondary btn-sm" data-do="take" aria-label="Quitar de la mesa">✕</button>
+        <button type="button" class="wb iron" data-do="take" aria-label="Quitar de la mesa">✕</button>
       </div>
-      <div class="ws-tabs">${tabs.map(([t, label]) => `<button type="button" class="btn btn-sm ${t === tab ? '' : 'btn-secondary'}" data-tab="${t}" aria-pressed="${t === tab}">${label}</button>`).join('')}</div>`;
+      <div class="ws-tabs">${tabs.map(([t, label]) => `<button type="button" class="wb${t === tab ? ' gold' : ''}" data-tab="${t}" aria-pressed="${t === tab}">${label}</button>`).join('')}</div>`;
     if (tab === 'element') return head + this.elementTab(me, id, def);
     if (tab === 'gems') return head + this.gemTab(me, id, def);
     return head + this.upgradeTab(me, id, def, level);
@@ -333,7 +325,7 @@ export class WorkshopModal {
       ${missing ? `<p class="ws-note">${escapeHtml(missing)}</p>` : ''}
       ${picked ? '' : '<p class="ws-note">Elige un elemento. Cada objeto tiene uno.</p>'}
       ${this.messageHtml()}
-      <div class="ws-actions">${picked && !missing ? `<button type="button" class="btn" data-do="infuse">${picked.emoji} Infundir ${picked.name} (${cost})</button>` : ''}</div>`;
+      <div class="ws-actions">${picked && !missing ? `<button type="button" class="wb gold big" data-do="infuse">${elementHtml(picked.id)} Infundir ${picked.name} (${cost})</button>` : ''}</div>`;
   }
 
   /** Its sockets and my gems. A gem that comes out breaks. */
@@ -355,7 +347,7 @@ export class WorkshopModal {
       <div class="ws-slots">${sockets}</div>
       ${
         broken
-          ? `<p class="item-curse-warn">¿Sacar ${escapeHtml(MATERIALS[broken].name)}? La gema se rompe.</p>`
+          ? `<p class="win-msg bad">¿Sacar ${escapeHtml(MATERIALS[broken].name)}? La gema se rompe.</p>`
           : !free
             ? '<p class="ws-note">Sin huecos. Toca una gema para sacarla.</p>'
             : mine.length
@@ -365,7 +357,7 @@ export class WorkshopModal {
       ${gem && free && !broken ? `<p class="ws-odds">${escapeHtml(gemText(def, gem, mods))}</p>` : ''}
       ${this.messageHtml()}
       <div class="ws-actions">
-        ${broken ? '<button type="button" class="btn btn-danger" data-do="gem-out">Sí, sacarla</button><button type="button" class="btn btn-secondary" data-do="gem-keep">Cancelar</button>' : gem && free ? `<button type="button" class="btn" data-do="gem-in">💠 Engastar ${escapeHtml(MATERIALS[gem].name)}</button>` : ''}
+        ${broken ? '<button type="button" class="wb red big" data-do="gem-out">Sí, sacarla</button><button type="button" class="wb" data-do="gem-keep">Cancelar</button>' : gem && free ? `<button type="button" class="wb gold big" data-do="gem-in">${materialHtml(gem, 'ws-pic-s')} Engastar ${escapeHtml(MATERIALS[gem].name)}</button>` : ''}
       </div>`;
   }
 
@@ -391,21 +383,21 @@ export class WorkshopModal {
         .join('');
       const missing = !hasMaterials(me.materials, need) ? 'Te faltan materiales.' : gold < cost ? `Te faltan ${cost - gold} monedas.` : '';
       upgrade = `
-        <div class="ws-next">${starsHtml(level)} → ${starsHtml(level + 1)}</div>
+        <div class="ws-sheet parch"><div class="ws-next">${starsHtml(level)} → ${starsHtml(level + 1)}</div>
         ${upgradeBarsHtml(def, me, level)}
-        ${traitCount(level + 1) > traitCount(level) ? '<p class="ws-note">✦ Este nivel da un rasgo al azar.</p>' : ''}
+        ${traitCount(level + 1) > traitCount(level) ? '<p class="ws-note">✦ Este nivel da un rasgo al azar.</p>' : ''}</div>
         <div class="ws-slots">${cells}</div>
         ${
           dustOwned > 0
             ? `<div class="ws-dust">${materialHtml('polvo', 'ws-pic-s')} Polvo de estrella: +${CRAFT.dustBonus}% cada uno
-                <span class="ws-step">${Array.from({ length: dustOwned + 1 }, (_, n) => `<button type="button" class="btn btn-sm ${n === dust ? '' : 'btn-secondary'}" data-dust="${n}">${n}</button>`).join('')}</span></div>`
+                <span class="ws-step">${Array.from({ length: dustOwned + 1 }, (_, n) => `<button type="button" class="wb${n === dust ? ' gold' : ''}" aria-pressed="${n === dust}" data-dust="${n}">${n}</button>`).join('')}</span></div>`
             : ''
         }
         <p class="ws-odds">Éxito <strong>${forgeSuccessFor(level, me.subclass, bruno, dust)}%</strong>${bruno > 0 ? ` · Amistad con Bruno +${Math.min(CRAFT.brunoMax, bruno * CRAFT.brunoBonus)}%` : ''}</p>
         ${missing ? `<p class="ws-note">${missing}</p>` : forgeSuccessFor(level, me.subclass, bruno, dust) < 100 ? '<p class="ws-note">Si falla, pierdes el oro y los materiales. El objeto se queda igual.</p>' : ''}`;
-      button = missing ? '' : `<button type="button" class="btn" data-do="upgrade">⬆️ Mejorar (${cost})</button>`;
+      button = missing ? '' : `<button type="button" class="wb gold big" data-do="upgrade">${itemHtml('lost_hammer')} Mejorar (${cost})</button>`;
     } else {
-      upgrade = `${statBarsHtml(def, me)}
+      upgrade = `<div class="ws-sheet parch">${statBarsHtml(def, me)}</div>
         <p class="ws-note">${level >= FORGE_MAX_LEVEL ? 'Mejora máxima alcanzada.' : `Límite actual: nivel ${cap} de ${FORGE_MAX_LEVEL}. Visita un mundo más difícil para subir más.`}</p>`;
     }
     const [min, max] = SALVAGE_COUNT[def.rarity];
@@ -415,7 +407,7 @@ export class WorkshopModal {
       ${upgrade}
       ${
         this.confirmSalvage
-          ? `<p class="item-curse-warn">¿Desguazar ${escapeHtml(def.name)}? El objeto desaparece. Te da ${min}-${max} materiales y ${coins} monedas.</p>`
+          ? `<p class="win-msg bad">¿Desguazar ${escapeHtml(def.name)}? El objeto desaparece. Te da ${min}-${max} materiales y ${coins} monedas.</p>`
           : ''
       }
       ${this.messageHtml()}
@@ -425,10 +417,10 @@ export class WorkshopModal {
           slot
             ? ''
             : this.confirmSalvage
-              ? '<button type="button" class="btn btn-danger" data-do="salvage-yes">Sí, desguazar</button><button type="button" class="btn btn-secondary" data-do="salvage-no">Cancelar</button>'
-              : '<button type="button" class="btn btn-secondary" data-do="salvage">🔧 Desguazar</button>'
+              ? '<button type="button" class="wb red big" data-do="salvage-yes">Sí, desguazar</button><button type="button" class="wb" data-do="salvage-no">Cancelar</button>'
+              : `<button type="button" class="wb" data-do="salvage">${itemHtml('lost_crowbar')} Desguazar</button>`
         }
-        ${cursed ? `<button type="button" class="btn btn-secondary" data-do="curse" ${gold < curse ? 'disabled' : ''}>Romper maldición (${curse})</button>` : ''}
+        ${cursed ? `<button type="button" class="wb" data-do="curse" ${gold < curse ? 'disabled' : ''}>Romper maldición (${curse})</button>` : ''}
       </div>
       ${slot ? '<p class="ws-note">Para desguazarlo, quítatelo antes.</p>' : ''}`;
   }
@@ -462,8 +454,8 @@ export class WorkshopModal {
       const price = CRAFT.planPrice[def.rarity];
       return `<div class="ws-recipe locked" style="--rar:${color}">
         ${itemBoxHtml(id)}
-        <div class="ws-recipe-text"><strong>${escapeHtml(def.name)}</strong><span>📘 ${escapeHtml(r.where)}</span></div>
-        ${r.source.type === 'bruno' ? `<button type="button" class="btn btn-sm" data-buy="${r.id}" ${(me.gold ?? 0) < price ? 'disabled' : ''}>${price} monedas</button>` : ''}
+        <div class="ws-recipe-text"><strong>${escapeHtml(def.name)}</strong><span>${menuIcon('grimorio')} ${escapeHtml(r.where)}</span></div>
+        ${r.source.type === 'bruno' ? `<button type="button" class="wb gold" data-buy="${r.id}" ${(me.gold ?? 0) < price ? 'disabled' : ''}>${price} monedas</button>` : ''}
       </div>`;
     }
     const owned = Boolean(me.trophies?.includes(r.id));
@@ -525,7 +517,7 @@ export class WorkshopModal {
 
   /** On a phone the table is above the lists. */
   private toTable(): void {
-    this.overlayEl?.querySelector('.ws-card')?.scrollTo({ top: 0 });
+    this.overlayEl?.querySelector('.win-body')?.scrollTo({ top: 0 });
   }
 
   private putRecipe(id: string): void {
@@ -551,7 +543,6 @@ export class WorkshopModal {
     const id = this.itemId;
     if (!me) return;
     this.message = null;
-    if (what === 'close') return this.hide();
     if (what === 'craft') {
       // The server takes them: a known recipe stays on the table for one more
       this.startForge({ mats: materialEntries(this.mats).map(([m]) => m) });
@@ -587,8 +578,9 @@ export class WorkshopModal {
     el.addEventListener('click', (e) => {
       const btn = e.target instanceof Element ? e.target.closest<HTMLElement>('button') : null;
       if (!btn) return;
+      if (btn.id === 'ws-close') return this.hide();
       const d = btn.dataset;
-      if (this.forging && d.do !== 'close') return;
+      if (this.forging) return;
       if (d.do) this.act(d.do);
       else if (d.mat) this.putMaterial(d.mat as MaterialId);
       else if (d.more) this.putMaterial(d.more as MaterialId);

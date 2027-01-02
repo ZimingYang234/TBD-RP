@@ -6,6 +6,8 @@ import {
   type PublicRoomState,
 } from '@tbd/shared';
 import { characterHtml } from './art';
+import { menuIcon } from './menuTabs';
+import { drawWindow } from './window';
 
 export interface EventModalCallbacks {
   onVote: (choiceId: string) => void;
@@ -106,7 +108,7 @@ export class EventModal {
 
         const votersHtml =
           voters.length > 0
-            ? `<div class="event-voters">
+            ? `<span class="event-voters">
                 ${voters
                   .map((v) => {
                     const clsCfg = PLAYER_CLASSES[v.playerClass];
@@ -117,63 +119,40 @@ export class EventModal {
                     </span>`;
                   })
                   .join('')}
-              </div>`
+              </span>`
             : '';
 
         return `
-          <button
-            type="button"
-            class="event-choice-btn ${isSelected ? 'selected' : ''}"
-            data-choice-id="${this.escapeHtml(choice.id)}"
-          >
-            <div class="event-choice-top">
-              <div class="event-choice-main">
-                <span class="event-choice-letter">${letter}</span>
-                <span class="event-choice-label">${this.escapeHtml(choice.label)}</span>
-              </div>
-              <span class="event-vote-count">${voters.length} ${voteWord}</span>
-            </div>
-            ${votersHtml}
+          <button type="button" class="wb event-choice-btn${isSelected ? ' gold' : ''}" data-choice-id="${this.escapeHtml(choice.id)}" aria-pressed="${isSelected}">
+            <span class="event-choice-letter">${letter}</span>
+            <span class="event-choice-label">${this.escapeHtml(choice.label)}${votersHtml}</span>
+            <span class="event-vote-count">${voters.length} ${voteWord}</span>
           </button>
         `;
       })
       .join('');
 
-    this.root.innerHTML = `
-      <div class="event-overlay" role="dialog" aria-modal="true">
-        <div class="event-modal card">
-          <div class="event-badges">
-            <span class="event-badge event-badge-trigger">${this.escapeHtml(triggerLabel)}</span>
-            <span class="event-badge ${sourceMeta.cls}">${sourceMeta.text}</span>
-          </div>
-          <h2 class="event-title">${this.escapeHtml(active.title)}</h2>
-          <div class="event-meta">
-            Activado por <strong>${this.escapeHtml(active.triggeredByName)}</strong> •
-            Votos: <strong>${connectedVotes}/${connectedPlayers.length}</strong> en línea
-          </div>
-          <p class="event-narration">${this.escapeHtml(active.narration)}</p>
-
-          <div class="event-choices">${choicesHtml}</div>
-
-          <div class="event-footer">
-            <span class="event-hint">
-              ${
-                myVote
-                  ? 'Voto registrado. Puedes cambiarlo hasta que todos voten.'
-                  : 'Elige una opción. Se resolverá cuando vote todo el grupo.'
-              }
-            </span>
-            ${
-              isHost && totalVotes >= 1
-                ? `<button type="button" id="resolve-event-now-btn" class="btn btn-secondary">
-                    Resolver ahora (Líder)
-                  </button>`
-                : ''
-            }
-          </div>
-        </div>
-      </div>
-    `;
+    const host = room.players.find((p) => p.name === active.triggeredByName);
+    this.draw(
+      'vote',
+      active.title,
+      `${this.escapeHtml(triggerLabel)} • <span class="${sourceMeta.cls}">${sourceMeta.text}</span>`,
+      host ? characterHtml(host, undefined, 'art-lg') : menuIcon('misiones'),
+      `
+        <p class="event-narration">${this.escapeHtml(active.narration)}</p>
+        <div class="event-meta">
+          Activado por <strong>${this.escapeHtml(active.triggeredByName)}</strong> •
+          Votos: <strong>${connectedVotes}/${connectedPlayers.length}</strong> en línea
+        </div>`,
+      `
+        <div class="event-choices">${choicesHtml}</div>
+        <div class="event-footer">
+          <span class="event-hint">${
+            myVote ? 'Voto registrado. Puedes cambiarlo hasta que todos voten.' : 'Elige una opción. Se resolverá cuando vote todo el grupo.'
+          }</span>
+          ${isHost && totalVotes >= 1 ? '<button type="button" id="resolve-event-now-btn" class="wb">Resolver ahora (Líder)</button>' : ''}
+        </div>`
+    );
 
     this.root.querySelectorAll<HTMLButtonElement>('.event-choice-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -206,36 +185,49 @@ export class EventModal {
       pills.push(`<span class="effect-pill ${cls}">${sign}${outcome.effects.goldDelta} Oro</span>`);
     }
 
-    this.root.innerHTML = `
-      <div class="event-overlay" role="dialog" aria-modal="true">
-        <div class="event-modal card">
-          <div class="event-badges">
-            <span class="event-badge event-badge-outcome">Desenlace del evento</span>
-          </div>
-          <h2 class="event-title">${this.escapeHtml(outcome.eventTitle)}</h2>
-          <div class="event-winning-choice">
-            Decisión del grupo: <strong>${this.escapeHtml(outcome.winningChoiceLabel)}</strong>
-          </div>
-          <p class="event-narration">${this.escapeHtml(outcome.outcomeNarration)}</p>
-
-          <div class="event-effects-box">
-            <div class="event-effects-label">Efectos aplicados al grupo</div>
-            ${pills.length > 0 ? `<div class="event-effect-pills">${pills.join('')}</div>` : ''}
-            <div class="event-effects-summary">${this.escapeHtml(outcome.effects.summary)}</div>
-          </div>
-
-          <div class="event-footer" style="justify-content: flex-end;">
-            <button type="button" id="close-outcome-btn" class="btn">Continuar aventura</button>
-          </div>
+    this.draw(
+      'outcome',
+      outcome.eventTitle,
+      'Desenlace del evento',
+      menuIcon('misiones'),
+      `
+        <div class="event-winning-choice">Decisión del grupo: <strong>${this.escapeHtml(outcome.winningChoiceLabel)}</strong></div>
+        <p class="event-narration">${this.escapeHtml(outcome.outcomeNarration)}</p>`,
+      `
+        <div class="event-effects-box">
+          <div class="event-effects-label">Efectos aplicados al grupo</div>
+          ${pills.length > 0 ? `<div class="event-effect-pills">${pills.join('')}</div>` : ''}
+          <div class="event-effects-summary">${this.escapeHtml(outcome.effects.summary)}</div>
         </div>
-      </div>
-    `;
+        <div class="event-footer"><button type="button" id="close-outcome-btn" class="wb gold">Continuar aventura</button></div>`
+    );
 
     this.root.querySelector('#close-outcome-btn')?.addEventListener('click', () => {
       this.pendingOutcome = null;
       this.hide();
       this.callbacks.onOutcomeClosed();
     });
+  }
+
+  /** A long parchment at the bottom: the one who found it, what happens and what can be done. */
+  private draw(view: string, title: string, sub: string, face: string, text: string, rest: string): void {
+    drawWindow(
+      this.root,
+      `
+      <div class="modal-overlay win-overlay event-overlay">
+        <div class="mn mn-small event" role="dialog" aria-modal="true" aria-labelledby="event-title">
+          <h2 id="event-title" class="ribbon">${this.escapeHtml(title)}</h2>
+          <div class="parch event-sheet win-scroll">
+            <div class="event-top">
+              <div class="hole event-face" aria-hidden="true">${face}</div>
+              <div class="event-text"><div class="event-where">${sub}</div>${text}</div>
+            </div>
+            ${rest}
+          </div>
+        </div>
+      </div>`,
+      view
+    );
   }
 
   private escapeHtml(str: string): string {

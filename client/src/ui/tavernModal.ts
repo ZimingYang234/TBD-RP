@@ -4,6 +4,8 @@ import {
   type PublicRoomState,
   type TavernResultPayload,
 } from '@tbd/shared';
+import { itemHtml } from './art';
+import { drawWindow, windowHtml, windowLayer } from './window';
 
 export interface TavernModalCallbacks {
   onPlay: (bet: number) => void;
@@ -60,11 +62,7 @@ export class TavernModal {
     }
 
     if (!this.overlayEl) {
-      const el = document.createElement('div');
-      el.id = 'tavern-modal-overlay';
-      el.className = 'modal-overlay';
-      document.body.appendChild(el);
-      this.overlayEl = el;
+      this.overlayEl = windowLayer('tavern-modal-overlay');
     }
 
     const myGold = me.gold ?? 0;
@@ -79,67 +77,44 @@ export class TavernModal {
     const betButtonsHtml = BET_OPTIONS.map((bet) => {
       const disabled = myGold < bet || playsLeft <= 0;
       return `
-        <button type="button" class="btn tavern-bet-btn" data-bet="${bet}" ${disabled ? 'disabled' : ''}>
-          Apostar ${bet}
+        <button type="button" class="wb gold tavern-bet-btn" data-bet="${bet}" ${disabled ? 'disabled' : ''}>
+          ${itemHtml('slot_moneda')}Apostar ${bet}
         </button>
       `;
     }).join('');
 
     const r = this.lastResult;
+    const mood = r?.total === 12 ? 'crit' : r && r.net > 0 ? 'hit' : 'miss';
     const resultHtml = r
       ? `
-        <div class="dice-stage">
-          <div class="dice-visual-row">
-            <div class="die-box ${r.net > 0 ? 'hit' : 'miss'}">${r.die1}</div>
-            <div class="die-box ${r.net > 0 ? 'hit' : 'miss'}">${r.die2}</div>
-            <div class="dice-detail">
-              <div class="dice-headline">
-                <span class="roll-badge ${r.total === 12 ? 'crit' : r.net > 0 ? 'hit' : 'miss'}">
-                  ${r.total === 12 ? '¡BOTE x4!' : r.net > 0 ? '¡GANASTE x2!' : 'PERDISTE'}
-                </span>
-                <span>${this.escapeHtml(r.headline)}</span>
-              </div>
-              <div class="dice-formula">Total: ${r.total} (apostaste ${r.bet} monedas)</div>
-            </div>
-          </div>
-        </div>
-      `
+        <div class="tv-dice ${mood}"><span class="die-box">${r.die1}</span><span class="die-box">${r.die2}</span></div>
+        <div class="parch tv-note" role="status">
+          <strong class="tv-${mood}">${r.total === 12 ? '¡BOTE x4!' : r.net > 0 ? '¡GANASTE x2!' : 'PERDISTE'}</strong>
+          <p>${this.escapeHtml(r.headline)}</p>
+          <p>Total: ${r.total} (apostaste ${r.bet} monedas)</p>
+        </div>`
       : `
-        <div class="dice-stage">
-          <div class="dice-placeholder">
-            Salen 2 números del 1 al 6: <strong>8–11</strong> paga <strong>2x</strong> • <strong>12</strong> paga <strong>4x</strong> • <strong>2–7</strong> gana la taberna.
-          </div>
-        </div>
-      `;
+        <div class="tv-dice"><span class="die-box">?</span><span class="die-box">?</span></div>
+        <div class="parch tv-note">
+          <p>Salen 2 números del 1 al 6: <strong>8–11</strong> paga <strong>2x</strong> • <strong>12</strong> paga <strong>4x</strong> • <strong>2–7</strong> gana la taberna.</p>
+        </div>`;
 
-    this.overlayEl.innerHTML = `
-      <div class="modal-card shop-modal-card" role="dialog" aria-modal="true" aria-labelledby="tavern-title">
-        <div class="modal-header">
-          <div>
-            <div class="modal-kicker">Minijuego de Taberna</div>
-            <h2 id="tavern-title" class="modal-title">Números de la Fortuna</h2>
-          </div>
-          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-            <span class="badge">Tiradas: ${playsLeft}/${TAVERN_MAX_PLAYS}</span>
-            <span class="gold-badge">${myGold} monedas</span>
-          </div>
-        </div>
-
-        ${
-          playsLeft === 0
-            ? `<div class="error-banner" style="margin-bottom:0;">Has usado tus ${TAVERN_MAX_PLAYS} tiradas (15 min). Podrás volver a tirar en ~${waitMin} min.</div>`
-            : ''
-        }
-
-        ${resultHtml}
-
-        <div class="tavern-bets-grid">${betButtonsHtml}</div>
-
-        <div class="modal-footer" style="justify-content: flex-end;">
-          <button type="button" id="tavern-close-btn" class="btn btn-secondary">Salir de la taberna</button>
-        </div>
-      </div>
-    `;
+    drawWindow(
+      this.overlayEl,
+      windowHtml({
+        id: 'tavern-title',
+        title: 'Números de la Fortuna',
+        sub: 'Minijuego de Taberna',
+        close: null,
+        cls: 'tavern',
+        body: `
+          <div class="tv-bar"><span>Tiradas: ${playsLeft}/${TAVERN_MAX_PLAYS}</span><span class="cm-gold">${itemHtml('slot_moneda')}${myGold} monedas</span></div>
+          ${playsLeft === 0 ? `<p class="win-msg bad">Has usado tus ${TAVERN_MAX_PLAYS} tiradas (15 min). Podrás volver a tirar en ~${waitMin} min.</p>` : ''}
+          <div class="tv-table">${resultHtml}</div>
+          <div class="tavern-bets-grid">${betButtonsHtml}</div>`,
+        foot: '<button type="button" id="tavern-close-btn" class="wb">Salir de la taberna</button>',
+      })
+    );
 
     this.overlayEl.querySelectorAll<HTMLButtonElement>('.tavern-bet-btn').forEach((btn) => {
       btn.addEventListener('click', () => {

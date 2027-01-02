@@ -91,7 +91,7 @@ function showNext(): void {
   if (cardEl || queue.length === 0 || !hintsEnabled()) return;
   const next = queue.shift() as QueuedHint;
   const el = document.createElement('div');
-  el.className = 'hint-card';
+  el.className = 'hint-card parch';
   el.setAttribute('role', 'status');
   const text = document.createElement('div');
   text.className = 'hint-text';
@@ -100,7 +100,7 @@ function showNext(): void {
   actions.className = 'hint-actions';
   const ok = document.createElement('button');
   ok.type = 'button';
-  ok.className = 'btn btn-sm';
+  ok.className = 'wb gold';
   ok.textContent = 'OK';
   const off = document.createElement('button');
   off.type = 'button';

@@ -14,14 +14,33 @@ import {
   type CardType,
   type GuideCard,
 } from './guideCards';
+import { artHtml, enemyHtml, itemHtml, statusHtml } from './art';
 import { hintsEnabled, setHintsEnabled } from './hints';
+import { closeBtn } from './window';
+import { menuIcon, menuTabsHtml } from './menuTabs';
+import { picText } from './picText';
 
 /**
- * Phase 11: Grimorio (guide book). A side panel that never pauses the game.
+ * Phase 11: Grimorio (guide book). It never pauses the game.
  * Phase 26: everything is a card (see guideCards.ts); a tap opens its detail.
+ * Phase 57: an open book: the cards on the left page, the detail on the right one. Over a fight, only one page at the side.
  */
 
 type TypeFilter = CardType | 'todo';
+
+/** Picture of each ribbon. */
+const TYPE_PICS: Record<TypeFilter, () => string> = {
+  todo: () => menuIcon('grimorio'),
+  reglas: () => itemHtml('scroll_oak'),
+  enemigos: () => enemyHtml('Lobo Huargo'),
+  jefes: () => itemHtml('amulet_goblin_crown'),
+  objetos: () => menuIcon('mochila'),
+  habilidades: () => artHtml({ type: 'skills', id: 'skill_safe' }, '✨'),
+  estados: () => statusHtml('burn'),
+  combos: () => statusHtml('fury'),
+  razas: () => menuIcon('personaje'),
+  mapas: () => menuIcon('lugar'),
+};
 
 /** Types whose cards have to be found: their button shows the count. */
 const COUNTED: ReadonlySet<TypeFilter> = new Set<TypeFilter>(['enemigos', 'jefes', 'objetos']);
@@ -37,6 +56,8 @@ export class GuideModal {
   private cards: GuideCard[] = [];
   private room: PublicRoomState | null = null;
   private myId: string | null = null;
+
+  constructor(private readonly onToggled: () => void = () => {}) {}
 
   public isOpen(): boolean {
     return this.open;
@@ -73,6 +94,21 @@ export class GuideModal {
     this.panelEl?.remove();
     this.panelEl = null;
     window.removeEventListener('keydown', this.onEscape, true);
+    this.onToggled();
+  }
+
+  /** From the map it is a menu that covers it. In a fight, a page at the side. */
+  public coversMap(): boolean {
+    return this.open && this.room?.phase === 'playing';
+  }
+
+  private place(): void {
+    const el = this.panelEl;
+    if (!el) return;
+    const menu = this.coversMap();
+    el.classList.toggle('mn-overlay', menu);
+    const tabs = el.querySelector('#gb-tabs')!;
+    if (Boolean(tabs.childElementCount) !== menu) tabs.innerHTML = menu ? menuTabsHtml('guide') : '';
   }
 
   /** New room state while open (collection counts can change). */
@@ -80,6 +116,7 @@ export class GuideModal {
     if (!this.open) return;
     const before = this.stateKey();
     this.room = room;
+    this.place();
     if (this.stateKey() === before) return;
     this.cards = buildGuideCards(this.room, this.myId);
     this.renderFilters();
@@ -129,17 +166,25 @@ export class GuideModal {
       this.panelEl = el;
     }
     this.panelEl.innerHTML = `
-      <div class="gb-header">
-        <h2 class="modal-title">📖 Grimorio</h2>
-        <label class="cc-toggle gb-hints"><input type="checkbox" id="gb-hints" ${hintsEnabled() ? 'checked' : ''}/> Pistas</label>
-        <button type="button" class="btn btn-sm btn-secondary" id="gb-close">Cerrar</button>
+      <div class="mn gb">
+        <div id="gb-tabs"></div>
+        <div class="gb-book">
+          ${closeBtn('gb-close', 'Cerrar (G)')}
+          <nav class="gb-types" id="gb-types" aria-label="Partes del Grimorio"></nav>
+          <section class="gb-page parch">
+            <div class="gb-header">
+              <h2>Grimorio</h2>
+              <label class="gb-hints"><input type="checkbox" id="gb-hints" ${hintsEnabled() ? 'checked' : ''}/> Pistas</label>
+            </div>
+            <input id="gb-search" class="gb-search" type="search" placeholder="Buscar..." aria-label="Buscar en el Grimorio" />
+            <div class="gb-selects" id="gb-selects"></div>
+            <div class="gb-body" id="gb-body"></div>
+          </section>
+          <div class="gb-page gb-right parch" id="gb-detail"></div>
+        </div>
       </div>
-      <input id="gb-search" class="input gb-search" type="search" placeholder="Buscar..." aria-label="Buscar en el Grimorio" />
-      <div class="gb-types" id="gb-types"></div>
-      <div class="gb-selects" id="gb-selects"></div>
-      <div class="gb-body" id="gb-body"></div>
-      <div id="gb-detail"></div>
     `;
+    this.place();
     const search = this.panelEl.querySelector<HTMLInputElement>('#gb-search')!;
     search.value = this.query;
     search.addEventListener('input', () => {
@@ -160,6 +205,7 @@ export class GuideModal {
     this.renderFilters();
     this.renderGrid();
     this.renderDetail();
+    this.onToggled();
   }
 
   private onClick(e: MouseEvent): void {
@@ -177,7 +223,7 @@ export class GuideModal {
       this.renderGrid();
       return;
     }
-    if (target.closest('#gb-detail-close') || target.classList.contains('gb-sheet-back')) {
+    if (target.closest('#gb-detail-close')) {
       this.openDetail(null);
       return;
     }
@@ -199,13 +245,13 @@ export class GuideModal {
     const typesEl = this.panelEl?.querySelector<HTMLElement>('#gb-types');
     const selectsEl = this.panelEl?.querySelector<HTMLElement>('#gb-selects');
     if (!typesEl || !selectsEl) return;
-    const button = (id: TypeFilter, icon: string, label: string): string => {
+    const button = (id: TypeFilter, label: string): string => {
       // Consumables are always known, they are not part of the collection
       const list = this.cards.filter((c) => c.type === id && c.group !== CONSUMABLES);
       const count = COUNTED.has(id) ? ` <small>${list.filter((c) => !c.hidden).length}/${list.length}</small>` : '';
-      return `<button type="button" class="gb-type ${id === this.type ? 'active' : ''}" data-type="${id}" aria-pressed="${id === this.type}">${icon} ${label}${count}</button>`;
+      return `<button type="button" class="gb-type ${id === this.type ? 'active' : ''}" data-type="${id}" aria-pressed="${id === this.type}">${TYPE_PICS[id]()}<span>${label}${count}</span></button>`;
     };
-    typesEl.innerHTML = button('todo', '📖', 'Todo') + CARD_TYPES.map((t) => button(t.id, t.icon, t.label)).join('');
+    typesEl.innerHTML = button('todo', 'Todo') + CARD_TYPES.map((t) => button(t.id, t.label)).join('');
 
     const inType = this.cards.filter((c) => this.type === 'todo' || c.type === this.type);
     const rarities = RARITY_ORDER.filter((r) => inType.some((c) => c.rarity === r));
@@ -241,14 +287,14 @@ export class GuideModal {
       <div class="gb-bar"><span style="width:${(have / total) * 100}%"></span></div>
       <div class="gb-rewards">${COLLECTION_REWARDS.map(
         (r, i) =>
-          `<span class="${claimed > i ? 'got' : ''}">${claimed > i ? '✓' : `${r.pct}%`} 🪙 ${r.gold}${r.goldenTokens > 0 ? ` 🎟️ ${r.goldenTokens}` : ''}</span>`
+          `<span class="${claimed > i ? 'got' : ''}">${claimed > i ? '✓' : `${r.pct}%`} ${itemHtml('slot_moneda')} ${r.gold}${r.goldenTokens > 0 ? ` 🎟️ ${r.goldenTokens}` : ''}</span>`
       ).join('')}</div>
     </div>`;
   }
 
   private cardHtml(c: GuideCard): string {
     // Pictures load when their card gets near the screen
-    const pic = c.pic.replace('<img ', '<img loading="lazy" ');
+    const pic = picText(c.pic).replace('<img ', '<img loading="lazy" ');
     return `<button type="button" class="gb-card ${c.hidden ? 'is-hidden' : ''}" style="--c:${c.color}" data-card="${esc(c.id)}">
       <span class="gb-pic" aria-hidden="true">${pic}</span>
       <span class="gb-card-text"><span class="gb-name">${esc(c.name)}</span><span class="gb-line">${esc(c.line)}</span></span>
@@ -283,27 +329,27 @@ export class GuideModal {
     const el = this.panelEl?.querySelector<HTMLElement>('#gb-detail');
     if (!el) return;
     const c = this.detailId ? this.card(this.detailId) : undefined;
+    el.classList.toggle('on', Boolean(c));
     if (!c) {
-      el.innerHTML = '';
+      el.innerHTML = `<div class="gb-blank" aria-hidden="true">${TYPE_PICS[this.type]()}</div>`;
       return;
     }
     const links = c.links.map((id) => this.card(id)).filter((x): x is GuideCard => Boolean(x));
-    const tag = c.rarity ? `<span class="gb-tag" style="color:${RARITY_COLORS[c.rarity]}">${esc(RARITY_LABELS[c.rarity])}</span>` : '';
+    const tag = c.rarity ? `<span class="gb-tag" style="--rar:${RARITY_COLORS[c.rarity]}">${esc(RARITY_LABELS[c.rarity])}</span>` : '';
     el.innerHTML = `
-      <div class="gb-sheet-back"></div>
-      <section class="gb-sheet ${c.hidden ? 'is-hidden' : ''}" style="--c:${c.color}" role="dialog" aria-label="${esc(c.name)}">
+      <section class="gb-sheet ${c.hidden ? 'is-hidden' : ''}" style="--c:${c.color}" aria-label="${esc(c.name)}">
         <div class="gb-sheet-top">
-          <span class="gb-pic gb-pic-lg" aria-hidden="true">${c.pic}</span>
+          <span class="gb-pic gb-pic-lg" aria-hidden="true">${picText(c.pic)}</span>
           <div class="gb-sheet-title"><h3>${esc(c.name)}</h3>${tag}</div>
-          <button type="button" class="btn btn-sm btn-secondary" id="gb-detail-close" aria-label="Cerrar la carta">✕</button>
+          <button type="button" class="wb iron" id="gb-detail-close" aria-label="Cerrar la carta">✕</button>
         </div>
-        ${c.chips.length > 0 ? `<div class="gb-chips">${c.chips.map((x) => `<span class="gb-chip" title="${esc(x.title)}"><small>${esc(x.title)}</small>${x.icon} ${esc(x.text)}</span>`).join('')}</div>` : ''}
+        ${c.chips.length > 0 ? `<div class="gb-chips">${c.chips.map((x) => `<span class="gb-chip" title="${esc(x.title)}"><small>${esc(x.title)}</small>${picText(x.icon)} ${esc(x.text)}</span>`).join('')}</div>` : ''}
         ${c.bars ?? ''}
         ${c.lines.map((l) => `<p>${esc(l)}</p>`).join('')}
         ${
           links.length > 0
             ? `<div class="gb-links">${links
-                .map((x) => `<button type="button" class="gb-link ${x.hidden ? 'is-hidden' : ''}" style="--c:${x.color}" data-card="${esc(x.id)}"><span class="gb-pic gb-pic-sm" aria-hidden="true">${x.pic}</span>${esc(x.name)}</button>`)
+                .map((x) => `<button type="button" class="gb-link ${x.hidden ? 'is-hidden' : ''}" style="--c:${x.color}" data-card="${esc(x.id)}"><span class="gb-pic gb-pic-sm" aria-hidden="true">${picText(x.pic)}</span>${esc(x.name)}</button>`)
                 .join('')}</div>`
             : ''
         }

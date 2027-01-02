@@ -25,7 +25,7 @@ export class ChapterCard {
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', `Capítulo ${chapter.number}: ${chapter.title}`);
     for (const [cls, text] of [
-      ['chapter-number', `Capítulo ${chapter.number}`],
+      ['chapter-number ribbon', `Capítulo ${chapter.number}`],
       ['chapter-title', chapter.title],
       ['chapter-teaser', chapter.teaser],
     ]) {

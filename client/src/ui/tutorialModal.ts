@@ -13,6 +13,7 @@ import {
   type PlayerClass,
   type PublicPlayerState,
 } from '@tbd/shared';
+import { drawWindow, windowHtml, windowLayer } from './window';
 
 /**
  * Phase 11: practice fight run fully in the client against a dummy. No rewards, no server state.
@@ -253,17 +254,13 @@ export class TutorialModal {
   private render(): void {
     if (!this.open) return;
     if (!this.overlayEl) {
-      const el = document.createElement('div');
-      el.id = 'tutorial-modal-overlay';
-      el.className = 'modal-overlay';
-      document.body.appendChild(el);
-      this.overlayEl = el;
+      this.overlayEl = windowLayer('tutorial-modal-overlay');
     }
     const steps = this.steps();
     const step = steps[this.stepIdx];
     const target = step?.target ?? '';
     const btn = (action: string, label: string) =>
-      `<button type="button" class="btn tut-btn ${target === action ? 'tut-glow' : ''}" data-tut="${action}" ${target === action ? '' : 'disabled'}>${label}</button>`;
+      `<button type="button" class="wb ${target === action ? 'gold tut-glow' : ''}" data-tut="${action}" ${target === action ? '' : 'disabled'}>${label}</button>`;
     const intentHeavy = step && (step.id === 'intent' || step.id === 'defend');
     const intentText = intentHeavy
       ? `⚠ Golpe pesado a ti (x${HEAVY_MULT})`
@@ -274,35 +271,35 @@ export class TutorialModal {
     const pctDummy = Math.round((this.dummyHp / DUMMY_MAX_HP) * 100);
     const showWeak = this.stepIdx >= steps.findIndex((s) => s.id === 'special');
 
-    this.overlayEl.innerHTML = `
-      <div class="modal-card tutorial-modal-card" role="dialog" aria-modal="true" aria-labelledby="tutorial-title">
-        <div class="modal-header">
-          <div>
-            <div class="modal-kicker">Práctica • Paso ${Math.min(this.stepIdx + 1, steps.length)}/${steps.length} • <span id="tut-clock"></span></div>
-            <h2 id="tutorial-title" class="modal-title">Tutorial</h2>
+    drawWindow(
+      this.overlayEl,
+      windowHtml({
+        id: 'tutorial-title',
+        title: 'Tutorial',
+        sub: `Práctica • Paso ${Math.min(this.stepIdx + 1, steps.length)}/${steps.length} • <span id="tut-clock"></span>`,
+        close: null,
+        cls: 'tut',
+        body: `
+          <div class="tut-step parch"></div>
+          <div class="tut-arena">
+            <div class="tut-card">
+              <div class="tut-name">Muñeco de práctica ${showWeak ? `<span class="tut-weak">Débil: ${WEAKNESS_LABELS.skill}</span>` : ''}</div>
+              <span class="bar tut-life"><i style="width:${pctDummy}%"></i></span>
+              <button type="button" class="wb tut-intent ${target === 'intent' ? 'gold tut-glow' : ''}" data-tut="intent" ${target === 'intent' ? '' : 'disabled'}>${intentText}</button>
+            </div>
+            <div class="tut-card">
+              <div class="tut-name">Tú (${PLAYER_CLASSES[this.cls].name})${this.streak > 0 ? ` • Racha x${LUCK_STREAK_MULTS[Math.min(this.streak, LUCK_STREAK_MULTS.length) - 1]}` : ''}</div>
+              <span class="bar tut-life"><i style="width:${pctHp}%"></i></span>
+              <div class="tut-hp">${this.hp}/${this.maxHp} de vida</div>
+            </div>
           </div>
-          <button type="button" id="tutorial-skip-btn" class="btn btn-secondary">Saltar</button>
-        </div>
-        <div class="tut-step"></div>
-        <div class="tut-arena">
-          <div class="tut-card">
-            <div class="tut-name">Muñeco de práctica ${showWeak ? `<span class="tut-weak">Débil: ${WEAKNESS_LABELS.skill}</span>` : ''}</div>
-            <div class="hp-bar"><div class="hp-fill" style="width:${pctDummy}%"></div></div>
-            <button type="button" class="tut-intent ${target === 'intent' ? 'tut-glow' : ''}" data-tut="intent" ${target === 'intent' ? '' : 'disabled'}>${intentText}</button>
-          </div>
-          <div class="tut-card">
-            <div class="tut-name">Tú (${PLAYER_CLASSES[this.cls].name})${this.streak > 0 ? ` • Racha x${LUCK_STREAK_MULTS[Math.min(this.streak, LUCK_STREAK_MULTS.length) - 1]}` : ''}</div>
-            <div class="hp-bar"><div class="hp-fill" style="width:${pctHp}%"></div></div>
-            <div class="tut-hp">${this.hp}/${this.maxHp} de vida</div>
-          </div>
-        </div>
-        <div class="cc-feedback tut-feedback"></div>
-        ${
-          step?.id === 'dodge'
-            ? `<div class="tut-dodge"><div class="tut-dodge-zone"></div><div class="tut-dodge-marker" style="left:${this.dodgePos}%"></div></div>`
-            : ''
-        }
-        <div class="tut-actions">
+          <div class="tut-feedback" role="status"></div>
+          ${
+            step?.id === 'dodge'
+              ? `<div class="tut-dodge"><div class="tut-dodge-zone"></div><div class="tut-dodge-marker" style="left:${this.dodgePos}%"></div></div>`
+              : ''
+          }`,
+        foot: `
           ${btn('attack', 'Atacar')}
           ${btn('defend', 'Defender')}
           ${btn('special', PLAYER_CLASSES[this.cls].specialName)}
@@ -310,9 +307,9 @@ export class TutorialModal {
           ${btn('potion', 'Poción')}
           ${step?.id === 'dodge' ? btn('dodge', 'Esquivar (Espacio)') : ''}
           ${step?.id === 'done' ? btn('finish', '¡A jugar!') : ''}
-        </div>
-      </div>
-    `;
+          <button type="button" id="tutorial-skip-btn" class="wb tut-skip">Saltar</button>`,
+      })
+    );
     const stepEl = this.overlayEl.querySelector('.tut-step');
     if (stepEl) stepEl.textContent = step?.text ?? '';
     const fbEl = this.overlayEl.querySelector('.tut-feedback');

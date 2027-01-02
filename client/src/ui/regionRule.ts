@@ -22,7 +22,7 @@ export function mapBanner(map: Pick<RegionMap, 'id' | 'name' | 'subtitle' | 'mod
     subtitle: danger ?? map.subtitle,
     danger: danger !== null,
     ruleHtml: trait
-      ? `<span class="rule-pic">${ruleIconHtml(map.id)}</span><span><b style="color:${trait.color}">${escapeHtml(trait.name)}.</b> ${escapeHtml(trait.short)}</span>`
+      ? `<span class="rule-pic">${ruleIconHtml(map.id)}</span><span><b class="rar-ink" style="--rar:${trait.color}">${escapeHtml(trait.name)}.</b> ${escapeHtml(trait.short)}</span>`
       : escapeHtml(map.modifierLabel ?? ''),
   };
 }

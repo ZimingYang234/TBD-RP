@@ -76,13 +76,13 @@ export function showLowQualityToast(before: GraphicsQuality, onBack: () => void)
     // Ignore storage errors in restricted environments
   }
   const toast = document.createElement('div');
-  toast.className = 'quality-toast';
+  toast.className = 'quality-toast parch';
   toast.setAttribute('role', 'status');
   const text = document.createElement('span');
   text.textContent = 'Calidad baja para ir más fluido';
   const back = document.createElement('button');
   back.type = 'button';
-  back.className = 'btn btn-secondary';
+  back.className = 'wb';
   back.textContent = `Volver a ${QUALITY_LABELS[before].toLowerCase()}`;
   back.addEventListener('click', () => {
     toast.remove();

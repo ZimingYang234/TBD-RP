@@ -12,7 +12,9 @@ import {
   wornIn,
   wornSlot,
 } from '@tbd/shared';
+import { artHtml } from './art';
 import { decimal } from './itemText';
+import { menuIcon } from './menuTabs';
 
 export const STAT_INFO: Record<BarStat, { icon: string; label: string; color: string; unit?: string }> = {
   power: { icon: '⚔️', label: 'Poder', color: '#ff8a5c' },
@@ -22,6 +24,14 @@ export const STAT_INFO: Record<BarStat, { icon: string; label: string; color: st
   luck: { icon: '🍀', label: 'Suerte', color: '#6fdc8c' },
   crit: { icon: '🎯', label: 'Crítico', color: '#c99bff', unit: '%' },
 };
+
+const STAT_PICS: Partial<Record<BarStat, string>> = { power: 'gruk_garrote', atk: 'guanteletes_de_forja', def: 'armor_woodshield', luck: 'amulet_clover', crit: 'weapon_crossbow' };
+
+/** Picture of a stat: an item everybody knows. */
+export function statIcon(key: BarStat): string {
+  const item = STAT_PICS[key];
+  return item ? artHtml({ type: 'items', id: item }, STAT_INFO[key].icon) : menuIcon('vida');
+}
 
 const STATS = Object.keys(STAT_INFO) as BarStat[];
 
@@ -67,6 +77,7 @@ export function statBarsHtml(def: ItemDef, me?: PublicPlayerState | null, owned 
   const rows = STATS.filter((k) => mine[k] || worn?.[k]).map((k) =>
     barHtml({
       ...STAT_INFO[k],
+      icon: statIcon(k),
       text: statText(k, mine[k]),
       fill: mine[k] / BEST_STATS[k],
       ...(compare ? { delta: Math.round((mine[k] - (worn?.[k] ?? 0)) * 10) / 10 } : {}),
@@ -84,6 +95,7 @@ export function upgradeBarsHtml(def: ItemDef, me: PublicPlayerState, level: numb
     const up = next[k] > now[k];
     return barHtml({
       ...STAT_INFO[k],
+      icon: statIcon(k),
       text: up ? `${statText(k, now[k])} <span class="sb-next">→ ${statText(k, next[k])}</span>` : statText(k, now[k]),
       fill: now[k] / BEST_STATS[k],
       ...(up ? { gain: next[k] / BEST_STATS[k] } : {}),

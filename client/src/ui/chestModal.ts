@@ -8,10 +8,10 @@ import {
   type ItemRarity,
   type PublicPlayerState,
 } from '@tbd/shared';
-import { itemBoxHtml, materialHtml } from './art';
-import { ICON_COIN } from './icons';
+import { itemHtml, materialHtml } from './art';
 import { craftGainHtml } from './itemText';
 import { statBarsHtml } from './statBars';
+import { drawWindow, windowHtml, windowLayer } from './window';
 
 export interface ChestLootPayload {
   rarity: ItemRarity;
@@ -60,11 +60,7 @@ export class ChestModal {
 
   private render(loot: ChestLootPayload, me?: PublicPlayerState | null): void {
     if (!this.overlayEl) {
-      const el = document.createElement('div');
-      el.id = 'chest-modal-overlay';
-      el.className = 'modal-overlay';
-      document.body.appendChild(el);
-      this.overlayEl = el;
+      this.overlayEl = windowLayer('chest-modal-overlay');
     }
 
     const color = RARITY_COLORS[loot.rarity];
@@ -74,67 +70,47 @@ export class ChestModal {
     const itemColor = itemDef ? RARITY_COLORS[itemDef.rarity] : color;
     const isUsable = Boolean(itemDef && (itemDef.id === 'potion' || itemDef.id === 'elixir') && !loot.inventoryFull);
 
-    this.overlayEl.innerHTML = `
-      <div class="modal-card chest-modal-card" style="border-color:${color}" role="dialog" aria-modal="true" aria-labelledby="chest-title">
-        <div class="modal-header">
-          <div>
-            <div class="modal-kicker" style="color:${color}">Cofre ${rarityLabel}</div>
-            <h2 id="chest-title" class="modal-title">¡Tesoro encontrado!</h2>
+    const pill = (def: { rarity: ItemRarity }): string => `<span class="rar-ink" style="--rar:${RARITY_COLORS[def.rarity]}">${RARITY_LABELS[def.rarity]}</span>`;
+    drawWindow(
+      this.overlayEl,
+      windowHtml({
+        id: 'chest-title',
+        title: '¡Tesoro encontrado!',
+        sub: `<b style="color:${color}">Cofre ${rarityLabel}</b>`,
+        close: null,
+        plain: true,
+        cls: 'chest',
+        body: `
+          <div class="chest-stage opening" id="chest-graphic-box" style="--rar:${itemColor}">
+            <span class="chest-prize" aria-hidden="true">${itemDef ? itemHtml(itemDef.id) : itemHtml('slot_moneda')}</span>
+            <i class="chest-pic"></i>
           </div>
-          <span class="shop-cat-pill" style="color:${color}; border-color:${color}66">${rarityLabel}</span>
-        </div>
-
-        <div class="chest-anim-stage">
-          <div class="chest-graphic opening" id="chest-graphic-box" style="--chest-glow:${color}">
-            <div class="chest-lid"></div>
-            <div class="chest-body"><span class="chest-clasp"></span></div>
-          </div>
-        </div>
-
-        <div class="chest-loot-reveal hidden" id="chest-loot-reveal">
-          <div class="effects-row" style="justify-content:center;">
-            <span class="effect-pill effect-gold stat-row-inline">${ICON_COIN} +${loot.gold} monedas</span>
-            <span class="effect-pill effect-xp">+${loot.xp} EXP</span>
-            ${craftGainHtml(loot.craft, (id) => materialHtml(id, 'ws-pic-s'))}
-          </div>
-
-          ${
-            itemDef
-              ? `
-                <div class="chest-item-box" style="border-color:${color}">
-                  ${itemBoxHtml(itemDef.id)}
-                  <div class="chest-item-title stat-row-inline">
-                    <strong style="color:${itemColor}">${this.escapeHtml(itemDef.name)}</strong>
-                    <span class="shop-cat-pill" style="color:${itemColor}; border-color:${itemColor}66">${RARITY_LABELS[itemDef.rarity]}</span>
-                  </div>
+          <div class="parch chest-loot-reveal hidden" id="chest-loot-reveal">
+            <div class="chest-gains">
+              <span class="effect-pill effect-gold">${itemHtml('slot_moneda')} +${loot.gold} monedas</span>
+              <span class="effect-pill effect-xp">+${loot.xp} EXP</span>
+              ${craftGainHtml(loot.craft, (id) => materialHtml(id, 'ws-pic-s'))}
+            </div>
+            ${
+              itemDef
+                ? `
+                  <div class="chest-item-title"><strong>${this.escapeHtml(itemDef.name)}</strong> ${pill(itemDef)}</div>
                   ${isGear(itemDef) ? statBarsHtml(itemDef, me) : ''}
-                  <div class="shop-item-desc">${this.escapeHtml(itemDef.trait ?? itemDef.description)}</div>
+                  <p class="shop-item-desc">${this.escapeHtml(itemDef.trait ?? itemDef.description)}</p>
                   ${
                     loot.inventoryFull
-                      ? `<div class="chest-full-warn">Tu mochila (${MAX_INVENTORY_SLOTS}/${MAX_INVENTORY_SLOTS}) está llena: no se pudo guardar este objeto.</div>`
+                      ? `<p class="item-curse-warn">Tu mochila (${MAX_INVENTORY_SLOTS}/${MAX_INVENTORY_SLOTS}) está llena: no se pudo guardar este objeto.</p>`
                       : ''
-                  }
-                </div>
-              `
-              : ''
-          }
-        </div>
-
-        <div class="modal-footer" style="justify-content: flex-end; gap: 8px; flex-wrap: wrap;">
-          ${
-            isEquip && itemDef
-              ? `<button type="button" id="chest-equip-btn" class="btn btn-secondary">Equipar ahora</button>`
-              : ''
-          }
-          ${
-            isUsable && itemDef
-              ? `<button type="button" id="chest-use-btn" class="btn btn-secondary">Usar ahora</button>`
-              : ''
-          }
-          <button type="button" id="chest-close-btn" class="btn">Recoger y cerrar</button>
-        </div>
-      </div>
-    `;
+                  }`
+                : ''
+            }
+          </div>`,
+        foot: `
+          ${isEquip && itemDef ? '<button type="button" id="chest-equip-btn" class="wb">Equipar ahora</button>' : ''}
+          ${isUsable && itemDef ? '<button type="button" id="chest-use-btn" class="wb">Usar ahora</button>' : ''}
+          <button type="button" id="chest-close-btn" class="wb gold">Recoger y cerrar</button>`,
+      })
+    );
 
     const box = this.overlayEl.querySelector('#chest-graphic-box');
     const reveal = this.overlayEl.querySelector('#chest-loot-reveal');

@@ -2,9 +2,12 @@ import {
   SKILL_TREE,
   skillArt,
   type PublicRoomState,
+  type SkillNodeDef,
   type SkillNodeId,
 } from '@tbd/shared';
-import { artHtml } from './art';
+import { artHtml, itemHtml } from './art';
+import { showPart } from './menuTabs';
+import { drawWindow, windowHtml, windowLayer } from './window';
 
 export interface SkillTreeModalCallbacks {
   onUnlock: (skillId: SkillNodeId) => void;
@@ -12,10 +15,19 @@ export interface SkillTreeModalCallbacks {
 }
 
 const BRANCHES: Array<'Marcial' | 'Baluarte' | 'Arcano'> = ['Marcial', 'Baluarte', 'Arcano'];
+/** The passive ones have no picture of their own: an item that says the same. */
+const PASSIVE_PICS: Partial<Record<SkillNodeId, string>> = {
+  martial_1: 'guanteletes_de_forja', martial_3: 'weapon_astral', guard_1: 'armor_steel', guard_3: 'armor_eternal', focus_1: 'amulet_clover', focus_3: 'amulet_emperor_eye',
+};
+
+const nodePic = (node: SkillNodeDef): string => (node.combatAction ? artHtml(skillArt(node.combatAction), '') : itemHtml(PASSIVE_PICS[node.id] ?? ''));
 
 export class SkillTreeModal {
   private overlayEl: HTMLElement | null = null;
   private open = false;
+  /** The one read on the parchment. */
+  private selected: SkillNodeId = SKILL_TREE[0].id;
+  private last: { room: PublicRoomState; id: string } | null = null;
 
   constructor(private readonly callbacks: SkillTreeModalCallbacks) {}
 
@@ -51,75 +63,67 @@ export class SkillTreeModal {
     }
 
     if (!this.overlayEl) {
-      const el = document.createElement('div');
-      el.id = 'skilltree-modal-overlay';
-      el.className = 'modal-overlay';
-      document.body.appendChild(el);
-      this.overlayEl = el;
+      this.overlayEl = windowLayer('skilltree-modal-overlay');
     }
 
+    this.last = { room, id: myPlayerId };
     const points = me.skillPoints ?? 0;
     const unlocked = new Set(me.unlockedSkills ?? []);
 
+    const stateOf = (node: SkillNodeDef): 'learned' | 'open' | 'closed' =>
+      unlocked.has(node.id) ? 'learned' : (!node.requires || unlocked.has(node.requires)) && points >= node.cost ? 'open' : 'closed';
     const branchesHtml = BRANCHES.map((branch) => {
       const nodes = SKILL_TREE.filter((n) => n.branch === branch).sort((a, b) => a.tier - b.tier);
-      const nodesHtml = nodes
-        .map((node) => {
-          const isUnlocked = unlocked.has(node.id);
-          const reqMet = !node.requires || unlocked.has(node.requires);
-          const canBuy = !isUnlocked && reqMet && points >= node.cost;
-          const statusCls = isUnlocked ? 'unlocked' : canBuy ? 'available' : 'locked';
-
-          return `
-            <div class="skill-node-card ${statusCls}">
-              <div class="skill-node-head">
-                <strong>${node.combatAction ? artHtml(skillArt(node.combatAction), '') : ''} ${this.escapeHtml(node.name)}</strong>
-                <span class="shop-cat-pill">${node.kind === 'active' ? 'Habilidad' : 'Pasiva'}</span>
-              </div>
-              <div class="shop-item-desc">${this.escapeHtml(node.description)}</div>
-              <div class="skill-node-foot">
-                ${
-                  isUnlocked
-                    ? '<span class="skill-unlocked-tag">Desbloqueada</span>'
-                    : `<button type="button" class="btn btn-sm skill-unlock-btn" data-skill-id="${node.id}" ${!canBuy ? 'disabled' : ''}>
-                        ${reqMet ? `Desbloquear (${node.cost} pt)` : 'Requiere nivel anterior'}
-                      </button>`
-                }
-              </div>
-            </div>
-          `;
-        })
-        .join('<div class="skill-arrow">↓</div>');
-
       return `
-        <div class="skill-branch-col">
-          <div class="skill-branch-title">Rama ${branch}</div>
-          <div class="skill-branch-nodes">${nodesHtml}</div>
-        </div>
-      `;
+        <div class="tal-path">
+          <div class="tal-path-title">Rama ${branch}</div>
+          ${nodes
+            .map(
+              (node, i) => `${i ? `<i class="tal-link${unlocked.has(nodes[i - 1].id) ? ' lit' : ''}"></i>` : ''}
+              <button type="button" class="tal-node ${stateOf(node)}${node.id === this.selected ? ' selected' : ''}" data-node="${node.id}" aria-pressed="${node.id === this.selected}">
+                <span class="slot">${nodePic(node)}</span><span class="tal-name">${this.escapeHtml(node.name)}</span>
+              </button>`
+            )
+            .join('')}
+        </div>`;
     }).join('');
 
-    this.overlayEl.innerHTML = `
-      <div class="modal-card tutorial-modal-card" role="dialog" aria-modal="true" aria-labelledby="skilltree-title">
-        <div class="modal-header">
-          <div>
-            <div class="modal-kicker">Progreso del Héroe • Nivel ${me.level ?? 1}</div>
-            <h2 id="skilltree-title" class="modal-title">Árbol de Habilidades</h2>
-          </div>
-          <span class="gold-badge">${points} punto${points === 1 ? '' : 's'} disponible${points === 1 ? '' : 's'}</span>
-        </div>
+    const node = SKILL_TREE.find((n) => n.id === this.selected) ?? SKILL_TREE[0];
+    const state = stateOf(node);
+    const reqMet = !node.requires || unlocked.has(node.requires);
+    const readHtml = `
+      <div class="slot bg-pic">${nodePic(node)}</div>
+      <h3>${this.escapeHtml(node.name)}</h3>
+      <div class="tal-kind">${node.kind === 'active' ? 'Habilidad' : 'Pasiva'}</div>
+      <p>${this.escapeHtml(node.description)}</p>
+      <div class="bg-btns">${
+        state === 'learned'
+          ? '<strong class="tal-done">Desbloqueada</strong>'
+          : `<button type="button" class="wb gold big skill-unlock-btn" data-skill-id="${node.id}" ${state === 'open' ? '' : 'disabled'}>${reqMet ? `Desbloquear (${node.cost} pt)` : 'Requiere nivel anterior'}</button>`
+      }</div>`;
 
-        <div class="skill-tree-scroll">
-          <div class="skill-tree-grid">${branchesHtml}</div>
-        </div>
+    drawWindow(
+      this.overlayEl,
+      windowHtml({
+        id: 'skilltree-title',
+        title: 'Árbol de Habilidades',
+        sub: `Progreso del Héroe • Nivel ${me.level ?? 1} • <b class="win-gold">${points} punto${points === 1 ? '' : 's'} disponible${points === 1 ? '' : 's'}</b>`,
+        close: 'skilltree-close-btn',
+        cls: 'two tal',
+        body: `
+          <div class="tal-board win-scroll"><div class="tal-grid">${branchesHtml}</div></div>
+          <section class="parch bg-read win-scroll" aria-live="polite">${readHtml}</section>`,
+        foot: '<span class="win-sub">1 punto cada 2 niveles hasta el 10. Después, cada 3. Cada rama cuesta 1, luego 2 y luego 3.</span>',
+      })
+    );
 
-        <div class="modal-footer" style="justify-content: space-between; flex-wrap: wrap;">
-          <span style="font-size:0.82rem; color: var(--muted);">1 punto cada 2 niveles hasta el 10. Después, cada 3. Cada rama cuesta 1, luego 2 y luego 3.</span>
-          <button type="button" id="skilltree-close-btn" class="btn">Cerrar</button>
-        </div>
-      </div>
-    `;
-
+    this.overlayEl.querySelectorAll<HTMLButtonElement>('[data-node]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selected = btn.dataset.node as SkillNodeId;
+        if (this.last) this.render(this.last.room, this.last.id);
+        showPart(this.overlayEl?.querySelector('.bg-read'));
+      });
+    });
     this.overlayEl.querySelectorAll<HTMLButtonElement>('.skill-unlock-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const skillId = btn.dataset.skillId as SkillNodeId | undefined;

@@ -96,6 +96,7 @@ import { PartyFrames } from './ui/partyFrames';
 import { HelpModal } from './ui/helpModal';
 import { DialogueBox, type DialogueAction } from './ui/dialogueBox';
 import { artHtml, itemHtml } from './ui/art';
+import { windowHtml, windowLayer } from './ui/window';
 import { GmPanel, timeLeft } from './ui/gmPanel';
 import { canLowerQuality, getSavedQuality, saveQuality, showLowQualityToast, type GraphicsQuality } from './ui/quality';
 import type { OverworldScene } from './game/OverworldScene';
@@ -129,9 +130,7 @@ function keyRowHtml(room: PublicRoomState): string {
 
 function showKeysModal(room: PublicRoomState): void {
   document.getElementById('keys-overlay')?.remove();
-  const overlay = document.createElement('div');
-  overlay.id = 'keys-overlay';
-  overlay.className = 'modal-overlay';
+  const overlay = windowLayer('keys-overlay');
   const monster = room.monsterKeys ?? {};
   const monsterLines = Object.entries(monster)
     .filter(([, count]) => count > 0)
@@ -144,28 +143,25 @@ function showKeysModal(room: PublicRoomState): void {
       return `<li>${keyHtml(id)} ${escapeHtml(label)}: <strong>${owned ? 'Sí' : 'No'}</strong></li>`;
     })
     .join('');
-  overlay.innerHTML = `
-    <div class="modal-card" role="dialog" aria-modal="true">
-      <div class="modal-header">
-        <div>
-          <div class="modal-kicker">Inventario de llaves</div>
-          <h2 class="modal-title">Llaves</h2>
-        </div>
-        <button type="button" id="keys-close" class="btn btn-secondary">Cerrar</button>
-      </div>
-      <div class="board-copy"><strong>Monstruo local</strong><ul>${monsterLines}</ul></div>
-      <div class="board-copy"><strong>Jefes locales</strong><ul>${bossLines}</ul></div>
-      ${Object.entries(AREA_KEYS)
-        .map(([, key]) => {
+  const part = (name: string, lines: string): string => `<section class="parch win-list"><h3 class="mn-h">${name}</h3><ul>${lines}</ul></section>`;
+  overlay.innerHTML = windowHtml({
+    id: 'keys-title',
+    title: 'Llaves',
+    sub: 'Inventario de llaves',
+    close: 'keys-close',
+    cls: 'keys',
+    body: `
+      ${part('Monstruo local', monsterLines)}
+      ${part('Jefes locales', bossLines)}
+      ${Object.values(AREA_KEYS)
+        .map((key) => {
           const have = new Set(room.keyPieces ?? []);
           const got = key.pieces.filter((p) => have.has(p.id)).length;
-          return `<div class="board-copy"><strong>${escapeHtml(key.name)}</strong><ul><li>${keyHtml(got >= key.pieces.length ? 'camp_key' : 'camp_key_piece')} Fragmentos: <strong>${got}/${key.pieces.length}</strong></li></ul></div>`;
+          return part(escapeHtml(key.name), `<li>${keyHtml(got >= key.pieces.length ? 'camp_key' : 'camp_key_piece')} Fragmentos: <strong>${got}/${key.pieces.length}</strong></li>`);
         })
         .join('')}
-      <div class="board-copy"><strong>Llave maestra</strong><ul><li>${room.sanctumKey ? 'Sí' : 'No'}</li></ul></div>
-    </div>
-  `;
-  document.body.appendChild(overlay);
+      ${part('Llave maestra', `<li>${itemHtml('sanctum_key')} <strong>${room.sanctumKey ? 'Sí' : 'No'}</strong></li>`)}`,
+  });
   overlay.querySelector('#keys-close')?.addEventListener('click', () => overlay.remove());
 }
 
@@ -222,7 +218,7 @@ const tutorialModal = new TutorialModal(() => {
 });
 
 // Phase 11: Grimorio (G key, HUD button, combat "i"). Never pauses the game.
-const guideModal = new GuideModal();
+const guideModal = new GuideModal(() => syncInputLock());
 
 function myPlayer(room: PublicRoomState | null = currentRoom) {
   return room?.players.find((p) => p.id === myPlayerId) ?? null;
@@ -254,9 +250,7 @@ window.addEventListener('keydown', (e) => {
   if ((e.key.toLowerCase() !== 'e' && e.key !== ' ') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target as HTMLElement | null;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-  if (!currentRoom || gameCovered() || minimap.isBigMapOpen()) return;
-  // Space also presses the focused button: leave it alone inside the Grimorio
-  if (e.key === ' ' && guideModal.isOpen()) return;
+  if (!currentRoom || gameCovered() || minimap.isBigMapOpen() || guideModal.isOpen()) return;
   // ...and do not press the last HUD button clicked when it talks to a villager
   if (overworldScene?.interactNearest()) e.preventDefault();
 });
@@ -304,9 +298,10 @@ function showGmBanner(text: string, kind: 'announce' | 'start' | 'end'): void {
     document.body.appendChild(stack);
   }
   const el = document.createElement('div');
-  el.className = `gm-banner gm-banner-${kind}`;
+  el.className = `gm-banner parch gm-banner-${kind}`;
   el.setAttribute('role', 'status');
-  el.textContent = `${kind === 'announce' ? '📢 ' : kind === 'start' ? '✨ ' : ''}${text}`;
+  el.innerHTML = kind === 'announce' ? artHtml({ type: 'tiles', id: 'sign' }, '📢') : kind === 'start' ? itemHtml('slot_estrella') : '';
+  el.append(text);
   stack.appendChild(el);
   window.setTimeout(() => el.classList.add('gm-banner-out'), GM_BANNER_MS - 400);
   window.setTimeout(() => el.remove(), GM_BANNER_MS);
@@ -713,18 +708,19 @@ function npcAction(d: NpcDialoguePayload): DialogueAction | undefined {
   switch (d.role) {
     case 'herrero':
       return {
-        label: '🔨 Abrir el Taller',
+        label: 'Abrir el Taller',
+        icon: artHtml({ type: 'tiles', id: 'anvil' }, '🔨'),
         onPick: openWindow((room) => {
           workshopModal.show(room, myPlayerId);
           hintOnce('workshop', 'Taller: toca materiales o un objeto para ponerlos en la mesa. En el libro están tus recetas.');
         }),
       };
     case 'tienda':
-      return { label: '🛒 Ver la tienda', onPick: openWindow((room) => shopModal.show(room, myPlayerId)) };
+      return { label: 'Ver la tienda', icon: artHtml({ type: 'tiles', id: 'market_stall' }, '🛒'), onPick: openWindow((room) => shopModal.show(room, myPlayerId)) };
     case 'tabernero':
-      return { label: '🍀 Probar suerte', onPick: openWindow((room) => tavernModal.show(room, myPlayerId)) };
+      return { label: 'Probar suerte', icon: itemHtml('amulet_clover'), onPick: openWindow((room) => tavernModal.show(room, myPlayerId)) };
     case 'sanador':
-      return { label: `💚 Curarme (${coins})`, paid: true, unavailable: d.unavailable, onPick: () => socket.emit('npc_heal', { npcId: d.npcId }) };
+      return { label: `Curarme (${coins})`, icon: menuIcon('vida'), paid: true, unavailable: d.unavailable, onPick: () => socket.emit('npc_heal', { npcId: d.npcId }) };
     case 'maestro':
       return { label: `♻️ Reiniciar talentos (${coins})`, paid: true, unavailable: d.unavailable, onPick: () => socket.emit('respec_talents') };
     default:
@@ -948,10 +944,10 @@ function showStepDone(text: string, gains = '', side = false): void {
 function showQuestToast(title: string, text: string, gains = '', next = '', big = false): void {
   document.querySelector('.story-done')?.remove();
   const el = document.createElement('div');
-  el.className = `story-done${big ? ' big' : ''}`;
+  el.className = `story-done parch${big ? ' big' : ''}`;
   el.setAttribute('role', 'status');
   const line = (cls: string, content: string): string => (content ? `<div class="${cls}">${escapeHtml(content)}</div>` : '');
-  el.innerHTML = line('story-done-title', title) + line('story-done-text', text) + line('story-done-gains', gains) + line('story-done-next', next);
+  el.innerHTML = line(`story-done-title${big ? ' ribbon' : ''}`, title) + line('story-done-text', text) + line('story-done-gains', gains) + line('story-done-next', next);
   document.body.appendChild(el);
   const ms = big || next ? STORY_DONE_MS : STORY_DONE_MS / 2;
   stepDoneUntil = Date.now() + ms / 2;
@@ -1025,12 +1021,12 @@ function gameCovered(): boolean {
 }
 
 function syncInputLock(): void {
-  overworldScene?.setInputBlocked(gameCovered() || minimap.isBigMapOpen());
+  overworldScene?.setInputBlocked(gameCovered() || minimap.isBigMapOpen() || guideModal.coversMap());
 }
 
 /** Phase 17: returns true when the move was sent (the scene then moves my player right away). */
 function requestMove(dir: Direction, seq: number): boolean {
-  if (gameCovered() || minimap.isBigMapOpen()) return false;
+  if (gameCovered() || minimap.isBigMapOpen() || guideModal.coversMap()) return false;
   // Without a connection the steps would pile up and be undone later: stand still
   if (!socket.connected) return false;
   socket.emit('player_move', { direction: dir, seq, regionId: currentRoom?.regionId });
@@ -1695,13 +1691,13 @@ function showGiftCard(gift: GiftReceivedPayload): void {
     ? `${gift.gold} de oro`
     : `${(gift.qty ?? 1) > 1 ? `${gift.qty}x ` : ''}${gift.itemName ?? gift.itemId ?? ''}`;
   const el = document.createElement('div');
-  el.className = 'gift-card';
+  el.className = 'gift-card parch';
   el.innerHTML = `
-    <div class="gift-card-title">🎁 ${escapeHtml(gift.fromName)} te regaló ${gift.itemId ? `${itemHtml(gift.itemId)} ` : ''}${escapeHtml(what)}</div>
-    ${def ? `<div class="gift-card-sub" style="color:${RARITY_COLORS[def.rarity]}">${RARITY_LABELS[def.rarity]}</div>` : ''}
+    <div class="gift-card-title"><span aria-hidden="true">${gift.itemId ? itemHtml(gift.itemId) : itemHtml('slot_moneda')}</span><span>${escapeHtml(gift.fromName)} te regaló ${escapeHtml(what)}</span></div>
+    ${def ? `<div class="gift-card-sub" style="--rar:${RARITY_COLORS[def.rarity]}">${RARITY_LABELS[def.rarity]}</div>` : ''}
     <div class="gift-card-actions">
-      ${canEquip ? '<button type="button" class="btn btn-sm" data-gift="equip">Equipar</button>' : ''}
-      <button type="button" class="btn btn-sm btn-secondary" data-gift="close">${canEquip ? 'Luego' : 'Genial'}</button>
+      ${canEquip ? '<button type="button" class="wb gold" data-gift="equip">Equipar</button>' : ''}
+      <button type="button" class="wb" data-gift="close">${canEquip ? 'Luego' : 'Genial'}</button>
     </div>
   `;
   document.body.appendChild(el);

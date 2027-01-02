@@ -507,7 +507,7 @@ export class OverworldScene extends Phaser.Scene {
 
     const banner = document.createElement('div');
     banner.className = `map-banner-dom${danger ? ' danger' : ''}`;
-    banner.innerHTML = `<div class="map-banner-title"></div><div class="map-banner-sub"></div><div class="map-banner-rule"></div>`;
+    banner.innerHTML = `<div class="map-banner-title ribbon"></div><div class="map-banner-sub"></div><div class="map-banner-rule"></div>`;
     banner.querySelector('.map-banner-rule')!.innerHTML = ruleHtml;
     banner.querySelector('.map-banner-title')!.textContent = title;
     banner.querySelector('.map-banner-sub')!.textContent = subtitle;

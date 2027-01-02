@@ -1,5 +1,7 @@
 // Phase 43: H opens the keys, the symbols of the map and how to play, all on one screen.
 import { MANA } from '@tbd/shared';
+import { markHtml } from './art';
+import { windowHtml, windowLayer } from './window';
 
 const KEYS: Array<[string, string]> = [
   ['WASD · Flechas · Clic', 'Moverte'],
@@ -30,7 +32,7 @@ const SYMBOLS: Array<[string, string]> = [
 const HOW_TO: string[] = [
   '<b>Explora</b>: abre cofres, busca lugares secretos y habla con los aldeanos. Los que tienen ❗ dan misiones.',
   '<b>Combate</b>: empieza al tocar un enemigo o su casilla. En su turno, esquiva cuando la marca esté en la zona verde.',
-  `<b>Maná</b> 💧: desde el nivel ${MANA.fromLevel}, tus habilidades gastan Maná. Cada pelea empieza con ${MANA.start} y Atacar da +${MANA.attack}.`,
+  `<b>Maná</b> ${markHtml('mana', '💧')}: desde el nivel ${MANA.fromLevel}, tus habilidades gastan Maná. Cada pelea empieza con ${MANA.start} y Atacar da +${MANA.attack}.`,
   '<b>Filas</b>: elige en Combate (C) si luchas Delante (haces y recibes +15% de daño) o Detrás (recibes -25%, pero de cerca pegas -15%).',
   '<b>Cadenas</b> 🔗: usa seguidas dos habilidades que encajan. Míralas en Combate (C).',
   '<b>Jefes</b>: su casilla pide 2 llaves de monstruo, que sueltan los enemigos de ese reino.',
@@ -52,30 +54,24 @@ export class HelpModal {
 
   public show(): void {
     if (this.el) return;
-    const el = document.createElement('div');
-    el.id = 'help-overlay';
-    el.className = 'modal-overlay';
-    el.innerHTML = `
-      <div class="modal-card help-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
-        <div class="modal-header">
-          <h2 id="help-title" class="modal-title">Ayuda</h2>
-          <button type="button" class="btn btn-secondary btn-sm" data-close>Cerrar (H)</button>
-        </div>
-        <div class="help-grid">
-          <section class="cm-box"><h3>Teclas</h3><dl class="help-keys">${keys(KEYS)}</dl></section>
-          <section class="cm-box">
-            <h3>En combate</h3><dl class="help-keys">${keys(FIGHT_KEYS)}</dl>
-            <h3>Símbolos del mapa</h3>
-            <div class="map-legend">${SYMBOLS.map(([id, name]) => `<span class="legend-chip"><span class="legend-dot dot-${id}"></span>${name}</span>`).join('')}</div>
-          </section>
-          <section class="cm-box help-how"><h3>Cómo se juega</h3><ul>${HOW_TO.map((line) => `<li>${line}</li>`).join('')}</ul></section>
-        </div>
-      </div>`;
+    const el = windowLayer('help-overlay');
+    el.innerHTML = windowHtml({
+      id: 'help-title',
+      title: 'Ayuda',
+      cls: 'help',
+      body: `
+        <section class="parch"><h3 class="mn-h">Teclas</h3><dl class="help-keys">${keys(KEYS)}</dl></section>
+        <section class="parch">
+          <h3 class="mn-h">En combate</h3><dl class="help-keys">${keys(FIGHT_KEYS)}</dl>
+          <h3 class="mn-h">Símbolos del mapa</h3>
+          <div class="map-legend">${SYMBOLS.map(([id, name]) => `<span class="legend-chip"><span class="legend-dot dot-${id}"></span>${name}</span>`).join('')}</div>
+        </section>
+        <section class="parch help-how"><h3 class="mn-h">Cómo se juega</h3><ul>${HOW_TO.map((line) => `<li>${line}</li>`).join('')}</ul></section>`,
+    });
     el.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
       if (target === el || target.closest('[data-close]')) this.hide();
     });
-    document.body.appendChild(el);
     window.addEventListener('keydown', this.onKey);
     this.el = el;
     el.querySelector<HTMLElement>('[data-close]')?.focus({ preventScroll: true });

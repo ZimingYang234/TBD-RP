@@ -1,3 +1,5 @@
+import { drawWindow, windowHtml, windowLayer } from './window';
+
 export interface ArenaModalCallbacks {
   onComplete: (score: number, difficulty: 'normal' | 'dificil') => void;
   onClosed: () => void;
@@ -157,44 +159,32 @@ export class ArenaModal {
 
   private render(): void {
     if (!this.overlayEl) {
-      const el = document.createElement('div');
-      el.id = 'arena-modal-overlay';
-      el.className = 'modal-overlay';
-      document.body.appendChild(el);
-      this.overlayEl = el;
+      this.overlayEl = windowLayer('arena-modal-overlay');
     }
 
-    this.overlayEl.innerHTML = `
-      <div class="modal-card shop-modal-card" role="dialog" aria-modal="true" aria-labelledby="arena-title">
-        <div class="modal-header">
-          <div>
-            <div class="modal-kicker">Portal Minijuego • Roguelike</div>
-            <h2 id="arena-title" class="modal-title">Arena de Supervivencia</h2>
+    drawWindow(
+      this.overlayEl,
+      windowHtml({
+        id: 'arena-title',
+        title: 'Arena de Supervivencia',
+        sub: 'Portal Minijuego • Roguelike',
+        close: null,
+        cls: 'arena',
+        body: `
+          <div class="arena-bar">
+            <span id="arena-hp-text">Vida: <strong>5/5</strong></span>
+            <span id="arena-wave-badge">Oleada 1</span>
+            <span id="arena-kills-badge">Bajas: 0</span>
           </div>
-          <div style="display:flex; gap:8px; align-items:center;">
-            <span class="badge" id="arena-wave-badge">Oleada 1</span>
-            <span class="gold-badge" id="arena-kills-badge">Bajas: 0</span>
-          </div>
-        </div>
-
-        <div class="shop-stats-bar" style="justify-content:space-between;">
-          <span id="arena-hp-text">Vida: <strong>5/5</strong></span>
-          <span>Mover: <strong>WASD / Flechas</strong></span>
-          <span id="arena-cd-text">Espada • Hechizo • Esquivar</span>
-        </div>
-
-        <div class="arena-canvas-wrap">
-          <canvas id="arena-canvas" width="${ARENA_SIZE}" height="${ARENA_SIZE}"></canvas>
-        </div>
-
-        <div class="arena-controls-row">
-          <button type="button" id="arena-sword-btn" class="btn btn-sm">Espada (Espacio / Clic)</button>
-          <button type="button" id="arena-spell-btn" class="btn btn-special btn-sm">Hechizo (E / Clic Der.)</button>
-          <button type="button" id="arena-dash-btn" class="btn btn-secondary btn-sm">Esquivar (Shift / R)</button>
-          <button type="button" id="arena-cashout-btn" class="btn btn-secondary btn-sm">Cobrar y salir</button>
-        </div>
-      </div>
-    `;
+          <div class="arena-canvas-wrap"><canvas id="arena-canvas" width="${ARENA_SIZE}" height="${ARENA_SIZE}"></canvas></div>
+          <div class="arena-help"><span>Mover: <strong>WASD / Flechas</strong></span> <span id="arena-cd-text">Espada • Hechizo • Esquivar</span></div>`,
+        foot: `
+          <button type="button" id="arena-sword-btn" class="wb red">Espada (Espacio / Clic)</button>
+          <button type="button" id="arena-spell-btn" class="wb">Hechizo (E / Clic Der.)</button>
+          <button type="button" id="arena-dash-btn" class="wb">Esquivar (Shift / R)</button>
+          <button type="button" id="arena-cashout-btn" class="wb gold">Cobrar y salir</button>`,
+      })
+    );
 
     const canvas = this.overlayEl.querySelector<HTMLCanvasElement>('#arena-canvas');
     canvas?.addEventListener('mousemove', (e) => {
@@ -446,9 +436,9 @@ export class ArenaModal {
     if (!ctx) return;
 
     // Background square tiles
-    ctx.fillStyle = '#141824';
+    ctx.fillStyle = '#2a1c12';
     ctx.fillRect(0, 0, ARENA_SIZE, ARENA_SIZE);
-    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.strokeStyle = 'rgba(255, 214, 150, 0.08)';
     ctx.lineWidth = 1;
     for (let i = 0; i <= ARENA_SIZE; i += 44) {
       ctx.beginPath();

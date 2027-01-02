@@ -14,6 +14,7 @@ import {
   type PublicPlayerState,
 } from '@tbd/shared';
 import { ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './icons';
+import { menuIcon } from './menuTabs';
 
 export const SLOT_LABELS: Record<EquipSlot, string> = {
   weapon: 'Arma',
@@ -47,7 +48,7 @@ export function craftGainHtml(gain: CraftGain | undefined, pic: (id: string) => 
   if (!gain) return '';
   return [
     ...MATERIAL_LIST.filter((m) => gain.mats[m.id]).map((m) => `<span class="effect-pill mat-pill">${pic(m.id)} ${gain.mats[m.id]} ${escapeHtml(m.name)}</span>`),
-    ...gain.recipes.map((id) => `<span class="effect-pill plan-pill">📘 Plano: ${escapeHtml(ITEMS_BY_ID[id]?.name ?? id)}</span>`),
+    ...gain.recipes.map((id) => `<span class="effect-pill plan-pill">${menuIcon('grimorio')} Plano: ${escapeHtml(ITEMS_BY_ID[id]?.name ?? id)}</span>`),
   ].join('');
 }
 

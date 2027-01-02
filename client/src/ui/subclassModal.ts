@@ -1,4 +1,7 @@
-import { SUBCLASSES, type Race, type SubclassId } from '@tbd/shared';
+import { SUBCLASSES, TREE_SKILLS, type Race, type SubclassId } from '@tbd/shared';
+import { skillHtml } from './art';
+import { heroSprite } from './heroSprite';
+import { drawWindow, windowHtml, windowLayer } from './window';
 
 const BY_RACE: Record<Race, SubclassId[]> = {
   Human: ['knight', 'rogue', 'mage'],
@@ -6,9 +9,12 @@ const BY_RACE: Record<Race, SubclassId[]> = {
   Dwarf: ['guardian', 'forgemaster', 'berserker'],
 };
 
+/** Phase 57: three heroes stand; the one picked steps forward and its skills are read below. It is chosen with the button. */
 export class SubclassModal {
   private overlayEl: HTMLElement | null = null;
   private open = false;
+  private race: Race = 'Human';
+  private picked: SubclassId = 'knight';
 
   constructor(private readonly onChoose: (id: SubclassId) => void) {}
 
@@ -17,37 +23,54 @@ export class SubclassModal {
   }
 
   public show(race: Race): void {
+    if (this.open) return;
     this.open = true;
-    if (!this.overlayEl) {
-      const el = document.createElement('div');
-      el.id = 'subclass-overlay';
-      el.className = 'modal-overlay';
-      document.body.appendChild(el);
-      this.overlayEl = el;
-    }
-    const cards = BY_RACE[race]
-      .map((id) => {
-        const def = SUBCLASSES[id];
-        return `<button type="button" class="class-card" data-sub="${id}">
-          <div class="class-name"><strong>${def.name}</strong></div>
-          <div class="class-desc">${def.perk}</div>
-        </button>`;
+    this.race = race;
+    this.picked = BY_RACE[race][1];
+    this.render();
+  }
+
+  private render(): void {
+    this.overlayEl ??= windowLayer('subclass-overlay');
+    const def = SUBCLASSES[this.picked];
+    const skills = TREE_SKILLS.filter((s) => s.subclass === this.picked && s.tier === 1);
+    drawWindow(
+      this.overlayEl,
+      windowHtml({
+        id: 'subclass-title',
+        title: 'Elige tu subclase',
+        sub: 'Nivel 5',
+        close: null,
+        plain: true,
+        cls: 'sc',
+        body: `
+          <div class="lb-heroes" role="group" aria-label="Subclases">${BY_RACE[this.race]
+            .map((id) => {
+              const on = id === this.picked;
+              return `<button type="button" class="lb-hero${on ? ' on' : ''}" data-sub="${id}" aria-pressed="${on}">
+                ${heroSprite({ playerClass: SUBCLASSES[id].archetype, race: this.race }, on ? 'walk' : 'stand')}
+                <span class="lb-name ${on ? 'ribbon' : 'wb'}">${SUBCLASSES[id].name}</span>
+              </button>`;
+            })
+            .join('')}</div>
+          <div class="parch sc-read" aria-live="polite">
+            <div class="sc-skills">${skills.map((s) => `<span class="slot" title="${s.name}">${skillHtml(s)}</span>`).join('')}</div>
+            <div><strong class="lb-role">${def.name}</strong><p>${def.perk}</p></div>
+          </div>
+          <p class="win-center">Hace falta para salir de Valderroble. Solo puedes elegir una.</p>`,
+        foot: `<button type="button" class="wb gold big" data-choose>Elegir ${def.name}</button>`,
       })
-      .join('');
-    this.overlayEl.innerHTML = `
-      <div class="modal-card" role="dialog" aria-modal="true">
-        <div class="modal-kicker">Nivel 5</div>
-        <h2 class="modal-title">Elige tu subclase</h2>
-        <p class="modal-narration">Hace falta para salir de Valderroble. Solo puedes elegir una.</p>
-        <div class="class-grid">${cards}</div>
-      </div>
-    `;
+    );
     this.overlayEl.querySelectorAll<HTMLButtonElement>('[data-sub]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const id = btn.dataset.sub as SubclassId;
-        this.hide();
-        this.onChoose(id);
+        this.picked = btn.dataset.sub as SubclassId;
+        this.render();
       });
+    });
+    this.overlayEl.querySelector('[data-choose]')?.addEventListener('click', () => {
+      const id = this.picked;
+      this.hide();
+      this.onChoose(id);
     });
   }
 

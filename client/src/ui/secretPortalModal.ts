@@ -1,3 +1,6 @@
+import { itemHtml } from './art';
+import { drawWindow, windowHtml, windowLayer } from './window';
+
 export interface SecretPortalReqs {
   hasFinalKey: boolean;
   hasSanctumKey: boolean;
@@ -30,30 +33,20 @@ export class SecretPortalModal {
 
   private render(_reqs: SecretPortalReqs): void {
     if (!this.overlayEl) {
-      const el = document.createElement('div');
-      el.id = 'secret-portal-overlay';
-      el.className = 'modal-overlay';
-      document.body.appendChild(el);
-      this.overlayEl = el;
+      this.overlayEl = windowLayer('secret-portal-overlay');
     }
 
-    this.overlayEl.innerHTML = `
-      <div class="modal-card shop-modal-card" role="dialog" aria-modal="true" aria-labelledby="sp-title">
-        <div class="modal-header">
-          <div>
-            <div class="modal-kicker">Portal Sellado</div>
-            <h2 id="sp-title" class="modal-title">Sala Secreta (?)</h2>
-          </div>
-          <button type="button" id="sp-close-x" class="btn btn-secondary">Cerrar</button>
-        </div>
-
-        <p class="modal-narration">Está sellado.</p>
-
-        <div class="modal-footer" style="justify-content: flex-end;">
-          <button type="button" id="sp-ok-btn" class="btn">Entendido</button>
-        </div>
-      </div>
-    `;
+    drawWindow(
+      this.overlayEl,
+      windowHtml({
+        id: 'sp-title',
+        title: 'Sala Secreta (?)',
+        sub: 'Portal Sellado',
+        close: 'sp-close-x',
+        body: `<div class="parch win-text win-center"><span class="win-pic">${itemHtml('sanctum_key')}</span><p>Está sellado.</p></div>`,
+        foot: '<button type="button" id="sp-ok-btn" class="wb gold">Entendido</button>',
+      })
+    );
 
     this.overlayEl.querySelector('#sp-close-x')?.addEventListener('click', () => this.hide());
     this.overlayEl.querySelector('#sp-ok-btn')?.addEventListener('click', () => this.hide());

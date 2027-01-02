@@ -1,4 +1,5 @@
 import type { QuestBoardPayload } from '@tbd/shared';
+import { drawWindow, windowHtml, windowLayer } from './window';
 
 export class QuestBoardModal {
   private overlayEl: HTMLElement | null = null;
@@ -32,42 +33,38 @@ export class QuestBoardModal {
   private render(): void {
     if (!this.open || !this.data) return;
     if (!this.overlayEl) {
-      const el = document.createElement('div');
-      el.id = 'quest-board-overlay';
-      el.className = 'modal-overlay';
-      document.body.appendChild(el);
-      this.overlayEl = el;
+      this.overlayEl = windowLayer('quest-board-overlay');
     }
     const data = this.data;
     const body =
       data.status === 'done'
-        ? `<p class="board-copy">El camino hacia ${this.escape(data.destination)} ya está abierto.</p>`
+        ? `<p class="parch win-text">El camino hacia ${this.escape(data.destination)} ya está abierto.</p>`
         : data.status === 'active'
-          ? `<p class="board-copy">Llevas ${data.progress ?? 0} de ${data.target ?? 0} ${data.kind === 'event' ? 'eventos' : 'combates'} para abrir ${this.escape(data.destination)}.</p>`
-          : `<p class="board-copy">Elige cómo abrir el camino. Si cierras esto, el portal sigue cerrado.</p>
-            <div class="board-options">
-              <button type="button" class="board-option" id="board-combat">
+          ? `<p class="parch win-text">Llevas ${data.progress ?? 0} de ${data.target ?? 0} ${data.kind === 'event' ? 'eventos' : 'combates'} para abrir ${this.escape(data.destination)}.</p>`
+          : `<p class="parch win-text">Elige cómo abrir el camino. Si cierras esto, el portal sigue cerrado.</p>
+            <div class="win-opts">
+              <button type="button" class="wb win-opt" id="board-combat">
                 <strong>Misión</strong>
                 <span>Gana ${data.combatTarget} combate${data.combatTarget === 1 ? '' : 's'} en este reino.</span>
               </button>
-              <button type="button" class="board-option" id="board-event">
+              <button type="button" class="wb win-opt" id="board-event">
                 <strong>Evento</strong>
                 <span>Resuelve ${data.eventTarget} evento${data.eventTarget === 1 ? '' : 's'} en este reino.</span>
               </button>
             </div>`;
 
-    this.overlayEl.innerHTML = `
-      <div class="modal-card" role="dialog" aria-modal="true">
-        <div class="modal-header">
-          <div>
-            <div class="modal-kicker">Tablón del camino</div>
-            <h2 class="modal-title">${this.escape(data.destination)}</h2>
-          </div>
-          <button type="button" id="board-close" class="btn btn-secondary">Rechazar</button>
-        </div>
-        ${body}
-      </div>
-    `;
+    drawWindow(
+      this.overlayEl,
+      windowHtml({
+        id: 'board-title',
+        title: this.escape(data.destination),
+        sub: 'Tablón del camino',
+        close: null,
+        cls: 'board',
+        body,
+        foot: '<button type="button" id="board-close" class="wb">Rechazar</button>',
+      })
+    );
     this.overlayEl.querySelector('#board-close')?.addEventListener('click', () => this.hide());
     this.overlayEl.querySelector('#board-combat')?.addEventListener('click', () => {
       this.onAccept(data.portalKey, 'combat');

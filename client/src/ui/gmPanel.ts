@@ -14,6 +14,8 @@ import {
   type GmStartEventPayload,
   type PublicRoomState,
 } from '@tbd/shared';
+import { artHtml, itemHtml } from './art';
+import { drawWindow, windowHtml } from './window';
 
 export interface GmPanelActions {
   login: (password: string) => void;
@@ -61,7 +63,7 @@ export class GmPanel {
     this.room = room;
     if (!this.overlayEl) {
       const el = document.createElement('div');
-      el.className = 'modal-overlay gm-overlay';
+      el.className = 'modal-overlay win-overlay gm-overlay';
       el.addEventListener('click', (e) => {
         if (e.target === el) this.hide();
       });
@@ -116,17 +118,22 @@ export class GmPanel {
     const el = this.overlayEl;
     if (!el) return;
     if (!this.catalog) {
-      el.innerHTML = `
-        <div class="modal-card gm-card" role="dialog" aria-modal="true">
-          <div class="modal-kicker">Máster</div>
-          <h2 class="modal-title">Contraseña</h2>
-          <form class="gm-login">
-            <input type="password" class="gm-input" autocomplete="off" maxlength="200" placeholder="Contraseña del editor" />
-            <button type="submit" class="btn btn-primary">Entrar</button>
-          </form>
-          <div class="gm-status"></div>
-          <button type="button" class="btn btn-secondary gm-close">Cerrar</button>
-        </div>`;
+      drawWindow(
+        el,
+        windowHtml({
+          id: 'gm-title',
+          title: 'Contraseña',
+          sub: 'Máster',
+          close: 'gm-close',
+          cls: 'gm',
+          body: `
+            <form class="gm-login win-row">
+              <input type="password" class="hole gm-input" autocomplete="off" maxlength="200" placeholder="Contraseña del editor" />
+              <button type="submit" class="wb gold">Entrar</button>
+            </form>
+            <div class="gm-status" role="status"></div>`,
+        })
+      );
       const input = el.querySelector<HTMLInputElement>('.gm-input');
       el.querySelector('.gm-login')?.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -135,29 +142,32 @@ export class GmPanel {
         this.actions.login(input.value);
         input.value = '';
       });
-      el.querySelector('.gm-close')?.addEventListener('click', () => this.hide());
+      el.querySelector('#gm-close')?.addEventListener('click', () => this.hide());
       window.setTimeout(() => input?.focus(), 30);
       return;
     }
     const tabs: Array<[Tab, string]> = [
-      ['pelea', '⚔️ Pelea'],
-      ['anuncio', '📢 Anuncio'],
-      ['eventos', '✨ Eventos en vivo'],
+      ['pelea', `${itemHtml('weapon_rusty')}Pelea`],
+      ['anuncio', `${artHtml({ type: 'tiles', id: 'sign' }, '📢')}Anuncio`],
+      ['eventos', `${itemHtml('slot_estrella')}Eventos en vivo`],
     ];
-    el.innerHTML = `
-      <div class="modal-card gm-card" role="dialog" aria-modal="true">
-        <div class="gm-head">
-          <h2 class="modal-title">Panel del máster</h2>
-          <button type="button" class="btn btn-secondary gm-close" aria-label="Cerrar">✕</button>
-        </div>
-        <div class="gm-tabs">${tabs
-          .map(([id, label]) => `<button type="button" data-tab="${id}" class="${this.tab === id ? 'on' : ''}">${label}</button>`)
-          .join('')}</div>
-        <div class="gm-body">${this.tabHtml()}</div>
-        <div class="gm-status"></div>
-        <p class="gm-note">Solo afecta a tu sala (${esc(this.room?.code ?? '?')}).</p>
-      </div>`;
-    el.querySelector('.gm-close')?.addEventListener('click', () => this.hide());
+    drawWindow(
+      el,
+      windowHtml({
+        id: 'gm-title',
+        title: 'Panel del máster',
+        sub: `Solo afecta a tu sala (${esc(this.room?.code ?? '?')}).`,
+        close: 'gm-close',
+        cls: 'gm',
+        body: `
+          <div class="gm-tabs">${tabs
+            .map(([id, label]) => `<button type="button" data-tab="${id}" class="wb${this.tab === id ? ' gold' : ''}" aria-pressed="${this.tab === id}">${label}</button>`)
+            .join('')}</div>
+          <div class="parch gm-body">${this.tabHtml()}</div>
+          <div class="gm-status" role="status"></div>`,
+      })
+    );
+    el.querySelector('#gm-close')?.addEventListener('click', () => this.hide());
     el.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) =>
       b.addEventListener('click', () => {
         this.tab = b.dataset.tab as Tab;
@@ -173,61 +183,61 @@ export class GmPanel {
     if (this.tab === 'pelea') {
       const list = cat.enemyLists.find((l) => l.id === this.listId) ?? cat.enemyLists[0];
       return `
-        <h3>Enemigos (1-3)</h3>
+        <h3 class="mn-h">Enemigos (1-3)</h3>
         <div class="gm-row">
-          <select class="gm-list">${cat.enemyLists
+          <select class="hole gm-list">${cat.enemyLists
             .map((l) => `<option value="${esc(l.id)}" ${l.id === list?.id ? 'selected' : ''}>${esc(l.name)}</option>`)
             .join('')}</select>
-          <select class="gm-enemy">${(list?.enemies ?? []).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select>
-          <button type="button" class="btn btn-secondary gm-add" ${this.picked.length >= 3 ? 'disabled' : ''}>Añadir</button>
+          <select class="hole gm-enemy">${(list?.enemies ?? []).map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select>
+          <button type="button" class="wb gm-add" ${this.picked.length >= 3 ? 'disabled' : ''}>Añadir</button>
         </div>
         <div class="gm-chips">${
           this.picked.length
-            ? this.picked.map((n, i) => `<button type="button" class="gm-chip" data-rm="${i}">${esc(n)} ✕</button>`).join('')
+            ? this.picked.map((n, i) => `<button type="button" class="wb gm-chip" data-rm="${i}">${esc(n)} ✕</button>`).join('')
             : '<span class="gm-note">Ninguno elegido</span>'
         }</div>
         <label class="gm-check"><input type="checkbox" class="gm-elite" /> Élite (uno de ellos)</label>
-        <button type="button" class="btn btn-danger-outline gm-go" ${this.picked.length ? '' : 'disabled'}>¡Pelea ahora!</button>
-        <h3>Jefe</h3>
+        <button type="button" class="wb red gm-go" ${this.picked.length ? '' : 'disabled'}>¡Pelea ahora!</button>
+        <h3 class="mn-h">Jefe</h3>
         <div class="gm-row">
-          <select class="gm-boss">${cat.bosses
+          <select class="hole gm-boss">${cat.bosses
             .map((b) => `<option value="${esc(b.regionId)}">${esc(b.name)}${b.mechanic ? ` · ${esc(b.mechanic)}` : ''}</option>`)
             .join('')}</select>
-          <button type="button" class="btn btn-boss-outline gm-boss-go">Lanzar jefe</button>
+          <button type="button" class="wb red gm-boss-go">Lanzar jefe</button>
         </div>`;
     }
     if (this.tab === 'anuncio') {
       return `
-        <textarea class="gm-text" maxlength="${GM_ANNOUNCE_MAX}" rows="3" placeholder="Mensaje para todos (máx. ${GM_ANNOUNCE_MAX})"></textarea>
+        <textarea class="hole gm-text" maxlength="${GM_ANNOUNCE_MAX}" rows="3" placeholder="Mensaje para todos (máx. ${GM_ANNOUNCE_MAX})"></textarea>
         <div class="gm-row"><span class="gm-note gm-count">0/${GM_ANNOUNCE_MAX}</span><span style="flex:1"></span>
-        <button type="button" class="btn btn-primary gm-send">Enviar anuncio</button></div>`;
+        <button type="button" class="wb gold gm-send">Enviar anuncio</button></div>`;
     }
     const k = this.eventKind;
     const kinds: GmEventKind[] = ['oro', 'exp', 'ambos', 'invasion', 'tesoro', 'jefe'];
     const extra =
       k === 'invasion'
-        ? `<label>Monstruos <input type="number" class="gm-count-n" min="1" max="${GM_INVASION_MAX}" value="4" /></label>
-           <label>Élite % <input type="number" class="gm-elite-pct" min="0" max="${GM_ELITE_PCT_MAX}" value="20" /></label>`
+        ? `<label>Monstruos <input type="number" class="hole gm-count-n" min="1" max="${GM_INVASION_MAX}" value="4" /></label>
+           <label>Élite % <input type="number" class="hole gm-elite-pct" min="0" max="${GM_ELITE_PCT_MAX}" value="20" /></label>`
         : k === 'tesoro'
-          ? `<label>Cofres <input type="number" class="gm-count-n" min="1" max="${GM_TREASURE_MAX}" value="3" /></label>
-             <label>Rareza <select class="gm-rarity">${this.catalog!.rarities
+          ? `<label>Cofres <input type="number" class="hole gm-count-n" min="1" max="${GM_TREASURE_MAX}" value="3" /></label>
+             <label>Rareza <select class="hole gm-rarity">${this.catalog!.rarities
                .map((r) => `<option value="${r}">${esc(RARITY_LABELS[r] ?? r)}</option>`)
                .join('')}</select></label>`
           : k === 'jefe'
-            ? `<label>Jefe <select class="gm-boss">${this.catalog!.bosses
+            ? `<label>Jefe <select class="hole gm-boss">${this.catalog!.bosses
                 .map((b) => `<option value="${esc(b.regionId)}">${esc(b.name)}</option>`)
                 .join('')}</select></label>`
             : '';
     return `
       <div class="gm-form">
-        <label>Tipo <select class="gm-kind">${kinds
+        <label>Tipo <select class="hole gm-kind">${kinds
           .map((id) => `<option value="${id}" ${id === k ? 'selected' : ''}>${GM_EVENT_NAMES[id]}</option>`)
           .join('')}</select></label>
-        <label>Minutos <input type="number" class="gm-min" min="${GM_EVENT_MIN_MINUTES}" max="${GM_EVENT_MAX_MINUTES}" value="30" /></label>
+        <label>Minutos <input type="number" class="hole gm-min" min="${GM_EVENT_MIN_MINUTES}" max="${GM_EVENT_MAX_MINUTES}" value="30" /></label>
         ${extra}
       </div>
-      <button type="button" class="btn btn-primary gm-start">Empezar evento</button>
-      <h3>En marcha</h3>
+      <button type="button" class="wb gold gm-start">Empezar evento</button>
+      <h3 class="mn-h">En marcha</h3>
       <div class="gm-running"></div>`;
   }
 
@@ -309,7 +319,7 @@ export class GmPanel {
           (e) => `<div class="gm-run">
             <span>${esc(e.label)}${e.source === 'timed' ? ' <em>(programado)</em>' : ''}</span>
             <span class="gm-left" data-ends="${e.endsAt}"></span>
-            ${e.source === 'live' ? `<button type="button" class="btn btn-secondary" data-stop="${esc(e.id)}">Parar</button>` : ''}
+            ${e.source === 'live' ? `<button type="button" class="wb" data-stop="${esc(e.id)}">Parar</button>` : ''}
           </div>`
         )
         .join('');

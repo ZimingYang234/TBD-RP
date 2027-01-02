@@ -16,7 +16,8 @@ import {
   type SlotSymbol,
 } from '@tbd/shared';
 import { artHtml, itemHtml as itemPicture } from './art';
-import { ICON_COIN, ICON_RAPHAEL, ICON_URIEL } from './icons';
+import { ICON_RAPHAEL, ICON_URIEL } from './icons';
+import { drawWindow, windowHtml, windowLayer } from './window';
 
 const FACE: Record<SlotSymbol, string> = {
   moneda: '🪙',
@@ -256,7 +257,7 @@ export class SlotModal {
     }
     if (prize === 'jackpot') {
       this.sound.jackpot();
-      const card = this.overlayEl?.querySelector<HTMLElement>('.slot-card');
+      const card = this.overlayEl?.querySelector<HTMLElement>('.slot-machine');
       card?.classList.add('slot-shake');
       this.later(900, () => card?.classList.remove('slot-shake'));
       this.goldRain();
@@ -272,7 +273,7 @@ export class SlotModal {
     for (let i = 0; i < 40; i++) {
       const c = document.createElement('span');
       c.className = 'slot-gold-coin';
-      c.textContent = '🪙';
+      c.innerHTML = faceHtml('moneda');
       c.style.left = `${Math.random() * 100}%`;
       c.style.animationDelay = `${Math.random() * 0.9}s`;
       c.style.animationDuration = `${1.4 + Math.random() * 1.2}s`;
@@ -290,11 +291,7 @@ export class SlotModal {
   private render(): void {
     if (!this.open) return;
     if (!this.overlayEl) {
-      const el = document.createElement('div');
-      el.id = 'slot-overlay';
-      el.className = 'modal-overlay';
-      document.body.appendChild(el);
-      this.overlayEl = el;
+      this.overlayEl = windowLayer('slot-overlay');
     }
 
     const me = this.room?.players.find((p) => p.id === this.myPlayerId);
@@ -325,13 +322,13 @@ export class SlotModal {
 
     let resultHtml = '';
     if (this.stage === 'hold') {
-      resultHtml = `<div class="slot-result slot-hold-box">
+      resultHtml = `<div class="slot-result parch slot-hold-box">
         <p><strong>Retener:</strong> toca los rodillos que quieres guardar y vuelve a girar el resto gratis, o quédate con esto.</p>
         <p class="slot-hold-timer">Se cobra solo en <span id="slot-countdown">${Math.max(0, Math.ceil((this.holdDeadline - Date.now()) / 1000))} s</span></p>
       </div>`;
     } else if (this.stage === 'result' && this.last) {
       const r = this.last;
-      resultHtml = `<div class="slot-result ${r.jackpot ? 'jackpot' : ''} slot-prize-${r.prize}">
+      resultHtml = `<div class="slot-result parch ${r.jackpot ? 'jackpot' : ''} slot-prize-${r.prize}">
         ${r.jackpot ? `<div class="slot-jackpot">JACKPOT</div>` : ''}
         <p>${this.escape(r.summary)}</p>
         ${r.mythicId ? `<div class="slot-mythic-badge">${this.mythicIcon(r.mythicId)} ${this.escape(MYTHICS[r.mythicId].title)}</div>` : ''}
@@ -345,12 +342,12 @@ export class SlotModal {
       const swaps = bag
         .map(([id, q]) => {
           const name = ITEMS_BY_ID[id]?.name ?? id;
-          return `<button type="button" class="btn btn-secondary slot-swap-btn" data-drop="${this.escape(id)}">Tirar ${itemPicture(id)} ${this.escape(name)}${q > 1 ? ` (x${q})` : ''}</button>`;
+          return `<button type="button" class="wb slot-swap-btn" data-drop="${this.escape(id)}">Tirar ${itemPicture(id)} ${this.escape(name)}${q > 1 ? ` (x${q})` : ''}</button>`;
         })
         .join('');
-      itemHtml = `<div class="slot-item-choice">
+      itemHtml = `<div class="parch slot-item-choice">
         <p><strong>Mochila llena.</strong> Ganaste ${this.escape(this.pendingItem.itemName)}.</p>
-        <button type="button" id="slot-sell-btn" class="btn">Vender por ${this.pendingItem.sellPrice} monedas</button>
+        <button type="button" id="slot-sell-btn" class="wb gold">Vender por ${this.pendingItem.sellPrice} monedas</button>
         <p class="slot-swap-label">O cámbialo por algo de tu mochila:</p>
         <div class="slot-swap-list">${swaps}</div>
       </div>`;
@@ -360,13 +357,13 @@ export class SlotModal {
     if (this.stage === 'hold') {
       const anyFree = this.held.some((h) => !h);
       actions = `<div class="slot-actions">
-        <button type="button" id="slot-respin-btn" class="btn" ${anyFree ? '' : 'disabled'}>Girar el resto (gratis)</button>
-        <button type="button" id="slot-keep-btn" class="btn btn-secondary">Quedarme con esto</button>
+        <button type="button" id="slot-respin-btn" class="wb gold big" ${anyFree ? '' : 'disabled'}>Girar el resto (gratis)</button>
+        <button type="button" id="slot-keep-btn" class="wb big">Quedarme con esto</button>
       </div>`;
     } else {
       actions = `<div class="slot-actions">
-        <button type="button" id="slot-spin-btn" class="btn" ${canSpin ? '' : 'disabled'}>Tirar (${cost} monedas)</button>
-        <button type="button" id="slot-ficha-btn" class="btn btn-secondary slot-ficha-btn" ${canFicha ? '' : 'disabled'}>Ficha Dorada (${fichas})</button>
+        <button type="button" id="slot-spin-btn" class="wb gold big" ${canSpin ? '' : 'disabled'}>Tirar (${cost} monedas)</button>
+        <button type="button" id="slot-ficha-btn" class="wb big" ${canFicha ? '' : 'disabled'}>Ficha Dorada (${fichas})</button>
       </div>`;
     }
 
@@ -375,41 +372,37 @@ export class SlotModal {
     ).join('');
     const symbolRow = SLOT_SYMBOLS.map((s) => `<span title="${s.label}">${faceHtml(s.id)} ${s.weight}/20</span>`).join(' ');
 
-    this.overlayEl.innerHTML = `
-      <div class="modal-card slot-card ${this.last?.jackpot && this.stage === 'result' ? 'slot-card-jackpot' : ''} ${this.glowClass()}" role="dialog" aria-modal="true">
-        <div class="modal-header">
-          <div>
-            <div class="modal-kicker">Sala de la Fortuna</div>
-            <h2 class="modal-title">Slot machine</h2>
-          </div>
-          <div class="slot-header-btns">
-            <button type="button" id="slot-mute-btn" class="btn btn-secondary" title="Sonido">${this.sound.muted ? '🔇' : '🔊'}</button>
-            <button type="button" id="slot-close-btn" class="btn btn-secondary">Cerrar</button>
-          </div>
-        </div>
-        <div class="slot-bote">Bote: <strong>${bote}</strong> monedas</div>
-        <div class="slot-layout">
-          <div class="slot-machine">
-            <div class="slot-reels">${reelsHtml}</div>
+    drawWindow(
+      this.overlayEl,
+      windowHtml({
+        id: 'slot-title',
+        title: 'Slot machine',
+        sub: 'Sala de la Fortuna',
+        close: 'slot-close-btn',
+        cls: 'slots',
+        body: `
+          <div class="slot-machine ${this.glowClass()}">
+            <div class="slot-bote">${faceHtml('moneda')} Bote: <strong>${bote}</strong> monedas</div>
+            <div class="slot-drum"><div class="slot-reels">${reelsHtml}</div><i class="slot-lever" aria-hidden="true"></i></div>
             ${resultHtml}
             ${itemHtml}
             ${actions}
             <p class="slot-status">
-              <span class="stat-row-inline">${ICON_COIN} ${gold}</span>
-              <span class="slot-pity">Jackpot asegurado en ${pityLeft}</span>
+              <span class="slot-gold">${faceHtml('moneda')} ${gold}</span>
+              <span>Jackpot asegurado en ${pityLeft}</span>
               ${fever ? '<span class="slot-fever">FIEBRE: Moneda x2</span>' : ''}
+              <button type="button" id="slot-mute-btn" class="wb" title="Sonido" aria-label="Sonido">${this.sound.muted ? '🔇' : '🔊'}</button>
             </p>
             ${MYTHICS_ENABLED ? `<p class="slot-owned">Míticos: ${this.escape(mythicLine)}</p>` : ''}
           </div>
-          <aside class="slot-odds">
-            <h3>Premios</h3>
+          <aside class="parch slot-odds">
+            <h3 class="mn-h">Premios</h3>
             <ul>${prizeRows}</ul>
             <p class="slot-symbols">${symbolRow}</p>
-            <p class="slot-note">Una Ficha Dorada (1 por jefe vencido) tira gratis: si sale nada o pareja, te da un objeto del botín.</p>
-          </aside>
-        </div>
-      </div>
-    `;
+            <p class="cm-note">Una Ficha Dorada (1 por jefe vencido) tira gratis: si sale nada o pareja, te da un objeto del botín.</p>
+          </aside>`,
+      })
+    );
 
     const q = <T extends HTMLElement>(sel: string) => this.overlayEl?.querySelector<T>(sel);
     q('#slot-close-btn')?.addEventListener('click', () => this.hide());

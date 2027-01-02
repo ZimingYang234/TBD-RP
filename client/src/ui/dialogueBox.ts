@@ -5,6 +5,8 @@ import { escapeHtml } from './itemText';
 /** Phase 28: a service button on the last line of a villager. */
 export interface DialogueAction {
   label: string;
+  /** Trusted HTML: the picture before it. */
+  icon?: string;
   /** It costs gold: Enter does not pick it by itself. */
   paid?: boolean;
   /** Why it cannot be used now (shown instead of the button). */
@@ -55,7 +57,7 @@ export class DialogueBox {
     this.index = 0;
     if (!this.el) {
       const el = document.createElement('div');
-      el.className = 'dialogue-box';
+      el.className = 'dialogue-box parch';
       el.setAttribute('role', 'dialog');
       el.setAttribute('aria-live', 'polite');
       el.tabIndex = -1;
@@ -106,8 +108,9 @@ export class DialogueBox {
     } else {
       const go = document.createElement('button');
       go.type = 'button';
-      go.className = 'btn';
-      go.textContent = action.label;
+      go.className = 'wb gold';
+      go.innerHTML = action.icon ?? '';
+      go.append(action.label);
       go.addEventListener('click', () => {
         this.hide();
         action.onPick();
@@ -116,7 +119,7 @@ export class DialogueBox {
     }
     const bye = document.createElement('button');
     bye.type = 'button';
-    bye.className = 'btn btn-secondary';
+    bye.className = 'wb';
     bye.textContent = 'Adiós';
     bye.addEventListener('click', () => this.hide());
     row.appendChild(bye);
@@ -131,7 +134,7 @@ export class DialogueBox {
     const faceHtml = line.speaker ? artHtml(line.art ?? this.faceOf(line.speaker), emoji, 'art-lg') : emoji;
     if (faceHtml) {
       const face = document.createElement('div');
-      face.className = 'dialogue-face';
+      face.className = 'dialogue-face hole';
       face.innerHTML = faceHtml;
       this.el.appendChild(face);
     }

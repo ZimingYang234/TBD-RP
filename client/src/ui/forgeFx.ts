@@ -1,5 +1,5 @@
 // Phase 40: the hammer of the workbench. Pure decoration over the table: it never decides anything.
-import { itemBoxHtml, materialHtml } from './art';
+import { itemBoxHtml, itemHtml, materialHtml } from './art';
 import type { MaterialId } from '@tbd/shared';
 
 /** From the first hit to the result, and how long the result shows before its text. */
@@ -39,7 +39,7 @@ export class ForgeFx {
         ${flying}
         <div class="fx-item">${'itemId' in what ? itemBoxHtml(what.itemId) : ''}</div>
         <div class="fx-anvil"></div>
-        <div class="fx-hammer">🔨</div>
+        <div class="fx-hammer">${itemHtml('lost_hammer')}</div>
         <div class="fx-sparks">${SPARKS}</div>
       </div>`;
     // Over the part of the table that can be seen

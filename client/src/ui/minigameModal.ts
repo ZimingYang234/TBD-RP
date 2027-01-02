@@ -1,3 +1,6 @@
+import { artHtml, itemHtml } from './art';
+import { drawWindow, windowHtml, windowLayer } from './window';
+
 export type MinigameType = 'memory' | 'reflex' | 'chest_guess' | 'riddle';
 
 export interface MinigameCompletePayload {
@@ -115,11 +118,7 @@ export class MinigameModal {
 
   private ensureOverlay(): HTMLElement {
     if (!this.overlayEl) {
-      const el = document.createElement('div');
-      el.id = 'minigame-modal-overlay';
-      el.className = 'modal-overlay';
-      document.body.appendChild(el);
-      this.overlayEl = el;
+      this.overlayEl = windowLayer('minigame-modal-overlay');
     }
     return this.overlayEl;
   }
@@ -157,51 +156,41 @@ export class MinigameModal {
     if (this.stage === 'setup') {
       const tabsHtml = (
         [
-          { id: 'memory', label: 'Memoria' },
-          { id: 'reflex', label: 'Reflejos' },
-          { id: 'chest_guess', label: 'Cofres' },
-          { id: 'riddle', label: 'Acertijos' },
+          { id: 'memory', label: 'Memoria', pic: itemHtml('gem_topacio') },
+          { id: 'reflex', label: 'Reflejos', pic: itemHtml('slot_espada') },
+          { id: 'chest_guess', label: 'Cofres', pic: '<i class="chest-pic"></i>' },
+          { id: 'riddle', label: 'Acertijos', pic: artHtml({ type: 'tiles', id: 'bookshelf' }, '') },
         ] as const
       )
         .map(
           (t) =>
-            `<button type="button" class="quality-btn ${this.game === t.id ? 'active' : ''}" data-game="${t.id}">${t.label}</button>`
+            `<button type="button" class="wb${this.game === t.id ? ' gold' : ''}" data-game="${t.id}" aria-pressed="${this.game === t.id}">${t.pic}${t.label}</button>`
         )
         .join('');
 
-      overlay.innerHTML = `
-        <div class="modal-card shop-modal-card" role="dialog" aria-modal="true" aria-labelledby="mg-title">
-          <div class="modal-header">
-            <div>
-              <div class="modal-kicker">Desafío de Minijuego</div>
-              <h2 id="mg-title" class="modal-title">${this.getGameTitle()}</h2>
-            </div>
-            <button type="button" id="mg-cancel-btn" class="btn btn-secondary">Salir</button>
-          </div>
-
-          <div class="quality-toggle" style="align-self:flex-start;">${tabsHtml}</div>
-
-          <p class="modal-narration">${this.getGameInstructions()}</p>
-
-          <div>
-            <div class="field-label">Elige dificultad</div>
-            <div class="actions-row" style="margin-top: 8px;">
-              <button type="button" id="mg-diff-normal" class="class-card ${this.difficulty === 'normal' ? 'selected' : ''}">
-                <div class="class-name">Normal</div>
-                <div class="class-desc">Ritmo estándar (hasta cofre Épico)</div>
-              </button>
-              <button type="button" id="mg-diff-hard" class="class-card ${this.difficulty === 'dificil' ? 'selected' : ''}">
-                <div class="class-name">Difícil</div>
-                <div class="class-desc">Más rápido/largo (¡hasta Legendario!)</div>
-              </button>
-            </div>
-          </div>
-
-          <div class="modal-footer" style="justify-content: flex-end;">
-            <button type="button" id="mg-start-btn" class="btn">¡Empezar desafío!</button>
-          </div>
-        </div>
-      `;
+      const level = (id: string, on: boolean, name: string, text: string): string =>
+        `<button type="button" id="${id}" class="wb win-opt${on ? ' gold' : ''}" aria-pressed="${on}"><strong>${name}</strong><span>${text}</span></button>`;
+      drawWindow(
+        overlay,
+        windowHtml({
+          id: 'mg-title',
+          title: this.getGameTitle(),
+          sub: 'Desafío de Minijuego',
+          close: null,
+          cls: 'mg',
+          body: `
+            <div class="mg-games">${tabsHtml}</div>
+            <p class="parch win-text">${this.getGameInstructions()}</p>
+            <div class="mn-label">Elige dificultad</div>
+            <div class="mg-levels">
+              ${level('mg-diff-normal', this.difficulty === 'normal', 'Normal', 'Ritmo estándar (hasta cofre Épico)')}
+              ${level('mg-diff-hard', this.difficulty === 'dificil', 'Difícil', 'Más rápido/largo (¡hasta Legendario!)')}
+            </div>`,
+          foot: `
+            <button type="button" id="mg-cancel-btn" class="wb">Salir</button>
+            <button type="button" id="mg-start-btn" class="wb gold">¡Empezar desafío!</button>`,
+        })
+      );
 
       overlay.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -322,20 +311,20 @@ export class MinigameModal {
     `
     ).join('');
 
-    overlay.innerHTML = `
-      <div class="modal-card shop-modal-card" role="dialog" aria-modal="true" aria-labelledby="mg-title">
-        <div class="modal-header">
-          <div>
-            <div class="modal-kicker">Memoria de Runas (${this.difficulty === 'dificil' ? 'Difícil' : 'Normal'})</div>
-            <h2 id="mg-title" class="modal-title">Puntos: <span id="mg-score-val">${this.memoryScore}</span></h2>
-          </div>
-          <button type="button" id="mg-abort-btn" class="btn btn-secondary">Abandonar</button>
-        </div>
-
-        <div id="mg-status-line" class="mg-status-line">Preparando...</div>
-        <div class="rune-grid">${padsHtml}</div>
-      </div>
-    `;
+    drawWindow(
+      overlay,
+      windowHtml({
+        id: 'mg-title',
+        title: `Puntos: <span id="mg-score-val">${this.memoryScore}</span>`,
+        sub: `Memoria de Runas (${this.difficulty === 'dificil' ? 'Difícil' : 'Normal'})`,
+        close: null,
+        cls: 'mg',
+        body: `
+          <div id="mg-status-line" class="win-msg" role="status">Preparando...</div>
+          <div class="rune-grid">${padsHtml}</div>`,
+        foot: '<button type="button" id="mg-abort-btn" class="wb">Abandonar</button>',
+      })
+    );
 
     overlay.querySelector('#mg-abort-btn')?.addEventListener('click', () => this.hide());
     overlay.querySelectorAll<HTMLButtonElement>('.rune-pad').forEach((btn) => {
@@ -393,31 +382,27 @@ export class MinigameModal {
 
   private renderReflexBoard(overlay: HTMLElement): void {
     const targetSize = this.difficulty === 'dificil' ? 38 : 50;
-    overlay.innerHTML = `
-      <div class="modal-card shop-modal-card" role="dialog" aria-modal="true" aria-labelledby="mg-title">
-        <div class="modal-header">
-          <div>
-            <div class="modal-kicker">Reflejos del Héroe (${this.difficulty === 'dificil' ? 'Difícil' : 'Normal'})</div>
-            <h2 id="mg-title" class="modal-title">Aciertos: <span id="mg-score-val">${this.reflexScore}</span></h2>
-          </div>
-          <span class="gold-badge" id="mg-timer-val">8.0s</span>
-        </div>
-
-        <div class="reflex-arena" id="reflex-arena">
-          <button
-            type="button"
-            id="reflex-target"
-            class="reflex-target"
-            style="left:${this.reflexTargetPos.x}%; top:${this.reflexTargetPos.y}%; width:${targetSize}px; height:${targetSize}px;"
-            aria-label="Runa objetivo"
-          ></button>
-        </div>
-
-        <div class="modal-footer" style="justify-content: flex-end;">
-          <button type="button" id="mg-abort-btn" class="btn btn-secondary">Abandonar</button>
-        </div>
-      </div>
-    `;
+    drawWindow(
+      overlay,
+      windowHtml({
+        id: 'mg-title',
+        title: `Aciertos: <span id="mg-score-val">${this.reflexScore}</span>`,
+        sub: `Reflejos del Héroe (${this.difficulty === 'dificil' ? 'Difícil' : 'Normal'}) • <b id="mg-timer-val">8.0s</b>`,
+        close: null,
+        cls: 'mg',
+        body: `
+          <div class="reflex-arena" id="reflex-arena">
+            <button
+              type="button"
+              id="reflex-target"
+              class="reflex-target"
+              style="left:${this.reflexTargetPos.x}%; top:${this.reflexTargetPos.y}%; width:${targetSize}px; height:${targetSize}px;"
+              aria-label="Runa objetivo"
+            ></button>
+          </div>`,
+        foot: '<button type="button" id="mg-abort-btn" class="wb">Abandonar</button>',
+      })
+    );
 
     overlay.querySelector('#mg-abort-btn')?.addEventListener('click', () => this.hide());
     const targetBtn = overlay.querySelector<HTMLButtonElement>('#reflex-target');
@@ -478,35 +463,30 @@ export class MinigameModal {
             data-chest-id="${slotId}"
             ${!this.chestCanPick ? 'disabled' : ''}
           >
-            <div class="guess-chest-num">${idx + 1}</div>
-            <div class="guess-chest-label">${isGolden ? '¡DORADO!' : 'Cofre'}</div>
+            <i class="chest-pic"></i>
+            <span class="guess-chest-num">${idx + 1}</span>
+            <span class="guess-chest-label">${isGolden ? '¡DORADO!' : 'Cofre'}</span>
           </button>
         `;
       })
       .join('');
 
-    overlay.innerHTML = `
-      <div class="modal-card shop-modal-card" role="dialog" aria-modal="true" aria-labelledby="mg-title">
-        <div class="modal-header">
-          <div>
-            <div class="modal-kicker">Adivina el Cofre (${this.difficulty === 'dificil' ? 'Difícil' : 'Normal'})</div>
-            <h2 id="mg-title" class="modal-title">Ronda ${this.chestRound}/3 • Puntos: ${this.chestScore}</h2>
-          </div>
-          <button type="button" id="mg-abort-btn" class="btn btn-secondary">Abandonar</button>
-        </div>
-
-        <div class="mg-status-line">
-          ${
-            this.chestRevealed
-              ? '¡Mira dónde está el cofre dorado!'
-              : this.chestCanPick
-                ? '¿Cuál era el cofre dorado?'
-                : 'Mezclando cofres...'
-          }
-        </div>
-        <div class="guess-chest-grid">${cardsHtml}</div>
-      </div>
-    `;
+    drawWindow(
+      overlay,
+      windowHtml({
+        id: 'mg-title',
+        title: `Ronda ${this.chestRound}/3 • Puntos: ${this.chestScore}`,
+        sub: `Adivina el Cofre (${this.difficulty === 'dificil' ? 'Difícil' : 'Normal'})`,
+        close: null,
+        cls: 'mg',
+        body: `
+          <div class="win-msg" role="status">${
+            this.chestRevealed ? '¡Mira dónde está el cofre dorado!' : this.chestCanPick ? '¿Cuál era el cofre dorado?' : 'Mezclando cofres...'
+          }</div>
+          <div class="guess-chest-grid">${cardsHtml}</div>`,
+        foot: '<button type="button" id="mg-abort-btn" class="wb">Abandonar</button>',
+      })
+    );
 
     overlay.querySelector('#mg-abort-btn')?.addEventListener('click', () => this.hide());
     overlay.querySelectorAll<HTMLButtonElement>('.guess-chest-btn').forEach((btn) => {
@@ -538,24 +518,24 @@ export class MinigameModal {
     const optionsHtml = r.options
       .map(
         (opt, idx) =>
-          `<button type="button" class="choice-btn riddle-opt-btn" data-opt="${idx}">${opt}</button>`
+          `<button type="button" class="wb win-opt riddle-opt-btn" data-opt="${idx}">${opt}</button>`
       )
       .join('');
 
-    overlay.innerHTML = `
-      <div class="modal-card shop-modal-card" role="dialog" aria-modal="true" aria-labelledby="mg-title">
-        <div class="modal-header">
-          <div>
-            <div class="modal-kicker">Acertijos del Sabio (${this.difficulty === 'dificil' ? 'Difícil' : 'Normal'})</div>
-            <h2 id="mg-title" class="modal-title">Pregunta ${this.riddleStep + 1}/3 • Puntos: ${this.riddleScore}</h2>
-          </div>
-          <button type="button" id="mg-abort-btn" class="btn btn-secondary">Abandonar</button>
-        </div>
-
-        <p class="modal-narration">${r.q}</p>
-        <div class="choice-list">${optionsHtml}</div>
-      </div>
-    `;
+    drawWindow(
+      overlay,
+      windowHtml({
+        id: 'mg-title',
+        title: `Pregunta ${this.riddleStep + 1}/3 • Puntos: ${this.riddleScore}`,
+        sub: `Acertijos del Sabio (${this.difficulty === 'dificil' ? 'Difícil' : 'Normal'})`,
+        close: null,
+        cls: 'mg',
+        body: `
+          <p class="parch win-text win-big">${r.q}</p>
+          <div class="win-opts">${optionsHtml}</div>`,
+        foot: '<button type="button" id="mg-abort-btn" class="wb">Abandonar</button>',
+      })
+    );
 
     overlay.querySelector('#mg-abort-btn')?.addEventListener('click', () => this.hide());
     overlay.querySelectorAll<HTMLButtonElement>('.riddle-opt-btn').forEach((btn) => {

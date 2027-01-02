@@ -220,16 +220,16 @@ import { STAT_INFO, barHtml, statBarsHtml } from './statBars';
 
 export type CardType = 'reglas' | 'enemigos' | 'jefes' | 'objetos' | 'habilidades' | 'estados' | 'combos' | 'razas' | 'mapas';
 
-export const CARD_TYPES: Array<{ id: CardType; label: string; icon: string }> = [
-  { id: 'reglas', label: 'Reglas', icon: '📜' },
-  { id: 'enemigos', label: 'Enemigos', icon: '👺' },
-  { id: 'jefes', label: 'Jefes', icon: '👑' },
-  { id: 'objetos', label: 'Objetos', icon: '🎒' },
-  { id: 'habilidades', label: 'Habilidades', icon: '✨' },
-  { id: 'estados', label: 'Estados', icon: '🔥' },
-  { id: 'combos', label: 'Combos', icon: '🔗' },
-  { id: 'razas', label: 'Razas', icon: '🧝' },
-  { id: 'mapas', label: 'Mapas', icon: '🗺️' },
+export const CARD_TYPES: Array<{ id: CardType; label: string }> = [
+  { id: 'reglas', label: 'Reglas' },
+  { id: 'enemigos', label: 'Enemigos' },
+  { id: 'jefes', label: 'Jefes' },
+  { id: 'objetos', label: 'Objetos' },
+  { id: 'habilidades', label: 'Habilidades' },
+  { id: 'estados', label: 'Estados' },
+  { id: 'combos', label: 'Combos' },
+  { id: 'razas', label: 'Razas' },
+  { id: 'mapas', label: 'Mapas' },
 ];
 
 export interface GuideChip {

@@ -56,7 +56,7 @@ export function gemText(def: ItemDef, gem: GemId, mods?: ItemMods): string {
 export function modsHtml(def: ItemDef, mods: ItemMods | undefined): string {
   if (!mods) return '';
   const lines = [
-    ...elementLines(def.kind, mods).map((l) => `<div class="mod-line" style="color:${ELEMENTS[l.id].color}">${elementHtml(l.id)} ${escapeHtml(`${ELEMENTS[l.id].name}: ${l.text}`)}</div>`),
+    ...elementLines(def.kind, mods).map((l) => `<div class="mod-line" style="--rar:${ELEMENTS[l.id].color}">${elementHtml(l.id)} ${escapeHtml(`${ELEMENTS[l.id].name}: ${l.text}`)}</div>`),
     ...(def.kind === 'amulet' ? (mods.gems ?? []).map((g) => `<div class="mod-line">${materialHtml(g, 'ws-pic-s')} ${escapeHtml(AMULET_GEMS[g].text)}</div>`) : []),
     ...(mods.traits ?? []).map((t) => `<div class="mod-line mod-trait">✦ ${escapeHtml(GEAR_TRAITS_BY_ID[t]?.text ?? '')}</div>`),
   ];

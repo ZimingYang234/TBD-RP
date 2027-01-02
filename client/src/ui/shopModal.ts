@@ -13,14 +13,16 @@ import {
   respecCost,
   sellPrice,
   talentPointsSpent,
+  type ItemDef,
   type PublicPlayerState,
   type PublicRoomState,
 } from '@tbd/shared';
-import { ICON_COIN, ICON_HEART, ICON_LUCK, ICON_SHIELD, ICON_SWORD } from './icons';
-import { artHtml, itemBoxHtml } from './art';
-import { gearBoxHtml, modsHtml } from './itemMods';
+import { artHtml, itemHtml } from './art';
+import { elementHtml, modsHtml } from './itemMods';
 import { escapeHtml } from './itemText';
-import { starsHtml, statBarsHtml } from './statBars';
+import { menuIcon, showPart } from './menuTabs';
+import { starsHtml, statBarsHtml, statIcon } from './statBars';
+import { drawWindow, windowHtml, windowLayer } from './window';
 
 export interface ShopModalCallbacks {
   onBuy: (itemId: string) => void;
@@ -34,6 +36,23 @@ export interface ShopModalCallbacks {
 
 type ShopTab = 'shop' | 'sell';
 
+/** One thing on the shelves, and what the parchment says about it. */
+interface Ware {
+  key: string;
+  name: string;
+  pic: string;
+  /** On its tag. */
+  price: string;
+  /** In a corner of its hole. */
+  count?: string;
+  rarity?: ItemDef['rarity'];
+  /** It cannot be bought now. */
+  off?: boolean;
+  kind: string;
+  text: string;
+  button: string;
+}
+
 const CATEGORY_LABELS: Record<'consumable' | 'gear' | 'charm', string> = {
   consumable: 'Consumible',
   gear: 'Equipo',
@@ -45,6 +64,8 @@ export class ShopModal {
   private open = false;
   private tab: ShopTab = 'shop';
   private confirmRespec = false;
+  /** Key of the ware read on the parchment. */
+  private selected = '';
   private lastRoom: PublicRoomState | null = null;
   private lastPlayerId: string | null = null;
 
@@ -86,104 +107,71 @@ export class ShopModal {
     }
 
     if (!this.overlayEl) {
-      const el = document.createElement('div');
-      el.id = 'shop-modal-overlay';
-      el.className = 'modal-overlay';
-      document.body.appendChild(el);
-      this.overlayEl = el;
+      this.overlayEl = windowLayer('shop-modal-overlay');
     }
 
     const myGold = me.gold ?? 0;
     const myInv = me.inventory ?? {};
     const potionsOwned = myInv.potion ?? 0;
 
-    const itemsHtml = SHOP_ITEMS.filter((item) => !item.world || item.world === areaHub(room.regionId)).map((item) => {
-      const owned =
-        item.id === 'sanctum_key'
-          ? room.sanctumKey
-            ? 1
-            : 0
-          : (myInv[item.id] ?? 0);
-      const maxed = owned >= item.maxOwned;
-      const canAfford = myGold >= item.price;
-      const disabled = maxed || !canAfford;
-      const relic = item.id === 'sanctum_key';
-
-      return `
-        <div class="shop-item-row ${relic ? 'shop-relic' : ''}">
-          ${itemBoxHtml(item.id)}
-          <div class="shop-item-info">
-            <div class="shop-item-head">
-              <strong>${this.escapeHtml(item.name)}</strong>
-              <span class="shop-cat-pill">${CATEGORY_LABELS[item.category]}</span>
-              <span class="shop-owned-pill">${owned}/${item.maxOwned}</span>
-            </div>
-            <div class="shop-item-desc">${this.escapeHtml(item.description)}</div>
-          </div>
-          <button
-            type="button"
-            class="btn shop-buy-btn"
-            data-item-id="${item.id}"
-            ${disabled ? 'disabled' : ''}
-          >
-            ${maxed ? 'Máximo' : `${item.price} monedas`}
-          </button>
-        </div>
-      `;
-    }).join('');
-
     const respec = respecCost(me.level ?? 1);
-    const respecHtml =
-      respec > 0 && talentPointsSpent(me) > 0
-        ? `
-        <div class="shop-item-row">
-          <div class="shop-item-info">
-            <div class="shop-item-head"><strong>🔄 Reiniciar talentos</strong></div>
-            <div class="shop-item-desc">Recuperas todos tus puntos de talento. Los pergaminos no se pierden.</div>
+    const wares = this.tab === 'sell' ? this.sellWares(me) : [...this.itemWares(me, room), ...this.planWares(me, room), ...this.respecWare(me, respec)];
+    const on = wares.find((w) => w.key === this.selected) ?? wares[0];
+    this.selected = on?.key ?? '';
+    const coin = itemHtml('slot_moneda');
+
+    drawWindow(
+      this.overlayEl,
+      windowHtml({
+        id: 'shop-title',
+        title: this.tab === 'sell' ? 'Vender equipo' : 'Tienda de Objetos',
+        close: 'shop-close-btn',
+        cls: 'two shop',
+        body: `
+          <div class="shop-stall">
+            <div class="shop-cloth" aria-hidden="true"></div>
+            <div class="shop-bar">
+              <span class="shop-who">${artHtml(npcArt('Mercader'), '')} Mercader del Reino</span>
+              <div class="shop-tabs">
+                <button type="button" class="wb shop-tab${this.tab === 'shop' ? ' gold' : ''}" data-tab="shop" aria-pressed="${this.tab === 'shop'}">Tienda</button>
+                <button type="button" class="wb shop-tab${this.tab === 'sell' ? ' gold' : ''}" data-tab="sell" aria-pressed="${this.tab === 'sell'}">Vender</button>
+              </div>
+              <span class="shop-gold">${coin}${myGold}</span>
+            </div>
+            <div class="shop-shelves win-scroll">${
+              wares.length ? wares.map((w) => this.wareHtml(w, w === on)).join('') : '<p class="shop-none">No tienes equipo en la mochila para vender.</p>'
+            }</div>
           </div>
-          <button type="button" class="btn" id="shop-respec-btn" ${myGold < respec ? 'disabled' : ''}>${this.confirmRespec ? '¿Seguro?' : `${respec} monedas`}</button>
-        </div>`
-        : '';
+          <section class="parch bg-read win-scroll" aria-live="polite">${
+            on
+              ? `
+                <div class="slot bg-pic"${on.rarity ? ` style="--rar:${RARITY_COLORS[on.rarity]}"` : ''}>${on.pic}</div>
+                <h3>${on.name}</h3>
+                ${on.kind}
+                ${on.text}
+                <div class="bg-btns">${on.button}</div>`
+              : ''
+          }</section>`,
+        foot: `
+          <span class="shop-stats">
+            <span>${menuIcon('vida')} Vida: <strong>${me.hp}/${me.maxHp}</strong></span>
+            <span>${statIcon('atk')} Ataque: <strong>+${me.attackMod}</strong></span>
+            <span>${statIcon('def')} Defensa: <strong>${me.ac} (-${Math.round(damageReduction(me.ac) * 100)}%)</strong></span>
+            <span>${statIcon('luck')} Suerte: <strong>+${me.luckBonus ?? 0}</strong></span>
+          </span>
+          ${potionsOwned > 0 && me.hp < me.maxHp ? `<button type="button" id="shop-use-potion-btn" class="wb">${itemHtml('potion')}Beber poción (${potionsOwned})</button>` : ''}
+          <span class="win-sub">Para fabricar, mejorar o desguazar equipo, habla con Bruno en la Herrería.</span>`,
+      })
+    );
 
-    this.overlayEl.innerHTML = `
-      <div class="modal-card shop-modal-card" role="dialog" aria-modal="true" aria-labelledby="shop-title">
-        <div class="modal-header">
-          <div>
-            <div class="modal-kicker">${artHtml(npcArt('Mercader'), '')} Mercader del Reino</div>
-            <h2 id="shop-title" class="modal-title">${this.tab === 'sell' ? 'Vender equipo' : 'Tienda de Objetos'}</h2>
-          </div>
-          <span class="gold-badge stat-row-inline">${ICON_COIN} ${myGold} monedas</span>
-        </div>
-
-        <div class="shop-stats-bar">
-          <span class="stat-row-inline">${ICON_HEART} Vida: <strong>${me.hp}/${me.maxHp}</strong></span>
-          <span class="stat-row-inline">${ICON_SWORD} Ataque: <strong>+${me.attackMod}</strong></span>
-          <span class="stat-row-inline">${ICON_SHIELD} Defensa: <strong>${me.ac} (-${Math.round(damageReduction(me.ac) * 100)}%)</strong></span>
-          <span class="stat-row-inline">${ICON_LUCK} Suerte: <strong>+${me.luckBonus ?? 0}</strong></span>
-        </div>
-
-        <div class="shop-tabs">
-          <button type="button" class="shop-tab ${this.tab === 'shop' ? 'active' : ''}" data-tab="shop">Tienda</button>
-          <button type="button" class="shop-tab ${this.tab === 'sell' ? 'active' : ''}" data-tab="sell">Vender</button>
-        </div>
-
-        <div class="shop-items-list">${
-          this.tab === 'sell' ? this.sellHtml(me) : itemsHtml + this.plansHtml(me, room) + respecHtml
-        }</div>
-
-        <div class="shop-item-desc">🔨 Para fabricar, mejorar o desguazar equipo, habla con Bruno en la Herrería.</div>
-
-        <div class="modal-footer" style="justify-content: space-between; flex-wrap: wrap;">
-          ${
-            potionsOwned > 0 && me.hp < me.maxHp
-              ? `<button type="button" id="shop-use-potion-btn" class="btn btn-secondary">Beber poción (${potionsOwned})</button>`
-              : '<span></span>'
-          }
-          <button type="button" id="shop-close-btn" class="btn">Cerrar tienda</button>
-        </div>
-      </div>
-    `;
-
+    this.overlayEl.querySelectorAll<HTMLButtonElement>('[data-ware]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selected = btn.dataset.ware ?? '';
+        this.confirmRespec = false;
+        this.render(this.lastRoom, this.lastPlayerId);
+        showPart(this.overlayEl?.querySelector('.bg-read'));
+      });
+    });
     this.overlayEl.querySelectorAll<HTMLButtonElement>('.shop-buy-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const itemId = btn.dataset.itemId;
@@ -222,52 +210,94 @@ export class ShopModal {
     });
   }
 
-  /** Phase 37: blueprints this merchant sells on this map. */
-  private plansHtml(me: PublicPlayerState, room: PublicRoomState): string {
-    return RECIPES.filter((r) => r.source.type === 'shop' && r.source.map === room.regionId && !me.recipes?.includes(r.id))
-      .map((r) => {
-        const def = ITEMS_BY_ID[r.id];
-        const price = CRAFT.planPrice[def.rarity];
-        return `
-        <div class="shop-item-row">
-          ${itemBoxHtml(r.id)}
-          <div class="shop-item-info">
-            <div class="shop-item-head"><strong>📘 Plano: ${escapeHtml(def.name)}</strong></div>
-            <div class="shop-item-desc">Para fabricarlo en el Taller de Bruno con ${escapeHtml(materialsText(r.mats))}.</div>
-          </div>
-          <button type="button" class="btn plan-btn" data-recipe-id="${r.id}" ${(me.gold ?? 0) < price ? 'disabled' : ''}>${price} monedas</button>
-        </div>`;
-      })
-      .join('');
+  private wareHtml(w: Ware, on: boolean): string {
+    return `<button type="button" class="ware${on ? ' on' : ''}${w.off ? ' off' : ''}" data-ware="${w.key}" aria-pressed="${on}"${w.rarity ? ` style="--rar:${RARITY_COLORS[w.rarity]}"` : ''}>
+      <span class="slot">${w.pic}${w.count ? `<b>${w.count}</b>` : ''}</span>
+      <span class="ware-name">${w.name}</span>
+      <span class="ware-tag">${w.price}</span>
+    </button>`;
   }
 
-  private sellHtml(me: PublicPlayerState): string {
-    const entries = Object.entries(me.inventory ?? {}).filter(([id, qty]) => qty > 0 && isGear(ITEMS_BY_ID[id]));
-    if (entries.length === 0) {
-      return `<div class="shop-item-desc" style="padding:12px;">No tienes equipo en la mochila para vender.</div>`;
-    }
-    return entries
+  private itemWares(me: PublicPlayerState, room: PublicRoomState): Ware[] {
+    return SHOP_ITEMS.filter((item) => !item.world || item.world === areaHub(room.regionId)).map((item) => {
+      const owned = item.id === 'sanctum_key' ? (room.sanctumKey ? 1 : 0) : (me.inventory?.[item.id] ?? 0);
+      const maxed = owned >= item.maxOwned;
+      const off = maxed || (me.gold ?? 0) < item.price;
+      return {
+        key: item.id,
+        name: this.escapeHtml(item.name),
+        pic: itemHtml(item.id),
+        price: maxed ? 'Máximo' : String(item.price),
+        count: `${owned}/${item.maxOwned}`,
+        off,
+        kind: `<div class="tal-kind">${CATEGORY_LABELS[item.category]} • ${owned}/${item.maxOwned}</div>`,
+        text: `<p>${this.escapeHtml(item.description)}</p>`,
+        button: `<button type="button" class="wb gold big shop-buy-btn" data-item-id="${item.id}" ${off ? 'disabled' : ''}>${maxed ? 'Máximo' : `${item.price} monedas`}</button>`,
+      };
+    });
+  }
+
+  private respecWare(me: PublicPlayerState, cost: number): Ware[] {
+    if (cost <= 0 || talentPointsSpent(me) <= 0) return [];
+    const off = (me.gold ?? 0) < cost;
+    return [
+      {
+        key: 'respec',
+        name: 'Reiniciar talentos',
+        pic: itemHtml('scroll_oak'),
+        price: String(cost),
+        off,
+        kind: '',
+        text: '<p>Recuperas todos tus puntos de talento. Los pergaminos no se pierden.</p>',
+        button: `<button type="button" class="wb gold big" id="shop-respec-btn" ${off ? 'disabled' : ''}>${this.confirmRespec ? '¿Seguro?' : `${cost} monedas`}</button>`,
+      },
+    ];
+  }
+
+  /** Phase 37: blueprints this merchant sells on this map. */
+  private planWares(me: PublicPlayerState, room: PublicRoomState): Ware[] {
+    return RECIPES.filter((r) => r.source.type === 'shop' && r.source.map === room.regionId && !me.recipes?.includes(r.id)).map((r) => {
+      const def = ITEMS_BY_ID[r.id];
+      const price = CRAFT.planPrice[def.rarity];
+      const off = (me.gold ?? 0) < price;
+      return {
+        key: `plan:${r.id}`,
+        name: `Plano: ${escapeHtml(def.name)}`,
+        pic: `${itemHtml(r.id)}<em>${menuIcon('grimorio')}</em>`,
+        price: String(price),
+        rarity: def.rarity,
+        off,
+        kind: this.rarityHtml(def),
+        text: `<p>Para fabricarlo en el Taller de Bruno con ${escapeHtml(materialsText(r.mats))}.</p>`,
+        button: `<button type="button" class="wb gold big plan-btn" data-recipe-id="${r.id}" ${off ? 'disabled' : ''}>${price} monedas</button>`,
+      };
+    });
+  }
+
+  private sellWares(me: PublicPlayerState): Ware[] {
+    return Object.entries(me.inventory ?? {})
+      .filter(([id, qty]) => qty > 0 && isGear(ITEMS_BY_ID[id]))
       .map(([id, qty]) => {
         const def = ITEMS_BY_ID[id];
-        const color = RARITY_COLORS[def.rarity];
         const lvl = me.itemUpgrades?.[id] ?? 0;
-        return `
-          <div class="shop-item-row" style="border-left: 3px solid ${color}">
-            ${gearBoxHtml(id, me.itemMods?.[id])}
-            <div class="shop-item-info">
-              <div class="shop-item-head">
-                <strong style="color:${color}">${escapeHtml(def.name)}${lvl > 0 ? ` ${starsHtml(lvl)}` : ''}</strong>
-                <span class="shop-cat-pill" style="color:${color}; border-color:${color}55">${RARITY_LABELS[def.rarity]}</span>
-                <span class="shop-owned-pill">×${qty}</span>
-              </div>
-              ${statBarsHtml(def, me)}
-              <div class="shop-item-desc">${escapeHtml(def.trait ?? '')}</div>
-              ${modsHtml(def, me.itemMods?.[id])}
-            </div>
-            <button type="button" class="btn sell-btn" data-item-id="${id}">Vender (${sellPrice(def.rarity)})</button>
-          </div>`;
-      })
-      .join('');
+        const mods = me.itemMods?.[id];
+        const price = sellPrice(def.rarity);
+        return {
+          key: id,
+          name: escapeHtml(def.name),
+          pic: `${itemHtml(id)}${mods?.element ? `<em>${elementHtml(mods.element)}</em>` : ''}`,
+          price: String(price),
+          count: `×${qty}`,
+          rarity: def.rarity,
+          kind: `${this.rarityHtml(def)}${lvl > 0 ? starsHtml(lvl) : ''}`,
+          text: `${statBarsHtml(def, me)}${def.trait ? `<p>${escapeHtml(def.trait)}</p>` : ''}${modsHtml(def, mods)}`,
+          button: `<button type="button" class="wb gold big sell-btn" data-item-id="${id}">Vender (${price})</button>`,
+        };
+      });
+  }
+
+  private rarityHtml(def: ItemDef): string {
+    return `<div class="bg-kind" style="--rar:${RARITY_COLORS[def.rarity]}">${RARITY_LABELS[def.rarity]}</div>`;
   }
 
   private escapeHtml(str: string): string {
